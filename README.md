@@ -13,6 +13,8 @@ Needs [CMOC](http://perso.b2b2c.ca/~sarrazip/dev/cmoc.html), [lwtools](https://w
 
 On a 512K CoCo 3 or an emulator, mount `M0.DSK` and type `LOADM"SPUTM":EXEC`. You should see 16 colour bars, a white-framed box with all 16 palette colours drawn by a banked code module, and a yellow marker sliding along the bottom, driven by the 60 Hz vsync interrupt.
 
+Without a disk controller ROM, `python3 tools/coco3/mkcas.py build/coco3/m0/SPUTM.BIN SPUTM.CAS` makes a cassette image to load with `CLOADM:EXEC`; `tools/coco3/mame_cas_test.lua` runs that in MAME and saves a snapshot.
+
 The disk images are JVC format with a 2-byte header (18 sectors per track, 2 sides). Side 0 carries a normal Disk BASIC file system.
 
 ### Layout
