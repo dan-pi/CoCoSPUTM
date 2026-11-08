@@ -8,7 +8,8 @@
 ; _cursor_pix_dx/_cursor_pix_dy (_cursor_num_pix entries). cursor_draw walks
 ; that list, maps each screen row into the data window (slots 4-5) once,
 ; saves the byte under each cross pixel and writes the colour nibble.
-; cursor_erase puts the saved bytes back in reverse order.
+; cursor_erase puts the saved bytes back in reverse order. Both leave the
+; data window mapped as they found it.
 ;
 ; CMOC calling convention: arguments on the stack, each byte argument
 ; widened to 16 bits (value in the low byte); U and Y must be preserved.
@@ -62,6 +63,7 @@ map_row
 ; 8-9 x, 11 y, 13 colour.
 _cursor_draw
         PSHS    U,Y
+        JSR     save_window
         LDA     7,S
         STA     saved_block
         LDD     8,S
@@ -144,11 +146,13 @@ draw_next
         INC     idx
         LBRA    draw_loop
 draw_done
+        JSR     restore_window
         PULS    U,Y,PC
 
 ; ---- cursor_erase ------------------------------------------------------
 _cursor_erase
         PSHS    Y
+        JSR     save_window
         LDA     #$FF
         STA     cur_row
 erase_loop
@@ -173,7 +177,24 @@ erase_mapped
         STA     ,X
         BRA     erase_loop
 erase_done
+        JSR     restore_window
         PULS    Y,PC
+
+; ---- save_window / restore_window: data window slots 4-5 ----------------
+save_window
+        LDA     MMU_SLOT4
+        ANDA    #$3F
+        STA     win_save
+        LDA     MMU_SLOT5
+        ANDA    #$3F
+        STA     win_save+1
+        RTS
+restore_window
+        LDA     win_save
+        STA     MMU_SLOT4
+        LDA     win_save+1
+        STA     MMU_SLOT5
+        RTS
 
         ENDSECTION
 
@@ -194,6 +215,7 @@ py8             RMB     1
 px_lo           RMB     1
 col8            RMB     1
 tmp16           RMB     2
+win_save        RMB     2
 saved_row       RMB     MAX_SAVED
 saved_col       RMB     MAX_SAVED
 saved_val       RMB     MAX_SAVED

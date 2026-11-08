@@ -96,21 +96,21 @@ void platform_wait_vsync(void)
 
 void mmu_copy_block(uint8_t dst_block, uint8_t src_block)
 {
-  uint8_t save_work = mmu_current(SLOT_WORK);
-  uint8_t save_data = mmu_current(SLOT_DATA_LO);
-  mmu_map(SLOT_WORK, dst_block);
-  mmu_map(SLOT_DATA_LO, src_block);
-  memcpy((void *)WORK_WINDOW_ADDR, (void *)DATA_WINDOW_ADDR, 0x2000);
-  mmu_map(SLOT_WORK, save_work);
-  mmu_map(SLOT_DATA_LO, save_data);
+  uint8_t save0 = mmu_current(SLOT_DATA0);
+  uint8_t save1 = mmu_current(SLOT_DATA1);
+  mmu_map(SLOT_DATA0, dst_block);
+  mmu_map(SLOT_DATA1, src_block);
+  memcpy((void *)DATA_WINDOW_ADDR, (void *)(DATA_WINDOW_ADDR + 0x2000), 0x2000);
+  mmu_map(SLOT_DATA0, save0);
+  mmu_map(SLOT_DATA1, save1);
 }
 
 void mmu_fill_block(uint8_t block, uint8_t value)
 {
-  uint8_t save_work = mmu_current(SLOT_WORK);
-  mmu_map(SLOT_WORK, block);
-  memset((void *)WORK_WINDOW_ADDR, value, 0x2000);
-  mmu_map(SLOT_WORK, save_work);
+  uint8_t save0 = mmu_current(SLOT_DATA0);
+  mmu_map(SLOT_DATA0, block);
+  memset((void *)DATA_WINDOW_ADDR, value, 0x2000);
+  mmu_map(SLOT_DATA0, save0);
 }
 
 void video_init(uint8_t screen_block)
@@ -134,8 +134,8 @@ uint8_t *video_row(uint8_t screen_block, uint16_t y)
 {
   uint16_t off = y * SCREEN_BYTES_PER_ROW;
   uint8_t block = screen_block + (uint8_t)(off >> 13);
-  mmu_map(SLOT_DATA_LO, block);
-  mmu_map(SLOT_DATA_HI, block + 1);
+  mmu_map(SLOT_DATA0, block);
+  mmu_map(SLOT_DATA1, block + 1);
   return (uint8_t *)(DATA_WINDOW_ADDR + (off & 0x1FFF));
 }
 
@@ -145,8 +145,12 @@ void video_fill_rect(uint8_t screen_block, uint16_t x, uint16_t y,
   uint8_t byte = (uint8_t)((colour << 4) | (colour & 0x0F));
   uint16_t bx = x >> 1;
   uint16_t bw = w >> 1;
+  uint8_t save0 = mmu_current(SLOT_DATA0);
+  uint8_t save1 = mmu_current(SLOT_DATA1);
   while (h--) {
     memset(video_row(screen_block, y) + bx, byte, bw);
     ++y;
   }
+  mmu_map(SLOT_DATA0, save0);
+  mmu_map(SLOT_DATA1, save1);
 }
