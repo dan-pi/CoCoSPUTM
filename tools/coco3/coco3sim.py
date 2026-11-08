@@ -106,6 +106,12 @@ class Machine:
         self.irq_pending = 0
         self.palette = [0] * 16
         self.writes = {}                    # register -> number of writes
+        # Input devices, set by tests:
+        self.keys_down = set()              # (row, column) of the key matrix
+        self.buttons = 0                    # $FF00 bits 0-3 pulled low
+        # Analog axes in DAC units (0.0-64.0): right x/y, left x/y
+        self.analog = {"rx": 32.0, "ry": 32.0, "lx": 32.0, "ly": 32.0}
+        self.io[0x02] = 0xFF
 
     # address translation
     def phys(self, addr):
@@ -128,7 +134,9 @@ class Machine:
                 return 0xFF                        # write-only on a real GIME
             if 0xFFA0 <= addr <= 0xFFA7:
                 return self.mmu[addr - 0xFFA0] | 0xC0   # bits 6-7 undefined
-            if addr in (0xFF00, 0xFF02, 0xFF20, 0xFF22):
+            if addr == 0xFF00:
+                return self.read_pia0_a()
+            if addr in (0xFF20, 0xFF22):
                 return 0xFF
             return self.io[addr - 0xFF00]
         return self.ram[self.phys(addr)]
@@ -149,6 +157,20 @@ class Machine:
                 self.palette[addr - 0xFFB0] = value & 0x3F
             return
         self.ram[self.phys(addr)] = value
+
+    def read_pia0_a(self):
+        """Keyboard rows (bits 0-6, low = pressed in a strobed column),
+        joystick buttons (bits 0-3, low = pressed, whatever the strobe) and
+        the joystick comparator (bit 7 = axis above the DAC)."""
+        strobe = self.io[0x02]
+        rows = 0x7F
+        for row, col in self.keys_down:
+            if not strobe & (1 << col):
+                rows &= ~(1 << row)
+        rows &= ~self.buttons & 0x7F
+        axis = ("l" if self.io[0x03] & 0x08 else "r") + ("y" if self.io[0x01] & 0x08 else "x")
+        dac = self.io[0x20] >> 2
+        return rows | (0x80 if self.analog[axis] > dac else 0)
 
     def read_word(self, addr):
         return (self.read_byte(addr) << 8) | self.read_byte(addr + 1)
@@ -183,12 +205,71 @@ class SimConfig(BaseConfig):
     RAM_START, RAM_END, ROM_START, ROM_END = 0, 0xFFFF, 0x10000, 0x10000
 
 
+# ---- cycle counting -----------------------------------------------------------
+# The MC6809 package executes instructions correctly but its cycle counts
+# leave out what indexed addressing and PSH/PUL cost. CMOC's code is mostly
+# indexed, so its counts ran 1.5-2x fast. Sim.step() computes each
+# instruction's cycles itself from the Motorola datasheet:
+#   base cycles (the package's opcode table, two entries corrected)
+#   + indexed postbyte extra   + 1 per byte pushed or pulled
+#   + 1 for a taken long conditional branch   RTI with E set: 15
+
+BASE_FIX = {0x1F: 6, 0x7E: 4}            # TFR, JMP extended
+
+
+def indexed_extra(pb):
+    if not pb & 0x80:
+        return 1                         # 5-bit offset
+    ind = pb & 0x10
+    mode = pb & 0x0F
+    table = {0x0: (2, None), 0x1: (3, 6), 0x2: (2, None), 0x3: (3, 6),
+             0x4: (0, 3), 0x5: (1, 4), 0x6: (1, 4), 0x8: (1, 4), 0x9: (4, 7),
+             0xB: (4, 7), 0xC: (1, 4), 0xD: (5, 8), 0xF: (None, 5)}
+    plain, indirect = table.get(mode, (0, 0))
+    return (indirect if ind else plain) or 0
+
+
+def stack_bytes(pb):
+    return sum(2 if bit in (0x80, 0x40, 0x20, 0x10) else 1
+               for bit in (0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01) if pb & bit)
+
+
+def is_indexed(op):
+    low = op & 0xFF
+    if op < 0x100 and 0x30 <= low <= 0x33:
+        return True                      # LEAX/LEAY/LEAS/LEAU
+    return (low & 0xF0) in (0x60, 0xA0, 0xE0) and (op < 0x100 or (low & 0xF0) != 0x60)
+
+
 class Sim:
     def __init__(self, machine):
         self.m = machine
         self.cpu = CPU(machine, SimConfig({"verbosity": None, "trace": None}))
         self.frame = 0
         self.next_vsync = CYCLES_PER_FRAME
+
+    def step(self):
+        """Execute one instruction and charge datasheet-accurate cycles."""
+        cpu, m = self.cpu, self.m
+        pc = cpu.program_counter.value
+        before = cpu.cycles
+        b0 = m.read_byte(pc)
+        if b0 in (0x10, 0x11):
+            op, pb_addr = (b0 << 8) | m.read_byte(pc + 1), pc + 2
+        else:
+            op, pb_addr = b0, pc + 1
+        base = BASE_FIX.get(op) or cpu.opcode_dict[op][0] if op in cpu.opcode_dict else 0
+        extra = 0
+        if op in (0x34, 0x35, 0x36, 0x37):
+            extra = stack_bytes(m.read_byte(pb_addr))
+        elif is_indexed(op):
+            extra = indexed_extra(m.read_byte(pb_addr))
+        cpu.get_and_call_next_op()
+        if 0x1021 <= op <= 0x102F and cpu.program_counter.value != pc + 4:
+            extra += 1
+        if op == 0x3B and cpu.E:
+            base = 15
+        cpu.cycles = before + base + extra
 
     def boot_like_disk_basic(self):
         """State Disk BASIC leaves behind: IRQ vector table in the constant
@@ -220,17 +301,19 @@ class Sim:
 
     def take_irq(self):
         cpu = self.cpu
+        before = cpu.cycles
         cpu.E = 1
         cpu.push_irq_registers()
         cpu.I = 1
         cpu.program_counter.set(self.m.read_word(0xFFF8))
+        cpu.cycles = before + 19                 # IRQ entry, entire state
 
     def run_frames(self, frames, max_cycles_per_frame=None):
         cpu, m = self.cpu, self.m
         target = self.frame + frames
         while self.frame < target:
             while cpu.cycles < self.next_vsync:
-                cpu.get_and_call_next_op()
+                self.step()
                 if m.irq_pending & m.irq_mask and m.init0 & 0x20 and not cpu.I:
                     self.take_irq()
             self.next_vsync += CYCLES_PER_FRAME

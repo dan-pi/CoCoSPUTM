@@ -1,0 +1,223 @@
+/* SPUTM-CoCo - keyboard, joystick and mouse input (see input.h)
+ *
+ * Hardware notes (checked against Color BASIC's JOYSTK routine at $A9E9 in
+ * the CoCo 3 ROM):
+ *   - Keyboard: write a column strobe to $FF02 (active low), read rows from
+ *     $FF00 bits 0-6 (active low).
+ *   - Joystick buttons pull $FF00 bits low whatever the strobe: right
+ *     button 1 = bit 0, left button 1 = bit 1, right button 2 = bit 2,
+ *     left button 2 = bit 3. They are read with no column strobed.
+ *   - Analog axes: $FF01 bit 3 selects horizontal (0) / vertical (1),
+ *     $FF03 bit 3 selects right (0) / left (1) port. The 6-bit DAC at
+ *     $FF20 bits 7-2 is compared with the axis; $FF00 bit 7 = 1 when the
+ *     axis voltage is above the DAC. $FF20 bit 1 (RS-232 out) is kept high.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+#include "input.h"
+#include "gime.h"
+
+uint16_t input_cursor_x;
+uint8_t  input_cursor_y;
+uint8_t  input_button_pressed;
+uint8_t  input_key_pressed;
+uint8_t  input_override_key;
+uint8_t  input_cursor_enabled;
+uint8_t  input_device;
+uint8_t  input_analog_x;
+uint8_t  input_analog_y;
+
+/* Internal codes for keys that are not passed to the engine as-is. */
+#define K_NONE   0x00
+#define K_UP     0x80
+#define K_DOWN   0x81
+#define K_LEFT   0x82
+#define K_RIGHT  0x83
+#define K_BREAK  0x84
+#define K_CLEAR  0x85
+#define K_IGNORE 0x86
+
+/* The CoCo 3 keyboard matrix, [row][column], translated to the codes
+ * MEGASPUTM's engine expects (see input.h). */
+static const uint8_t key_map[7][8] = {
+  /* row 0 */ { K_IGNORE, 'a', 'b', 'c', 'd', 'e', 'f', 'g' },
+  /* row 1 */ { 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o' },
+  /* row 2 */ { 'p', 'q', 'r', 's', 't', 'u', 'v', 'w' },
+  /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
+  /* row 4 */ { K_IGNORE, 1, 2, 3, 4, 5, K_IGNORE, K_IGNORE },
+  /* row 5 */ { 8, K_IGNORE, K_IGNORE, K_IGNORE, '<', K_IGNORE, '>', K_IGNORE },
+  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_IGNORE, K_IGNORE, 1, 2, K_IGNORE }
+};
+
+#define ARROW_SPEED     2   /* pixels per frame, as the MEGA65 joystick port */
+#define JOY_DEADZONE    6   /* analog units around the centre (32) */
+
+static uint8_t prev_rows[8];      /* last frame's pressed rows per column */
+static uint8_t prev_buttons;
+static uint8_t last_mouse_x = 0xFF;
+static uint8_t last_mouse_y = 0xFF;
+
+void input_init(void)
+{
+  uint8_t i;
+  input_cursor_x = 160;
+  input_cursor_y = 100;
+  input_button_pressed = 0;
+  input_key_pressed = 0;
+  input_override_key = 0x1b;
+  input_cursor_enabled = 1;
+  input_device = INPUT_DEVICE_JOYSTICK;
+  for (i = 0; i < 8; ++i) {
+    prev_rows[i] = 0;
+  }
+  prev_buttons = 0;
+  PIA1_CB &= ~0x08;        /* sound mux off, so DAC writes stay silent */
+}
+
+/* Successive approximation on one axis of the right port; returns 0-63. */
+static uint8_t read_axis(uint8_t vertical)
+{
+  uint8_t value = 0x80;
+  uint8_t step = 0x40;
+
+  if (vertical) {
+    PIA0_CA |= 0x08;
+  }
+  else {
+    PIA0_CA &= ~0x08;
+  }
+  PIA0_CB &= ~0x08;        /* right port */
+
+  while (step != 0x01) {
+    PIA1_DA = value | 0x02;
+    if (PIA0_DA & 0x80) {
+      value += step;
+    }
+    else {
+      value -= step;
+    }
+    step >>= 1;
+  }
+  return value >> 2;
+}
+
+static int16_t clamp(int16_t v, int16_t hi)
+{
+  if (v < 0) {
+    return 0;
+  }
+  if (v > hi) {
+    return hi;
+  }
+  return v;
+}
+
+void input_update(void)
+{
+  int16_t x = (int16_t)input_cursor_x;
+  int16_t y = (int16_t)input_cursor_y;
+  uint8_t buttons, button_rows;
+  uint8_t col, row, rows, fresh, code;
+  uint8_t held_arrows = 0;
+  uint8_t key_down_now = 0;
+  uint8_t clear_held = 0;
+
+  /* Buttons first, with no column strobed. */
+  PIA0_DB = 0xFF;
+  button_rows = (uint8_t)(~PIA0_DA) & 0x0F;
+  buttons = button_rows & 0x05;            /* right port: bits 0 and 2 */
+
+  /* Keyboard. Rows pulled low by a held button can't be read reliably. */
+  for (col = 0; col < 8; ++col) {
+    PIA0_DB = (uint8_t)~(1 << col);
+    rows = (uint8_t)(~PIA0_DA) & 0x7F & (uint8_t)~button_rows;
+    fresh = rows & (uint8_t)~prev_rows[col];
+    prev_rows[col] = rows;
+    if (rows == 0) {
+      continue;              /* the usual case; keeps the scan cheap */
+    }
+    for (row = 0; row < 7; ++row) {
+      if (!(rows & (1 << row))) {
+        continue;
+      }
+      code = key_map[row][col];
+      if (code == K_UP)         held_arrows |= 1;
+      else if (code == K_DOWN)  held_arrows |= 2;
+      else if (code == K_LEFT)  held_arrows |= 4;
+      else if (code == K_RIGHT) held_arrows |= 8;
+      else if (code == K_CLEAR) clear_held = 1;
+      else if ((fresh & (1 << row)) && code != K_IGNORE && !key_down_now) {
+        key_down_now = (code == K_BREAK) ? input_override_key : code;
+      }
+    }
+  }
+  PIA0_DB = 0xFF;
+
+  /* A button pressed or released during the scan pulls row lines low part
+   * way through and looks like a key in the columns scanned after it. If
+   * the buttons changed, don't trust this frame's new keys. */
+  if (((uint8_t)(~PIA0_DA) & 0x0F) != button_rows) {
+    key_down_now = 0;
+  }
+
+  if (key_down_now && input_key_pressed == 0) {
+    input_key_pressed = key_down_now;
+  }
+
+  /* Button 2 (edge) is the override key, like the MEGA65's right button. */
+  if ((buttons & 0x04) && !(prev_buttons & 0x04) && input_key_pressed == 0) {
+    input_key_pressed = input_override_key;
+  }
+  prev_buttons = buttons;
+
+  /* Arrow keys. */
+  if (held_arrows & 1) y -= ARROW_SPEED;
+  if (held_arrows & 2) y += ARROW_SPEED;
+  if (held_arrows & 4) x -= ARROW_SPEED;
+  if (held_arrows & 8) x += ARROW_SPEED;
+
+  /* Analog port. */
+  input_analog_x = read_axis(0);
+  input_analog_y = read_axis(1);
+  if (input_device == INPUT_DEVICE_MOUSE) {
+    /* Absolute: follow the mouse only when it moves, so arrows still work. */
+    if (input_analog_x != last_mouse_x || input_analog_y != last_mouse_y) {
+      x = (int16_t)input_analog_x * 5;                 /* 0-315 */
+      y = ((int16_t)input_analog_y * 25) >> 3;         /* 0-196 */
+      last_mouse_x = input_analog_x;
+      last_mouse_y = input_analog_y;
+    }
+  }
+  else {
+    /* Speed = deflection / 4. Done on unsigned values with shifts: CMOC
+     * calls a slow signed-division routine for `int / 4`. */
+    uint8_t ax = input_analog_x;
+    uint8_t ay = input_analog_y;
+    if (ax > 32 + JOY_DEADZONE) {
+      x += (ax - 32) >> 2;
+    }
+    else if (ax < 32 - JOY_DEADZONE) {
+      x -= (32 - ax) >> 2;
+    }
+    if (ay > 32 + JOY_DEADZONE) {
+      y += (ay - 32) >> 2;
+    }
+    else if (ay < 32 - JOY_DEADZONE) {
+      y -= (32 - ay) >> 2;
+    }
+  }
+
+  input_cursor_x = (uint16_t)clamp(x, 319);
+  input_cursor_y = (uint8_t)clamp(y, 199);
+
+  if (input_cursor_enabled) {
+    input_button_pressed = ((buttons & 0x01) || clear_held) ? INPUT_BUTTON_LEFT : 0;
+  }
+  else {
+    input_button_pressed = 0;
+  }
+}
