@@ -67,6 +67,7 @@ static void build_voltab(void)
 {
   uint8_t *p = sound_voltab;
   uint8_t v, i;
+  uint16_t n;
   for (v = 0; v < 32; ++v) {
     for (i = 0; i < 64; ++i) {
       uint16_t q;
@@ -81,6 +82,23 @@ static void build_voltab(void)
       }
       *p++ = (level << 2) | 2;
     }
+  }
+  /* mixing: one voice's signed share, |i - 32| * v / 62 rounded down,
+   * which is half the volume table's step (floor(floor(a/31)/2) =
+   * floor(a/62)), and the clamp from a mix sum (-128..127, stored from
+   * offset 128) to a DAC byte */
+  {
+    uint8_t *src = sound_voltab;
+    p = (uint8_t *)sound_mixtab;
+    for (n = 0; n < 2048; ++n) {
+      uint8_t level = *src++ >> 2;
+      *p++ = level >= 32 ? (uint8_t)((level - 32) >> 1) : (uint8_t)(0 - ((32 - level) >> 1));
+    }
+  }
+  for (n = 0; n < 256; ++n) {
+    int16_t sum = (int16_t)n - 128 + 32;
+    uint8_t level = sum < 0 ? 0 : sum > 63 ? 63 : (uint8_t)sum;
+    sound_clamptab[n] = (level << 2) | 2;
   }
 }
 
@@ -99,15 +117,21 @@ static void ssc_send(uint8_t b)
 }
 
 /* Reset the Speech/Sound Cartridge and put it in direct sound-chip mode,
- * all channels silent. */
-static void ssc_init(void)
+ * all channels silent. Returns 0 if it isn't there: after a reset its
+ * status reads ready with bits 0-4 set; an empty cartridge port doesn't. */
+static uint8_t ssc_init(void)
 {
   uint16_t n;
+  uint8_t status;
   SSC_RESET = 1;
   for (n = 0; n < 200; ++n) {
   }
   SSC_RESET = 0;
   for (n = 0; n < 3000; ++n) {        /* controller start-up */
+  }
+  status = SSC_PORT;
+  if ((status & 0x9F) != 0x9F || (SSC_PORT & 0x9F) != 0x9F) {
+    return 0;
   }
   ssc_send(SSC_DIRECT_PSG);
   ssc_send(7);                        /* mixer: everything off */
@@ -118,6 +142,7 @@ static void ssc_init(void)
   ssc_send(0);
   ssc_send(10);
   ssc_send(0);
+  return 1;
 }
 
 /* The SuperSprite's YM2149 keeps what is written to its registers; nothing
@@ -172,9 +197,11 @@ uint8_t sound_init(uint8_t bank_block)
     sound_music_device = MUSIC_FM;
     fm_init();
   }
+  else if (ssc_init()) {
+    sound_music_device = MUSIC_SSC;
+  }
   else {
-    sound_music_device = MUSIC_SSC;     /* harmless if it isn't there */
-    ssc_init();
+    sound_music_device = MUSIC_NONE;    /* music on the DAC where there is a DAC version */
   }
   current_priority = 0;
   sound_hw_stop();
@@ -213,18 +240,28 @@ void sound_play(uint8_t id)
   read_entry(id, e);
   lo = ((uint16_t)e[1] << 8) | e[2];
   if (e[3] == KIND_MUSIC) {
-    /* header: priority, AY stream (u24), FM stream (u24) */
-    uint8_t h[7];
-    uint8_t i, at = sound_music_device == MUSIC_FM ? 4 : 1;
+    /* header: priority, AY stream, FM stream, DAC script (u24 each) */
+    uint8_t h[10];
+    uint8_t i, at = sound_music_device == MUSIC_FM ? 4 : sound_music_device == MUSIC_SSC ? 1 : 7;
     uint8_t hi;
     uint16_t slo;
-    for (i = 0; i < 7; ++i) {
+    for (i = 0; i < 10; ++i) {
       uint16_t a = lo + i;
       h[i] = bank_byte(e[0] + (a < lo), a);     /* carry into the top byte */
     }
     hi = h[at];
     slo = ((uint16_t)h[at + 1] << 8) | h[at + 2];
-    if ((hi | slo) == 0 || sound_music_device == MUSIC_NONE) {
+    if ((hi | slo) == 0) {
+      return;                       /* no version for this machine */
+    }
+    if (sound_music_device == MUSIC_NONE) {
+      /* the DAC version plays like an effect, taking the DAC */
+      if (sound_state && h[0] < current_priority) {
+        return;
+      }
+      sound_current_id = id;
+      current_priority = h[0];
+      sound_hw_start(bank, hi, slo);
       return;
     }
     music_hw_stop();

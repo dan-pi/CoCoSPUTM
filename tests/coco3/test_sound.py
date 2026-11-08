@@ -152,7 +152,7 @@ def play_on_coco(bank, sym, letter, frames):
     with open(os.path.join(BUILD, "SPUTM.BIN"), "rb") as f:
         _segs, exec_addr = sim.loadm(f.read())
     sim.start(exec_addr)
-    sim.run_frames(150)
+    sim.run_frames(300)
     k = ord(letter) - ord("a") + 1
     m.dac_log = []
     m.keys_down = {(k // 8, k % 8)}
@@ -273,7 +273,7 @@ def music_player_checks():
     with open(os.path.join(BUILD, "SPUTM.BIN"), "rb") as f:
         _segs, exec_addr = sim.loadm(f.read())
     sim.start(exec_addr)
-    sim.run_frames(150)
+    sim.run_frames(300)
     init = bytes(v for _t, v in m.ssc_log)
     check(m.ssc_resets == 1 and init == bytes([0xAF, 7, 0xFF, 8, 0, 9, 0, 10, 0]),
           f"cartridge reset, direct sound-chip mode, all silent ({init.hex(' ')})")
@@ -338,7 +338,7 @@ def fm_player_checks():
     with open(os.path.join(BUILD, "SPUTM.BIN"), "rb") as f:
         _segs, exec_addr = sim.loadm(f.read())
     sim.start(exec_addr)
-    sim.run_frames(150)
+    sim.run_frames(300)
     check(m.read_byte(sym["_sound_music_device"]) == 2, "SuperSprite FM+ found")
     check(not m.ssc_log, "nothing sent to the Speech/Sound Cartridge's port")
     init = [(r, v) for _t, r, v, _g in m.fm_log]

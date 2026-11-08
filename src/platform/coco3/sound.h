@@ -26,8 +26,10 @@
 /* Music needs a cartridge: the SuperSprite FM+ (YM2413 FM, preferred when
  * present) or the Tandy Speech/Sound Cartridge (AY-3-8913). sound_init()
  * looks for the SuperSprite and otherwise resets the Speech/Sound
- * Cartridge into direct sound-chip mode. Without either, music ids are
- * silent; effects play either way. Both use $FF7C-$FF7E in their usual
+ * Cartridge into direct sound-chip mode. Without either, music ids that
+ * have a DAC version (the intros) play on the DAC, mixed in software,
+ * which takes most of the CPU while they play; the rest are silent.
+ * Effects play either way. Both use $FF7C-$FF7E in their usual
  * setting, so only one can be fitted at a time. */
 #define MUSIC_NONE  0
 #define MUSIC_SSC   1               /* Speech/Sound Cartridge, AY-3-8913 */
@@ -56,6 +58,8 @@ extern uint8_t sound_music_id;      /* music playing, SOUND_NONE when none */
 /* sound_asm.asm */
 extern uint8_t sound_state;         /* 0 idle, 1 playing, 2 finishing */
 extern uint8_t sound_voltab[];      /* 32 volumes x 64 levels */
+extern int8_t sound_mixtab[];       /* 32 volumes x 64 levels, signed, for mixing */
+extern uint8_t sound_clamptab[];    /* mix sum + 128 -> DAC byte */
 extern uint8_t sound_music_on;      /* 1 while a music stream runs */
 extern uint8_t sound_music_dev;     /* device of the running stream */
 extern uint8_t sound_mux;           /* 0 DAC to the speaker, 1 cartridge */
