@@ -14,7 +14,8 @@ Two subcommands:
        track and side) with a 2-byte JVC header that states the geometry.
        Side 0, tracks 0-34, carries a standard Disk BASIC file system so the
        files can be loaded with LOADM; the rest of the disk is left for the
-       engine's own raw-sector data.
+       engine's own raw-sector data. NAME.BAS files are stored as ASCII
+       BASIC programs (RUN"NAME"); everything else as ML binaries.
 
 The image layout is track-major: track 0 side 0, track 0 side 1, track 1
 side 0, and so on.
@@ -37,6 +38,7 @@ DIR_LAST_SECTOR = 11
 GRANULES = 68
 SECTORS_PER_GRANULE = 9
 
+FILE_TYPE_BASIC = 0
 FILE_TYPE_ML = 2
 
 
@@ -135,7 +137,7 @@ def split_name(name):
     return base.ljust(8).encode("ascii"), ext.ljust(3).encode("ascii")
 
 
-def add_decb_file(disk, name, payload, file_type=FILE_TYPE_ML):
+def add_decb_file(disk, name, payload, file_type=FILE_TYPE_ML, ascii_flag=0x00):
     fat = bytearray(disk.read_sector(DIR_TRACK, 0, FAT_SECTOR)[:GRANULES])
     free = [g for g in range(GRANULES) if fat[g] == 0xFF]
 
@@ -161,7 +163,7 @@ def add_decb_file(disk, name, payload, file_type=FILE_TYPE_ML):
 
     last_bytes = len(payload) - (sectors_needed - 1) * SECTOR_SIZE
     base, ext = split_name(name)
-    entry = base + ext + bytes([file_type, 0x00, chain[0]]) + struct.pack(">H", last_bytes)
+    entry = base + ext + bytes([file_type, ascii_flag, chain[0]]) + struct.pack(">H", last_bytes)
     entry += b"\x00" * (32 - len(entry))
 
     for s in range(DIR_FIRST_SECTOR, DIR_LAST_SECTOR + 1):
@@ -199,7 +201,11 @@ def cmd_dsk(args):
         if not path:
             raise ValueError(f"expected NAME.EXT=FILE, got {spec}")
         with open(path, "rb") as f:
-            add_decb_file(disk, name, f.read())
+            payload = f.read()
+        if name.upper().endswith(".BAS"):
+            add_decb_file(disk, name, payload, FILE_TYPE_BASIC, 0xFF)
+        else:
+            add_decb_file(disk, name, payload)
     with open(args.out, "wb") as f:
         f.write(disk.image())
     return 0
