@@ -56,6 +56,14 @@
 ;                                    sound.c before music_hw_start)
 ;   extern uint8_t sound_mux;        0 DAC to the speaker, 1 cartridge
 ;   extern uint8_t sound_voltab[];   32 x 64 volume table, filled by sound.c
+;   extern int8_t sound_mixtab[];    32 x 64: one voice's signed share of a mix
+;   extern uint8_t sound_clamptab[]; 256: mix sum (offset 128) -> DAC byte
+;
+; Music on the DAC (for CoCos with no music cartridge) is a script that
+; starts with MIX: four voices, each stepped through its own sample, are
+; added together in a buffer, then clamped into the ring. That takes most
+; of the CPU while it plays. Scripts may straddle blocks: each tick maps the
+; two blocks holding the next command into slots 5-6.
 ;
 ; This program is free software: you can redistribute it and/or modify
 ; it under the terms of the GNU General Public License as published by
@@ -81,7 +89,6 @@ MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
 VEC_FIRQ        EQU     $FEF4
 WIN             EQU     $A000           ; slots 5-6 while refilling
-SCRIPT_WIN      EQU     $C000           ; slot 6 while running a script
 SILENCE         EQU     $82
 TIMER_COUNT     EQU     598             ; 3,579,545 Hz / ~600 = 5,966 Hz
 FIRQ_TIMER      EQU     $20
@@ -101,6 +108,21 @@ OP_VOL          EQU     3
 OP_WAIT         EQU     4
 OP_STOP         EQU     5
 OP_JUMP         EQU     6
+OP_VOICE        EQU     7
+OP_MIX          EQU     8
+
+; one voice (four of them; voice 0 is the effect voice)
+V_ON            EQU     0
+V_BLK           EQU     1
+V_OFF           EQU     2
+V_LEN           EQU     4
+V_LOOP          EQU     6
+V_POS           EQU     8
+V_FRAC          EQU     10
+V_STEP          EQU     11
+V_VOL           EQU     13
+VSIZE           EQU     14
+NVOICES         EQU     4
 
         SECTION code
 
@@ -110,6 +132,8 @@ _sound_refill           EXPORT
 _sound_firq             EXPORT
 _sound_state            EXPORT
 _sound_voltab           EXPORT
+_sound_mixtab           EXPORT
+_sound_clamptab         EXPORT
 _music_hw_start         EXPORT
 _music_hw_stop          EXPORT
 _sound_music_on         EXPORT
@@ -174,7 +198,10 @@ _sound_hw_start
         STD     pc_off
         CLR     wait_cnt
         CLR     scr_done
-        CLR     v_on
+        LBSR    all_off
+        CLR     mix_mode
+        LDX     #voices
+        STX     cur_voice
         CLR     v_frac
         LDD     #UNIT
         STD     v_step
@@ -297,7 +324,8 @@ effect_off
         LDA     #SILENCE
         STA     DAC
         CLR     _sound_state
-        CLR     v_on
+        LBSR    all_off
+        CLR     mix_mode
         LDA     _sound_music_on
         BEQ     eo_out
         LBSR    mux_cart
@@ -321,9 +349,9 @@ _sound_refill
 refill_run
         LBSR    tick
         LBSR    fill
-        LDA     scr_done                ; script over and voice silent:
+        LDA     scr_done                ; script over and voices silent:
         BEQ     refill_music            ; let the ring drain
-        LDA     v_on
+        LBSR    any_on
         BNE     refill_music
         LDA     #2
         STA     _sound_state
@@ -345,16 +373,14 @@ tick
         STA     wait_cnt
         LBNE    tick_rts
 tick_run
+        LDA     MMU_SLOT5
+        ANDA    #$3F
+        PSHS    A
         LDA     MMU_SLOT6
         ANDA    #$3F
         PSHS    A
-        LDA     scr_blk
-        STA     MMU_SLOT6
-        LDD     scr_off
-        ADDD    #SCRIPT_WIN
-        STD     scr_base
-        ADDD    pc_off
-        TFR     D,X
+        LDY     cur_voice
+        LBSR    seek
 op_next
         LDA     ,X+
         BEQ     op_end
@@ -365,15 +391,23 @@ op_next
         CMPA    #OP_VOL
         BEQ     op_vol
         CMPA    #OP_WAIT
-        BEQ     op_wait
+        LBEQ    op_wait
         CMPA    #OP_STOP
         BEQ     op_stop
         CMPA    #OP_JUMP
         BEQ     op_jump
+        CMPA    #OP_VOICE
+        BEQ     op_voice
+        CMPA    #OP_MIX
+        BEQ     op_mix
 op_end                                  ; END (or anything unknown)
         LDA     #1
         STA     scr_done
-        LDD     v_loop                  ; a looping voice stops now
+        LDA     mix_mode                ; music: everything stops
+        BEQ     oe_fx
+        LBSR    all_off
+        BRA     op_done
+oe_fx   LDD     v_loop                  ; effect: a looping voice stops now
         CMPD    #NO_LOOP
         BEQ     op_done
         CLR     v_on
@@ -383,46 +417,115 @@ op_play
         PSHS    X
         LDX     ,X
         LBSR    bank_addr
-        STA     v_blk
-        STX     v_off
+        STA     V_BLK,Y
+        STX     V_OFF,Y
         PULS    X
         LEAX    2,X
         LDD     ,X++
-        STD     v_len
+        STD     V_LEN,Y
         LDD     ,X++
-        STD     v_loop
-        CLR     v_pos
-        CLR     v_pos+1
-        CLR     v_frac
+        STD     V_LOOP,Y
+        CLR     V_POS,Y
+        CLR     V_POS+1,Y
+        CLR     V_FRAC,Y
         LDA     #1
-        STA     v_on
-        BRA     op_next
+        STA     V_ON,Y
+        LBRA    op_next
 op_rate
         LDD     ,X++
-        STD     v_step
-        BRA     op_next
+        STD     V_STEP,Y
+        LBRA    op_next
 op_vol
         LDA     ,X+
-        STA     v_vol
-        BRA     op_next
+        STA     V_VOL,Y
+        LBRA    op_next
 op_stop
-        CLR     v_on
-        BRA     op_next
+        CLR     V_ON,Y
+        LBRA    op_next
 op_jump
         LDD     ,X
-        ADDD    scr_base
-        TFR     D,X
-        BRA     op_next
+        STD     pc_off
+        LBSR    seek
+        LBRA    op_next
+op_voice
+        LDB     ,X+
+        LDA     #VSIZE
+        MUL
+        ADDD    #voices
+        TFR     D,Y
+        STY     cur_voice
+        LBRA    op_next
+op_mix
+        LDA     #1
+        STA     mix_mode
+        LBRA    op_next
 op_wait
         LDA     ,X+
         STA     wait_cnt
-op_done
+op_done                                 ; pc_off = where X points, from the script start
         TFR     X,D
-        SUBD    scr_base
+        SUBD    #WIN
+        PSHS    D
+        LDA     win_blk
+        SUBA    scr_blk
+        ASLA
+        ASLA
+        ASLA
+        ASLA
+        ASLA                            ; blocks * $2000, high byte
+        ADDA    ,S
+        STA     ,S
+        PULS    D
+        SUBD    scr_off
         STD     pc_off
         PULS    A
         STA     MMU_SLOT6
+        PULS    A
+        STA     MMU_SLOT5
 tick_rts
+        RTS
+
+; seek: map the two blocks holding script offset pc_off into slots 5-6 and
+; point X at it.
+seek
+        LDD     scr_off
+        ADDD    pc_off
+        PSHS    CC                      ; carry: 8 blocks further on
+        PSHS    D
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    scr_blk
+        PULS    X
+        PULS    CC
+        BCC     sk1
+        ADDA    #8
+sk1     STA     win_blk
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        TFR     X,D
+        ANDA    #$1F
+        ADDD    #WIN
+        TFR     D,X
+        RTS
+
+; any_on: A = non-zero if any voice is playing (flags set).
+any_on
+        LDA     voices+V_ON
+        ORA     voices+VSIZE+V_ON
+        ORA     voices+2*VSIZE+V_ON
+        ORA     voices+3*VSIZE+V_ON
+        RTS
+
+; all_off: silence every voice.
+all_off
+        CLR     voices+V_ON
+        CLR     voices+VSIZE+V_ON
+        CLR     voices+2*VSIZE+V_ON
+        CLR     voices+3*VSIZE+V_ON
         RTS
 
 ; ---- fill: voice -> ring ----------------------------------------------------
@@ -438,11 +541,17 @@ fill
         STA     saved6
         LDA     #REFILL_MAX
         STA     quota
+        LDA     mix_mode
+        LBNE    mix_fill
 fill_loop
         LDA     quota
         LBEQ    fill_done
         LDA     v_on
-        LBEQ    fill_done
+        BNE     fl_on
+        LDA     scr_done                ; voice stopped but the script runs:
+        LBNE    fill_done               ; fill the gap with silence
+        LBRA    fill_rest
+fl_on
         ; n = min(room, quota, bytes to the end of the ring)
         LDA     rd_s
         SUBA    wr_s
@@ -607,8 +716,147 @@ s_done
         TFR     Y,D
         SUBD    run_ptr                 ; bytes made this run
         STB     run
-        BSR     ring_advance
+        LBSR    ring_advance
         LBRA    fill_loop
+
+
+; ---- mix_fill: four voices added together (music on the DAC) ---------------
+mix_fill
+        LDA     quota
+        LBEQ    fill_done
+        LBSR    any_on                  ; nothing playing: rests are filled
+        BNE     mf0                     ; with silence until the script ends,
+        LDA     scr_done                ; so note timing doesn't drift
+        LBNE    fill_done
+mf0
+        LDA     rd_s                    ; n = min(room, quota, ring end)
+        SUBA    wr_s
+        DECA
+        LBEQ    fill_done
+        CMPA    quota
+        BLS     mf1
+        LDA     quota
+mf1     STA     run
+        LDB     wr_s
+        EORB    #$80
+        STB     ring_i
+        NEGB
+        BEQ     mf2
+        CMPB    run
+        BHS     mf2
+        STB     run
+mf2     LDX     #mixbuf                 ; empty the mix
+        LDB     run
+mf_clr  CLR     ,X+
+        DECB
+        BNE     mf_clr
+        LDY     #voices
+mf_v    LDA     V_ON,Y
+        BEQ     mf_vn
+        PSHS    Y
+        BSR     mix_voice
+        PULS    Y
+mf_vn   LEAY    VSIZE,Y
+        CMPY    #voices+NVOICES*VSIZE
+        BNE     mf_v
+        LDX     #mixbuf                 ; clamp into the ring
+        LDB     ring_i
+        CLRA
+        LDU     #ring
+        LEAU    D,U
+        LDY     #_sound_clamptab+128
+        LDA     run
+        STA     mcount
+mf_k    LDB     ,X+
+        LDB     B,Y
+        STB     ,U+
+        DEC     mcount
+        BNE     mf_k
+        LBSR    ring_advance
+        LBRA    mix_fill
+
+; mix_voice: add `run` samples of voice Y into mixbuf. The voice's sample
+; lies in the two blocks from its start (slots 5-6). Patches its own
+; immediates like the synth loop.
+mix_voice
+        STY     mv_ptr
+        LDA     V_BLK,Y
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDD     V_OFF,Y
+        ADDD    #WIN
+        STD     s_base
+        ADDD    V_LEN,Y
+        STD     x_end+1
+        LDD     V_LEN,Y
+        SUBD    V_LOOP,Y
+        STD     s_looplen
+        LDD     V_STEP,Y
+        STB     x_add+1
+        STA     x_int+1
+        LDB     run
+        CLRA
+        ADDD    #mixbuf
+        STD     x_yend+2
+        LDB     V_VOL,Y
+        CLRA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA                            ; vol * 64
+        ADDD    #_sound_mixtab
+        TFR     D,U
+        LDD     s_base
+        ADDD    V_POS,Y
+        TFR     D,X
+        LDA     V_FRAC,Y
+        LDY     #mixbuf
+x_loop  LDB     ,X
+        LSRB
+        LSRB
+        LDB     B,U
+        ADDB    ,Y
+        STB     ,Y+
+x_add   ADDA    #$00
+x_int   LDB     #$00
+        ADCB    #0
+        ABX
+x_end   CMPX    #$0000
+        BHS     x_wrap
+x_next
+x_yend  CMPY    #$0000
+        BNE     x_loop
+        BRA     x_done
+x_wrap  PSHS    A
+        PSHS    Y
+        LDY     mv_ptr
+        LDD     V_LOOP,Y
+        CMPD    #NO_LOOP
+        BEQ     x_stop
+        TFR     X,D
+        SUBD    s_looplen
+        TFR     D,X
+        PULS    Y
+        PULS    A
+        BRA     x_next
+x_stop  CLR     V_ON,Y                  ; one-shot sample over
+        PULS    Y
+        PULS    A
+x_done  LDY     mv_ptr
+        STA     V_FRAC,Y
+        TFR     X,D
+        SUBD    s_base
+        STD     V_POS,Y
+        RTS
 
 fill_done
         LDA     saved5
@@ -616,6 +864,36 @@ fill_done
         LDA     saved6
         STA     MMU_SLOT6
         RTS
+
+; fill_rest: silence into the ring (a gap in a running script).
+fill_rest
+        LDA     rd_s
+        SUBA    wr_s
+        DECA
+        LBEQ    fill_done
+        CMPA    quota
+        BLS     fr1
+        LDA     quota
+fr1     STA     run
+        LDB     wr_s
+        EORB    #$80
+        NEGB
+        BEQ     fr2
+        CMPB    run
+        BHS     fr2
+        STB     run
+fr2     LDB     wr_s
+        EORB    #$80
+        CLRA
+        LDX     #ring
+        LEAX    D,X
+        LDA     #SILENCE
+        LDB     run
+fr3     STA     ,X+
+        DECB
+        BNE     fr3
+        BSR     ring_advance
+        LBRA    fill_loop
 
 ; ring_advance: `run` bytes were written: move wr_s on, use up quota.
 ring_advance
@@ -866,19 +1144,24 @@ wr_s            RMB     1
 bank_blk        RMB     1
 scr_blk         RMB     1
 scr_off         RMB     2
-scr_base        RMB     2
 pc_off          RMB     2
 wait_cnt        RMB     1
 scr_done        RMB     1
-v_on            RMB     1
-v_blk           RMB     1
-v_off           RMB     2
-v_len           RMB     2
-v_loop          RMB     2
-v_pos           RMB     2
-v_frac          RMB     1
-v_step          RMB     2
-v_vol           RMB     1
+voices          RMB     NVOICES*VSIZE
+v_on            EQU     voices+V_ON
+v_blk           EQU     voices+V_BLK
+v_off           EQU     voices+V_OFF
+v_len           EQU     voices+V_LEN
+v_loop          EQU     voices+V_LOOP
+v_pos           EQU     voices+V_POS
+v_frac          EQU     voices+V_FRAC
+v_step          EQU     voices+V_STEP
+v_vol           EQU     voices+V_VOL
+cur_voice       RMB     2
+mix_mode        RMB     1
+win_blk         RMB     1
+mv_ptr          RMB     2
+mcount          RMB     1
 quota           RMB     1
 run             RMB     1
 ring_i          RMB     1
@@ -889,6 +1172,9 @@ saved5          RMB     1
 saved6          RMB     1
 ring            RMB     256
 _sound_voltab   RMB     2048
+_sound_mixtab   RMB     2048
+_sound_clamptab RMB     256
+mixbuf          RMB     REFILL_MAX
 timer_on        RMB     1
 _sound_music_on RMB     1
 _sound_music_dev RMB    1

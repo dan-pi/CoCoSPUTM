@@ -120,8 +120,9 @@ M9_DISK_BYTES = 140000
 
 m9: $(M9G)/disks.stamp
 
+# up to $7800: the sound tables are large; Disk BASIC's stack sits near $7F00
 $(M9)/SPUTM.BIN: $(M9_OBJS)
-	$(CMOC) --coco -i --intdir=$(M9) --org=4000 --limit=7000 -o $@ $^
+	$(CMOC) --coco -i --intdir=$(M9) --org=4000 --limit=7800 -o $@ $^
 
 $(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract --keep-sounds"; exit 1; }
