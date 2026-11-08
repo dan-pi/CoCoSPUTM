@@ -119,6 +119,13 @@ class Machine:
         self.timer_count = 0
         self.timer_fast = False            # INIT1 bit 5: 279 ns clock
         self.dac_log = None                # list of (cycle, value, audible) when enabled
+        # Speech/Sound Cartridge at $FF7D/$FF7E: a byte written to $FF7E
+        # keeps it busy (status bit 7 clear) for ssc_busy_cycles
+        self.ssc_present = True
+        self.ssc_busy_cycles = 470         # about what MAME's emulation shows
+        self.ssc_busy_until = 0
+        self.ssc_log = []                  # (cycle, byte) written to $FF7E
+        self.ssc_resets = 0
         self.now = 0                       # CPU cycle count, kept by Sim
 
     # address translation
@@ -150,6 +157,8 @@ class Machine:
                 return self.read_pia0_a()
             if addr in (0xFF20, 0xFF22):
                 return 0xFF
+            if addr == 0xFF7E and self.ssc_present:
+                return 0x7F if self.now < self.ssc_busy_until else 0xFF
             return self.io[addr - 0xFF00]
         return self.ram[self.phys(addr)]
 
@@ -176,6 +185,11 @@ class Machine:
                 audible = bool(self.io[0x23] & 0x08) and not (self.io[0x01] & 0x08) \
                     and not (self.io[0x03] & 0x08)
                 self.dac_log.append((self.now, value, audible))
+            elif addr == 0xFF7E and self.ssc_present:
+                self.ssc_log.append((self.now, value))
+                self.ssc_busy_until = self.now + self.ssc_busy_cycles
+            elif addr == 0xFF7D and self.ssc_present and value & 1:
+                self.ssc_resets += 1
             elif 0xFFA0 <= addr <= 0xFFA7:
                 self.mmu[addr - 0xFFA0] = value & 0x3F
             elif 0xFFB0 <= addr <= 0xFFBF:

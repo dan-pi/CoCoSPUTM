@@ -8,8 +8,9 @@
 ;
 ; The DAC and the axis-select lines are shared with sound output, so while
 ; reading this routine masks FIRQ (no sample may land mid-read), mutes the
-; sound output, and afterwards selects the DAC as sound source again
-; ($FF01/$FF03 bit 3 = 0), writes silence and restores the mute state.
+; sound output, and afterwards puts the sound source back (the DAC, or the
+; cartridge while music plays: sound_mux), writes silence and restores the
+; mute state.
 ;
 ; This program is free software: you can redistribute it and/or modify
 ; it under the terms of the GNU General Public License as published by
@@ -24,6 +25,7 @@ PIA1_CB EQU     $FF23
 
         SECTION code
 _input_read_axis        EXPORT
+_sound_mux              EXPORT
 
 ; Stack after PSHS CC and PSHS A: 0 saved PIA1_CB, 1 CC, 2-3 return,
 ; 4-5 argument (vertical in the low byte, 5).
@@ -62,9 +64,15 @@ axis_next
         BNE     axis_loop
         LSRB                            ; 8-bit value -> 0-63
         LSRB
-        LDA     PIA0_CA                 ; sound source back to the DAC
+        LDA     PIA0_CA                 ; sound source back: select 1 low,
         ANDA    #$F7
         STA     PIA0_CA
+        LDA     PIA0_CB                 ; select 2 high for the cartridge
+        ANDA    #$F7
+        TST     _sound_mux
+        BEQ     src_dac
+        ORA     #$08
+src_dac STA     PIA0_CB
         LDA     #$82                    ; silence until the next sample
         STA     DAC
         PULS    A
@@ -75,4 +83,5 @@ axis_next
 
         SECTION bss
 step    RMB     1
+_sound_mux      RMB     1               ; 0 DAC, 1 cartridge (set by sound_asm)
         ENDSECTION

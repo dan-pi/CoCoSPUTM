@@ -1,10 +1,11 @@
 /* SPUTM-CoCo - milestone M9 test program: the game's sound effects on the DAC
  *
  * A grid of all 120 SCUMM sound ids, 12 across and 10 down. Blue cells have
- * an effect on this demo disk, grey ones don't (they are on another disk of
- * the set, music, or unused). Point with the cursor (arrow keys,
+ * an effect on this demo disk, green ones a music track (played on the
+ * Speech/Sound Cartridge), grey ones nothing (on another disk of the set,
+ * or unused). Point with the cursor (arrow keys,
  * joystick or mouse) and press the button or CLEAR to play; the cell turns
- * white while it plays. A-Z play the first 26 available effects. BREAK
+ * white while an effect plays, yellow while music plays. A-Z play the first 26 available effects. BREAK
  * stops the sound.
  *
  * The sound bank (tools/coco3/gamesound.py) is copied into blocks from
@@ -34,6 +35,7 @@ uint8_t m9_last_played;
 uint8_t m9_num_available;
 static uint8_t available[120];
 static uint8_t shown_playing = SOUND_NONE;
+static uint8_t shown_music = SOUND_NONE;
 
 static void frame_hook(void)
 {
@@ -50,7 +52,7 @@ static void draw_cell(uint8_t id, uint8_t colour)
 
 static uint8_t cell_colour(uint8_t id)
 {
-  return available[id] ? 1 : 8;     /* blue / dark grey */
+  return available[id] == 2 ? 2 : available[id] ? 1 : 8;   /* green / blue / dark grey */
 }
 
 static uint8_t cell_at(uint16_t x, uint8_t y)
@@ -89,8 +91,8 @@ int main(void)
   m9_bank_ok = sound_init(BLK_SOUND_DEMO);
   m9_num_available = 0;
   for (id = 0; id < 120; ++id) {
-    available[id] = m9_bank_ok ? sound_available(id) : 0;
-    m9_num_available += available[id];
+    available[id] = m9_bank_ok && sound_available(id) ? 1 + sound_is_music(id) : 0;
+    m9_num_available += available[id] != 0;
     draw_cell(id, cell_colour(id));
   }
   /* red bar at the top if the bank is missing */
@@ -137,6 +139,16 @@ int main(void)
         draw_cell(id, 15);
       }
       shown_playing = id;
+    }
+    id = sound_music_on ? sound_music_id : SOUND_NONE;
+    if (id != shown_music) {
+      if (shown_music != SOUND_NONE) {
+        draw_cell(shown_music, cell_colour(shown_music));
+      }
+      if (id != SOUND_NONE) {
+        draw_cell(id, 14);
+      }
+      shown_music = id;
     }
 
     cursor_draw(BLK_SCREEN_A, input_cursor_x, input_cursor_y, cursor_cycle_colour());

@@ -5,7 +5,7 @@ Until the engine has its own disk loader (M3), test programs that need
 large data use this. The data is split into chunks of up to 18,368 bytes,
 so each chunk file fills exactly eight 2,304-byte granules. Each chunk file
 (SNDn.BIN) is a Disk BASIC ML binary holding the chunk at $3000 plus a few
-bytes of code at $7F00 that copy it to its place in physical memory through
+bytes of code at $7800 that copy it to its place in physical memory through
 slot 4, block by block, and return to BASIC. A BASIC program LOADMs and
 EXECs each chunk in turn, then loads and runs the main program.
 
@@ -23,8 +23,9 @@ import sys
 
 CHUNK = 8 * 2304 - 64          # one chunk file = 8 granules
 LOAD_ADDR = 0x3000
-COPIER_ADDR = 0x7F00
+COPIER_ADDR = 0x7800          # below Disk BASIC's stack (about $7F00 and down)
 DISK_BASIC_BLOCK = 0x38         # first block Disk BASIC's own memory uses
+assert LOAD_ADDR + CHUNK <= COPIER_ADDR
 
 COPIER = """\
         ORG     ${load:04X}
