@@ -1,0 +1,141 @@
+/* SPUTM-CoCo - CoCo 3 platform layer
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+#include "platform.h"
+#include "palette.h"
+#include <cmoc.h>
+
+volatile uint8_t jiffies;
+
+static const uint8_t room_palette[16] = {
+  PAL_RGB_BLACK,       PAL_RGB_BLUE,         PAL_RGB_GREEN,       PAL_RGB_CYAN,
+  PAL_RGB_RED,         PAL_RGB_MAGENTA,      PAL_RGB_BROWN,       PAL_RGB_LIGHT_GREY,
+  PAL_RGB_DARK_GREY,   PAL_RGB_LIGHT_BLUE,   PAL_RGB_LIGHT_GREEN, PAL_RGB_LIGHT_CYAN,
+  PAL_RGB_LIGHT_RED,   PAL_RGB_LIGHT_MAGENTA, PAL_RGB_YELLOW,     PAL_RGB_WHITE
+};
+
+void platform_init(void)
+{
+  asm { orcc #$50 }          /* mask IRQ and FIRQ */
+
+  SAM_FAST = 0;
+  SAM_ALLRAM = 0;
+
+  /* Disk BASIC switches the drive motor off from its own IRQ a few seconds
+   * after a load. That IRQ is about to be replaced, so do it now. */
+  FDC_DRVSEL = 0x00;
+
+  /* Silence every PIA interrupt source; reading the data port clears the
+   * pending flag. */
+  PIA0_CA &= ~PIA_C_IRQ_EN;
+  PIA0_CB &= ~PIA_C_IRQ_EN;
+  PIA1_CA &= ~PIA_C_IRQ_EN;
+  PIA1_CB &= ~PIA_C_IRQ_EN;
+  (void)PIA0_DA; (void)PIA0_DB; (void)PIA1_DA; (void)PIA1_DB;
+
+  /* Task 0 = Disk BASIC's map. Writing the slot we are running from with
+   * its current value is harmless. */
+  mmu_map(0, BLK_BOOT_SLOT0);
+  mmu_map(1, BLK_BOOT_SLOT1);
+  mmu_map(2, BLK_BOOT_SLOT2);
+  mmu_map(3, BLK_BOOT_SLOT3);
+  mmu_map(4, BLK_BOOT_SLOT4);
+  mmu_map(5, BLK_BOOT_SLOT5);
+  mmu_map(6, BLK_BOOT_SLOT6);
+  mmu_map(7, BLK_BOOT_SLOT7);
+
+  GIME_INIT0   = INIT0_MMUEN | INIT0_MC3 | INIT0_MC2;
+  GIME_INIT1   = 0x00;       /* task 0, slow timer source */
+  GIME_IRQENR  = 0x00;
+  GIME_FIRQENR = 0x00;
+  (void)GIME_IRQENR;         /* ack anything pending */
+  (void)GIME_FIRQENR;
+}
+
+interrupt void platform_irq(void)
+{
+  if (GIME_IRQENR & GIME_IRQ_VBORD) {  /* reading also acknowledges */
+    ++jiffies;
+  }
+}
+
+void platform_start_timer(void)
+{
+  uint8_t *vec = (uint8_t *)VEC_IRQ;
+  vec[0] = 0x7E;                           /* JMP extended */
+  *(void **)(vec + 1) = (void *)platform_irq;
+
+  GIME_INIT0 |= INIT0_IEN;
+  GIME_IRQENR = GIME_IRQ_VBORD;
+  (void)GIME_IRQENR;
+  asm { andcc #$EF }                       /* unmask IRQ */
+}
+
+void platform_wait_vsync(void)
+{
+  uint8_t start = jiffies;
+  while (jiffies == start) {
+  }
+}
+
+void mmu_copy_block(uint8_t dst_block, uint8_t src_block)
+{
+  uint8_t save_work = GIME_MMU(SLOT_WORK);
+  uint8_t save_data = GIME_MMU(SLOT_DATA_LO);
+  mmu_map(SLOT_WORK, dst_block);
+  mmu_map(SLOT_DATA_LO, src_block);
+  memcpy((void *)WORK_WINDOW_ADDR, (void *)DATA_WINDOW_ADDR, 0x2000);
+  mmu_map(SLOT_WORK, save_work);
+  mmu_map(SLOT_DATA_LO, save_data);
+}
+
+void mmu_fill_block(uint8_t block, uint8_t value)
+{
+  uint8_t save_work = GIME_MMU(SLOT_WORK);
+  mmu_map(SLOT_WORK, block);
+  memset((void *)WORK_WINDOW_ADDR, value, 0x2000);
+  mmu_map(SLOT_WORK, save_work);
+}
+
+void video_init(uint8_t screen_block)
+{
+  uint8_t i;
+  uint16_t addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
+
+  for (i = 0; i < 16; ++i) {
+    GIME_PALETTE(i) = room_palette[i];
+  }
+  GIME_VMODE   = VMODE_GRAPHICS;
+  GIME_VRES    = VRES_320x200x16;
+  GIME_BORDER  = PAL_RGB_BLACK;
+  GIME_VSCROLL = 0;
+  GIME_HOFF    = 0;
+  GIME_VOFF_HI = (uint8_t)(addr8 >> 8);
+  GIME_VOFF_LO = (uint8_t)addr8;
+}
+
+uint8_t *video_row(uint8_t screen_block, uint16_t y)
+{
+  uint16_t off = y * SCREEN_BYTES_PER_ROW;
+  uint8_t block = screen_block + (uint8_t)(off >> 13);
+  mmu_map(SLOT_DATA_LO, block);
+  mmu_map(SLOT_DATA_HI, block + 1);
+  return (uint8_t *)(DATA_WINDOW_ADDR + (off & 0x1FFF));
+}
+
+void video_fill_rect(uint8_t screen_block, uint16_t x, uint16_t y,
+                     uint16_t w, uint16_t h, uint8_t colour)
+{
+  uint8_t byte = (uint8_t)((colour << 4) | (colour & 0x0F));
+  uint16_t bx = x >> 1;
+  uint16_t bw = w >> 1;
+  while (h--) {
+    memset(video_row(screen_block, y) + bx, byte, bw);
+    ++y;
+  }
+}

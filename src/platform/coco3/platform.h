@@ -1,0 +1,55 @@
+/* SPUTM-CoCo - CoCo 3 platform layer
+ *
+ * Machine setup, MMU helpers, vsync timer and raw video access. This is the
+ * CoCo 3 replacement for MEGASPUTM's init.c, map.s and irq.c.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+#ifndef SPUTM_PLATFORM_H
+#define SPUTM_PLATFORM_H
+
+#include "stdint.h"
+#include "gime.h"
+#include "memmap.h"
+
+/* Counter bumped by the 60 Hz vertical border interrupt. */
+extern volatile uint8_t jiffies;
+
+/* Take over the machine: interrupts off, 1.79 MHz, all-RAM, GIME in CoCo 3
+ * mode with the MMU on and task 0 equal to Disk BASIC's map. */
+void platform_init(void);
+
+/* Install the vsync handler and enable the GIME vertical border IRQ. */
+void platform_start_timer(void);
+
+/* Busy-wait until the next vsync interrupt. */
+void platform_wait_vsync(void);
+
+/* Map a physical block into a CPU slot. */
+#define mmu_map(slot, block) (GIME_MMU(slot) = (uint8_t)(block))
+
+/* Copy one 8K physical block to another, using the work and data windows. */
+void mmu_copy_block(uint8_t dst_block, uint8_t src_block);
+
+/* Fill one 8K physical block with a byte value. */
+void mmu_fill_block(uint8_t block, uint8_t value);
+
+/* ---- Video ---------------------------------------------------------- */
+
+/* Set 320x200x16, load the room palette, show the screen starting at block. */
+void video_init(uint8_t screen_block);
+
+/* Map the screen row into the data window and return a pointer to it.
+ * Slots 4 and 5 are both mapped, so a whole row is always addressable even
+ * when it crosses an 8K block boundary. */
+uint8_t *video_row(uint8_t screen_block, uint16_t y);
+
+/* Fill a rectangle; x and w are in pixels and must be even. */
+void video_fill_rect(uint8_t screen_block, uint16_t x, uint16_t y,
+                     uint16_t w, uint16_t h, uint8_t colour);
+
+#endif

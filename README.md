@@ -1,3 +1,31 @@
+# SPUTM-CoCo - Graphic Adventure Engine for the Tandy Color Computer 3
+
+SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo to the Tandy Color Computer 3 with 512K RAM. It is a snapshot of upstream's main branch, imported here in commit f9e1694 (upstream main was at 12e1ad5 from 27 September 2026 at the time), and diverges from there. The goal is to play the English Amiga version of Zak McKracken from 40-track double-sided floppy disk images, using the player's own original disks.
+
+**Status:** milestone M0 (toolchain and platform smoke test). The game does not run yet.
+
+### Building (CoCo 3)
+
+Needs [CMOC](http://perso.b2b2c.ca/~sarrazip/dev/cmoc.html), [lwtools](https://www.lwtools.ca/) and Python 3.
+
+    make -f Makefile.coco3          # builds build/coco3/m0/M0.DSK
+    make -f Makefile.coco3 test     # runs it in the headless harness (pip install MC6809 Pillow)
+
+On a 512K CoCo 3 or an emulator, mount `M0.DSK` and type `LOADM"SPUTM":EXEC`. You should see 16 colour bars, a white-framed box with all 16 palette colours drawn by a banked code module, and a yellow marker sliding along the bottom, driven by the 60 Hz vsync interrupt.
+
+The disk images are JVC format with a 2-byte header (18 sectors per track, 2 sides). Side 0 carries a normal Disk BASIC file system.
+
+### Layout
+
+- `src/platform/coco3/` - CoCo 3 platform layer (GIME, MMU, vsync timer, video) and the module link script
+- `src/platform/coco3/m0/` - M0 test program and banked test module
+- `tools/coco3/` - disk image builder, map-to-symbols converter, headless CoCo 3 test harness
+- `tests/coco3/` - automated checks run by `make -f Makefile.coco3 test`
+
+The original MEGA65 sources, build files and documentation below are kept for reference while the port is in progress.
+
+---
+
 # MEGASPUTM - Graphic Adventure Engine for the MEGA65
 
 MEGASPUTM is a re-implementation of the SPUTM interpreter for the MEGA65, similar to what you might know from ScummVM. The current engine version was developed and tested to support the original Amiga game files of Zak McKracken (English or German version). It also supports playing with C64 SID sounds if the D64 image files of the original English C64 version are provided.
