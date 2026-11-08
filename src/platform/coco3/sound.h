@@ -23,6 +23,10 @@
 
 #define SOUND_NONE 0xFF
 
+/* Music needs the Tandy Speech/Sound Cartridge (AY-3-8913). sound_init()
+ * resets it and puts it in direct sound-chip mode. Without the cartridge
+ * music ids are silent; effects play either way. */
+
 /* Returns 0 if the bank header is not valid. Builds the volume table, so
  * call it once before playing anything. */
 uint8_t sound_init(uint8_t bank_block);
@@ -32,15 +36,23 @@ void sound_stop(uint8_t id);
 void sound_stop_all(void);
 uint8_t sound_is_playing(uint8_t id);
 
-/* 1 if the bank holds an effect for this id. */
+/* 1 if the bank holds an effect or a music track for this id. */
 uint8_t sound_available(uint8_t id);
 
-extern uint8_t sound_current_id;    /* SOUND_NONE when silent */
+/* 1 if the id is a music track (played on the cartridge). */
+uint8_t sound_is_music(uint8_t id);
+
+extern uint8_t sound_current_id;    /* effect playing, SOUND_NONE when silent */
+extern uint8_t sound_music_id;      /* music playing, SOUND_NONE when none */
 
 /* sound_asm.asm */
 extern uint8_t sound_state;         /* 0 idle, 1 playing, 2 finishing */
 extern uint8_t sound_voltab[];      /* 32 volumes x 64 levels */
+extern uint8_t sound_music_on;      /* 1 while a music stream runs */
+extern uint8_t sound_mux;           /* 0 DAC to the speaker, 1 cartridge */
 void sound_hw_start(uint8_t bank_block, uint8_t script_hi, uint16_t script_lo);
+void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);
+void music_hw_stop(void);
 void sound_hw_stop(void);
 void sound_refill(void);
 

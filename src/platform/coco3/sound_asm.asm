@@ -1,8 +1,17 @@
-; SPUTM-CoCo - sound effects on the 6-bit DAC: one voice run by a script
+; SPUTM-CoCo - sound: effects on the 6-bit DAC (one voice run by a script)
+; and music on the Speech/Sound Cartridge's AY-3-8913
 ;
-; Output: the GIME timer raises FIRQ at the sample rate; the FIRQ handler
-; writes the next byte of a 256-byte ring buffer to the DAC at $FF20, or
-; silence when the ring is empty. It never touches the MMU.
+; Output: the GIME timer raises FIRQ at the sample rate (5,966 Hz). While an
+; effect plays, the FIRQ handler writes the next byte of a 256-byte ring
+; buffer to the DAC at $FF20, or silence when the ring is empty. While music
+; plays, it also feeds the cartridge: one byte from a 128-byte queue at a
+; time, once the cartridge has reported ready ($FF7E bit 7) for SSC_SETTLE
+; interrupts in a row, so the CPU never waits on it. It never touches the
+; MMU. The timer runs while either is busy.
+;
+; The CoCo's sound switch passes one source to the speaker: the DAC while an
+; effect plays, the cartridge otherwise when music is on (sound_mux, which
+; the joystick routine restores after a read).
 ;
 ; The 60 Hz IRQ calls sound_refill, which
 ;   1. runs the sound's script for this tick (tools/coco3/gamesound.py
@@ -11,7 +20,9 @@
 ;   2. fills the ring from the voice. A voice at rate 1.00 and full volume
 ;      is copied straight from the sample; anything else goes through the
 ;      synth loop, which steps through the sample in 8.8 fixed point and
-;      looks each byte up in a volume table.
+;      looks each byte up in a volume table;
+;   3. runs the music stream for this tick (tools/coco3/aymusic.py describes
+;      it), queueing AY register writes for the cartridge.
 ;
 ; Samples are reached through slots 5 and 6 ($A000-$DFFF), borrowed for
 ; the length of the refill and put back afterwards. The copy path maps the
@@ -33,7 +44,11 @@
 ;   void sound_hw_start(uint8_t bank_block, uint8_t script_hi, uint16_t script_lo);
 ;   void sound_hw_stop(void);
 ;   void sound_refill(void);         from the 60 Hz interrupt
+;   void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);
+;   void music_hw_stop(void);
 ;   extern uint8_t sound_state;      0 idle, 1 playing, 2 draining the ring
+;   extern uint8_t sound_music_on;   1 while a music stream runs
+;   extern uint8_t sound_mux;        0 DAC to the speaker, 1 cartridge
 ;   extern uint8_t sound_voltab[];   32 x 64 volume table, filled by sound.c
 ;
 ; This program is free software: you can redistribute it and/or modify
@@ -42,7 +57,11 @@
 ; (at your option) any later version.
 
 DAC             EQU     $FF20
+PIA0_CA         EQU     $FF01
+PIA0_CB         EQU     $FF03
 PIA1_CB         EQU     $FF23
+SSC_PORT        EQU     $FF7E
+SSC_SETTLE      EQU     2               ; ready this many interrupts before a byte
 GIME_INIT0      EQU     $FF90
 GIME_INIT1      EQU     $FF91
 GIME_FIRQENR    EQU     $FF93
@@ -60,6 +79,10 @@ REFILL_MAX      EQU     160             ; bytes per refill (one frame needs ~100
 NO_LOOP         EQU     $FFFF
 UNIT            EQU     $0100
 FULL            EQU     31
+QMASK           EQU     $7F             ; cartridge queue: 128 bytes
+MUS_WIN         EQU     $C000           ; slot 6 while reading music
+MUS_END         EQU     $FF
+MUS_WAIT        EQU     $80
 
 OP_END          EQU     0
 OP_PLAY         EQU     1
@@ -77,12 +100,18 @@ _sound_refill           EXPORT
 _sound_firq             EXPORT
 _sound_state            EXPORT
 _sound_voltab           EXPORT
+_music_hw_start         EXPORT
+_music_hw_stop          EXPORT
+_sound_music_on         EXPORT
+_sound_mux              IMPORT
 _gime_init0     IMPORT
 
 ; ---- FIRQ: one sample -------------------------------------------------------
 _sound_firq
-        PSHS    B,X
+        PSHS    A,B,X
         LDB     GIME_FIRQENR            ; acknowledge
+        LDA     _sound_state
+        BEQ     firq_ssc                ; no effect: leave the DAC alone
         LDB     rd_s
         CMPB    wr_s
         BEQ     firq_empty              ; nothing queued: hold silence
@@ -90,12 +119,30 @@ _sound_firq
         LDB     B,X
         STB     DAC
         INC     rd_s
-        PULS    B,X
-        RTI
+        BRA     firq_ssc
 firq_empty
         LDB     #SILENCE
         STB     DAC
-        PULS    B,X
+firq_ssc
+        LDA     q_rd                    ; anything for the cartridge?
+        CMPA    q_wr
+        BEQ     firq_out
+        LDB     SSC_PORT
+        BPL     firq_busy               ; bit 7 clear: still busy
+        INC     ssc_ok
+        LDB     ssc_ok
+        CMPB    #SSC_SETTLE
+        BLO     firq_out
+        LDX     #q
+        LDB     A,X
+        STB     SSC_PORT
+        INCA
+        ANDA    #QMASK
+        STA     q_rd
+firq_busy
+        CLR     ssc_ok
+firq_out
+        PULS    A,B,X
         RTI
 
 ; ---- sound_hw_start(bank_block, script_hi, script_lo) -----------------------
@@ -104,7 +151,7 @@ firq_empty
 _sound_hw_start
         PSHS    Y,U
         ORCC    #$50
-        LBSR    timer_off
+        LBSR    effect_off
         LDA     7,S
         STA     bank_blk
         LDB     9,S                     ; offset bits 23-16
@@ -129,12 +176,20 @@ _sound_hw_start
         STA     _sound_state
         LBSR    tick                    ; first tick: start the voice
         LBSR    fill                    ; prime the ring before the first FIRQ
-        ; FIRQ vector -> handler
+        LBSR    mux_dac
+        LBSR    timer_start
+        ANDCC   #$AF                    ; unmask IRQ and FIRQ
+        PULS    Y,U,PC
+
+; timer_start: FIRQ handler in place, timer running, sound output on.
+; Interrupts masked.
+timer_start
+        LDA     timer_on
+        BNE     ts_out
         LDA     #$7E
         STA     VEC_FIRQ
         LDD     #_sound_firq
         STD     VEC_FIRQ+1
-        ; timer: fast clock source, count, FIRQ on underflow
         LDA     #$20                    ; INIT1: TINS = 279 ns clock
         STA     GIME_INIT1
         LDA     _gime_init0
@@ -146,11 +201,49 @@ _sound_hw_start
         LDD     #TIMER_COUNT
         STA     GIME_TIMER_HI
         STB     GIME_TIMER_LO
-        LDA     PIA1_CB                 ; sound output on (CB2 high)
+        LDA     #1
+        STA     timer_on
+ts_out  LDA     PIA1_CB                 ; sound output on (CB2 high)
         ORA     #$08
         STA     PIA1_CB
-        ANDCC   #$AF                    ; unmask IRQ and FIRQ
-        PULS    Y,U,PC
+        RTS
+
+; timer_maybe_stop: stop FIRQs once no effect plays, no music runs and the
+; cartridge queue is empty. Interrupts masked.
+timer_maybe_stop
+        LDA     _sound_state
+        BNE     tm_out
+        LDA     _sound_music_on
+        BNE     tm_out
+        LDA     q_rd
+        CMPA    q_wr
+        BNE     tm_out
+        LDA     timer_on
+        BEQ     tm_out
+        CLR     GIME_FIRQENR
+        LDA     GIME_FIRQENR            ; drop anything pending
+        CLR     GIME_TIMER_HI
+        CLR     GIME_TIMER_LO
+        CLR     timer_on
+tm_out  RTS
+
+; mux_dac / mux_cart: which source reaches the speaker (PIA0 CB2, select 2).
+mux_dac
+        LDA     PIA0_CB
+        ANDA    #$F7
+        STA     PIA0_CB
+        CLR     _sound_mux
+        RTS
+mux_cart
+        LDA     PIA0_CA                 ; select 1 low, select 2 high
+        ANDA    #$F7
+        STA     PIA0_CA
+        LDA     PIA0_CB
+        ORA     #$08
+        STA     PIA0_CB
+        LDA     #1
+        STA     _sound_mux
+        RTS
 
 ; bank_addr: B:X = 24-bit offset into the bank -> A = physical block,
 ; X = offset within the block. Trashes B.
@@ -180,47 +273,52 @@ bank_addr
 _sound_hw_stop
         PSHS    CC
         ORCC    #$50
-        BSR     timer_off
+        BSR     effect_off
+        BSR     timer_maybe_stop
         PULS    CC,PC
 
-; timer_off: stop FIRQs, DAC to silence, state idle. Interrupts masked.
-timer_off
-        CLR     GIME_FIRQENR
-        LDA     GIME_FIRQENR            ; drop anything pending
-        CLR     GIME_TIMER_HI
-        CLR     GIME_TIMER_LO
+; effect_off: DAC to silence, effect idle, speaker back to the cartridge if
+; music runs. Interrupts masked.
+effect_off
         LDA     #SILENCE
         STA     DAC
         CLR     _sound_state
         CLR     v_on
-        RTS
+        LDA     _sound_music_on
+        BEQ     eo_out
+        LBSR    mux_cart
+eo_out  RTS
 
 ; ---- sound_refill: from the 60 Hz IRQ ---------------------------------------
 _sound_refill
+        PSHS    Y,U
         LDA     _sound_state
-        BEQ     refill_rts
+        BEQ     refill_music
         CMPA    #2
         BNE     refill_run
         LDA     rd_s                    ; draining: stop once the ring is empty
         CMPA    wr_s
-        BNE     refill_rts
+        BNE     refill_music
         PSHS    CC
         ORCC    #$50
-        BSR     timer_off
+        LBSR    effect_off
         PULS    CC
-refill_rts
-        RTS
+        BRA     refill_music
 refill_run
-        PSHS    Y,U
-        BSR     tick
+        LBSR    tick
         LBSR    fill
         LDA     scr_done                ; script over and voice silent:
-        BEQ     refill_out              ; let the ring drain
+        BEQ     refill_music            ; let the ring drain
         LDA     v_on
-        BNE     refill_out
+        BNE     refill_music
         LDA     #2
         STA     _sound_state
-refill_out
+refill_music
+        LBSR    music_tick
+        PSHS    CC
+        ORCC    #$50
+        LBSR    timer_maybe_stop
+        PULS    CC
         PULS    Y,U,PC
 
 ; ---- tick: run the script up to its next WAIT -------------------------------
@@ -526,6 +624,185 @@ se_stop
         CLR     v_on
         RTS
 
+
+; ---- music_hw_start(bank_block, stream_hi, stream_lo) -----------------------
+; Stack after PSHS Y,U: 0-3 Y,U, 4-5 return, 7 bank_block, 9 stream_hi,
+; 10-11 stream_lo. Stream: priority, flags, loop offset (u16), records.
+_music_hw_start
+        PSHS    Y,U
+        ORCC    #$50
+        LBSR    music_off
+        LDA     7,S
+        STA     bank_blk
+        LDB     9,S
+        LDX     10,S
+        LBSR    bank_addr               ; A = block, X = offset in block
+        STA     m_lblk                  ; stream start for now
+        STX     m_loff
+        LDA     MMU_SLOT6
+        ANDA    #$3F
+        PSHS    A
+        LDA     m_lblk
+        STA     m_blk
+        STA     MMU_SLOT6
+        LEAX    MUS_WIN,X
+        LBSR    m_get                   ; priority (unused here)
+        LBSR    m_get
+        STA     m_flags
+        LBSR    m_get
+        PSHS    A
+        LBSR    m_get
+        TFR     A,B
+        PULS    A                       ; D = loop offset
+        PSHS    X
+        ADDD    m_loff                  ; loop point = start + offset
+        STD     m_loff
+        PULS    X
+        LEAX    -MUS_WIN,X
+        STX     m_off                   ; first record
+lp_norm LDD     m_loff                  ; bring the loop point into its block
+        CMPD    #$2000
+        BLO     lp_ok
+        SUBD    #$2000
+        STD     m_loff
+        INC     m_lblk
+        BRA     lp_norm
+lp_ok   PULS    A
+        STA     MMU_SLOT6
+        CLR     m_wait
+        LDA     #1
+        STA     _sound_music_on
+        LDA     _sound_state            ; an effect has the speaker until it ends
+        BNE     mh_timer
+        LBSR    mux_cart
+mh_timer
+        LBSR    timer_start
+        ANDCC   #$AF
+        PULS    Y,U,PC
+
+; ---- music_hw_stop ------------------------------------------------------------
+_music_hw_stop
+        PSHS    CC
+        ORCC    #$50
+        BSR     music_off
+        LBSR    timer_maybe_stop
+        PULS    CC,PC
+
+; music_off: stop the stream and queue silence for the cartridge.
+; Interrupts masked.
+music_off
+        LDA     _sound_music_on
+        BEQ     mo_out
+        CLR     _sound_music_on
+        LDD     #$0800                  ; volumes A, B, C to 0
+        BSR     q_pair
+        LDD     #$0900
+        BSR     q_pair
+        LDD     #$0A00
+        BSR     q_pair
+        LDA     _sound_state
+        BNE     mo_out
+        LBSR    mux_dac
+mo_out  RTS
+
+; q_pair: queue register A = value B for the cartridge (dropped if full).
+q_pair
+        PSHS    B
+        BSR     q_put
+        PULS    A
+q_put
+        PSHS    X,B
+        LDB     q_wr
+        INCB
+        ANDB    #QMASK
+        CMPB    q_rd
+        BEQ     qp_full
+        LDX     #q
+        PSHS    B
+        LDB     q_wr
+        STA     B,X
+        PULS    B
+        STB     q_wr
+qp_full PULS    X,B,PC
+
+; m_get: next stream byte at X (in slot 6), moving to the next block at its
+; end. Returns it in A.
+m_get
+        LDA     ,X+
+        CMPX    #MUS_WIN+$2000
+        BLO     mg_out
+        LDX     #MUS_WIN
+        INC     m_blk
+        PSHS    A
+        LDA     m_blk
+        STA     MMU_SLOT6
+        PULS    A
+mg_out  RTS
+
+; ---- music_tick: one tick of the stream ---------------------------------------
+music_tick
+        LDA     _sound_music_on
+        BEQ     mt_rts
+        LDA     m_wait
+        BEQ     mt_run
+        DEC     m_wait
+mt_rts  RTS
+mt_run
+        LDA     MMU_SLOT6
+        ANDA    #$3F
+        PSHS    A
+        LDA     m_blk
+        STA     MMU_SLOT6
+        LDX     m_off
+        LEAX    MUS_WIN,X
+mt_rec  BSR     m_get
+        CMPA    #MUS_END
+        BEQ     mt_end
+        BITA    #MUS_WAIT
+        BEQ     mt_writes
+        ANDA    #$7F
+        DECA
+        STA     m_wait
+        BRA     mt_done
+mt_writes
+        PSHS    A                       ; pair count
+mt_pair BSR     m_get
+        PSHS    A
+        BSR     m_get
+        TFR     A,B
+        PULS    A
+        PSHS    CC                      ; the FIRQ reads the queue
+        ORCC    #$50
+        LBSR    q_pair
+        PULS    CC
+        DEC     ,S
+        BNE     mt_pair
+        LEAS    1,S
+        BRA     mt_done
+mt_end  LDA     m_flags
+        BITA    #1
+        BEQ     mt_stop
+        LDA     m_lblk                  ; back to the loop point
+        STA     m_blk
+        STA     MMU_SLOT6
+        LDX     m_loff
+        LEAX    MUS_WIN,X
+        BRA     mt_rec
+mt_stop
+        PSHS    CC
+        ORCC    #$50
+        LBSR    music_off
+        PULS    CC
+        PULS    A
+        STA     MMU_SLOT6
+        RTS
+mt_done
+        LEAX    -MUS_WIN,X
+        STX     m_off
+        PULS    A
+        STA     MMU_SLOT6
+        RTS
+
         ENDSECTION
 
         SECTION bss
@@ -558,4 +835,16 @@ saved5          RMB     1
 saved6          RMB     1
 ring            RMB     256
 _sound_voltab   RMB     2048
+timer_on        RMB     1
+_sound_music_on RMB     1
+m_flags         RMB     1
+m_wait          RMB     1
+m_blk           RMB     1
+m_off           RMB     2
+m_lblk          RMB     1
+m_loff          RMB     2
+q_rd            RMB     1
+q_wr            RMB     1
+ssc_ok          RMB     1
+q               RMB     128
         ENDSECTION

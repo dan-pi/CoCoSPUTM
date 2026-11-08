@@ -23,14 +23,15 @@ of two things:
     long pitch sweeps and fades (the airplane, the tram, sirens), which
     would take hundreds of kilobytes as recordings.
 
-Music tracks (eight in Zak, two in Maniac Mansion) are left for the
-Speech/Sound Cartridge and are not in this bank yet.
+Music tracks (eight in Zak, two in Maniac Mansion) are for the Tandy
+Speech/Sound Cartridge: aymusic.py turns each into a stream of AY-3-8913
+register writes, stored in the same bank.
 
 SOUNDS.DAT layout (big-endian, for the 6809):
     "SN", version 2, rate (u16), entry count (u8 = 120)
-    120 entries of 4 bytes: script offset (u24, from file start; 0 = no
-      sound), kind (u8: 0 none, 1 effect)
-    scripts, then sample data
+    120 entries of 4 bytes: offset (u24, from file start; 0 = no sound),
+      kind (u8: 0 none, 1 effect script, 2 music stream)
+    scripts and music streams, then sample data
 
 Every effect has a script, recordings included. A script starts with its
 priority byte, then commands run on each 60 Hz tick until a WAIT:
@@ -68,6 +69,7 @@ import wave
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import aymusic  # noqa: E402
 import paula  # noqa: E402
 import gameconv  # noqa: E402
 import v2a_recipes  # noqa: E402
@@ -85,7 +87,7 @@ LOSSY_OVER = 16000           # recordings longer than this become one voice if t
 XFADE = 200                  # samples cross-faded at a loop seam
 DETUNE = 0.05                # channels this close in pitch count as one voice
 
-KIND_NONE, KIND_EFFECT = 0, 1
+KIND_NONE, KIND_EFFECT, KIND_MUSIC = 0, 1, 2
 OP_END, OP_PLAY, OP_RATE, OP_VOL, OP_WAIT, OP_STOP, OP_JUMP = range(7)
 NO_LOOP = 0xFFFF
 UNIT = 0x100                 # RATE for one source byte per output sample
@@ -241,6 +243,8 @@ def bandlimit(src, ls, le, max_step):
 
 
 class Script:
+    kind = KIND_EFFECT
+
     def __init__(self, priority):
         self.code = bytearray([priority])
         self.fixups = []            # (code offset, Sample) for PLAY's u24
@@ -258,6 +262,16 @@ class Script:
             k = min(255, n)
             self.op(OP_WAIT, k)
             n -= k
+
+
+class Stream:
+    """A music stream (aymusic.py format); read byte by byte, so it may
+    straddle blocks."""
+    kind = KIND_MUSIC
+
+    def __init__(self, data):
+        self.code = bytearray(data)
+        self.fixups = []
 
 
 def script_for_recording(priority, x, loop_start):
@@ -527,7 +541,8 @@ def convert_effect(resource, rate):
     if sound is None:
         return None, None, "no player recipe (broken index entry)"
     if name == "Music":
-        return None, None, "music (for the Speech/Sound Cartridge)"
+        stream, _frames, desc = aymusic.convert_track(resource)
+        return Stream(stream), [], desc
     priority = resource[4]
     tr = paula.trace(sound, resource, rate)
     pt = periodic_texture(tr)
@@ -554,7 +569,7 @@ def layout(scripts, samples):
     samples never straddle more than the blocks the player maps."""
     pos = HEADER
     for s in scripts:
-        if pos // BLOCK != (pos + len(s.code) - 1) // BLOCK:
+        if s.kind == KIND_EFFECT and pos // BLOCK != (pos + len(s.code) - 1) // BLOCK:
             pos = (pos // BLOCK + 1) * BLOCK
         s.offset = pos
         pos += len(s.code)
@@ -608,7 +623,7 @@ def assemble(entries, scripts, samples, rate):
     for sid, e in enumerate(entries):
         if e:
             off = e[0].offset
-            out[6 + sid * 4:10 + sid * 4] = bytes([off >> 16, (off >> 8) & 0xFF, off & 0xFF, KIND_EFFECT])
+            out[6 + sid * 4:10 + sid * 4] = bytes([off >> 16, (off >> 8) & 0xFF, off & 0xFF, e[0].kind])
     for s in scripts:
         for at, smp in s.fixups:
             s.code[at:at + 3] = bytes([smp.offset >> 16, (smp.offset >> 8) & 0xFF, smp.offset & 0xFF])
@@ -634,7 +649,7 @@ def play_script(bank, sid, rate, max_ticks=3600):
     voice whose rate and volume don't change plays exactly the same bytes.
     """
     off = int.from_bytes(bank[6 + sid * 4:9 + sid * 4], "big")
-    if not off:
+    if not off or bank[9 + sid * 4] != KIND_EFFECT:
         return b""
     pc = off + 1
     step, vol = UNIT, FULL

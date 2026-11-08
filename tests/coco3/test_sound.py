@@ -10,6 +10,10 @@
    player. Covered: the straight copy path across an 8K block boundary,
    the synth path with a fractional rate, a volume and a loop, and a
    one-shot synth sample that ends by itself.
+3. Music: aymusic.py's pitch finding and stream encoding, and a made-up
+   stream played on the simulated CoCo: the bytes the Speech/Sound
+   Cartridge receives, the loop, the speaker switching to the DAC for an
+   effect and back, and silence when stopped.
 
 Run with: make -f Makefile.coco3 test
 """
@@ -26,6 +30,7 @@ import numpy as np
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools", "coco3"))
 
+import aymusic  # noqa: E402
 import coco3sim  # noqa: E402
 import gamesound as gs  # noqa: E402
 import paula  # noqa: E402
@@ -186,9 +191,127 @@ def player_checks():
     check(m.read_byte(sym["_sound_state"]) == 0, "player idle after the one-shot sample")
 
 
+# ---- 3. music ------------------------------------------------------------------
+
+def music_converter_checks():
+    sine = bytes((int(90 * np.sin(2 * np.pi * i / 40)) & 0xFF) for i in range(4000))
+    inst = aymusic.Instrument(sine, (0, 0))
+    check(inst.tonal and abs(inst.cycle - 40) < 0.5, f"a 40-sample sine has a 40-sample cycle ({inst.cycle:.2f})")
+    rng = random.Random(3)
+    noise = bytes(rng.randrange(256) for _ in range(4000))
+    check(not aymusic.Instrument(noise, (0, 0)).tonal, "random bytes count as noise")
+    wave = bytes((int(90 * np.sin(2 * np.pi * i / 32)) & 0xFF) for i in range(64))
+    inst = aymusic.Instrument(wave, (32, 64))
+    check(inst.tonal and abs(inst.cycle - 32) < 0.5, "a short looped waveform is measured on its loop")
+    check(aymusic.tone_period(261.6) == 428, "middle C is AY tone period 428")
+    check(aymusic.ay_level(1.0) == 15 and aymusic.ay_level(0.5) == 13 and aymusic.ay_level(0) == 0,
+          "AY volume levels are 3 dB apart")
+    frames = [[0] * 14 for _ in range(6)]
+    for f in frames:
+        f[7] = 0xFF
+    frames[2][8], frames[2][0], frames[2][7] = 15, 0xAC, 0xFE
+    frames[3] = list(frames[2])
+    stream = aymusic.encode(frames, 7, loop_at=1)
+    check(stream[0] == 7 and stream[1] == 1, "stream header: priority and loop flag")
+    stream = aymusic.encode(frames, 7)
+    regs, pos, replay = [0] * 14, 4, []
+    while stream[pos] != aymusic.END:
+        b = stream[pos]
+        pos += 1
+        if b & aymusic.WAIT:
+            replay += [list(regs)] * (b & 0x7F)
+            continue
+        for _ in range(b):
+            regs[stream[pos]] = stream[pos + 1]
+            pos += 2
+        replay.append(list(regs))
+    def audible(f):
+        """The registers that matter: mixer, noise, volumes, and the tone of
+        any channel with volume (a silent channel's tone is left alone)."""
+        return [v for r, v in enumerate(f[:11]) if r >= 6 or f[8 + r // 2]]
+    check([audible(f) for f in replay] == [audible(f) for f in frames],
+          "replaying the stream gives back every frame (all that can be heard)")
+    check(aymusic.busiest_tick(stream) == 5, "first tick sets the mixer, noise and volumes; later ticks only changes")
+
+
+def make_music_bank():
+    """a: a short recording; b: a looping music stream."""
+    entries = [None] * gs.NUM_SOUNDS
+    rec = gs.Sample(bytes(((i * 7) % 64) << 2 | 2 for i in range(3000)), gs.NO_LOOP)
+    sa = gs.Script(5)
+    sa.play(rec)
+    sa.op(gs.OP_END)
+    body = bytes([2, 7, 0xFE, 8, 15]) + bytes([0x83]) + bytes([1, 0, 0xAC]) + bytes([0x82]) + bytes([0xFF])
+    music = gs.Stream(bytes([5, 1]) + struct.pack(">H", 4) + body)
+    entries[0] = (sa, 0)
+    entries[1] = (music, 1)
+    bank = gs.assemble(entries, [sa, music], [rec], RATE)
+    # the bytes the cartridge should get over one pass of the loop, and when
+    pass_bytes = bytes([7, 0xFE, 8, 15, 0, 0xAC])
+    return bank, pass_bytes
+
+
+def music_player_checks():
+    sym = symbols(os.path.join(BUILD, "SPUTM.map"))
+    bank, pass_bytes = make_music_bank()
+    m = coco3sim.Machine()
+    m.analog["rx"] = m.analog["ry"] = 32.5
+    base = BANK_BLOCK * 0x2000
+    m.ram[base:base + len(bank)] = bank
+    sim = coco3sim.Sim(m)
+    sim.boot_like_disk_basic()
+    with open(os.path.join(BUILD, "SPUTM.BIN"), "rb") as f:
+        _segs, exec_addr = sim.loadm(f.read())
+    sim.start(exec_addr)
+    sim.run_frames(150)
+    init = bytes(v for _t, v in m.ssc_log)
+    check(m.ssc_resets == 1 and init == bytes([0xAF, 7, 0xFF, 8, 0, 9, 0, 10, 0]),
+          f"cartridge reset, direct sound-chip mode, all silent ({init.hex(' ')})")
+
+    def press(k):
+        m.keys_down = {(k // 8, k % 8)}
+        sim.run_frames(2)
+        m.keys_down = set()
+
+    def byte(name):
+        return m.read_byte(sym[name])
+
+    m.ssc_log = []
+    press(2)                                    # 'b': music
+    sim.run_frames(40)
+    got = bytes(v for _t, v in m.ssc_log)
+    passes = len(got) // len(pass_bytes)
+    check(passes >= 6 and got[:passes * len(pass_bytes)] == pass_bytes * passes,
+          f"cartridge gets the stream's writes, looping ({passes} passes)")
+    check(byte("_sound_music_on") == 1 and byte("_sound_mux") == 1 and m.io[0x03] & 0x08,
+          "speaker on the cartridge while music plays")
+    gaps = [b - a for (a, _), (b, _) in zip(m.ssc_log, m.ssc_log[1:])]
+    check(min(gaps) >= m.ssc_busy_cycles, f"never writes while the cartridge is busy (gap {min(gaps)} cycles)")
+
+    press(1)                                    # 'a': an effect over the music
+    sim.run_frames(2)
+    check(byte("_sound_mux") == 0 and not m.io[0x03] & 0x08, "speaker on the DAC during the effect")
+    n = len(m.ssc_log)
+    sim.run_frames(40)
+    check(byte("_sound_state") == 0 and byte("_sound_mux") == 1 and m.io[0x03] & 0x08,
+          "back on the cartridge after the effect")
+    check(len(m.ssc_log) > n, "music kept going during the effect")
+
+    m.keys_down = {(6, 2)}                      # BREAK
+    sim.run_frames(2)
+    m.keys_down = set()
+    sim.run_frames(10)
+    tail = bytes(v for _t, v in m.ssc_log[-6:])
+    check(byte("_sound_music_on") == 0 and tail == bytes([8, 0, 9, 0, 10, 0]),
+          "stopping silences all three AY channels")
+    check(byte("_sound_mux") == 0, "speaker back on the DAC")
+
+
 def main():
     converter_checks()
     player_checks()
+    music_converter_checks()
+    music_player_checks()
     print(f"{failures} failure(s)")
     return 1 if failures else 0
 
