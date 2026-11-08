@@ -8,6 +8,9 @@ the engine's own code and check what it did, without any Tandy ROMs.
   - 512K RAM, GIME MMU task 0 and the $FE00 constant page
   - GIME video registers, palette and the vertical border IRQ at 60 Hz
   - PIA and SAM registers as plain latches
+  - GIME $FF90-$FF9F read back as $FF and MMU registers with bits 6-7 set,
+    so read-modify-write of write-only registers fails here as it does on
+    hardware
 
 It reads a SPUTM.BIN-style file straight out of a .dsk image (through the
 Disk BASIC directory and FAT, as LOADM would), loads it through Disk BASIC's
@@ -121,8 +124,10 @@ class Machine:
                 value = self.irq_pending & self.irq_mask
                 self.irq_pending = 0
                 return value
+            if 0xFF90 <= addr <= 0xFF9F and addr != 0xFF93:
+                return 0xFF                        # write-only on a real GIME
             if 0xFFA0 <= addr <= 0xFFA7:
-                return self.mmu[addr - 0xFFA0]
+                return self.mmu[addr - 0xFFA0] | 0xC0   # bits 6-7 undefined
             if addr in (0xFF00, 0xFF02, 0xFF20, 0xFF22):
                 return 0xFF
             return self.io[addr - 0xFF00]

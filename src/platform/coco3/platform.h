@@ -32,6 +32,10 @@ void platform_wait_vsync(void);
 /* Map a physical block into a CPU slot. */
 #define mmu_map(slot, block) (GIME_MMU(slot) = (uint8_t)(block))
 
+/* Block currently mapped into a slot. The MMU registers read back, but only
+ * bits 0-5 are defined. */
+#define mmu_current(slot) (GIME_MMU(slot) & 0x3F)
+
 /* Copy one 8K physical block to another, using the work and data windows. */
 void mmu_copy_block(uint8_t dst_block, uint8_t src_block);
 
