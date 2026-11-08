@@ -12,6 +12,11 @@
 
 volatile uint8_t jiffies;
 
+/* The GIME's $FF90-$FF9F registers are write-only: reading them returns
+ * junk (on real hardware and in MAME), so never read-modify-write them.
+ * INIT0 is changed after startup, so keep its value here. */
+static uint8_t init0_shadow;
+
 static const uint8_t room_palette[16] = {
   PAL_RGB_BLACK,       PAL_RGB_BLUE,         PAL_RGB_GREEN,       PAL_RGB_CYAN,
   PAL_RGB_RED,         PAL_RGB_MAGENTA,      PAL_RGB_BROWN,       PAL_RGB_LIGHT_GREY,
@@ -49,7 +54,8 @@ void platform_init(void)
   mmu_map(6, BLK_BOOT_SLOT6);
   mmu_map(7, BLK_BOOT_SLOT7);
 
-  GIME_INIT0   = INIT0_MMUEN | INIT0_MC3 | INIT0_MC2;
+  init0_shadow = INIT0_MMUEN | INIT0_MC3 | INIT0_MC2;
+  GIME_INIT0   = init0_shadow;
   GIME_INIT1   = 0x00;       /* task 0, slow timer source */
   GIME_IRQENR  = 0x00;
   GIME_FIRQENR = 0x00;
@@ -70,7 +76,8 @@ void platform_start_timer(void)
   vec[0] = 0x7E;                           /* JMP extended */
   *(void **)(vec + 1) = (void *)platform_irq;
 
-  GIME_INIT0 |= INIT0_IEN;
+  init0_shadow |= INIT0_IEN;
+  GIME_INIT0 = init0_shadow;
   GIME_IRQENR = GIME_IRQ_VBORD;
   (void)GIME_IRQENR;
   asm { andcc #$EF }                       /* unmask IRQ */
@@ -85,8 +92,8 @@ void platform_wait_vsync(void)
 
 void mmu_copy_block(uint8_t dst_block, uint8_t src_block)
 {
-  uint8_t save_work = GIME_MMU(SLOT_WORK);
-  uint8_t save_data = GIME_MMU(SLOT_DATA_LO);
+  uint8_t save_work = mmu_current(SLOT_WORK);
+  uint8_t save_data = mmu_current(SLOT_DATA_LO);
   mmu_map(SLOT_WORK, dst_block);
   mmu_map(SLOT_DATA_LO, src_block);
   memcpy((void *)WORK_WINDOW_ADDR, (void *)DATA_WINDOW_ADDR, 0x2000);
@@ -96,7 +103,7 @@ void mmu_copy_block(uint8_t dst_block, uint8_t src_block)
 
 void mmu_fill_block(uint8_t block, uint8_t value)
 {
-  uint8_t save_work = GIME_MMU(SLOT_WORK);
+  uint8_t save_work = mmu_current(SLOT_WORK);
   mmu_map(SLOT_WORK, block);
   memset((void *)WORK_WINDOW_ADDR, value, 0x2000);
   mmu_map(SLOT_WORK, save_work);

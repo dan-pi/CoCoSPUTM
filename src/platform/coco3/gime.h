@@ -32,7 +32,10 @@
 #define FDC_SECTOR     REG8(0xFF4A)
 #define FDC_DATA       REG8(0xFF4B)
 
-/* ---- GIME ---------------------------------------------------------- */
+/* ---- GIME ----------------------------------------------------------
+ * $FF90-$FF9F are write-only (apart from the IRQ/FIRQ status reads at
+ * $FF92/$FF93): reads return junk, so never use |= or &= on them. The MMU
+ * ($FFA0-$FFAF) reads back only bits 0-5 reliably. */
 #define GIME_INIT0     REG8(0xFF90)
 #define GIME_INIT1     REG8(0xFF91)
 #define GIME_IRQENR    REG8(0xFF92)  /* write: enable mask, read: pending + ack */
