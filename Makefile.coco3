@@ -1,0 +1,81 @@
+# SPUTM-CoCo - build for the Tandy Color Computer 3 (512K)
+#
+#   make -f Makefile.coco3          build build/coco3/m0/M0.DSK
+#   make -f Makefile.coco3 test     run it in the headless test harness
+#   make -f Makefile.coco3 clean
+#
+# Needs CMOC, lwtools (lwasm, lwlink) and Python 3 on the PATH. The test
+# target also needs the MC6809 Python package (pip install MC6809).
+
+CMOC    ?= cmoc
+LWASM   ?= lwasm
+LWLINK  ?= lwlink
+PYTHON  ?= python3
+
+# CMOC installs its libraries under <prefix>/share/cmoc/lib
+CMOC_LIB ?= $(abspath $(dir $(shell command -v $(CMOC)))../share/cmoc/lib)
+
+PLAT    = src/platform/coco3
+TOOLS   = tools/coco3
+BUILD   = build/coco3
+
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Werror
+MODULE_LINK = $(PLAT)/module.link
+MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
+
+.PHONY: all clean m0 test
+
+all: m0
+
+# ---- Milestone M0: toolchain and platform smoke test -----------------------
+
+M0      = $(BUILD)/m0
+M0_MAIN_OBJS   = $(M0)/m0_main.o $(M0)/platform.o
+M0_MODULE_OBJS = $(M0)/m0_module_head.o $(M0)/m0_module.o
+
+m0: $(M0)/M0.DSK
+
+# Main program: $4000 upwards, Disk BASIC ML format, with a link map.
+$(M0)/m0main.bin: $(M0_MAIN_OBJS)
+	$(CMOC) --coco -i --intdir=$(M0) --org=4000 --limit=7000 -o $@ $^
+
+$(M0)/m0main.map: $(M0)/m0main.bin
+
+# Symbols of the main program, for linking the banked module against it.
+$(M0)/m0main_syms.o: $(M0)/m0main.map $(TOOLS)/syms_from_map.py
+	$(PYTHON) $(TOOLS)/syms_from_map.py $< $(@:.o=.asm)
+	$(LWASM) --format=obj -o $@ $(@:.o=.asm)
+
+# Banked module: raw image linked at $2000.
+$(M0)/m0module.raw: $(M0_MODULE_OBJS) $(M0)/m0main_syms.o $(MODULE_LINK)
+	$(LWLINK) --format=raw --script=$(MODULE_LINK) --map=$(@:.raw=.map) -o $@ \
+	    $(M0_MODULE_OBJS) $(M0)/m0main_syms.o $(MODULE_LIBS)
+	@size=$$(wc -c < $@); if [ $$size -gt 8192 ]; then \
+	    echo "error: $@ is $$size bytes, more than one 8K block"; exit 1; fi
+
+# One LOADM file: main program plus the module staged at $2000.
+$(M0)/SPUTM.BIN: $(M0)/m0main.bin $(M0)/m0module.raw $(TOOLS)/mkdsk.py
+	$(PYTHON) $(TOOLS)/mkdsk.py bin $@ $(M0)/m0main.bin --segment 2000 $(M0)/m0module.raw
+
+$(M0)/M0.DSK: $(M0)/SPUTM.BIN $(TOOLS)/mkdsk.py
+	$(PYTHON) $(TOOLS)/mkdsk.py dsk $@ SPUTM.BIN=$<
+
+test: m0
+	$(PYTHON) tests/coco3/test_m0.py
+
+# ---- Pattern rules ---------------------------------------------------------
+
+$(M0)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M0)/%.o: $(PLAT)/m0/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M0)/%.o: $(PLAT)/m0/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+clean:
+	rm -rf $(BUILD)
