@@ -23,7 +23,9 @@ The disk images are JVC format with a 2-byte header (18 sectors per track, 2 sid
 
     python3 tools/coco3/zakconv.py extract ZAK1.ADF ZAK2.ADF zakdata
 
-It checks every room file against the sizes and checksums MEGASPUTM uses, removes the XOR obfuscation, strips the Amiga sound resources, and reports how many 40-track double-sided disks the data needs. No game data is included in this repository.
+It checks every room file against the sizes and checksums MEGASPUTM uses, removes the XOR obfuscation, strips the Amiga sound resources, and reports how many 40-track double-sided disks the data needs. If one room of your dump is patched (same size, different checksum), name it with `--accept-mismatch ROOM`; it is still structure-checked and listed in `manifest.json`. No game data is included in this repository.
+
+On the English data the converter removes 519,982 bytes of Amiga sounds (37%), leaving 883,679 bytes: three 40-track double-sided disks.
 
 ### Layout
 
