@@ -172,8 +172,10 @@ class Machine:
                 # the Speech/Sound Cartridge's reset port reads $FF; with
                 # nothing there the floating bus shows the last byte fetched
                 return 0xFF if self.ssc_present else 0x7D
-            if addr == 0xFF7E and self.ssc_present and not self.fm_present:
-                return 0x7F if self.now < self.ssc_busy_until else 0xFF
+            if addr == 0xFF7E:
+                if self.ssc_present and not self.fm_present:
+                    return 0x7F if self.now < self.ssc_busy_until else 0xFF
+                return 0x7E                        # floating bus: the address's low byte
             return self.io[addr - 0xFF00]
         return self.ram[self.phys(addr)]
 

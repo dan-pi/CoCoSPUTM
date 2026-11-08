@@ -35,7 +35,10 @@ SOUNDS.DAT layout (big-endian, for the 6809):
       kind (u8: 0 none, 1 effect script, 2 music)
     scripts and music, then sample data
 A music entry points to: priority (u8), AY stream offset (u24), FM stream
-offset (u24); either offset may be 0 when there is no such version.
+offset (u24), DAC script offset (u24); any offset may be 0 when there is
+no such version. The DAC version, for CoCos with neither music cartridge,
+is a four-voice MIX script playing the Amiga instrument samples, made only
+for the tracks named with --dac-music (the intros, by default).
 
 Every effect has a script, recordings included. A script starts with its
 priority byte, then commands run on each 60 Hz tick until a WAIT:
@@ -47,6 +50,10 @@ priority byte, then commands run on each 60 Hz tick until a WAIT:
     04 n                    WAIT n ticks (1-255)
     05                      STOP the voice (silence, script keeps running)
     06 off16                JUMP to script offset `off` (from script start)
+    07 n                    VOICE: PLAY, RATE, VOL and STOP now act on voice
+                            n (0-3); voice 0 is the effect voice
+    08                      MIX: mix all four voices in software (music on
+                            the DAC; uses most of the CPU while it plays)
     00                      END: a looping voice stops now, a one-shot
                             sample plays to its end; then the sound is over
 RATE and VOL apply to the next PLAY and to the voice already playing.
@@ -93,7 +100,8 @@ XFADE = 200                  # samples cross-faded at a loop seam
 DETUNE = 0.05                # channels this close in pitch count as one voice
 
 KIND_NONE, KIND_EFFECT, KIND_MUSIC = 0, 1, 2
-OP_END, OP_PLAY, OP_RATE, OP_VOL, OP_WAIT, OP_STOP, OP_JUMP = range(7)
+OP_END, OP_PLAY, OP_RATE, OP_VOL, OP_WAIT, OP_STOP, OP_JUMP, OP_VOICE, OP_MIX = range(9)
+MIX_VOICES = 4
 NO_LOOP = 0xFFFF
 UNIT = 0x100                 # RATE for one source byte per output sample
 FULL = 31                    # VOL for full volume
@@ -280,14 +288,87 @@ class Stream:
 
 
 class Music:
-    """A music entry: priority and where its AY and FM streams are."""
+    """A music entry: priority and where its AY, FM and DAC versions are."""
     kind = KIND_MUSIC
 
-    def __init__(self, priority, ay, fm):
-        self.code = bytearray(7)
+    def __init__(self, priority, ay, fm, dac=None):
+        self.code = bytearray(10)
         self.code[0] = priority
-        self.fixups = [(1, ay), (4, fm)]
-        self.parts = [ay, fm]
+        self.fixups = [(1, ay), (4, fm)] + ([(7, dac)] if dac else [])
+        self.parts = [ay, fm] + ([dac] if dac else [])
+
+
+def dac_music_script(resource, out_rate):
+    """A four-voice MIX script that plays a music track on the DAC with the
+    Amiga's own instrument samples. Returns (Script, [Sample], description)."""
+    name, sound = v2a_recipes.identify(resource)
+    length = aymusic.loop_ticks(sound, resource)
+    looped = sound.looped
+    ticks = length + 1 if looped else aymusic.MAX_TICKS
+    states, samples = aymusic.trace_track(sound, resource, ticks)
+    vmax = max((v[2] for st in states for v in st.values()), default=1) or 1
+    smps = {}
+    for key, (data, (ls, le)) in samples.items():
+        smp = Sample(to_dac(np.frombuffer(data, dtype=np.int8).astype(np.float64)),
+                     ls if le - ls > 2 else NO_LOOP)
+        smp.window = True
+        if len(smp.data) > 2 * BLOCK - BLOCK // 4:
+            raise ValueError("instrument sample too long for the mixer")
+        smps[key] = smp
+    s = Script(resource[4])
+    s.op(OP_MIX)
+    now = [None] * MIX_VOICES          # (key, step, vol) per voice
+    wait = 0
+    loop_pc = None
+
+    def flush():
+        nonlocal wait
+        s.wait(wait)
+        wait = 0
+
+    for t, st in enumerate(states):
+        if looped and t == 1:
+            flush()
+            loop_pc = len(s.code)
+            now = [("?",)] * MIX_VOICES   # write every voice in full
+        cmds = []
+        for ch in range(MIX_VOICES):
+            v = st.get(ch)
+            if v is None:
+                if now[ch] is not None:
+                    cmds.append((ch, [(OP_STOP,)]))
+                    now[ch] = None
+                continue
+            key, rate, vol, age = v
+            step = min(0xFFFF, int(round(rate * 256.0 / out_rate)))
+            v5 = max(0, min(FULL, int(round(FULL * vol / vmax))))
+            prev = now[ch] or (None, None, None)
+            ops = []
+            if step != prev[1] if len(prev) > 1 else True:
+                ops.append((OP_RATE, step >> 8, step & 0xFF))
+            if v5 != prev[2] if len(prev) > 2 else True:
+                ops.append((OP_VOL, v5))
+            play = age == 0 or prev[0] != key
+            if ops or play:
+                cmds.append((ch, ops + ([("play", key)] if play else [])))
+            now[ch] = (key, step, v5)
+        if cmds:
+            flush()
+            for ch, ops in cmds:
+                s.op(OP_VOICE, ch)
+                for o in ops:
+                    if o[0] == "play":
+                        s.play(smps[o[1]])
+                    else:
+                        s.op(*o)
+        wait += 1
+    flush()
+    if looped:
+        s.op(OP_JUMP, *struct.pack(">H", loop_pc))
+    else:
+        s.op(OP_END)
+    size = len(s.code) + sum(len(m.data) for m in smps.values())
+    return s, list(smps.values()), f"DAC version {size} bytes"
 
 
 def script_for_recording(priority, x, loop_start):
@@ -551,15 +632,17 @@ def texture_script(priority, tr, p, gains, out_rate):
     return s, [smp]
 
 
-def convert_effect(resource, rate):
-    """Return (Script, [Sample], how) for one effect, or (None, None, reason)."""
+def convert_effect(resource, rate, dac_music=False):
+    """Return (Script, [Sample], how) for one effect, or (None, None, reason).
+    For a music track, dac_music adds the DAC version."""
     name, sound = v2a_recipes.identify(resource)
     if sound is None:
         return None, None, "no player recipe (broken index entry)"
     if name == "Music":
         ay, _frames, ay_desc = aymusic.convert_track(resource)
         fm, fm_desc = fmmusic.convert_track(resource)
-        return Music(resource[4], Stream(ay), Stream(fm)), [], f"{ay_desc}; {fm_desc}"
+        dac, smps, dac_desc = dac_music_script(resource, rate) if dac_music else (None, [], "no DAC version")
+        return Music(resource[4], Stream(ay), Stream(fm), dac), smps, f"{ay_desc}; {fm_desc}; {dac_desc}"
     priority = resource[4]
     tr = paula.trace(sound, resource, rate)
     pt = periodic_texture(tr)
@@ -582,12 +665,10 @@ def convert_effect(resource, rate):
 
 
 def layout(scripts, samples):
-    """Place scripts and samples; returns the total size. Scripts and synth
-    samples never straddle more than the blocks the player maps."""
+    """Place scripts and samples; returns the total size. Synth samples never
+    straddle more than the two blocks the player maps for them."""
     pos = HEADER
     for s in scripts:
-        if s.kind == KIND_EFFECT and pos // BLOCK != (pos + len(s.code) - 1) // BLOCK:
-            pos = (pos // BLOCK + 1) * BLOCK
         s.offset = pos
         pos += len(s.code)
     # synth samples first (they must fit two blocks), longest first
@@ -602,8 +683,9 @@ def layout(scripts, samples):
     return pos
 
 
-def build(room_dir, rate, ids=None, rooms=None):
-    """Build a bank of every effect, or only the sound ids in `ids`."""
+def build(room_dir, rate, ids=None, rooms=None, dac_music=()):
+    """Build a bank of every effect, or only the sound ids in `ids`; music
+    ids in dac_music also get a DAC version."""
     rooms = rooms or load_rooms(room_dir)
     entries = [None] * NUM_SOUNDS
     report = {}
@@ -619,7 +701,7 @@ def build(room_dir, rate, ids=None, rooms=None):
             entries[sid] = done[(room, off)]
             report[sid] = f"same as sound {done[(room, off)][1]}"
             continue
-        s, smps, how = convert_effect(res, rate)
+        s, smps, how = convert_effect(res, rate, sid in dac_music)
         report[sid] = how
         if s is None:
             continue
@@ -659,6 +741,25 @@ def voltab_level(i, vol):
     return 32 + q if i >= 32 else 32 - q
 
 
+def mix_level(i, vol):
+    """One voice's share of the mix: 6-bit level i at volume 0-31, signed,
+    half the single-voice swing so four voices fit."""
+    q = abs(i - 32) * vol // 62
+    return q if i >= 32 else -q
+
+
+def script_at(bank, sid):
+    """Offset of a sound's script: an effect's, or a music entry's DAC version."""
+    off = int.from_bytes(bank[6 + sid * 4:9 + sid * 4], "big")
+    kind = bank[9 + sid * 4]
+    if not off:
+        return None
+    if kind == KIND_MUSIC:
+        dac = int.from_bytes(bank[off + 7:off + 10], "big")
+        return dac or None
+    return off if kind == KIND_EFFECT else None
+
+
 def play_script(bank, sid, rate, max_ticks=3600):
     """Run a sound's script the way the CoCo does; returns DAC bytes.
 
@@ -666,12 +767,13 @@ def play_script(bank, sid, rate, max_ticks=3600):
     changes differs a little from the CoCo (which fills on demand), but a
     voice whose rate and volume don't change plays exactly the same bytes.
     """
-    off = int.from_bytes(bank[6 + sid * 4:9 + sid * 4], "big")
-    if not off or bank[9 + sid * 4] != KIND_EFFECT:
+    off = script_at(bank, sid)
+    if off is None:
         return b""
     pc = off + 1
-    step, vol = UNIT, FULL
-    voice = None                    # [start, length, loop, pos, frac]
+    voices = [dict(step=UNIT, vol=FULL, smp=None) for _ in range(MIX_VOICES)]
+    cur = voices[0]
+    mix = False
     out = bytearray()
     acc = 0.0
     wait = 0
@@ -682,47 +784,64 @@ def play_script(bank, sid, rate, max_ticks=3600):
             if op == OP_PLAY:
                 start = int.from_bytes(bank[pc + 1:pc + 4], "big")
                 length, loop = struct.unpack_from(">HH", bank, pc + 4)
-                voice = [start, length, loop, 0, 0]
+                cur["smp"] = [start, length, loop, 0, 0]
                 pc += 8
             elif op == OP_RATE:
-                step = struct.unpack_from(">H", bank, pc + 1)[0]
+                cur["step"] = struct.unpack_from(">H", bank, pc + 1)[0]
                 pc += 3
             elif op == OP_VOL:
-                vol = bank[pc + 1]
+                cur["vol"] = bank[pc + 1]
                 pc += 2
             elif op == OP_WAIT:
                 wait = bank[pc + 1]
                 pc += 2
             elif op == OP_STOP:
-                voice = None
+                cur["smp"] = None
                 pc += 1
             elif op == OP_JUMP:
                 pc = off + struct.unpack_from(">H", bank, pc + 1)[0]
+            elif op == OP_VOICE:
+                cur = voices[bank[pc + 1]]
+                pc += 2
+            elif op == OP_MIX:
+                mix = True
+                pc += 1
             else:
                 ended = True
-                if voice is not None and voice[2] != NO_LOOP:
-                    voice = None
+                for v in (voices if mix else voices[:1]):
+                    if v["smp"] is not None and (mix or v["smp"][2] != NO_LOOP):
+                        v["smp"] = None
         acc += rate / 60.0
         n = int(acc)
         acc -= n
         for _i in range(n):
-            if voice is None:
+            active = [v for v in (voices if mix else voices[:1]) if v["smp"] is not None]
+            if not active:
                 if ended:
                     break
                 out.append(0x82)
                 continue
-            start, length, loop, pos, frac = voice
-            out.append((voltab_level(bank[start + pos] >> 2, vol) << 2) | 2)
-            frac += step & 0xFF
-            pos += (step >> 8) + (frac >> 8)
-            frac &= 0xFF
-            if pos >= length:
-                if loop == NO_LOOP:
-                    voice = None
-                    continue
-                pos -= length - loop
-            voice[3], voice[4] = pos, frac
-        if ended and voice is None:
+            total = 0
+            for v in active:
+                start, length, loop, pos, frac = v["smp"]
+                b = bank[start + pos] >> 2
+                if mix:
+                    total += mix_level(b, v["vol"])
+                else:
+                    total = voltab_level(b, v["vol"])
+                step = v["step"]
+                frac += step & 0xFF
+                pos += (step >> 8) + (frac >> 8)
+                frac &= 0xFF
+                if pos >= length:
+                    if loop == NO_LOOP:
+                        v["smp"] = None
+                        continue
+                    pos -= length - loop
+                v["smp"][3], v["smp"][4] = pos, frac
+            level = max(0, min(63, total + 32)) if mix else total
+            out.append((level << 2) | 2)
+        if ended and all(v["smp"] is None for v in voices):
             break
         if wait:
             wait -= 1
@@ -731,13 +850,13 @@ def play_script(bank, sid, rate, max_ticks=3600):
 
 def split_banks(args, rooms, ids):
     """Pack the effects, in id order, into banks of at most args.split bytes."""
-    _bank, entries, _report = build(args.room_dir, args.rate, ids, rooms)
+    _bank, entries, _report = build(args.room_dir, args.rate, ids, rooms, args.dac)
     wanted = [sid for sid, e in enumerate(entries) if e]
     stem, ext = os.path.splitext(args.out)
     parts, cur = [], []
     for sid in wanted:
         trial = cur + [sid]
-        size = len(build(args.room_dir, args.rate, set(trial), rooms)[0])
+        size = len(build(args.room_dir, args.rate, set(trial), rooms, args.dac)[0])
         if size > args.split and cur:
             parts.append(cur)
             cur = [sid]
@@ -746,7 +865,7 @@ def split_banks(args, rooms, ids):
     if cur:
         parts.append(cur)
     for n, part in enumerate(parts):
-        bank, entries, _ = build(args.room_dir, args.rate, set(part), rooms)
+        bank, entries, _ = build(args.room_dir, args.rate, set(part), rooms, args.dac)
         name = f"{stem}{chr(ord('A') + n)}{ext}"
         with open(name, "wb") as f:
             f.write(bank)
@@ -762,6 +881,8 @@ def main():
     ap.add_argument("--wav", metavar="DIR", help="also write each effect, played from the bank, as a WAV")
     ap.add_argument("--report", action="store_true", help="say how each sound was converted")
     ap.add_argument("--ids", help="only these sound ids (comma-separated, ranges as 3-9)")
+    ap.add_argument("--dac-music", default="", metavar="IDS",
+                    help="music ids that also get a DAC version, for CoCos without a music cartridge")
     ap.add_argument("--split", type=int, metavar="BYTES",
                     help="write several banks of at most BYTES each (OUT gets A, B, ... before .DAT)")
     args = ap.parse_args()
@@ -773,9 +894,10 @@ def main():
             a, _, b = part.partition("-")
             ids.update(range(int(a), int(b or a) + 1))
     rooms = load_rooms(args.room_dir)
+    args.dac = {int(x) for x in args.dac_music.split(",") if x}
     if args.split:
         return split_banks(args, rooms, ids)
-    bank, entries, report = build(args.room_dir, args.rate, ids, rooms)
+    bank, entries, report = build(args.room_dir, args.rate, ids, rooms, args.dac)
     with open(args.out, "wb") as f:
         f.write(bank)
 
