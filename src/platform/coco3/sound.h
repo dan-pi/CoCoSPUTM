@@ -23,9 +23,17 @@
 
 #define SOUND_NONE 0xFF
 
-/* Music needs the Tandy Speech/Sound Cartridge (AY-3-8913). sound_init()
- * resets it and puts it in direct sound-chip mode. Without the cartridge
- * music ids are silent; effects play either way. */
+/* Music needs a cartridge: the SuperSprite FM+ (YM2413 FM, preferred when
+ * present) or the Tandy Speech/Sound Cartridge (AY-3-8913). sound_init()
+ * looks for the SuperSprite and otherwise resets the Speech/Sound
+ * Cartridge into direct sound-chip mode. Without either, music ids are
+ * silent; effects play either way. Both use $FF7C-$FF7E in their usual
+ * setting, so only one can be fitted at a time. */
+#define MUSIC_NONE  0
+#define MUSIC_SSC   1               /* Speech/Sound Cartridge, AY-3-8913 */
+#define MUSIC_FM    2               /* SuperSprite FM+, YM2413 */
+
+extern uint8_t sound_music_device;  /* what sound_init() found or assumed */
 
 /* Returns 0 if the bank header is not valid. Builds the volume table, so
  * call it once before playing anything. */
@@ -49,6 +57,7 @@ extern uint8_t sound_music_id;      /* music playing, SOUND_NONE when none */
 extern uint8_t sound_state;         /* 0 idle, 1 playing, 2 finishing */
 extern uint8_t sound_voltab[];      /* 32 volumes x 64 levels */
 extern uint8_t sound_music_on;      /* 1 while a music stream runs */
+extern uint8_t sound_music_dev;     /* device of the running stream */
 extern uint8_t sound_mux;           /* 0 DAC to the speaker, 1 cartridge */
 void sound_hw_start(uint8_t bank_block, uint8_t script_hi, uint16_t script_lo);
 void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);

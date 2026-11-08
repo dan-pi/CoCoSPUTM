@@ -27,8 +27,15 @@
 #define SSC_PORT         (*(volatile uint8_t *)0xFF7E)
 #define SSC_DIRECT_PSG   0xAF
 
+/* SuperSprite FM+, native jumper setting */
+#define OPLL_REG         (*(volatile uint8_t *)0xFF76)
+#define OPLL_DATA        (*(volatile uint8_t *)0xFF77)
+#define SSG_ADDR         (*(volatile uint8_t *)0xFF7C)
+#define SSG_DATA         (*(volatile uint8_t *)0xFF7D)
+
 uint8_t sound_current_id;
 uint8_t sound_music_id;
+uint8_t sound_music_device;
 
 static uint8_t bank;
 static uint8_t current_priority;
@@ -113,13 +120,62 @@ static void ssc_init(void)
   ssc_send(0);
 }
 
+/* The SuperSprite's YM2149 keeps what is written to its registers; nothing
+ * else answers at $FF7C/$FF7D like that. Both test values keep bit 0 clear:
+ * on a Speech/Sound Cartridge $FF7D is the reset line. */
+static uint8_t fm_detect(void)
+{
+  uint8_t ok;
+  SSG_ADDR = 2;
+  SSG_DATA = 0x5A;
+  SSG_ADDR = 2;
+  ok = SSG_DATA == 0x5A;
+  SSG_ADDR = 2;
+  SSG_DATA = 0xA4;
+  SSG_ADDR = 2;
+  ok = ok && SSG_DATA == 0xA4;
+  SSG_ADDR = 2;
+  SSG_DATA = 0;
+  return ok;
+}
+
+static void opll_write(uint8_t reg, uint8_t value)
+{
+  uint8_t d;
+  OPLL_REG = reg;
+  OPLL_DATA = value;
+  for (d = 0; d < 4; ++d) {             /* the chip needs 23.5 us */
+  }
+}
+
+/* SuperSprite FM+: YM2413 silent, its YM2149 silent too. */
+static void fm_init(void)
+{
+  uint8_t r;
+  opll_write(0x0E, 0);
+  for (r = 0x20; r <= 0x28; ++r) {
+    opll_write(r, 0);
+  }
+  for (r = 8; r <= 10; ++r) {
+    SSG_ADDR = r;
+    SSG_DATA = 0;
+  }
+}
+
 uint8_t sound_init(uint8_t bank_block)
 {
   bank = bank_block;
   sound_current_id = SOUND_NONE;
   sound_music_id = SOUND_NONE;
   music_hw_stop();
-  ssc_init();
+  if (fm_detect()) {
+    sound_music_device = MUSIC_FM;
+    fm_init();
+  }
+  else {
+    sound_music_device = MUSIC_SSC;     /* harmless if it isn't there */
+    ssc_init();
+  }
   current_priority = 0;
   sound_hw_stop();
   build_voltab();
@@ -157,8 +213,24 @@ void sound_play(uint8_t id)
   read_entry(id, e);
   lo = ((uint16_t)e[1] << 8) | e[2];
   if (e[3] == KIND_MUSIC) {
+    /* header: priority, AY stream (u24), FM stream (u24) */
+    uint8_t h[7];
+    uint8_t i, at = sound_music_device == MUSIC_FM ? 4 : 1;
+    uint8_t hi;
+    uint16_t slo;
+    for (i = 0; i < 7; ++i) {
+      uint16_t a = lo + i;
+      h[i] = bank_byte(e[0] + (a < lo), a);     /* carry into the top byte */
+    }
+    hi = h[at];
+    slo = ((uint16_t)h[at + 1] << 8) | h[at + 2];
+    if ((hi | slo) == 0 || sound_music_device == MUSIC_NONE) {
+      return;
+    }
+    music_hw_stop();
     sound_music_id = id;            /* a new track replaces the old one */
-    music_hw_start(bank, e[0], lo);
+    sound_music_dev = sound_music_device;
+    music_hw_start(bank, hi, slo);
     return;
   }
   if (e[3] != KIND_EFFECT) {
