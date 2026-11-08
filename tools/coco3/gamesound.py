@@ -23,15 +23,19 @@ of two things:
     long pitch sweeps and fades (the airplane, the tram, sirens), which
     would take hundreds of kilobytes as recordings.
 
-Music tracks (eight in Zak, two in Maniac Mansion) are for the Tandy
-Speech/Sound Cartridge: aymusic.py turns each into a stream of AY-3-8913
-register writes, stored in the same bank.
+Music tracks (eight in Zak, two in Maniac Mansion) are for a cartridge:
+aymusic.py turns each into a stream of AY-3-8913 register writes for the
+Tandy Speech/Sound Cartridge, and fmmusic.py into YM2413 FM writes for the
+SuperSprite FM+. Both go in the bank; the CoCo plays the one that fits the
+cartridge it finds.
 
 SOUNDS.DAT layout (big-endian, for the 6809):
     "SN", version 2, rate (u16), entry count (u8 = 120)
     120 entries of 4 bytes: offset (u24, from file start; 0 = no sound),
-      kind (u8: 0 none, 1 effect script, 2 music stream)
-    scripts and music streams, then sample data
+      kind (u8: 0 none, 1 effect script, 2 music)
+    scripts and music, then sample data
+A music entry points to: priority (u8), AY stream offset (u24), FM stream
+offset (u24); either offset may be 0 when there is no such version.
 
 Every effect has a script, recordings included. A script starts with its
 priority byte, then commands run on each 60 Hz tick until a WAIT:
@@ -70,6 +74,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import aymusic  # noqa: E402
+import fmmusic  # noqa: E402
 import paula  # noqa: E402
 import gameconv  # noqa: E402
 import v2a_recipes  # noqa: E402
@@ -272,6 +277,17 @@ class Stream:
     def __init__(self, data):
         self.code = bytearray(data)
         self.fixups = []
+
+
+class Music:
+    """A music entry: priority and where its AY and FM streams are."""
+    kind = KIND_MUSIC
+
+    def __init__(self, priority, ay, fm):
+        self.code = bytearray(7)
+        self.code[0] = priority
+        self.fixups = [(1, ay), (4, fm)]
+        self.parts = [ay, fm]
 
 
 def script_for_recording(priority, x, loop_start):
@@ -541,8 +557,9 @@ def convert_effect(resource, rate):
     if sound is None:
         return None, None, "no player recipe (broken index entry)"
     if name == "Music":
-        stream, _frames, desc = aymusic.convert_track(resource)
-        return Stream(stream), [], desc
+        ay, _frames, ay_desc = aymusic.convert_track(resource)
+        fm, fm_desc = fmmusic.convert_track(resource)
+        return Music(resource[4], Stream(ay), Stream(fm)), [], f"{ay_desc}; {fm_desc}"
     priority = resource[4]
     tr = paula.trace(sound, resource, rate)
     pt = periodic_texture(tr)
@@ -607,6 +624,7 @@ def build(room_dir, rate, ids=None, rooms=None):
         if s is None:
             continue
         scripts.append(s)
+        scripts += getattr(s, "parts", [])
         samples += smps
         entries[sid] = (s, sid)
         done[(room, off)] = (s, sid)
