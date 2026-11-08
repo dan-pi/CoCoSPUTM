@@ -19,6 +19,11 @@
 /* Counter bumped by the 60 Hz vertical border interrupt. */
 extern volatile uint8_t jiffies;
 
+/* Called from the vsync interrupt after jiffies is bumped, when set (for
+ * example input_update). Runs with interrupts masked; must not change the
+ * MMU mapping. */
+extern void (*platform_frame_hook)(void);
+
 /* Take over the machine: interrupts off, 1.79 MHz, all-RAM, GIME in CoCo 3
  * mode with the MMU on and task 0 equal to Disk BASIC's map. */
 void platform_init(void);
