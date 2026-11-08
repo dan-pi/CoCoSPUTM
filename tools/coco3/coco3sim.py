@@ -112,6 +112,14 @@ class Machine:
         # Analog axes in DAC units (0.0-64.0): right x/y, left x/y
         self.analog = {"rx": 32.0, "ry": 32.0, "lx": 32.0, "ly": 32.0}
         self.io[0x02] = 0xFF
+        # GIME timer and FIRQ
+        self.firq_mask = 0
+        self.firq_pending = 0
+        self.timer_value = 0
+        self.timer_count = 0
+        self.timer_fast = False            # INIT1 bit 5: 279 ns clock
+        self.dac_log = None                # list of (cycle, value, audible) when enabled
+        self.now = 0                       # CPU cycle count, kept by Sim
 
     # address translation
     def phys(self, addr):
@@ -130,7 +138,11 @@ class Machine:
                 value = self.irq_pending & self.irq_mask
                 self.irq_pending = 0
                 return value
-            if 0xFF90 <= addr <= 0xFF9F and addr != 0xFF93:
+            if addr == 0xFF93:
+                value = self.firq_pending & self.firq_mask
+                self.firq_pending = 0
+                return value
+            if 0xFF90 <= addr <= 0xFF9F:
                 return 0xFF                        # write-only on a real GIME
             if 0xFFA0 <= addr <= 0xFFA7:
                 return self.mmu[addr - 0xFFA0] | 0xC0   # bits 6-7 undefined
@@ -149,14 +161,46 @@ class Machine:
             self.io[addr - 0xFF00] = value
             if addr == 0xFF90:
                 self.init0 = value
+            elif addr == 0xFF91:
+                self.timer_fast = bool(value & 0x20)
             elif addr == 0xFF92:
                 self.irq_mask = value
+            elif addr == 0xFF93:
+                self.firq_mask = value
+            elif addr in (0xFF94, 0xFF95):
+                self.timer_value = ((self.io[0x94] & 0x0F) << 8) | self.io[0x95]
+                self.timer_count = self.timer_value
+            elif addr == 0xFF20 and self.dac_log is not None:
+                # (cycle, value, audible): audible when sound output is on
+                # (PIA1 CB2, $FF23 bit 3) and both select lines pick the DAC
+                audible = bool(self.io[0x23] & 0x08) and not (self.io[0x01] & 0x08) \
+                    and not (self.io[0x03] & 0x08)
+                self.dac_log.append((self.now, value, audible))
             elif 0xFFA0 <= addr <= 0xFFA7:
                 self.mmu[addr - 0xFFA0] = value & 0x3F
             elif 0xFFB0 <= addr <= 0xFFBF:
                 self.palette[addr - 0xFFB0] = value & 0x3F
             return
         self.ram[self.phys(addr)] = value
+
+    def tick_timer(self, cycles):
+        """Advance the GIME timer by `cycles` CPU cycles (1.79 MHz). The fast
+        source runs at twice the CPU clock; the slow one every 114 cycles
+        (63.5 us). On reaching zero it reloads and flags TMR ($20)."""
+        if not self.timer_value:
+            return
+        ticks = cycles * 2 if self.timer_fast else 0
+        if not self.timer_fast:
+            self._slow_acc = getattr(self, "_slow_acc", 0) + cycles
+            ticks, self._slow_acc = divmod(self._slow_acc, 114)
+        while ticks > 0:
+            if ticks < self.timer_count:
+                self.timer_count -= ticks
+                break
+            ticks -= self.timer_count
+            self.timer_count = self.timer_value + 1
+            self.firq_pending |= 0x20
+            self.irq_pending |= 0x20
 
     def read_pia0_a(self):
         """Keyboard rows (bits 0-6, low = pressed in a strobed column),
@@ -270,6 +314,8 @@ class Sim:
         if op == 0x3B and cpu.E:
             base = 15
         cpu.cycles = before + base + extra
+        m.now = cpu.cycles
+        m.tick_timer(base + extra)
 
     def boot_like_disk_basic(self):
         """State Disk BASIC leaves behind: IRQ vector table in the constant
@@ -308,13 +354,25 @@ class Sim:
         cpu.program_counter.set(self.m.read_word(0xFFF8))
         cpu.cycles = before + 19                 # IRQ entry, entire state
 
+    def take_firq(self):
+        cpu = self.cpu
+        before = cpu.cycles
+        cpu.E = 0
+        cpu.push_firq_registers()
+        cpu.F = 1
+        cpu.I = 1
+        cpu.program_counter.set(self.m.read_word(0xFFF6))
+        cpu.cycles = before + 10                 # FIRQ entry, PC and CC only
+
     def run_frames(self, frames, max_cycles_per_frame=None):
         cpu, m = self.cpu, self.m
         target = self.frame + frames
         while self.frame < target:
             while cpu.cycles < self.next_vsync:
                 self.step()
-                if m.irq_pending & m.irq_mask and m.init0 & 0x20 and not cpu.I:
+                if m.firq_pending & m.firq_mask and m.init0 & 0x10 and not cpu.F:
+                    self.take_firq()
+                elif m.irq_pending & m.irq_mask & 0x08 and m.init0 & 0x20 and not cpu.I:
                     self.take_irq()
             self.next_vsync += CYCLES_PER_FRAME
             self.frame += 1

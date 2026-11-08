@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Tests for tools/coco3/zakconv.py using synthetic data.
+"""Tests for tools/coco3/gameconv.py using synthetic data.
 
 No game data is needed: the test writes two small Amiga OFS disk images
 holding made-up room files laid out like the real ones (index, room
 resource at offset 0, costumes, scripts and sounds after it), points the
-converter's known-good tables at them, and checks the result.
+converter's known-good tables at them, and checks the result. It runs once
+for each game profile (Zak McKracken, Maniac Mansion): the two differ in
+index size, which is how the converter tells them apart.
 """
 
 import os
@@ -16,7 +18,7 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools", "coco3"))
 
-import zakconv  # noqa: E402
+import gameconv  # noqa: E402
 
 failures = 0
 
@@ -58,7 +60,7 @@ class OfsWriter:
         self._put(n, 0x1FC, ">I", sec_type & 0xFFFFFFFF)
 
     def _link(self, parent, n, name):
-        slot = parent * 512 + 0x18 + 4 * zakconv.Adf.hash_name(name)
+        slot = parent * 512 + 0x18 + 4 * gameconv.Adf.hash_name(name)
         head = struct.unpack_from(">I", self.img, slot)[0]
         self._put(n, 0x1F0, ">I", head)          # chain behind any existing entry
         struct.pack_into(">I", self.img, slot, n)
@@ -96,10 +98,10 @@ def resource(rng, size):
     return struct.pack("<H", size) + bytes(rng.randrange(256) for _ in range(size - 2))
 
 
-def make_game(rng):
+def make_game(rng, num):
     """Room files 1-6 (plain), plus an index. Returns (rooms, index, payloads)."""
-    tables = {k: {"count": zakconv.NUM[k], "room": [0] * zakconv.NUM[k], "offset": [0] * zakconv.NUM[k]}
-              for k in zakconv.RES_TYPES}
+    tables = {k: {"count": num[k], "room": [0] * num[k], "offset": [0] * num[k]}
+              for k in gameconv.RES_TYPES}
     rooms, payloads = {}, {}
     next_id = {"costume": 1, "script": 1, "sound": 1}
     for room in range(1, 7):
@@ -125,23 +127,48 @@ def make_game(rng):
     tables["sound"]["offset"][sid + 1] = tables["sound"]["offset"][2] + 1
     tables["sound"]["room"][sid + 2] = 0xFF
     tables["sound"]["offset"][sid + 2] = 0xFFFF
-    index = {"magic": 0x0A5A, "num_objects": zakconv.NUM_GAME_OBJECTS,
-             "objects": bytes(rng.randrange(256) for _ in range(zakconv.NUM_GAME_OBJECTS)),
+    # Maniac Mansion's kinds of stray entry: a sound pointing into a script,
+    # a sound past the end of its file, and a script pointing into another
+    # script (where its size word is just script bytes)
+    script_room = tables["script"]["room"][1]
+    tables["sound"]["room"][sid + 3] = script_room
+    tables["sound"]["offset"][sid + 3] = tables["script"]["offset"][1] + 3
+    tables["sound"]["room"][sid + 4] = script_room
+    tables["sound"]["offset"][sid + 4] = 60000
+    sc = next_id["script"]
+    tables["script"]["room"][sc] = tables["script"]["room"][2]
+    tables["script"]["offset"][sc] = tables["script"]["offset"][2] + 5
+    index = {"magic": 0x0A5A, "num_objects": gameconv.NUM_GAME_OBJECTS,
+             "objects": bytes(rng.randrange(256) for _ in range(gameconv.NUM_GAME_OBJECTS)),
              "tables": tables}
-    rooms[0] = zakconv.build_index(index)
+    rooms[0] = gameconv.build_index(index)
     return rooms, index, payloads
 
 
 def main():
+    for game in ("zak", "mm"):
+        print(f"-- {gameconv.GAMES[game]['name']} profile")
+        run_game(game)
+
+    count, _bins = gameconv.disks_needed([1_400_000 // 60] * 60)
+    check(count == 4, f"1.4 MB of room files needs 4 disks (got {count})")
+
+    print(f"{failures} failure(s)")
+    return 1 if failures else 0
+
+
+def run_game(game):
     rng = random.Random(1986)
-    rooms, index, payloads = make_game(rng)
+    profile = gameconv.GAMES[game]
+    rooms, index, payloads = make_game(rng, profile["num"])
+    check(len(rooms[0]) == profile["index_size"], f"index is {profile['index_size']} bytes")
 
     # Obfuscate, split across two disks, and register the checksums.
-    obf = {r: zakconv.deobfuscate(d) for r, d in rooms.items()}
+    obf = {r: gameconv.deobfuscate(d) for r, d in rooms.items()}
     disk1 = [0, 1, 2, 3]
     disk2 = [4, 5, 6]
-    zakconv.DISK1_EN = [(r, len(obf[r]), zakconv.megasputm_checksum(obf[r])) for r in disk1]
-    zakconv.DISK2_EN = [(r, len(obf[r]), zakconv.megasputm_checksum(obf[r])) for r in disk2]
+    profile["disks"] = ([(r, len(obf[r]), gameconv.megasputm_checksum(obf[r])) for r in disk1],
+                        [(r, len(obf[r]), gameconv.megasputm_checksum(obf[r])) for r in disk2])
 
     with tempfile.TemporaryDirectory() as tmp:
         paths = []
@@ -156,14 +183,15 @@ def main():
             paths.append(path)
 
         # checksum routine against the setup tool's padding rule
-        check(zakconv.megasputm_checksum(b"\xFF") == 0xFF00,
+        check(gameconv.megasputm_checksum(b"\xFF") == 0xFF00,
               "odd-length checksum pads with a raw zero byte")
 
-        kept, _idx, _removed = zakconv.extract(paths, keep_sounds=True, log=lambda *_: None)
+        check(gameconv.detect_game(paths[0]) == game, f"disk 1 recognised as {profile['name']}")
+        kept, _idx, _removed = gameconv.extract(paths, keep_sounds=True, log=lambda *_: None)
         check(kept == rooms, "extract with sounds kept returns the original plain files")
 
-        out, orig_index, removed = zakconv.extract(paths, keep_sounds=False, log=lambda *_: None)
-        new_index = zakconv.parse_index(out[0])
+        out, orig_index, removed = gameconv.extract(paths, keep_sounds=False, log=lambda *_: None)
+        new_index = gameconv.parse_index(out[0])
         sound_bytes = sum(len(p) for (k, _r), p in payloads.items() if k == "sound")
         check(sum(removed.values()) == sound_bytes, f"removed exactly the sound bytes ({sound_bytes})")
         check(all(r == 0 and o == 0 for r, o in zip(new_index["tables"]["sound"]["room"],
@@ -195,21 +223,19 @@ def main():
         with open(paths[1], "wb") as f:
             f.write(w.img)
         try:
-            zakconv.extract(paths, log=lambda *_: None)
+            gameconv.extract(paths, log=lambda *_: None)
             check(False, "damaged file rejected")
-        except zakconv.ConvertError as e:
+        except gameconv.ConvertError as e:
             check("06.LFL checksum" in str(e), "damaged file rejected with its name")
         notes = []
-        zakconv.extract(paths, log=notes.append, accept_mismatch={6})
+        gameconv.extract(paths, log=notes.append, accept_mismatch={6})
         check(any("06.LFL" in n and "accepted" in n for n in notes),
               "--accept-mismatch lets a named room through with a warning")
-        check(any("points inside" in n for n in notes), "nested sound entry reported as a note")
-
-    count, _bins = zakconv.disks_needed([1_400_000 // 60] * 60)
-    check(count == 4, f"1.4 MB of room files needs 4 disks (got {count})")
-
-    print(f"{failures} failure(s)")
-    return 1 if failures else 0
+        check(any("sound" in n and "points inside sound" in n for n in notes),
+              "sound entry inside another sound reported as a note")
+        check(any("points inside script" in n for n in notes),
+              "entry inside a script reported as a note")
+        check(any("past the end" in n for n in notes), "sound entry past the end reported as a note")
 
 
 if __name__ == "__main__":
