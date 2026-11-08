@@ -116,8 +116,15 @@ def make_game(rng):
             data += res
         rooms[room] = bytes(data)
     # two sound ids sharing one resource, as happens in the real index
-    tables["sound"]["room"][next_id["sound"]] = tables["sound"]["room"][1]
-    tables["sound"]["offset"][next_id["sound"]] = tables["sound"]["offset"][1]
+    sid = next_id["sound"]
+    tables["sound"]["room"][sid] = tables["sound"]["room"][1]
+    tables["sound"]["offset"][sid] = tables["sound"]["offset"][1]
+    # a stray entry pointing one byte into another sound (like sound 111 in
+    # the real room 15) and an unused slot marked with room 255
+    tables["sound"]["room"][sid + 1] = tables["sound"]["room"][2]
+    tables["sound"]["offset"][sid + 1] = tables["sound"]["offset"][2] + 1
+    tables["sound"]["room"][sid + 2] = 0xFF
+    tables["sound"]["offset"][sid + 2] = 0xFFFF
     index = {"magic": 0x0A5A, "num_objects": zakconv.NUM_GAME_OBJECTS,
              "objects": bytes(rng.randrange(256) for _ in range(zakconv.NUM_GAME_OBJECTS)),
              "tables": tables}
@@ -192,6 +199,11 @@ def main():
             check(False, "damaged file rejected")
         except zakconv.ConvertError as e:
             check("06.LFL checksum" in str(e), "damaged file rejected with its name")
+        notes = []
+        zakconv.extract(paths, log=notes.append, accept_mismatch={6})
+        check(any("06.LFL" in n and "accepted" in n for n in notes),
+              "--accept-mismatch lets a named room through with a warning")
+        check(any("points inside" in n for n in notes), "nested sound entry reported as a note")
 
     count, _bins = zakconv.disks_needed([1_400_000 // 60] * 60)
     check(count == 4, f"1.4 MB of room files needs 4 disks (got {count})")

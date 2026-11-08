@@ -6,13 +6,17 @@ the CoCo 3 engine reads. Nothing from the game ships with the port; this
 tool runs on the player's PC.
 
     zakconv.py extract ZAK1.ADF ZAK2.ADF OUTDIR [--keep-sounds]
+                       [--accept-mismatch ROOM ...]
 
 What it does, in order:
 
  1. Reads the Amiga OFS file system on both .adf images and pulls
     rooms/00.LFL-59.LFL, the same files MEGASPUTM's setup utility reads.
  2. Checks every file's size and checksum against the English table from
-    MEGASPUTM's src/setup/mmsetup_core.c. Anything else is rejected.
+    MEGASPUTM's src/setup/mmsetup_core.c. Anything else is rejected, unless
+    a room is named with --accept-mismatch: its size must still match and
+    its resources must still parse, but its checksum may differ (for a
+    dump with a patched room). Such rooms are listed in the manifest.
  3. Undoes the XOR 0xFF obfuscation, so the 6809 never has to.
  4. Unless --keep-sounds is given, removes the Amiga sound resources (68000
     code and samples, unused on the CoCo) from the room files and rewrites
@@ -66,6 +70,7 @@ INDEX_SIZE = 1916
 NUM_GAME_OBJECTS = 780
 NUM = {"room": 61, "costume": 40, "script": 155, "sound": 120}
 RES_TYPES = ("room", "costume", "script", "sound")
+NO_ROOM = (0, 0xFF)   # index entries with these room numbers are unused slots
 
 # A 40-track double-sided disk: 40 tracks x 2 sides x 18 sectors x 256 bytes.
 DISK_BYTES = 40 * 2 * 18 * 256
@@ -231,29 +236,52 @@ def resources_in_room(index, room):
     return found
 
 
-def check_layout(rooms, index):
-    """Check every resource's u16 size against the room file.
+def nested_sound(off, kind, outer):
+    """True when a sound entry starts inside another sound's span. The real
+    English index has two of these (sound 111 in room 15 and sound 104 in
+    room 47): stray entries pointing into another sound's data, not
+    resources of their own. They go wherever their container goes."""
+    return kind == "sound" and outer[1] == "sound"
 
-    Returns a list of problems; empty means each resource fits in its file
-    and resources do not overlap, with sizes counting their 2-byte header."""
-    problems = []
+
+def room_spans(data, index, room):
+    """[(offset, size, kind, id)] sorted by offset, one per distinct offset."""
+    spans = {}
+    for off, kind, rid in resources_in_room(index, room):
+        size = struct.unpack_from("<H", data, off)[0] if off + 2 <= len(data) else None
+        spans.setdefault(off, (off, size, kind, rid))
+    return [spans[k] for k in sorted(spans)]
+
+
+def check_layout(rooms, index):
+    """Check every resource's u16 size against its room file.
+
+    Returns (problems, notes). No problems means every resource fits in its
+    file and no two overlap, with sizes counting their own 2-byte header.
+    A sound entry that starts inside another sound is reported as a note."""
+    problems, notes = [], []
     for room, data in sorted(rooms.items()):
         if room == 0:
             continue
-        spans = {}
-        for off, kind, rid in resources_in_room(index, room):
-            if off + 2 > len(data):
+        cover = None                       # (end, kind, id, off) of the span reaching furthest
+        for off, size, kind, rid in room_spans(data, index, room):
+            if size is None:
                 problems.append(f"{room:02d}.LFL: {kind} {rid} offset {off} past end of file")
                 continue
-            size = struct.unpack_from("<H", data, off)[0]
+            if cover and off < cover[0]:
+                if nested_sound(off, kind, (None, cover[1])):
+                    notes.append(f"{room:02d}.LFL: sound {rid} at {off} points inside "
+                                 f"sound {cover[2]} at {cover[3]}")
+                    continue
+                problems.append(f"{room:02d}.LFL: {kind} {rid} at {off} overlaps "
+                                f"{cover[1]} {cover[2]} at {cover[3]}")
+                continue
             if size < 2 or off + size > len(data):
                 problems.append(f"{room:02d}.LFL: {kind} {rid} size {size} at {off} runs past the file")
-            spans.setdefault(off, (size, kind, rid))
-        ordered = sorted(spans.items())
-        for (off, (size, kind, rid)), (noff, (_s, nkind, nrid)) in zip(ordered, ordered[1:]):
-            if off + size > noff:
-                problems.append(f"{room:02d}.LFL: {kind} {rid} at {off} (+{size}) overlaps {nkind} {nrid} at {noff}")
-    return problems
+                continue
+            if not cover or off + size > cover[0]:
+                cover = (off + size, kind, rid, off)
+    return problems, notes
 
 
 def strip_sounds(rooms, index):
@@ -262,39 +290,39 @@ def strip_sounds(rooms, index):
     Returns (new_rooms, new_index, removed_bytes_per_room)."""
     new_index = {**index, "tables": {k: {**v, "room": list(v["room"]), "offset": list(v["offset"])}
                                      for k, v in index["tables"].items()}}
-    snd = new_index["tables"]["sound"]
     new_rooms = dict(rooms)
     removed = {}
 
-    by_room = {}
-    for sid in range(NUM["sound"]):
-        room = snd["room"][sid]
-        if room and sid < snd["count"]:
-            by_room.setdefault(room, set()).add(snd["offset"][sid])
-
-    for room, offsets in sorted(by_room.items()):
+    sound_rooms = {r for sid, r in enumerate(index["tables"]["sound"]["room"])
+                   if r not in NO_ROOM and sid < index["tables"]["sound"]["count"]}
+    for room in sorted(sound_rooms):
         if room not in rooms:
             raise ConvertError(f"sound resource in room {room}, which has no file")
         data = rooms[room]
-        room_size = struct.unpack_from("<H", data, 0)[0]
+
+        # Spans of real sounds; nested entries fall inside one of them.
         cuts = []
-        for off in sorted(offsets):
-            if off < room_size:
-                raise ConvertError(f"{room:02d}.LFL: sound at {off} lies inside the room resource")
-            size = struct.unpack_from("<H", data, off)[0]
+        for off, size, kind, rid in room_spans(data, index, room):
+            if kind != "sound":
+                continue
+            if cuts and off < cuts[-1][0] + cuts[-1][1]:
+                continue
             cuts.append((off, size))
-        for (a, sa), (b, _sb) in zip(cuts, cuts[1:]):
-            if a + sa > b:
-                raise ConvertError(f"{room:02d}.LFL: sounds at {a} and {b} overlap")
+        for off, size, kind, rid in room_spans(data, index, room):
+            if kind == "sound":
+                continue
+            for start, length in cuts:
+                if off < start + length and start < off + size:
+                    raise ConvertError(f"{room:02d}.LFL: {kind} {rid} overlaps a sound at {start}")
 
         def shift(off):
-            return off - sum(size for start, size in cuts if start < off)
+            return off - sum(length for start, length in cuts if start < off)
 
         out = bytearray()
         pos = 0
-        for start, size in cuts:
+        for start, length in cuts:
             out += data[pos:start]
-            pos = start + size
+            pos = start + length
         out += data[pos:]
         new_rooms[room] = bytes(out)
         removed[room] = len(data) - len(out)
@@ -303,10 +331,9 @@ def strip_sounds(rooms, index):
             t = new_index["tables"][kind]
             for rid in range(NUM[kind]):
                 if t["room"][rid] == room:
-                    if any(start <= t["offset"][rid] < start + size for start, size in cuts):
-                        raise ConvertError(f"{room:02d}.LFL: {kind} {rid} lies inside a sound")
                     t["offset"][rid] = shift(t["offset"][rid])
 
+    snd = new_index["tables"]["sound"]
     for sid in range(NUM["sound"]):
         snd["room"][sid] = 0
         snd["offset"][sid] = 0
@@ -332,9 +359,10 @@ def disks_needed(sizes, capacity=DISK_BYTES):
 
 # ---- Command line --------------------------------------------------------------
 
-def extract(adf_paths, keep_sounds=False, log=print):
+def extract(adf_paths, keep_sounds=False, log=print, accept_mismatch=()):
     tables = (DISK1_EN, DISK2_EN)
     raw = {}
+    accepted = []
     for disk, (path, table) in enumerate(zip(adf_paths, tables), start=1):
         with open(path, "rb") as f:
             adf = Adf(f.read(), os.path.basename(path))
@@ -346,8 +374,14 @@ def extract(adf_paths, keep_sounds=False, log=print):
                 continue
             got = megasputm_checksum(data)
             if got != check:
-                bad.append(f"{room:02d}.LFL checksum {got:04X}, expected {check:04X}")
-                continue
+                if room in accept_mismatch:
+                    log(f"warning: {room:02d}.LFL checksum {got:04X}, expected {check:04X}; "
+                        "accepted because of --accept-mismatch")
+                    accepted.append({"file": f"{room:02d}.LFL", "checksum": f"{got:04X}",
+                                     "expected": f"{check:04X}"})
+                else:
+                    bad.append(f"{room:02d}.LFL checksum {got:04X}, expected {check:04X}")
+                    continue
             raw[room] = data
         if bad:
             hint = " (is this the English version, disk %d?)" % disk
@@ -356,9 +390,11 @@ def extract(adf_paths, keep_sounds=False, log=print):
 
     rooms = {r: deobfuscate(d) for r, d in raw.items()}
     index = parse_index(rooms[0])
-    problems = check_layout(rooms, index)
+    problems, notes = check_layout(rooms, index)
     if problems:
         raise ConvertError("resource layout check failed:\n  " + "\n  ".join(problems[:20]))
+    for note in notes:
+        log(f"note: {note}")
     log("resource layout checked: every resource fits its room file")
 
     removed = {}
@@ -367,10 +403,11 @@ def extract(adf_paths, keep_sounds=False, log=print):
         index_bytes = build_index(index_s)
         rooms_s[0] = index_bytes
         # The stripped files must still pass the same layout check.
-        problems = check_layout(rooms_s, parse_index(index_bytes))
+        problems, _notes = check_layout(rooms_s, parse_index(index_bytes))
         if problems:
             raise ConvertError("layout broken after stripping sounds:\n  " + "\n  ".join(problems[:20]))
         rooms = rooms_s
+    extract.accepted = accepted
     return rooms, index, removed
 
 
@@ -382,10 +419,13 @@ def main():
     p.add_argument("adf2", help="English Zak McKracken Amiga disk 2")
     p.add_argument("outdir")
     p.add_argument("--keep-sounds", action="store_true", help="keep the Amiga sound resources")
+    p.add_argument("--accept-mismatch", type=int, action="append", default=[], metavar="ROOM",
+                   help="accept a checksum mismatch for this room number (size must still match)")
     args = ap.parse_args()
 
     try:
-        rooms, index, removed = extract((args.adf1, args.adf2), args.keep_sounds)
+        rooms, index, removed = extract((args.adf1, args.adf2), args.keep_sounds,
+                                        accept_mismatch=set(args.accept_mismatch))
     except (ConvertError, OSError) as e:
         print(f"zakconv: {e}", file=sys.stderr)
         return 1
@@ -399,10 +439,12 @@ def main():
     total = sum(len(d) for d in rooms.values())
     count, bins = disks_needed([len(d) for d in rooms.values()])
     sound_ids = sum(1 for sid in range(NUM["sound"])
-                    if index["tables"]["sound"]["room"][sid] and sid < index["tables"]["sound"]["count"])
+                    if index["tables"]["sound"]["room"][sid] not in NO_ROOM
+                    and sid < index["tables"]["sound"]["count"])
     manifest = {
         "language": "en",
         "sounds_stripped": not args.keep_sounds,
+        "checksum_mismatches_accepted": extract.accepted,
         "files": {f"{r:02d}.LFL": len(d) for r, d in sorted(rooms.items())},
         "original_bytes": original_total,
         "bytes": total,
