@@ -23,9 +23,9 @@ CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Werror
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
-.PHONY: all clean m0 test
+.PHONY: all clean m0 m2 test
 
-all: m0
+all: m0 m2
 
 # ---- Milestone M0: toolchain and platform smoke test -----------------------
 
@@ -60,9 +60,36 @@ $(M0)/SPUTM.BIN: $(M0)/m0main.bin $(M0)/m0module.raw $(TOOLS)/mkdsk.py
 $(M0)/M0.DSK: $(M0)/SPUTM.BIN $(TOOLS)/mkdsk.py
 	$(PYTHON) $(TOOLS)/mkdsk.py dsk $@ SPUTM.BIN=$<
 
-test: m0
+# ---- Milestone M2: input and software cursor -------------------------------
+
+M2      = $(BUILD)/m2
+M2_OBJS = $(M2)/m2_main.o $(M2)/platform.o $(M2)/input.o $(M2)/cursor.o \
+          $(M2)/cursor_asm.o
+
+m2: $(M2)/M2.DSK
+
+$(M2)/SPUTM.BIN: $(M2_OBJS)
+	$(CMOC) --coco -i --intdir=$(M2) --org=4000 --limit=7000 -o $@ $^
+
+$(M2)/M2.DSK: $(M2)/SPUTM.BIN $(TOOLS)/mkdsk.py
+	$(PYTHON) $(TOOLS)/mkdsk.py dsk $@ SPUTM.BIN=$<
+
+$(M2)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M2)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+$(M2)/%.o: $(PLAT)/m2/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+test: m0 m2
 	$(PYTHON) tests/coco3/test_m0.py
 	$(PYTHON) tests/coco3/test_zakconv.py
+	$(PYTHON) tests/coco3/test_m2.py
 
 # ---- Pattern rules ---------------------------------------------------------
 

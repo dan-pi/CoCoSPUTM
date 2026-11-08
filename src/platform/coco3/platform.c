@@ -11,6 +11,7 @@
 #include <cmoc.h>
 
 volatile uint8_t jiffies;
+void (*platform_frame_hook)(void);
 
 /* The GIME's $FF90-$FF9F registers are write-only: reading them returns
  * junk (on real hardware and in MAME), so never read-modify-write them.
@@ -67,6 +68,9 @@ interrupt void platform_irq(void)
 {
   if (GIME_IRQENR & GIME_IRQ_VBORD) {  /* reading also acknowledges */
     ++jiffies;
+    if (platform_frame_hook) {
+      platform_frame_hook();
+    }
   }
 }
 
