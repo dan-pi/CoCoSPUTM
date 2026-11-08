@@ -1,5 +1,6 @@
 ; SPUTM-CoCo - sound: effects on the 6-bit DAC (one voice run by a script)
-; and music on the Speech/Sound Cartridge's AY-3-8913
+; and music on a cartridge: the Speech/Sound Cartridge's AY-3-8913, or the
+; SuperSprite FM+'s YM2413
 ;
 ; Output: the GIME timer raises FIRQ at the sample rate (5,966 Hz). While an
 ; effect plays, the FIRQ handler writes the next byte of a 256-byte ring
@@ -7,7 +8,9 @@
 ; plays, it also feeds the cartridge: one byte from a 128-byte queue at a
 ; time, once the cartridge has reported ready ($FF7E bit 7) for SSC_SETTLE
 ; interrupts in a row, so the CPU never waits on it. It never touches the
-; MMU. The timer runs while either is busy.
+; MMU. The timer runs while either is busy. The SuperSprite's YM2413 needs
+; no queue: the 60 Hz tick writes it directly ($FF76 register, $FF77 value)
+; with the short pauses the chip needs after each write.
 ;
 ; The CoCo's sound switch passes one source to the speaker: the DAC while an
 ; effect plays, the cartridge otherwise when music is on (sound_mux, which
@@ -48,6 +51,9 @@
 ;   void music_hw_stop(void);
 ;   extern uint8_t sound_state;      0 idle, 1 playing, 2 draining the ring
 ;   extern uint8_t sound_music_on;   1 while a music stream runs
+;   extern uint8_t sound_music_dev;  where music goes: 1 Speech/Sound
+;                                    Cartridge, 2 SuperSprite FM+ (set by
+;                                    sound.c before music_hw_start)
 ;   extern uint8_t sound_mux;        0 DAC to the speaker, 1 cartridge
 ;   extern uint8_t sound_voltab[];   32 x 64 volume table, filled by sound.c
 ;
@@ -62,6 +68,10 @@ PIA0_CB         EQU     $FF03
 PIA1_CB         EQU     $FF23
 SSC_PORT        EQU     $FF7E
 SSC_SETTLE      EQU     2               ; ready this many interrupts before a byte
+OPLL_REG        EQU     $FF76           ; SuperSprite FM+ YM2413
+OPLL_DATA       EQU     $FF77
+DEV_SSC         EQU     1
+DEV_FM          EQU     2
 GIME_INIT0      EQU     $FF90
 GIME_INIT1      EQU     $FF91
 GIME_FIRQENR    EQU     $FF93
@@ -103,6 +113,7 @@ _sound_voltab           EXPORT
 _music_hw_start         EXPORT
 _music_hw_stop          EXPORT
 _sound_music_on         EXPORT
+_sound_music_dev        EXPORT
 _sound_mux              IMPORT
 _gime_init0     IMPORT
 
@@ -214,8 +225,11 @@ timer_maybe_stop
         LDA     _sound_state
         BNE     tm_out
         LDA     _sound_music_on
-        BNE     tm_out
-        LDA     q_rd
+        BEQ     tm_q
+        LDA     _sound_music_dev
+        CMPA    #DEV_SSC
+        BEQ     tm_out                  ; cartridge music needs the FIRQ
+tm_q    LDA     q_rd
         CMPA    q_wr
         BNE     tm_out
         LDA     timer_on
@@ -676,7 +690,11 @@ lp_ok   PULS    A
         BNE     mh_timer
         LBSR    mux_cart
 mh_timer
+        LDA     _sound_music_dev
+        CMPA    #DEV_SSC
+        BNE     mh_out
         LBSR    timer_start
+mh_out
         ANDCC   #$AF
         PULS    Y,U,PC
 
@@ -694,16 +712,45 @@ music_off
         LDA     _sound_music_on
         BEQ     mo_out
         CLR     _sound_music_on
-        LDD     #$0800                  ; volumes A, B, C to 0
+        LDA     _sound_music_dev
+        CMPA    #DEV_FM
+        BEQ     mo_fm
+        LDD     #$0800                  ; AY volumes A, B, C to 0
         BSR     q_pair
         LDD     #$0900
         BSR     q_pair
         LDD     #$0A00
         BSR     q_pair
+        BRA     mo_mux
+mo_fm   LDD     #$0E00                  ; YM2413: drums off, keys off
+        BSR     fm_write
+        LDA     #$20
+mo_key  CLRB
+        PSHS    A
+        BSR     fm_write
+        PULS    A
+        INCA
+        CMPA    #$29
+        BNE     mo_key
+mo_mux
         LDA     _sound_state
         BNE     mo_out
         LBSR    mux_dac
 mo_out  RTS
+
+; fm_write: YM2413 register A = value B. The chip needs 12 of its clocks
+; (3.4 us) after the register number and 84 (23.5 us, 42 CPU cycles) after
+; the value. Trashes A.
+fm_write
+        STA     OPLL_REG
+        NOP
+        NOP
+        NOP
+        STB     OPLL_DATA
+        LDA     #8                      ; 8 x 5 cycles
+fw_wait DECA
+        BNE     fw_wait
+        RTS
 
 ; q_pair: queue register A = value B for the cartridge (dropped if full).
 q_pair
@@ -771,11 +818,18 @@ mt_pair BSR     m_get
         BSR     m_get
         TFR     A,B
         PULS    A
-        PSHS    CC                      ; the FIRQ reads the queue
+        PSHS    A
+        LDA     _sound_music_dev
+        CMPA    #DEV_FM
+        PULS    A
+        BNE     mt_ssc
+        LBSR    fm_write
+        BRA     mt_next
+mt_ssc  PSHS    CC                      ; the FIRQ reads the queue
         ORCC    #$50
         LBSR    q_pair
         PULS    CC
-        DEC     ,S
+mt_next DEC     ,S
         BNE     mt_pair
         LEAS    1,S
         BRA     mt_done
@@ -837,6 +891,7 @@ ring            RMB     256
 _sound_voltab   RMB     2048
 timer_on        RMB     1
 _sound_music_on RMB     1
+_sound_music_dev RMB    1
 m_flags         RMB     1
 m_wait          RMB     1
 m_blk           RMB     1

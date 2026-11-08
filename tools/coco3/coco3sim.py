@@ -126,6 +126,15 @@ class Machine:
         self.ssc_busy_until = 0
         self.ssc_log = []                  # (cycle, byte) written to $FF7E
         self.ssc_resets = 0
+        # SuperSprite FM+ (native setting): YM2413 at $FF76/$FF77, YM2149 at
+        # $FF7C (register) / $FF7D (data). Replaces the Speech/Sound
+        # Cartridge on these ports when fm_present is set.
+        self.fm_present = False
+        self.fm_log = []                   # (cycle, register, value) for the YM2413
+        self.fm_reg = 0
+        self.fm_reg_at = 0
+        self.ssg_regs = [0] * 16
+        self.ssg_addr = 0
         self.now = 0                       # CPU cycle count, kept by Sim
 
     # address translation
@@ -157,7 +166,13 @@ class Machine:
                 return self.read_pia0_a()
             if addr in (0xFF20, 0xFF22):
                 return 0xFF
-            if addr == 0xFF7E and self.ssc_present:
+            if addr == 0xFF7D:
+                if self.fm_present:
+                    return self.ssg_regs[self.ssg_addr & 0x0F]
+                # the Speech/Sound Cartridge's reset port reads $FF; with
+                # nothing there the floating bus shows the last byte fetched
+                return 0xFF if self.ssc_present else 0x7D
+            if addr == 0xFF7E and self.ssc_present and not self.fm_present:
                 return 0x7F if self.now < self.ssc_busy_until else 0xFF
             return self.io[addr - 0xFF00]
         return self.ram[self.phys(addr)]
@@ -185,10 +200,18 @@ class Machine:
                 audible = bool(self.io[0x23] & 0x08) and not (self.io[0x01] & 0x08) \
                     and not (self.io[0x03] & 0x08)
                 self.dac_log.append((self.now, value, audible))
-            elif addr == 0xFF7E and self.ssc_present:
+            elif addr == 0xFF76 and self.fm_present:
+                self.fm_reg, self.fm_reg_at = value, self.now
+            elif addr == 0xFF77 and self.fm_present:
+                self.fm_log.append((self.now, self.fm_reg, value, self.now - self.fm_reg_at))
+            elif addr == 0xFF7C and self.fm_present:
+                self.ssg_addr = value
+            elif addr == 0xFF7D and self.fm_present:
+                self.ssg_regs[self.ssg_addr & 0x0F] = value
+            elif addr == 0xFF7E and self.ssc_present and not self.fm_present:
                 self.ssc_log.append((self.now, value))
                 self.ssc_busy_until = self.now + self.ssc_busy_cycles
-            elif addr == 0xFF7D and self.ssc_present and value & 1:
+            elif addr == 0xFF7D and self.ssc_present and not self.fm_present and value & 1:
                 self.ssc_resets += 1
             elif 0xFFA0 <= addr <= 0xFFA7:
                 self.mmu[addr - 0xFFA0] = value & 0x3F

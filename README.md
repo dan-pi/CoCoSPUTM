@@ -2,7 +2,7 @@
 
 SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo to the Tandy Color Computer 3 with 512K RAM. It is a snapshot of upstream's main branch, imported here in commit f9e1694 (upstream main was at 12e1ad5 from 27 September 2026 at the time), and diverges from there. The goal is to play the English Amiga versions of Zak McKracken and Maniac Mansion from 40-track double-sided floppy disk images, using the player's own original disks. Maniac Mansion support comes from upstream's `1.x-mm` branch; one source tree builds either game (`GAME=zak` or `GAME=mm`).
 
-**Status:** platform layer (M0, M2), game data converter (M1), sound effects and Speech/Sound Cartridge music (M9) for both games. The game does not run yet.
+**Status:** platform layer (M0, M2), game data converter (M1), sound effects and cartridge music (M9) for both games. The game does not run yet.
 
 ### Building (CoCo 3)
 
@@ -36,12 +36,14 @@ It checks every room file against the sizes and checksums MEGASPUTM uses (Zak fr
 
 Music (eight Zak tracks, two Maniac Mansion tracks) plays on the Tandy Speech/Sound Cartridge's AY-3-8913. `tools/coco3/aymusic.py` follows each Amiga track's note list, finds each instrument's pitch (or treats it as a drum, played as noise), follows its loudness, fits the four Amiga voices onto the AY's three channels and stores the result as a stream of AY register writes (1-26K per track) in the same bank. On the CoCo the music stream runs on the 60 Hz tick and the sample-rate interrupt feeds the cartridge one byte at a time whenever it reports ready, so the CPU never waits for it. The CoCo's speaker takes one source at a time, so music pauses while an effect plays on the DAC. Without the cartridge, music is silent and effects play as usual.
 
+The SuperSprite FM+ cartridge (YM2413 FM synthesizer) is used instead when it is fitted: `tools/coco3/fmmusic.py` makes a second version of every track, with each Amiga voice on its own FM channel, each instrument given the built-in YM2413 instrument that fits its sample best (bass, organ, flute, strings, piano, vibraphone and so on) and drums on the YM2413's drum kit. The CoCo finds the SuperSprite at start-up (its YM2149 reads back what is written to it) and writes the YM2413 directly from the 60 Hz tick. Both cartridges use $FF7C-$FF7E in their usual jumper setting, so only one can be fitted; the SuperSprite must be in its native ($FF7x) setting.
+
     python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamefull --keep-sounds
     make -f Makefile.coco3 m9 GAME=zak GAMEDATA=gamefull      # or GAME=mm
 
 A game's sounds don't fit one Disk BASIC disk, so the demo is split over several disks (`build/coco3/m9/zak/M9A.DSK` to `M9D.DSK`, `build/coco3/m9/mm/M9A.DSK` and `M9B.DSK`), each holding a range of sound ids. Boot one with `RUN"PLAY"`, then point at a cell and click, or press A-Z: blue cells are effects, green ones music. BREAK stops everything. The game itself will load each room's sounds with the room.
 
-To hear the music in MAME, put the cartridge's ROMs (pic-7040-510.bin and sp0256-al2.bin) in a `coco_ssc` folder on MAME's ROM path and see `tools/coco3/mame_music_test.lua`; it runs the demo with the cartridge in a Multi-Pak and records the result.
+To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the demo with a cartridge in a Multi-Pak (`-ext:multi:slot1 ssc` or `ssfm`) and records the result. The Speech/Sound Cartridge needs its ROMs (pic-7040-510.bin and sp0256-al2.bin) in a `coco_ssc` folder on MAME's ROM path; MAME's YM2413 needs `ym2413_instruments.bin` in a `ym2413` folder.
 
 ### Layout
 
