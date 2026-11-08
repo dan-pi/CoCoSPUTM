@@ -17,6 +17,14 @@ Without a disk controller ROM, `python3 tools/coco3/mkcas.py build/coco3/m0/SPUT
 
 The disk images are JVC format with a 2-byte header (18 sectors per track, 2 sides). Side 0 carries a normal Disk BASIC file system.
 
+### Game data (M1)
+
+`tools/coco3/zakconv.py` converts your own English Amiga Zak McKracken disks:
+
+    python3 tools/coco3/zakconv.py extract ZAK1.ADF ZAK2.ADF zakdata
+
+It checks every room file against the sizes and checksums MEGASPUTM uses, removes the XOR obfuscation, strips the Amiga sound resources, and reports how many 40-track double-sided disks the data needs. No game data is included in this repository.
+
 ### Layout
 
 - `src/platform/coco3/` - CoCo 3 platform layer (GIME, MMU, vsync timer, video) and the module link script
