@@ -75,35 +75,12 @@ void input_init(void)
     prev_rows[i] = 0;
   }
   prev_buttons = 0;
-  PIA1_CB &= ~0x08;        /* sound mux off, so DAC writes stay silent */
+  PIA1_CB &= ~0x08;        /* sound output off until a sound plays */
 }
 
-/* Successive approximation on one axis of the right port; returns 0-63. */
-static uint8_t read_axis(uint8_t vertical)
-{
-  uint8_t value = 0x80;
-  uint8_t step = 0x40;
-
-  if (vertical) {
-    PIA0_CA |= 0x08;
-  }
-  else {
-    PIA0_CA &= ~0x08;
-  }
-  PIA0_CB &= ~0x08;        /* right port */
-
-  while (step != 0x01) {
-    PIA1_DA = value | 0x02;
-    if (PIA0_DA & 0x80) {
-      value += step;
-    }
-    else {
-      value -= step;
-    }
-    step >>= 1;
-  }
-  return value >> 2;
-}
+/* Reads one axis of the right port, 0-63 (input_asm.asm). Masks FIRQ and
+ * mutes sound while it uses the DAC. */
+uint8_t input_read_axis(uint8_t vertical);
 
 static int16_t clamp(int16_t v, int16_t hi)
 {
@@ -181,8 +158,8 @@ void input_update(void)
   if (held_arrows & 8) x += ARROW_SPEED;
 
   /* Analog port. */
-  input_analog_x = read_axis(0);
-  input_analog_y = read_axis(1);
+  input_analog_x = input_read_axis(0);
+  input_analog_y = input_read_axis(1);
   if (input_device == INPUT_DEVICE_MOUSE) {
     /* Absolute: follow the mouse only when it moves, so arrows still work. */
     if (input_analog_x != last_mouse_x || input_analog_y != last_mouse_y) {

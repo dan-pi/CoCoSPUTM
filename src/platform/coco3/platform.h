@@ -16,6 +16,10 @@
 #include "gime.h"
 #include "memmap.h"
 
+/* Current value of the write-only GIME INIT0 register; change it here and
+ * then write it to GIME_INIT0. */
+extern uint8_t gime_init0;
+
 /* Counter bumped by the 60 Hz vertical border interrupt. */
 extern volatile uint8_t jiffies;
 

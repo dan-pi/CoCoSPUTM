@@ -1,8 +1,8 @@
 # SPUTM-CoCo - Graphic Adventure Engine for the Tandy Color Computer 3
 
-SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo to the Tandy Color Computer 3 with 512K RAM. It is a snapshot of upstream's main branch, imported here in commit f9e1694 (upstream main was at 12e1ad5 from 27 September 2026 at the time), and diverges from there. The goal is to play the English Amiga version of Zak McKracken from 40-track double-sided floppy disk images, using the player's own original disks.
+SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo to the Tandy Color Computer 3 with 512K RAM. It is a snapshot of upstream's main branch, imported here in commit f9e1694 (upstream main was at 12e1ad5 from 27 September 2026 at the time), and diverges from there. The goal is to play the English Amiga versions of Zak McKracken and Maniac Mansion from 40-track double-sided floppy disk images, using the player's own original disks. Maniac Mansion support comes from upstream's `1.x-mm` branch; one source tree builds either game (`GAME=zak` or `GAME=mm`).
 
-**Status:** milestone M0 (toolchain and platform smoke test). The game does not run yet.
+**Status:** platform layer (M0, M2), game data converter (M1) and sound effects (M9) for both games. The game does not run yet.
 
 ### Building (CoCo 3)
 
@@ -19,18 +19,30 @@ The disk images are JVC format with a 2-byte header (18 sectors per track, 2 sid
 
 ### Game data (M1)
 
-`tools/coco3/zakconv.py` converts your own English Amiga Zak McKracken disks:
+`tools/coco3/gameconv.py` converts your own English Amiga disks of either game (it tells them apart by disk 1):
 
-    python3 tools/coco3/zakconv.py extract ZAK1.ADF ZAK2.ADF zakdata
+    python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamedata
 
-It checks every room file against the sizes and checksums MEGASPUTM uses, removes the XOR obfuscation, strips the Amiga sound resources, and reports how many 40-track double-sided disks the data needs. If one room of your dump is patched (same size, different checksum), name it with `--accept-mismatch ROOM`; it is still structure-checked and listed in `manifest.json`. No game data is included in this repository.
+It checks every room file against the sizes and checksums MEGASPUTM uses (Zak from upstream's main branch, Maniac Mansion from `1.x-mm`), removes the XOR obfuscation, strips the Amiga sound resources, and reports how many 40-track double-sided disks the data needs. Stray index entries (pointing into another resource or past the end of a file) are reported as notes and left alone. If one room of your dump is patched (same size, different checksum), name it with `--accept-mismatch ROOM`; it is still structure-checked and listed in `manifest.json`. No game data is included in this repository.
 
-On the English data the converter removes 519,982 bytes of Amiga sounds (37%), leaving 883,679 bytes: three 40-track double-sided disks.
+| | Amiga data | without sounds | 40-track DS disks |
+|---|---|---|---|
+| Zak McKracken | 1,403,661 bytes | 883,679 bytes | 3 |
+| Maniac Mansion | 829,339 bytes | 554,010 bytes | 2 |
+
+### Sound effects (M9)
+
+`tools/coco3/gamesound.py` turns every Amiga sound effect into a bank for the CoCo's 6-bit DAC, using `v2a_recipes.py`, a Python port of ScummVM's Amiga v2 sound player, and `paula.py`, a model of the Amiga's sound channels. Real recordings stay recordings (resampled to 5,966 Hz). The long synthesized effects (pitch sweeps and fades on tiny waveforms, such as Zak's 22-second airplane) become short scripts for one synth voice on the CoCo, which changes pitch and volume 60 times a second; held chords become short loops with a volume envelope. All of Zak's effects take 459K this way instead of about 1.1 MB as recordings; Maniac Mansion's take 206K. Music is left for the Speech/Sound Cartridge.
+
+    python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamefull --keep-sounds
+    make -f Makefile.coco3 m9 GAME=zak GAMEDATA=gamefull      # or GAME=mm
+
+A game's effects don't fit one Disk BASIC disk, so the demo is split over several disks (`build/coco3/m9/zak/M9A.DSK` to `M9D.DSK`, `build/coco3/m9/mm/M9A.DSK` and `M9B.DSK`), each holding a range of sound ids. Boot one with `RUN"PLAY"`, then point at a blue cell and click, or press A-Z; BREAK stops the sound. The game itself will load each room's sounds with the room.
 
 ### Layout
 
 - `src/platform/coco3/` - CoCo 3 platform layer (GIME, MMU, vsync timer, video) and the module link script
-- `src/platform/coco3/m0/` - M0 test program and banked test module
+- `src/platform/coco3/m0/`, `m2/`, `m9/` - milestone test programs
 - `tools/coco3/` - disk image builder, map-to-symbols converter, headless CoCo 3 test harness
 - `tests/coco3/` - automated checks run by `make -f Makefile.coco3 test`
 

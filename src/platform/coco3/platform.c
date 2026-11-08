@@ -15,8 +15,9 @@ void (*platform_frame_hook)(void);
 
 /* The GIME's $FF90-$FF9F registers are write-only: reading them returns
  * junk (on real hardware and in MAME), so never read-modify-write them.
- * INIT0 is changed after startup, so keep its value here. */
-static uint8_t init0_shadow;
+ * INIT0 is changed after startup (vsync IRQ, sound FIRQ), so every change
+ * goes through this copy. */
+uint8_t gime_init0;
 
 static const uint8_t room_palette[16] = {
   PAL_RGB_BLACK,       PAL_RGB_BLUE,         PAL_RGB_GREEN,       PAL_RGB_CYAN,
@@ -55,8 +56,8 @@ void platform_init(void)
   mmu_map(6, BLK_BOOT_SLOT6);
   mmu_map(7, BLK_BOOT_SLOT7);
 
-  init0_shadow = INIT0_MMUEN | INIT0_MC3 | INIT0_MC2;
-  GIME_INIT0   = init0_shadow;
+  gime_init0 = INIT0_MMUEN | INIT0_MC3 | INIT0_MC2;
+  GIME_INIT0   = gime_init0;
   GIME_INIT1   = 0x00;       /* task 0, slow timer source */
   GIME_IRQENR  = 0x00;
   GIME_FIRQENR = 0x00;
@@ -80,8 +81,8 @@ void platform_start_timer(void)
   vec[0] = 0x7E;                           /* JMP extended */
   *(void **)(vec + 1) = (void *)platform_irq;
 
-  init0_shadow |= INIT0_IEN;
-  GIME_INIT0 = init0_shadow;
+  gime_init0 |= INIT0_IEN;
+  GIME_INIT0 = gime_init0;
   GIME_IRQENR = GIME_IRQ_VBORD;
   (void)GIME_IRQENR;
   asm { andcc #$EF }                       /* unmask IRQ */

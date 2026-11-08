@@ -1,0 +1,47 @@
+/* SPUTM-CoCo - sound effects through the 6-bit DAC
+ *
+ * Plays effects from a sound bank built by tools/coco3/gamesound.py: every
+ * one of the game's Amiga effects, as recordings at 5,966 Hz or as scripts for
+ * one synth voice that changes pitch and volume each tick. One effect at a
+ * time; a new effect only interrupts the current one if its SCUMM priority
+ * is at least as high, as on the Amiga.
+ *
+ * The bank sits in physical memory starting at `bank_block`. Playback runs
+ * on the GIME timer FIRQ; call sound_refill() (sound_asm.asm) from the
+ * 60 Hz interrupt.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+#ifndef SPUTM_SOUND_H
+#define SPUTM_SOUND_H
+
+#include "stdint.h"
+
+#define SOUND_NONE 0xFF
+
+/* Returns 0 if the bank header is not valid. Builds the volume table, so
+ * call it once before playing anything. */
+uint8_t sound_init(uint8_t bank_block);
+
+void sound_play(uint8_t id);
+void sound_stop(uint8_t id);
+void sound_stop_all(void);
+uint8_t sound_is_playing(uint8_t id);
+
+/* 1 if the bank holds an effect for this id. */
+uint8_t sound_available(uint8_t id);
+
+extern uint8_t sound_current_id;    /* SOUND_NONE when silent */
+
+/* sound_asm.asm */
+extern uint8_t sound_state;         /* 0 idle, 1 playing, 2 finishing */
+extern uint8_t sound_voltab[];      /* 32 volumes x 64 levels */
+void sound_hw_start(uint8_t bank_block, uint8_t script_hi, uint16_t script_lo);
+void sound_hw_stop(void);
+void sound_refill(void);
+
+#endif

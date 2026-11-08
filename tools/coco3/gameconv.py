@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """SPUTM-CoCo game data converter (milestone M1).
 
-Turns the player's own English Amiga Zak McKracken disks into the room files
-the CoCo 3 engine reads. Nothing from the game ships with the port; this
-tool runs on the player's PC.
+Turns the player's own English Amiga disks of Zak McKracken or Maniac
+Mansion into the room files the CoCo 3 engine reads. Nothing from the
+games ships with the port; this tool runs on the player's PC.
 
-    zakconv.py extract ZAK1.ADF ZAK2.ADF OUTDIR [--keep-sounds]
-                       [--accept-mismatch ROOM ...]
+    gameconv.py extract DISK1.ADF DISK2.ADF OUTDIR [--game zak|mm]
+                        [--keep-sounds] [--accept-mismatch ROOM ...]
+
+The game is recognised from disk 1 unless --game says which it is.
 
 What it does, in order:
 
  1. Reads the Amiga OFS file system on both .adf images and pulls
     rooms/00.LFL-59.LFL, the same files MEGASPUTM's setup utility reads.
  2. Checks every file's size and checksum against the English table from
-    MEGASPUTM's src/setup/mmsetup_core.c. Anything else is rejected, unless
+    MEGASPUTM's src/setup/mmsetup_core.c (Zak, main branch; Maniac
+    Mansion, 1.x-mm branch). Anything else is rejected, unless
     a room is named with --accept-mismatch: its size must still match and
     its resources must still parse, but its checksum may differ (for a
     dump with a patched room). Such rooms are listed in the manifest.
@@ -24,10 +27,12 @@ What it does, in order:
  5. Writes OUTDIR/rooms/NN.LFL and OUTDIR/manifest.json, and prints a report
     with sizes and how many 40-track double-sided disks the data needs.
 
-Index layout (00.LFL, 1,916 bytes, little-endian, after de-obfuscation):
-    magic u16, global object count u16, 780 global object bytes,
-    then for rooms (61), costumes (40), scripts (155) and sounds (120):
-    a count byte, one room-number byte per entry, one u16 offset per entry.
+Index layout (00.LFL, little-endian, after de-obfuscation; 1,916 bytes for
+Zak, 1,988 for Maniac Mansion):
+    magic u16, global object count u16 (780), one byte per global object,
+    then for rooms, costumes, scripts and sounds: an entry count byte, one
+    room-number byte per entry, one u16 offset per entry. Zak has 61, 40,
+    155 and 120 entries; Maniac Mansion 61, 40, 179 and 120.
 Each resource inside a room file starts with a u16 size.
 """
 
@@ -38,7 +43,8 @@ import struct
 import sys
 
 # ---- Known-good English files: (room, size, checksum) -----------------------
-# From MEGASPUTM src/setup/mmsetup_core.c, tables disk1_en and disk2_en.
+# From MEGASPUTM src/setup/mmsetup_core.c, tables disk1_en and disk2_en:
+# Zak from the main branch, Maniac Mansion from the 1.x-mm branch.
 
 DISK1_EN = [
     (0, 1916, 0x8213), (15, 39185, 0x4931), (20, 17350, 0x554D),
@@ -66,9 +72,39 @@ DISK2_EN = [
     (53, 18545, 0xFA0E), (54, 5097, 0x2A29), (59, 18875, 0xF576),
 ]
 
-INDEX_SIZE = 1916
+MM_DISK1_EN = [
+    (0, 1988, 0xDD69), (30, 24926, 0x5EAB), (33, 21257, 0x1FF8),
+    (40, 5177, 0xE4B1), (44, 33250, 0x53C8), (45, 16284, 0x7DA1),
+    (49, 4710, 0xF024), (50, 6248, 0x978A), (51, 23349, 0x79F1),
+    (53, 71634, 0x3DEC),
+]
+
+MM_DISK2_EN = [
+    (1, 30581, 0x4B34), (2, 5103, 0x973A), (3, 11334, 0x3D4D),
+    (4, 40861, 0x2B19), (5, 18561, 0xD0E0), (6, 13210, 0x253E),
+    (7, 23597, 0x1BD9), (8, 12815, 0x1B1F), (9, 6871, 0xDA29),
+    (10, 10289, 0xE716), (11, 12199, 0xC3C3), (12, 23914, 0x06D1),
+    (13, 16369, 0x330F), (14, 4966, 0xFE87), (15, 11551, 0x9CA0),
+    (16, 21756, 0x505C), (17, 31241, 0x82C9), (18, 11756, 0xCA59),
+    (19, 11990, 0xDF3C), (20, 9461, 0xDE87), (21, 20473, 0x9234),
+    (22, 7355, 0xA9FE), (23, 16858, 0x35CB), (24, 36731, 0x88E6),
+    (25, 14062, 0x07B7), (26, 17456, 0x0302), (27, 14657, 0x9CBB),
+    (28, 4672, 0xF5AD), (29, 22821, 0x4BD0), (31, 15006, 0xA243),
+    (32, 7656, 0x1B6A), (34, 4994, 0xCF9F), (35, 10849, 0xDB19),
+    (36, 9360, 0xF492), (37, 17128, 0xAB2B), (38, 19278, 0xE06F),
+    (39, 2518, 0x3947), (41, 5564, 0x5858), (42, 6625, 0xD889),
+    (43, 3138, 0xC19B), (44, 33250, 0x53C8), (46, 6651, 0x6954),
+    (47, 20175, 0x8F94), (48, 4050, 0x9067), (52, 4014, 0x503E),
+    (53, 71634, 0x3DEC),
+]
+
+GAMES = {
+    "zak": {"name": "Zak McKracken", "disks": (DISK1_EN, DISK2_EN), "index_size": 1916,
+            "num": {"room": 61, "costume": 40, "script": 155, "sound": 120}},
+    "mm": {"name": "Maniac Mansion", "disks": (MM_DISK1_EN, MM_DISK2_EN), "index_size": 1988,
+           "num": {"room": 61, "costume": 40, "script": 179, "sound": 120}},
+}
 NUM_GAME_OBJECTS = 780
-NUM = {"room": 61, "costume": 40, "script": 155, "sound": 120}
 RES_TYPES = ("room", "costume", "script", "sound")
 NO_ROOM = (0, 0xFF)   # index entries with these room numbers are unused slots
 
@@ -191,24 +227,30 @@ def deobfuscate(raw):
 # ---- Index ---------------------------------------------------------------------
 
 def parse_index(data):
-    if len(data) != INDEX_SIZE:
-        raise ConvertError(f"index is {len(data)} bytes, expected {INDEX_SIZE}")
+    """Read an index. Table sizes come from the index itself (each table's
+    count byte), so this works for either game."""
     pos = 0
+    if len(data) < 4:
+        raise ConvertError("index is too short")
     magic, num_objects = struct.unpack_from("<HH", data, pos)
     pos += 4
-    objects = data[pos:pos + NUM_GAME_OBJECTS]
-    pos += NUM_GAME_OBJECTS
+    objects = data[pos:pos + num_objects]
+    pos += num_objects
     tables = {}
     for kind in RES_TYPES:
-        n = NUM[kind]
-        count = data[pos]
+        if pos >= len(data):
+            raise ConvertError("index ends early")
+        n = count = data[pos]
         pos += 1
+        if pos + 3 * n > len(data):
+            raise ConvertError("index ends early")
         rooms = list(data[pos:pos + n])
         pos += n
         offsets = list(struct.unpack_from(f"<{n}H", data, pos))
         pos += 2 * n
         tables[kind] = {"count": count, "room": rooms, "offset": offsets}
-    assert pos == INDEX_SIZE
+    if pos != len(data):
+        raise ConvertError(f"index is {len(data)} bytes, its tables account for {pos}")
     return {"magic": magic, "num_objects": num_objects, "objects": bytes(objects), "tables": tables}
 
 
@@ -219,8 +261,7 @@ def build_index(index):
         t = index["tables"][kind]
         out.append(t["count"])
         out += bytes(t["room"])
-        out += struct.pack(f"<{NUM[kind]}H", *t["offset"])
-    assert len(out) == INDEX_SIZE
+        out += struct.pack(f"<{len(t['room'])}H", *t["offset"])
     return bytes(out)
 
 
@@ -230,18 +271,20 @@ def resources_in_room(index, room):
     found = [(0, "room", room)]
     for kind in ("costume", "script", "sound"):
         t = index["tables"][kind]
-        for rid in range(NUM[kind]):
+        for rid in range(len(t["room"])):
             if t["room"][rid] == room and rid < t["count"]:
                 found.append((t["offset"][rid], kind, rid))
     return found
 
 
-def nested_sound(off, kind, outer):
-    """True when a sound entry starts inside another sound's span. The real
-    English index has two of these (sound 111 in room 15 and sound 104 in
-    room 47): stray entries pointing into another sound's data, not
-    resources of their own. They go wherever their container goes."""
-    return kind == "sound" and outer[1] == "sound"
+def nested_entry(off, kind, outer):
+    """True when an entry starts inside another resource's span: a stray
+    index entry pointing into another resource's data, not a resource of
+    its own. It goes wherever its container goes. Zak's English index has
+    two (sounds 111 and 104, inside other sounds); Maniac Mansion's has
+    several (sounds 47, 48, 53 inside script 106, sound 55 inside script
+    129, script 134 inside script 118)."""
+    return True
 
 
 def room_spans(data, index, room):
@@ -253,12 +296,24 @@ def room_spans(data, index, room):
     return [spans[k] for k in sorted(spans)]
 
 
+def top_spans(data, index, room):
+    """The room's real resources: (offset, size, kind, id) sorted by offset,
+    leaving out stray entries (inside another resource or past the end)."""
+    top = []
+    for off, size, kind, rid in room_spans(data, index, room):
+        if size is None or (top and off < top[-1][0] + top[-1][1]):
+            continue
+        top.append((off, size, kind, rid))
+    return top
+
+
 def check_layout(rooms, index):
     """Check every resource's u16 size against its room file.
 
     Returns (problems, notes). No problems means every resource fits in its
     file and no two overlap, with sizes counting their own 2-byte header.
-    A sound entry that starts inside another sound is reported as a note."""
+    An entry that starts inside another resource, or a sound entry past the
+    end of its file, is a stray index entry and reported as a note."""
     problems, notes = [], []
     for room, data in sorted(rooms.items()):
         if room == 0:
@@ -266,12 +321,16 @@ def check_layout(rooms, index):
         cover = None                       # (end, kind, id, off) of the span reaching furthest
         for off, size, kind, rid in room_spans(data, index, room):
             if size is None:
+                if kind == "sound":
+                    # Maniac Mansion's sound 49: a stray entry, never a resource
+                    notes.append(f"{room:02d}.LFL: sound {rid} offset {off} is past the end of the file")
+                    continue
                 problems.append(f"{room:02d}.LFL: {kind} {rid} offset {off} past end of file")
                 continue
             if cover and off < cover[0]:
-                if nested_sound(off, kind, (None, cover[1])):
-                    notes.append(f"{room:02d}.LFL: sound {rid} at {off} points inside "
-                                 f"sound {cover[2]} at {cover[3]}")
+                if nested_entry(off, kind, (None, cover[1])):
+                    notes.append(f"{room:02d}.LFL: {kind} {rid} at {off} points inside "
+                                 f"{cover[1]} {cover[2]} at {cover[3]}")
                     continue
                 problems.append(f"{room:02d}.LFL: {kind} {rid} at {off} overlaps "
                                 f"{cover[1]} {cover[2]} at {cover[3]}")
@@ -300,15 +359,11 @@ def strip_sounds(rooms, index):
             raise ConvertError(f"sound resource in room {room}, which has no file")
         data = rooms[room]
 
-        # Spans of real sounds; nested entries fall inside one of them.
-        cuts = []
-        for off, size, kind, rid in room_spans(data, index, room):
-            if kind != "sound":
-                continue
-            if cuts and off < cuts[-1][0] + cuts[-1][1]:
-                continue
-            cuts.append((off, size))
-        for off, size, kind, rid in room_spans(data, index, room):
+        # Real resources only: stray entries (inside another resource, or
+        # past the end of the file) go wherever their container goes.
+        top = top_spans(data, index, room)
+        cuts = [(off, size) for off, size, kind, _rid in top if kind == "sound"]
+        for off, size, kind, rid in top:
             if kind == "sound":
                 continue
             for start, length in cuts:
@@ -329,12 +384,12 @@ def strip_sounds(rooms, index):
 
         for kind in ("costume", "script"):
             t = new_index["tables"][kind]
-            for rid in range(NUM[kind]):
+            for rid in range(len(t["room"])):
                 if t["room"][rid] == room:
                     t["offset"][rid] = shift(t["offset"][rid])
 
     snd = new_index["tables"]["sound"]
-    for sid in range(NUM["sound"]):
+    for sid in range(len(new_index["tables"]["sound"]["room"])):
         snd["room"][sid] = 0
         snd["offset"][sid] = 0
     return new_rooms, new_index, removed
@@ -359,8 +414,26 @@ def disks_needed(sizes, capacity=DISK_BYTES):
 
 # ---- Command line --------------------------------------------------------------
 
-def extract(adf_paths, keep_sounds=False, log=print, accept_mismatch=()):
-    tables = (DISK1_EN, DISK2_EN)
+def detect_game(adf_path):
+    """'zak' or 'mm', from the size of disk 1's index file."""
+    with open(adf_path, "rb") as f:
+        adf = Adf(f.read(), os.path.basename(adf_path))
+    try:
+        size = len(adf.read_file("rooms/00.LFL"))
+    except ConvertError:
+        raise ConvertError(f"{os.path.basename(adf_path)}: no rooms/00.LFL - is this disk 1?")
+    for key, game in GAMES.items():
+        if game["index_size"] == size:
+            return key
+    raise ConvertError(f"{os.path.basename(adf_path)}: index is {size} bytes, "
+                       "not Zak McKracken or Maniac Mansion (English Amiga)")
+
+
+def extract(adf_paths, keep_sounds=False, log=print, accept_mismatch=(), game=None):
+    game = game or detect_game(adf_paths[0])
+    tables = GAMES[game]["disks"]
+    extract.game = game
+    log(f"game: {GAMES[game]['name']}")
     raw = {}
     accepted = []
     for disk, (path, table) in enumerate(zip(adf_paths, tables), start=1):
@@ -389,6 +462,8 @@ def extract(adf_paths, keep_sounds=False, log=print, accept_mismatch=()):
         log(f"disk {disk}: {len(table)} files verified")
 
     rooms = {r: deobfuscate(d) for r, d in raw.items()}
+    if len(rooms[0]) != GAMES[game]["index_size"]:
+        raise ConvertError(f"index is {len(rooms[0])} bytes, expected {GAMES[game]['index_size']}")
     index = parse_index(rooms[0])
     problems, notes = check_layout(rooms, index)
     if problems:
@@ -415,8 +490,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("extract", help="extract, verify and convert the room files")
-    p.add_argument("adf1", help="English Zak McKracken Amiga disk 1")
-    p.add_argument("adf2", help="English Zak McKracken Amiga disk 2")
+    p.add_argument("adf1", help="English Amiga disk 1 (Zak McKracken or Maniac Mansion)")
+    p.add_argument("adf2", help="English Amiga disk 2")
+    p.add_argument("--game", choices=sorted(GAMES), help="which game (default: recognise it from disk 1)")
     p.add_argument("outdir")
     p.add_argument("--keep-sounds", action="store_true", help="keep the Amiga sound resources")
     p.add_argument("--accept-mismatch", type=int, action="append", default=[], metavar="ROOM",
@@ -425,9 +501,9 @@ def main():
 
     try:
         rooms, index, removed = extract((args.adf1, args.adf2), args.keep_sounds,
-                                        accept_mismatch=set(args.accept_mismatch))
+                                        accept_mismatch=set(args.accept_mismatch), game=args.game)
     except (ConvertError, OSError) as e:
-        print(f"zakconv: {e}", file=sys.stderr)
+        print(f"gameconv: {e}", file=sys.stderr)
         return 1
 
     os.makedirs(os.path.join(args.outdir, "rooms"), exist_ok=True)
@@ -435,13 +511,18 @@ def main():
         with open(os.path.join(args.outdir, "rooms", f"{room:02d}.LFL"), "wb") as f:
             f.write(data)
 
-    original_total = sum(s for _r, s, _c in DISK1_EN + DISK2_EN)
+    game = GAMES[extract.game]
+    seen = {}
+    for r, size, _c in game["disks"][0] + game["disks"][1]:
+        seen[r] = size              # rooms on both disks count once
+    original_total = sum(seen.values())
     total = sum(len(d) for d in rooms.values())
     count, bins = disks_needed([len(d) for d in rooms.values()])
-    sound_ids = sum(1 for sid in range(NUM["sound"])
+    sound_ids = sum(1 for sid in range(len(index["tables"]["sound"]["room"]))
                     if index["tables"]["sound"]["room"][sid] not in NO_ROOM
                     and sid < index["tables"]["sound"]["count"])
     manifest = {
+        "game": extract.game,
         "language": "en",
         "sounds_stripped": not args.keep_sounds,
         "checksum_mismatches_accepted": extract.accepted,

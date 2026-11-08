@@ -23,7 +23,7 @@ CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
-.PHONY: all clean m0 m2 test
+.PHONY: all clean m0 m2 m9 test
 
 all: m0 m2
 
@@ -63,8 +63,8 @@ $(M0)/M0.DSK: $(M0)/SPUTM.BIN $(TOOLS)/mkdsk.py
 # ---- Milestone M2: input and software cursor -------------------------------
 
 M2      = $(BUILD)/m2
-M2_OBJS = $(M2)/m2_main.o $(M2)/platform.o $(M2)/input.o $(M2)/cursor.o \
-          $(M2)/cursor_asm.o
+M2_OBJS = $(M2)/m2_main.o $(M2)/platform.o $(M2)/input.o $(M2)/input_asm.o \
+          $(M2)/cursor.o $(M2)/cursor_asm.o
 
 m2: $(M2)/M2.DSK
 
@@ -101,11 +101,64 @@ $(M2)/%.o: $(PLAT)/m2/%.c
 	@mkdir -p $(dir $@)
 	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
 
-test: m0 m2
+# ---- Milestone M9: sound effects ------------------------------------------
+# The demo disks need the sound banks, made from your own game disks:
+#   python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF zakfull --keep-sounds
+#   make -f Makefile.coco3 m9 GAME=zak GAMEDATA=zakfull
+# (GAME=mm for Maniac Mansion.) A game's effects don't fit one Disk BASIC
+# disk, so they are split over several demo disks, build/coco3/m9/GAME/M9A.DSK,
+# M9B.DSK, ..., each holding a range of sound ids. On the CoCo: RUN"PLAY"
+
+GAME     ?= zak
+GAMEDATA ?=
+M9      = $(BUILD)/m9
+M9G     = $(M9)/$(GAME)
+M9_OBJS = $(M9)/m9_main.o $(M9)/platform.o $(M9)/input.o $(M9)/input_asm.o \
+          $(M9)/cursor.o $(M9)/cursor_asm.o $(M9)/sound.o $(M9)/sound_asm.o
+M9_BANK_BLOCK = 0x08
+M9_DISK_BYTES = 140000
+
+m9: $(M9G)/disks.stamp
+
+$(M9)/SPUTM.BIN: $(M9_OBJS)
+	$(CMOC) --coco -i --intdir=$(M9) --org=4000 --limit=7000 -o $@ $^
+
+$(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes.py
+	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract --keep-sounds"; exit 1; }
+	@mkdir -p $(M9G)
+	rm -f $(M9G)/SOUNDS?.DAT
+	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES)
+	touch $@
+
+$(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TOOLS)/mkdsk.py
+	set -e; for bank in $(M9G)/SOUNDS?.DAT; do \
+	    part=$$(basename $$bank .DAT | sed 's/SOUNDS//'); \
+	    $(PYTHON) $(TOOLS)/mkloader.py $$bank $(M9G)/loader$$part $(M9_BANK_BLOCK) --lwasm $(LWASM); \
+	    $(PYTHON) $(TOOLS)/mkdsk.py dsk $(M9G)/M9$$part.DSK SPUTM.BIN=$(M9)/SPUTM.BIN \
+	        PLAY.BAS=$(M9G)/loader$$part/PLAY.BAS \
+	        $$(for f in $(M9G)/loader$$part/SND*.BIN; do echo $$(basename $$f)=$$f; done); \
+	    echo "$(M9G)/M9$$part.DSK"; \
+	done
+	touch $@
+
+$(M9)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M9)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+$(M9)/%.o: $(PLAT)/m9/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+test: m0 m2 $(M9)/SPUTM.BIN
 	$(PYTHON) tests/coco3/test_m0.py
-	$(PYTHON) tests/coco3/test_zakconv.py
+	$(PYTHON) tests/coco3/test_gameconv.py
 	$(PYTHON) tests/coco3/test_m2.py
 	$(PYTHON) tests/coco3/test_map.py
+	$(PYTHON) tests/coco3/test_sound.py
 
 # ---- Pattern rules ---------------------------------------------------------
 
