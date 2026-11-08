@@ -41,10 +41,12 @@ void platform_wait_vsync(void);
  * bits 0-5 are defined. */
 #define mmu_current(slot) (GIME_MMU(slot) & 0x3F)
 
-/* Copy one 8K physical block to another, using the work and data windows. */
+/* Copy one 8K physical block to another. Borrows data window slots 4-5
+ * and restores them. */
 void mmu_copy_block(uint8_t dst_block, uint8_t src_block);
 
-/* Fill one 8K physical block with a byte value. */
+/* Fill one 8K physical block with a byte value. Borrows slot 4 and
+ * restores it. */
 void mmu_fill_block(uint8_t block, uint8_t value);
 
 /* ---- Video ---------------------------------------------------------- */
@@ -54,10 +56,13 @@ void video_init(uint8_t screen_block);
 
 /* Map the screen row into the data window and return a pointer to it.
  * Slots 4 and 5 are both mapped, so a whole row is always addressable even
- * when it crosses an 8K block boundary. */
+ * when it crosses an 8K block boundary. Leaves slots 4-5 changed: save
+ * and restore them around a run of video_row calls (video_fill_rect and
+ * the cursor do). */
 uint8_t *video_row(uint8_t screen_block, uint16_t y);
 
-/* Fill a rectangle; x and w are in pixels and must be even. */
+/* Fill a rectangle; x and w are in pixels and must be even. Leaves the
+ * data window as it found it. */
 void video_fill_rect(uint8_t screen_block, uint16_t x, uint16_t y,
                      uint16_t w, uint16_t h, uint8_t colour);
 
