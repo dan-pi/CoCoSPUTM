@@ -49,11 +49,15 @@ It checks every room file against the sizes and checksums MEGASPUTM uses (Zak fr
 
 ### The engine (M5)
 
-MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: `src/` for Zak, `src/mm/` (from upstream's Maniac Mansion branch) for Maniac Mansion. `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and four 16K banks that take turns at $2000-$5FFF; `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Actors are not drawn yet (M6) and sound is not connected.
+MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: `src/` for Zak, `src/mm/` (from upstream's Maniac Mansion branch) for Maniac Mansion. `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and four 16K banks that take turns at $2000-$5FFF; `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Sound is not connected yet.
 
     make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
 
 Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. In MAME, Zak plays its intro (the Lucasfilm logo, the title, the dream, the credits) through to his apartment; Maniac Mansion shows the kid selection and, once two kids and START are clicked, its intro through to the sidewalk in front of the mansion, with the verbs up. `tools/coco3/mame_m5_test.lua` runs either game and logs each room change; `tools/coco3/simengine.py` runs the engine in the headless harness.
+
+### Actors (M6)
+
+`src/platform/coco3/actor_asm.asm` draws each actor into a canvas of a byte per pixel (the costume's cels decoded, mirrored when the actor faces left, coloured through the actor's palette), clears the pixels that the view mask covers (the room's mask with each drawn object's mask over it), and puts it on the screen over the background and objects. The play area is drawn on the hidden one of two screens and the screens are swapped at vsync, so actors don't flicker; each screen only redraws where its actors were, unless the background changed. In MAME, Zak wakes up, walks to his desk and, when clicked about, to the bed (behind it), the door and back; Maniac Mansion's kids stand on the sidewalk after its intro. Drawing actors slows the intro down noticeably; making it fast is the speed pass (M8).
 
 ### Sound effects (M9)
 
