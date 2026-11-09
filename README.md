@@ -30,6 +30,15 @@ It checks every room file against the sizes and checksums MEGASPUTM uses (Zak fr
 | Zak McKracken | 1,403,661 bytes | 883,679 bytes | 3 |
 | Maniac Mansion | 829,339 bytes | 554,010 bytes | 2 |
 
+### CPU and build options
+
+The build targets a CoCo 3 with a Hitachi HD6309 by default (`CPU=6309`): the programs switch the 6309 to native mode at start-up, where most instructions take fewer cycles, and the assembly uses its block moves (TFM) and 32-bit loads for room decoding, strip and mask copies and the screen copy. Floppy reads drop back to 6809 mode for each sector, since the halted transfer is timed for it. The C code is 6809 code either way (CMOC has no 6309 code generator). In MAME (`coco3h`, the 6309 CoCo 3) Zak's intro reaches his bedroom about 15% sooner than the 6809 build does, and loading, decoding and scrolling every room is about 22% faster.
+
+    make -f Makefile.coco3 ... CPU=6809          # a stock CoCo 3 (MAME: coco3)
+    make -f Makefile.coco3 ... SUPERSPRITE_VM=1  # include SuperSprite FM+ music (default 0)
+
+Run `make -f Makefile.coco3 clean` after changing either. `make test` always builds and runs a 6809 copy in `build/coco3-6809`, since the headless harness emulates a 6809; the 6309 code is checked in MAME (`tools/coco3/mame_m4_test.lua` compares every room's picture with the reference).
+
 ### Game disks (M3)
 
 `tools/coco3/mkgamedisks.py` packs the converted rooms onto 40-track double-sided disks (Zak: 3, Maniac Mansion: 2). The boot disk keeps a small Disk BASIC file system for the engine; everything else is raw sectors with a label and a directory of every room (disk, sector, length, checksum). The engine reads them itself, without Disk BASIC (`src/platform/coco3/fdc_asm.asm`), a track per disk revolution, and asks for the next disk when a room is on another one.

@@ -41,7 +41,7 @@ import gamesound as gs  # noqa: E402
 import paula  # noqa: E402
 import v2a_recipes  # noqa: E402
 
-BUILD = os.path.join(ROOT, "build", "coco3", "m9")
+BUILD = os.path.join(ROOT, os.environ.get("SPUTM_BUILD", os.path.join("build", "coco3")), "m9")
 RATE = gs.DEFAULT_RATE
 BANK_BLOCK = 0x08
 

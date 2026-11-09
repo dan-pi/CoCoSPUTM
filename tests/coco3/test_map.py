@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "coco3"))
 
 import coco3sim  # noqa: E402
 
-BUILD = os.path.join(ROOT, "build", "coco3", "m2")
+BUILD = os.path.join(ROOT, os.environ.get("SPUTM_BUILD", os.path.join("build", "coco3")), "m2")
 NAMES = [
     "map_init maps near data and the script module",
     "heap page 0 at $8000, 16K visible",

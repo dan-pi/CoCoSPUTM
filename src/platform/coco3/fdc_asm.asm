@@ -22,6 +22,8 @@
 ;
 ; C interface (see fdc.h):
 ;   void fdc_init(void);                 install the NMI handler, restore to track 0
+;   (Built for the 6309, the reads run in 6809 mode: the halted transfer
+;   is timed for it, and the disk sets the pace anyway.)
 ;   uint8_t fdc_read(uint8_t track, uint8_t side, uint8_t sector,
 ;                    uint8_t block, uint16_t offset);
 ;                                        0 = ok, else the controller status
@@ -134,7 +136,11 @@ cmd_wait
 
 ; settle: the controller needs a few microseconds before its status is valid.
 settle
+        IFDEF   H6309
+        LDB     #16                     ; native mode loops run faster
+        ELSE
         LDB     #12
+        ENDC
 st_loop DECB
         BNE     st_loop
         RTS
@@ -173,6 +179,9 @@ _fdc_read_run
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
+        IFDEF   H6309
+        LDMD    #0                      ; 6809 timing for the halted transfer
+        ENDC
         LBSR    motor_up
         LDA     8,S                     ; track
         CMPA    cur_track
@@ -274,6 +283,9 @@ sl_ok   STA     slot
 read_out
         LDA     saved4
         STA     MMU_SLOT4
+        IFDEF   H6309
+        LDMD    #1                      ; back to native mode
+        ENDC
         LDB     status
         CLRA
         PULS    CC

@@ -17,7 +17,7 @@ CMOC_LIB ?= $(abspath $(dir $(shell command -v $(CMOC)))../share/cmoc/lib)
 
 PLAT    = src/platform/coco3
 TOOLS   = tools/coco3
-BUILD   = build/coco3
+BUILD  ?= build/coco3
 
 # SuperSprite FM+ support (YM2413 music): 0 leaves out its detection, its
 # player code and the FM versions of the music in the sound banks; 1 builds
@@ -26,7 +26,24 @@ BUILD   = build/coco3
 SUPERSPRITE_VM ?= 0
 LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM)
 
-CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DSUPERSPRITE_VM=$(SUPERSPRITE_VM)
+# CPU: 6309 (default) for a CoCo 3 with a Hitachi HD6309: the programs switch
+# it to native mode at start-up (most instructions take fewer cycles) and
+# the assembly uses its block moves and 32-bit loads where they pay. 6809
+# for a stock CoCo 3 (or MAME's coco3; coco3h has the 6309). The C stays
+# 6809 code either way (CMOC has no 6309 code generator). After changing
+# it: make -f Makefile.coco3 clean, or set BUILD to another folder.
+CPU ?= 6309
+ifeq ($(CPU),6309)
+CPU_DEFS   = -DH6309
+LWASM_DEFS += --6309 --define=H6309
+else ifeq ($(CPU),6809)
+CPU_DEFS   =
+LWASM_DEFS += --6809
+else
+$(error CPU must be 6309 or 6809)
+endif
+
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) $(CPU_DEFS)
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
@@ -189,7 +206,7 @@ else
 LOGIC   = src
 GAMEDEF = -DGAME_ZAK
 endif
-ECFLAGS = --coco -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) $(CPU_DEFS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c
@@ -318,13 +335,18 @@ $(M9)/%.o: $(PLAT)/m9/%.c
 
 # test_room.py checks real rooms when SPUTM_ZAK_DATA / SPUTM_MM_DATA point at
 # gameconv.py output (otherwise it checks the text drawer only).
-test: m0 m2 m4 $(M9)/SPUTM.BIN
-	$(PYTHON) tests/coco3/test_m0.py
+# The headless harness emulates a 6809, so the tests build and run a 6809
+# copy of everything in build/coco3-6809 whatever CPU is set to.
+TEST_BUILD = build/coco3-6809
+
+test:
+	$(MAKE) -f Makefile.coco3 CPU=6809 BUILD=$(TEST_BUILD) m0 m2 m4 $(TEST_BUILD)/m9/SPUTM.BIN
+	SPUTM_BUILD=$(TEST_BUILD) $(PYTHON) tests/coco3/test_m0.py
 	$(PYTHON) tests/coco3/test_gameconv.py
-	$(PYTHON) tests/coco3/test_m2.py
-	$(PYTHON) tests/coco3/test_map.py
-	SUPERSPRITE_VM=$(SUPERSPRITE_VM) $(PYTHON) tests/coco3/test_sound.py
-	$(PYTHON) tests/coco3/test_room.py
+	SPUTM_BUILD=$(TEST_BUILD) $(PYTHON) tests/coco3/test_m2.py
+	SPUTM_BUILD=$(TEST_BUILD) $(PYTHON) tests/coco3/test_map.py
+	SPUTM_BUILD=$(TEST_BUILD) SUPERSPRITE_VM=$(SUPERSPRITE_VM) $(PYTHON) tests/coco3/test_sound.py
+	SPUTM_BUILD=$(TEST_BUILD) $(PYTHON) tests/coco3/test_room.py
 
 # ---- Pattern rules ---------------------------------------------------------
 
