@@ -136,6 +136,9 @@ static void process_dialog(uint8_t jiffies_elapsed);
 static void stop_current_actor_talking(void);
 static void stop_all_dialog(void);
 static uint8_t wait_for_jiffy(void);
+#ifdef _CMOC_VERSION_
+void gfx_cursor_refresh(void);
+#endif
 static void read_objects(void);
 static void redraw_screen(void);
 static void handle_input(void);
@@ -309,8 +312,14 @@ __task void vm_mainloop(void)
 
     uint8_t elapsed_jiffies;
     uint8_t jiffy_threshold = VAR_DIRECT(VAR_TIMER_NEXT);
+#ifdef _CMOC_VERSION_
+    gfx_cursor_refresh();   // the CoCo's cursor is drawn in software, from here
+#endif
     do {
       elapsed_jiffies = jiffy_quarters >> 2;
+#ifdef _CMOC_VERSION_
+      gfx_cursor_refresh();
+#endif
     }
     while (elapsed_jiffies < jiffy_threshold);
     jiffy_quarters = 0;
@@ -2513,7 +2522,7 @@ static void reset_game_state(void)
   }
   memset(&vm_state.verbs.name, 0, sizeof(vm_state.verbs.name));
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    free(vm_state.inv_objects[i]);
+    INV_FREE(vm_state.inv_objects[i]);
   }
   memset(&vm_state.inv_objects, 0, sizeof(vm_state.inv_objects));
   res_deactivate_and_unlock_all();
