@@ -30,6 +30,23 @@ It checks every room file against the sizes and checksums MEGASPUTM uses (Zak fr
 | Zak McKracken | 1,403,661 bytes | 883,679 bytes | 3 |
 | Maniac Mansion | 829,339 bytes | 554,010 bytes | 2 |
 
+### Game disks (M3)
+
+`tools/coco3/mkgamedisks.py` packs the converted rooms onto 40-track double-sided disks (Zak: 3, Maniac Mansion: 2). The boot disk keeps a small Disk BASIC file system for the engine; everything else is raw sectors with a label and a directory of every room (disk, sector, length, checksum). The engine reads them itself, without Disk BASIC (`src/platform/coco3/fdc_asm.asm`), a track per disk revolution, and asks for the next disk when a room is on another one.
+
+    python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamedata
+    make -f Makefile.coco3 m3disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
+
+`build/coco3/m3/zak/ZAK1.DSK` (and the rest of the set) then checks every room: `LOADM"SPUTM":EXEC`. In MAME all of Maniac Mansion loads in 87 s and Zak in 124 s, checksums matching; `tools/coco3/mame_m3_test.lua` runs it, swapping disks when asked.
+
+### Room viewer (M4)
+
+`src/platform/coco3/room_asm.asm` decodes a room's picture (column-wise RLE, 16 colours) into 8-pixel strips in its own memory blocks, decodes its mask, draws object images over it, copies the visible 320 pixels to the screen and draws text in an 8x8 font (`font_data.asm`, made by `tools/coco3/mkfont.py` from Daniel Hepper's public domain font8x8). `tools/coco3/roomgfx.py` is the reference: it decodes the same way in Python and renders rooms to PNG.
+
+    make -f Makefile.coco3 m4disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
+
+`build/coco3/m4/zak/ZAK1.DSK`: `LOADM"SPUTM":EXEC`, then `,` and `.` scroll, SPACE and P change room, O shows objects, M the mask, A runs through every room. In MAME the slideshow shows all 59 Zak rooms and 53 Maniac Mansion rooms with every room's picture matching the reference byte for byte (`tools/coco3/mame_m4_test.lua`). Objects are all drawn at once here; the game draws only those whose state says so once scripts run (M5). Decoding takes about 1.1 s for a 320-pixel room and 3.5 s for the widest (960 pixels); that is for the speed pass (M8).
+
 ### Sound effects (M9)
 
 `tools/coco3/gamesound.py` turns every Amiga sound effect into a bank for the CoCo's 6-bit DAC, using `v2a_recipes.py`, a Python port of ScummVM's Amiga v2 sound player, and `paula.py`, a model of the Amiga's sound channels. Real recordings stay recordings (resampled to 5,966 Hz). The long synthesized effects (pitch sweeps and fades on tiny waveforms, such as Zak's 22-second airplane) become short scripts for one synth voice on the CoCo, which changes pitch and volume 60 times a second; held chords become short loops with a volume envelope. All of Zak's effects take 459K this way instead of about 1.1 MB as recordings; Maniac Mansion's take 206K.
@@ -48,7 +65,7 @@ To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the de
 ### Layout
 
 - `src/platform/coco3/` - CoCo 3 platform layer (GIME, MMU, vsync timer, video) and the module link script
-- `src/platform/coco3/m0/`, `m2/`, `m9/` - milestone test programs
+- `src/platform/coco3/m0/`, `m2/`, `m3/`, `m4/`, `m9/` - milestone test programs
 - `tools/coco3/` - disk image builder, map-to-symbols converter, headless CoCo 3 test harness
 - `tests/coco3/` - automated checks run by `make -f Makefile.coco3 test`
 
