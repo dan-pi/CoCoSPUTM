@@ -23,9 +23,9 @@ CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
-.PHONY: all clean m0 m2 m3 m3disks m9 test
+.PHONY: all clean m0 m2 m3 m3disks m4 m4disks m9 test
 
-all: m0 m2 m3
+all: m0 m2 m3 m4
 
 # ---- Milestone M0: toolchain and platform smoke test -----------------------
 
@@ -133,6 +133,37 @@ $(M3)/%.o: $(PLAT)/m3/%.c
 	@mkdir -p $(dir $@)
 	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
 
+# ---- Milestone M4: room viewer ---------------------------------------------
+# build/coco3/m4/SPUTM.BIN shows every room (keys in m4/m4_main.c). Disks are
+# made as for M3:
+#   make -f Makefile.coco3 m4disks GAME=zak GAMEDATA=gamedata
+# -> build/coco3/m4/zak/ZAK1.DSK, ... On the CoCo: LOADM"SPUTM":EXEC
+
+M4      = $(BUILD)/m4
+M4_OBJS = $(M4)/m4_main.o $(M4)/platform.o $(M4)/input.o $(M4)/input_asm.o \
+          $(M4)/gamedisk.o $(M4)/fdc_asm.o $(M4)/room_asm.o $(M4)/font_data.o
+
+m4: $(M4)/SPUTM.BIN
+
+$(M4)/SPUTM.BIN: $(M4_OBJS)
+	$(CMOC) --coco -i --intdir=$(M4) --org=4000 --limit=7800 -o $@ $^
+
+m4disks: $(M4)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
+	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M4)/$(GAME) --boot SPUTM.BIN=$(M4)/SPUTM.BIN
+
+$(M4)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M4)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+$(M4)/%.o: $(PLAT)/m4/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
 # ---- Milestone M9: sound effects ------------------------------------------
 # The demo disks need the sound banks, made from your own game disks:
 #   python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF zakfull --keep-sounds
@@ -186,12 +217,15 @@ $(M9)/%.o: $(PLAT)/m9/%.c
 	@mkdir -p $(dir $@)
 	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
 
-test: m0 m2 $(M9)/SPUTM.BIN
+# test_room.py checks real rooms when SPUTM_ZAK_DATA / SPUTM_MM_DATA point at
+# gameconv.py output (otherwise it checks the text drawer only).
+test: m0 m2 m4 $(M9)/SPUTM.BIN
 	$(PYTHON) tests/coco3/test_m0.py
 	$(PYTHON) tests/coco3/test_gameconv.py
 	$(PYTHON) tests/coco3/test_m2.py
 	$(PYTHON) tests/coco3/test_map.py
 	$(PYTHON) tests/coco3/test_sound.py
+	$(PYTHON) tests/coco3/test_room.py
 
 # ---- Pattern rules ---------------------------------------------------------
 

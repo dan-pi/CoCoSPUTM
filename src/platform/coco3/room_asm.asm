@@ -1,0 +1,673 @@
+; SPUTM-CoCo - room graphics (milestone M4)
+;
+; A room's picture is kept as 8-pixel strips: 128 rows of 4 bytes (two
+; pixels a byte, left pixel in the high nibble), 512 bytes a strip, 16
+; strips to an 8K block, from block BLK_ROOM_BITMAP. Its mask (1 bit a
+; pixel, bit 7 leftmost) is kept column by column, 128 bytes an 8-pixel
+; column, from block BLK_ROOM_MASK. The reference for both decoders is
+; tools/coco3/roomgfx.py.
+;
+; C interface (see room.h):
+;   uint16_t room_decode(uint8_t src_block, uint16_t src_off,
+;                        uint8_t first_strip, uint8_t row0,
+;                        uint16_t width, uint8_t height);
+;       decode a SCUMM v2 RLE picture (a room's background or an object)
+;       whose data starts src_off bytes into block src_block; `width`
+;       pixels (a multiple of 8) from strip first_strip, `height` rows from
+;       row row0. Rows past 127 and strips past 119 are decoded but not
+;       stored (an object can hang off the play area). Returns the offset
+;       just past the data (an object's mask follows its picture).
+;   void room_decode_mask(uint8_t src_block, uint16_t src_off, uint8_t columns);
+;   void room_blit(uint8_t camera, uint8_t screen_block, uint8_t screen_row,
+;                  uint8_t show_mask);
+;       copy 40 strips from strip `camera` to the screen, 128 rows from
+;       pixel row screen_row
+;   void text_draw(uint8_t screen_block, uint8_t col, uint8_t row,
+;                  const char *s, uint8_t fg, uint8_t bg);
+;       8x8 text on the 40x25 character grid; stops at a NUL or column 40
+;   uint16_t room_strip_sum(uint8_t strips);
+;       sum of the first `strips` strips' bytes, mod 65536 (for tests)
+;
+; Each routine borrows slots 1 and 4-6 with interrupts masked and puts
+; them back.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+
+MMU_SLOT1       EQU     $FFA1
+MMU_SLOT4       EQU     $FFA4
+MMU_SLOT5       EQU     $FFA5
+MMU_SLOT6       EQU     $FFA6
+BLK_ROOM_BITMAP EQU     $08
+BLK_ROOM_MASK   EQU     $10
+ROWS            EQU     128
+ROOM_STRIPS     EQU     120             ; 960 pixels: the blocks reserved
+
+        SECTION code
+
+_room_decode            EXPORT
+_room_decode_mask       EXPORT
+_room_blit              EXPORT
+_text_draw              EXPORT
+_room_strip_sum         EXPORT
+        IMPORT  _font_data
+
+; save_map / restore_map: keep slots 1, 4, 5 and 6.
+save_map
+        LDA     MMU_SLOT1
+        ANDA    #$3F
+        STA     sv1
+        LDA     MMU_SLOT4
+        ANDA    #$3F
+        STA     sv4
+        LDA     MMU_SLOT5
+        ANDA    #$3F
+        STA     sv5
+        LDA     MMU_SLOT6
+        ANDA    #$3F
+        STA     sv6
+        RTS
+restore_map
+        LDA     sv1
+        STA     MMU_SLOT1
+        LDA     sv4
+        STA     MMU_SLOT4
+        LDA     sv5
+        STA     MMU_SLOT5
+        LDA     sv6
+        STA     MMU_SLOT6
+        RTS
+
+; src_open: A = block, D' (src_off on the caller's stack, passed in X) ->
+; maps the source into slots 5-6 and leaves X pointing at it.
+src_open
+        PSHS    X
+        LDD     ,S                      ; offset
+        LSRA                            ; offset >> 13 = A >> 5
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    src_base
+        STA     src_blk
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        PULS    D
+        ANDA    #$1F
+        ADDD    #$A000
+        TFR     D,X
+        RTS
+
+; getb: next source byte in A; slides the window on at $C000.
+getb
+        LDA     ,X+
+        CMPX    #$C000
+        BHS     slide
+        RTS
+slide   PSHS    A
+        LEAX    -$2000,X
+        LDA     src_blk
+        INCA
+        STA     src_blk
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        PULS    A,PC
+
+; src_tell: offset of X from the start block, in D.
+src_tell
+        LDA     src_blk
+        SUBA    src_base
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        CLRB
+        PSHS    D
+        TFR     X,D
+        SUBD    #$A000
+        ADDD    ,S++
+        RTS
+
+; ---- room_decode(src_block, src_off, first_strip, row0, width, height) ----
+; Stack after PSHS Y,U and PSHS CC: 0 CC, 1-4 Y,U, 5-6 return,
+; 8 src_block, 9-10 src_off, 12 first_strip, 14 row0, 15-16 width,
+; 18 height.
+_room_decode
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR     save_map
+        LDA     8,S
+        STA     src_base
+        LDA     12,S
+        STA     strip
+        LDA     14,S
+        STA     row0
+        LDA     18,S
+        STA     height
+        LDB     #ROWS                   ; rows kept: those inside the 128
+        SUBB    row0
+        CMPB    height
+        BLS     rd_vis
+        LDB     height
+rd_vis  STB     visible
+        LDD     15,S
+        LSRA                            ; columns / 2 = pairs
+        RORB
+        STD     pairs
+        CLR     pair_in
+        CLR     run
+        CLR     keep
+        CLR     colour
+        LDX     #bufB                   ; nothing to the left yet
+        LDB     #ROWS
+rd_clr  CLR     ,X+
+        DECB
+        BNE     rd_clr
+        LDX     9,S
+        LDA     src_base
+        LBSR     src_open
+rd_pair
+        LDU     #bufA                   ; left column: bufB
+        LDY     #bufB
+        LBSR     decode_col
+        LDU     #bufB                   ; right column: bufA
+        LDY     #bufA
+        LBSR     decode_col
+        LDA     strip                   ; past the last strip: decode only
+        CMPA    #ROOM_STRIPS
+        BHS     rd_skip
+        LDB     visible
+        BEQ     rd_skip
+        ; combine into the strip
+        STX     src_ptr
+        LDA     strip
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    #BLK_ROOM_BITMAP
+        STA     MMU_SLOT4
+        LDA     strip
+        ANDA    #$0F
+        LSLA                            ; *512 = A*2 in the high byte
+        CLRB
+        ADDB    pair_in
+        PSHS    D
+        LDB     row0
+        CLRA
+        LSLB                            ; row0 * 4
+        ROLA
+        LSLB
+        ROLA
+        ADDD    ,S++
+        ADDD    #$8000
+        TFR     D,X
+        LDY     #bufA
+        LDU     #bufB
+        LDB     visible
+rd_comb LDA     ,Y+
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        ORA     ,U+
+        STA     ,X
+        LEAX    4,X
+        DECB
+        BNE     rd_comb
+        LDX     src_ptr
+rd_skip LDA     pair_in
+        INCA
+        CMPA    #4
+        BLO     rd_same
+        INC     strip
+        CLRA
+rd_same STA     pair_in
+        LDD     pairs
+        SUBD    #1
+        STD     pairs
+        BNE     rd_pair
+        LBSR    src_tell
+        PSHS    D
+        LBSR    restore_map
+        PULS    D
+        PULS    CC
+        PULS    Y,U,PC
+
+; decode_col: one column of `height` colours into U, Y = the column to its
+; left (for copy runs); X = source.
+decode_col
+        LDA     height
+        STA     left
+dc_loop
+        LDB     run
+        BNE     dc_have
+        LBSR    getb
+        TSTA
+        BMI     dc_keep
+        TFR     A,B
+        ANDA    #$0F
+        STA     colour
+        CLR     keep
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        BRA     dc_len
+dc_keep ANDA    #$7F
+        TFR     A,B
+        LDA     #1
+        STA     keep
+dc_len  TSTB
+        BNE     dc_have
+        LBSR    getb
+        TFR     A,B
+dc_have
+        STB     run                     ; the whole run still to come
+        BEQ     dc_all                  ; 0: 256 (the original's counter wraps)
+        CMPB    left                    ; n = min(run, rows left)
+        BLS     dc_n
+dc_all  LDB     left
+dc_n    STB     n
+        LDA     run
+        SUBA    n
+        STA     run
+        LDA     left
+        SUBA    n
+        STA     left
+        LDA     keep
+        BNE     dc_copy
+        LDB     n                       ; skip the column to the left
+        CLRA                            ; (n can be 128: unsigned)
+        LEAY    D,Y
+        LDA     colour
+dc_fill STA     ,U+
+        DECB
+        BNE     dc_fill
+        BRA     dc_next
+dc_copy LDB     n
+dc_cp   LDA     ,Y+
+        STA     ,U+
+        DECB
+        BNE     dc_cp
+dc_next TST     left
+        BNE     dc_loop
+        RTS
+
+; ---- room_decode_mask(src_block, src_off, columns) ---------------------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 src_block, 9-10 src_off, 12 columns.
+_room_decode_mask
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LDA     8,S
+        STA     src_base
+        LDA     12,S                    ; bytes = columns * 128
+        CLRB
+        LSRA
+        RORB
+        STD     mleft
+        LDA     #BLK_ROOM_MASK
+        STA     mblk
+        STA     MMU_SLOT4
+        LDU     #$8000
+        LDX     9,S
+        LDA     src_base
+        LBSR    src_open
+dm_loop
+        LBSR    getb
+        TFR     A,B
+        ANDB    #$7F
+        STB     n
+        BEQ     dm_next
+        TSTA
+        BPL     dm_lit
+        LBSR    getb
+        STA     colour
+dm_rep  LDA     colour
+        LBSR     dm_put
+        BEQ     dm_done
+        DEC     n
+        BNE     dm_rep
+        BRA     dm_loop
+dm_lit  LBSR    getb
+        LBSR     dm_put
+        BEQ     dm_done
+        DEC     n
+        BNE     dm_lit
+dm_next BRA     dm_loop
+dm_done LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+; dm_put: store A, Z set when the mask is complete
+dm_put
+        STA     ,U+
+        CMPU    #$A000
+        BLO     dp_ok
+        LDU     #$8000
+        INC     mblk
+        LDA     mblk
+        STA     MMU_SLOT4
+dp_ok   LDD     mleft
+        SUBD    #1
+        STD     mleft
+        RTS
+
+; ---- room_blit(camera, screen_block, screen_row, show_mask) -----------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 camera, 10 screen_block,
+; 12 screen_row, 14 show_mask.
+_room_blit
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LDA     10,S                    ; screen blocks 0-2 in slots 4-6
+        STA     MMU_SLOT4
+        INCA
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDB     12,S                    ; row * 160
+        LDA     #160
+        MUL
+        ADDD    #$8000
+        STD     dst_ptr
+        LDA     8,S
+        STA     strip
+        LDA     #40
+        STA     n
+        TST     14,S
+        BNE     bm_loop
+bl_loop
+        LDA     strip
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    #BLK_ROOM_BITMAP
+        STA     MMU_SLOT1
+        LDA     strip
+        ANDA    #$0F
+        LSLA
+        CLRB
+        ADDD    #$2000
+        TFR     D,X
+        LDU     dst_ptr
+        LDB     #ROWS
+bl_row  LDY     ,X++
+        STY     ,U
+        LDY     ,X++
+        STY     2,U
+        LEAU    160,U
+        DECB
+        BNE     bl_row
+        LDD     dst_ptr
+        ADDD    #4
+        STD     dst_ptr
+        INC     strip
+        DEC     n
+        BNE     bl_loop
+        BRA     bl_out
+bm_loop                                 ; mask: set bits white, others black
+        LDA     strip                   ; strip * 128 -> block, offset
+        CLRB
+        LSRA
+        RORB
+        PSHS    D
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    #BLK_ROOM_MASK
+        STA     MMU_SLOT1
+        PULS    D
+        ANDA    #$1F
+        ADDD    #$2000
+        TFR     D,X
+        LDU     dst_ptr
+        LDY     #mask_pix
+        LDB     #ROWS
+        STB     left
+bm_row  LDB     ,X+
+        PSHS    B
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        LSLB
+        LDD     B,Y
+        STD     ,U
+        PULS    B
+        ANDB    #$0F
+        LSLB
+        LDD     B,Y
+        STD     2,U
+        LEAU    160,U
+        DEC     left
+        BNE     bm_row
+        LDD     dst_ptr
+        ADDD    #4
+        STD     dst_ptr
+        INC     strip
+        DEC     n
+        BNE     bm_loop
+bl_out  LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+; four mask bits -> four pixels (colour 15 for a set bit)
+mask_pix
+        FDB     $0000,$000F,$00F0,$00FF,$0F00,$0F0F,$0FF0,$0FFF
+        FDB     $F000,$F00F,$F0F0,$F0FF,$FF00,$FF0F,$FFF0,$FFFF
+
+; ---- text_draw(screen_block, col, row, s, fg, bg) ---------------------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 screen_block, 10 col, 12 row,
+; 13-14 s, 16 fg, 18 bg.
+_text_draw
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        ; nibble table: four pixels for each 4-bit glyph pattern
+        LDY     #nib_tab
+        CLRB
+td_tab  PSHS    B
+        CLR     tmp
+        CLR     tmp+1
+        LDA     #4                      ; pixel count
+        STA     n
+        LDA     ,S                      ; pattern
+        LSLA                            ; pattern bits to the top
+        LSLA
+        LSLA
+        LSLA
+        STA     pat
+td_px   LDD     tmp                     ; shift in one pixel (4 bits)
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        STD     tmp
+        LDA     pat
+        LSLA
+        STA     pat
+        LDA     19,S                    ; bg (stack moved by the PSHS B)
+        BCC     td_bg
+        LDA     17,S                    ; fg
+td_bg   ANDA    #$0F
+        ORA     tmp+1
+        STA     tmp+1
+        DEC     n
+        BNE     td_px
+        LDD     tmp
+        STD     ,Y++
+        PULS    B
+        INCB
+        CMPB    #16
+        BLO     td_tab
+        ; destination: row * 1280 + col * 4 in the screen
+        LDB     12,S
+        LDA     #5                      ; 1280 = 5 * 256
+        MUL
+        TFR     B,A
+        CLRB
+        PSHS    D
+        LDB     12,S                    ; col (moved by the push)
+        CLRA
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        ADDD    ,S++
+        STD     dst_ptr
+        LDU     13,S
+        LDA     10,S
+        CMPA    #40
+        LBHS    td_out
+        STA     n                       ; column
+td_char
+        LDB     ,U+
+        LBEQ    td_out
+        CMPB    #$FC
+        BLO     td_asc
+        SUBB    #$E0                    ; $FC-$FF -> $1C-$1F
+td_asc  ANDB    #$7F
+        CLRA
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        ADDD    #_font_data
+        STD     src_ptr
+        ; map the two screen blocks holding this cell
+        LDA     dst_ptr
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    8,S
+        STA     MMU_SLOT4
+        INCA
+        STA     MMU_SLOT5
+        LDD     dst_ptr
+        ANDA    #$1F
+        ADDD    #$8000
+        TFR     D,X
+        LDY     src_ptr
+        LDA     #8
+        STA     left
+td_line LDB     ,Y+
+        PSHS    B,U
+        LDU     #nib_tab
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        LSLB
+        LDD     B,U
+        STD     ,X
+        LDB     ,S
+        ANDB    #$0F
+        LSLB
+        LDD     B,U
+        STD     2,X
+        PULS    B,U
+        LEAX    160,X
+        DEC     left
+        BNE     td_line
+        LDD     dst_ptr
+        ADDD    #4
+        STD     dst_ptr
+        INC     n
+        LDA     n
+        CMPA    #40
+        BLO     td_char
+td_out  LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- room_strip_sum(strips) ---------------------------------------------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 strips.
+_room_strip_sum
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LDA     8,S
+        STA     n
+        CLR     strip
+        LDY     #0
+ss_strip
+        LDA     strip
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    #BLK_ROOM_BITMAP
+        STA     MMU_SLOT1
+        LDA     strip
+        ANDA    #$0F
+        LSLA
+        CLRB
+        ADDD    #$2000
+        TFR     D,X
+        LEAU    512,X
+        STU     src_ptr
+ss_byte LDB     ,X+
+        CLRA
+        LEAY    D,Y
+        CMPX    src_ptr
+        BNE     ss_byte
+        INC     strip
+        DEC     n
+        BNE     ss_strip
+        LBSR    restore_map
+        TFR     Y,D
+        PULS    CC
+        PULS    Y,U,PC
+
+        ENDSECTION
+
+        SECTION bss
+sv1             RMB     1
+sv4             RMB     1
+sv5             RMB     1
+sv6             RMB     1
+src_base        RMB     1
+src_blk         RMB     1
+src_ptr         RMB     2
+dst_ptr         RMB     2
+strip           RMB     1
+row0            RMB     1
+height          RMB     1
+visible         RMB     1
+pairs           RMB     2
+pair_in         RMB     1
+run             RMB     1
+keep            RMB     1
+colour          RMB     1
+left            RMB     1
+n               RMB     1
+mleft           RMB     2
+mblk            RMB     1
+tmp             RMB     2
+pat             RMB     1
+nib_tab         RMB     32
+bufA            RMB     ROWS
+bufB            RMB     ROWS
+        ENDSECTION
