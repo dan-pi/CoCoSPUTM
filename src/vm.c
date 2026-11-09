@@ -322,10 +322,16 @@ __task void vm_mainloop(void)
 #ifdef _CMOC_VERSION_
     gfx_cursor_refresh();   // the CoCo's cursor is drawn in software, from here
 #endif
+#ifdef _CMOC_VERSION_
+    uint8_t seen_quarters = jiffy_quarters;
+#endif
     do {
       elapsed_jiffies = jiffy_quarters >> 2;
 #ifdef _CMOC_VERSION_
-      gfx_cursor_refresh();
+      if (jiffy_quarters != seen_quarters) {   // once a frame: it cycles its colour
+        seen_quarters = jiffy_quarters;
+        gfx_cursor_refresh();
+      }
 #endif
     }
     while (elapsed_jiffies < jiffy_threshold);

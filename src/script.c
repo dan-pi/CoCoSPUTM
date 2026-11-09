@@ -32,6 +32,11 @@
 #include "sound_sid.h"
 #include "util.h"
 #include "vm.h"
+#ifdef _CMOC_VERSION_
+// read straight from vm_state: a call into vm.c's bank for every opcode costs
+// two bank switches each time (CoCo)
+#define vm_get_active_proc_state_and_flags() (vm_state.proc_state[active_script_slot])
+#endif
 #include "walk_box.h"
 #include <stdint.h>
 #include <stdlib.h>
