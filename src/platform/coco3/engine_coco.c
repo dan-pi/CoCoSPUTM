@@ -187,6 +187,8 @@ void sound_handle_play_triggers(void) {}
 void sound_mute_sounds(uint8_t enable_mute) { (void)enable_mute; }
 void sound_reset(void) {}
 void sound_stop_finished_slots(void) {}
+uint8_t sound_is_music_id(uint8_t sound_id) { (void)sound_id; return 0; }
+void sound_play_music(uint8_t sound_id) { (void)sound_id; }
 
 void c64_start_sound(uint8_t sound_id, uint8_t flags) { (void)sound_id; (void)flags; }
 void c64_stop_sound(uint8_t sound_id, uint8_t flags) { (void)sound_id; (void)flags; }

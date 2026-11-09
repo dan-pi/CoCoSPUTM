@@ -11,6 +11,8 @@ The table has 128 glyphs, 8 bytes each. The game's own codes are placed as
 in MEGASPUTM's charset.c:
     $0D-$10 box corners (upper left, upper right, lower right, lower left)
     $1A, $1B box vertical and horizontal lines
+    $40 '@' is blank: SCUMM v2 games pad text with it (Maniac Mansion's
+            verbs, for one)
     $60 shows a quotation mark
     $FC-$FF inventory scroll arrows, stored at $1C-$1F (the text drawer maps
             codes $FC-$FF there)
@@ -50,6 +52,7 @@ def main():
     glyphs = [[reverse(int(v, 16)) for v in re.findall(r"0x[0-9A-Fa-f]{2}", r)] for r in rows]
     assert len(glyphs) == 128, len(glyphs)
     glyphs[0x60] = glyphs[0x22]
+    glyphs[0x40] = [0] * 8
     for code, g in {**BOX, **ARROWS}.items():
         glyphs[code] = g
     print("; SPUTM-CoCo 8x8 font, made by tools/coco3/mkfont.py; do not edit.")

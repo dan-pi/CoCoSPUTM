@@ -18,12 +18,13 @@ directory on the boot disk says where each one is.
 
 Disk layout (JVC, 40 tracks, 2 sides, 18 sectors of 256 bytes):
 
-  * boot disk (disk 1): side 0 holds the Disk BASIC file system up to
-    track `raw_start` - 1 (at least 18, more if the engine files need it;
-    the tracks from raw_start on are booked in the FAT to a file named
-    SPUTM.DAT so Disk BASIC leaves them alone). The raw area is all of
-    side 1, then side 0 from raw_start to track 39, so the label (raw
-    sector 0) is always at side 1, track 0, sector 1.
+  * boot disk (disk 1): side 0 holds the Disk BASIC file system: its
+    directory on track 17 and the loader on track 0 (more tracks if the
+    files need them; raw_start is the first track after them). Every other
+    track of side 0 is booked in the FAT to a file named SPUTM.DAT so Disk
+    BASIC leaves it alone. The raw area is all of side 1, then side 0 from
+    raw_start to track 39, skipping track 17, so the label (raw sector 0) is
+    always at side 1, track 0, sector 1.
   * data disks (2, 3, ...): all of both sides is raw area, in track order:
     track 0 side 0, track 0 side 1, track 1 side 0, ...
 
@@ -76,7 +77,7 @@ FORMAT = 2
 GAME_CODE = {"zak": b"Z", "mm": b"M"}
 ROOM_ENTRIES = 100
 ENTRY = struct.Struct(">BHHHB")
-MIN_RAW_START = 18
+DIR_TRACK = 17                # Disk BASIC's directory track, never raw
 ROOM_HEADER_WORDS = (0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 24, 26)
 
 
@@ -115,7 +116,8 @@ def big_endian_size_only(data):
 
 def raw_tracks(boot, raw_start):
     if boot:
-        return [(t, 1) for t in range(mkdsk.TRACKS)] + [(t, 0) for t in range(raw_start, mkdsk.TRACKS)]
+        return [(t, 1) for t in range(mkdsk.TRACKS)] + \
+               [(t, 0) for t in range(raw_start, mkdsk.TRACKS) if t != DIR_TRACK]
     return [(t, s) for t in range(mkdsk.TRACKS) for s in range(mkdsk.SIDES)]
 
 
@@ -196,7 +198,7 @@ def build(game, gamedata, boot_files=(), engine=None):
         mkdsk.add_decb_file(boot, name, payload)
     fat = bytearray(boot.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR)[:mkdsk.GRANULES])
     used_tracks = [mkdsk.granule_location(g)[0] for g in range(mkdsk.GRANULES) if fat[g] != 0xFF]
-    raw_start = max([MIN_RAW_START] + [t + 1 for t in used_tracks])
+    raw_start = max([1] + [t + 1 for t in used_tracks if t != DIR_TRACK])
     reserve_raw_tracks(boot, raw_start)
 
     # place resources: the engine first, so it is all on the boot disk
@@ -251,7 +253,7 @@ def reserve_raw_tracks(disk, raw_start):
     """Book every granule from raw_start on to a file SPUTM.DAT."""
     fat = bytearray(disk.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR))
     chain = [g for g in range(mkdsk.GRANULES)
-             if mkdsk.granule_location(g)[0] >= raw_start and fat[g] == 0xFF]
+             if mkdsk.granule_location(g)[0] >= raw_start and fat[g] == 0xFF]   # (track 17 has none)
     if not chain:
         return
     for i, g in enumerate(chain):

@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coco3sim  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-BUILD = os.path.join(ROOT, "build", "coco3", "m5")
+BUILD = os.path.join(ROOT, "build", "coco3", "m5", "eng-" + os.environ.get("GAME", "zak"))
 JVC_HEADER = 0          # mkdsk writes headerless 18-sector images
 
 

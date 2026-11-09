@@ -8,6 +8,11 @@
 --   LOADER_STATE (SPUTM.map), ROOMVAR (vm_state + 784), ERROR
 --   (engine_error), WANTED (gamedisk_wanted), both from engine.map.
 --
+-- CLICKS="F:X:Y,..." clicks joystick button 1 at screen position X,Y, F frames
+-- after the engine started (CURX/CURY: input_cursor_x/y in engine.map); the
+-- cursor is moved there 2 s before and held until the button is up. For Maniac Mansion's kid
+-- selection, for example.
+--
 -- Disk BASIC sometimes fails to boot headless ("boot failed"); run again.
 
 local disks = {}
@@ -18,10 +23,17 @@ local a_error = tonumber(os.getenv("ERROR"), 16)
 local a_wanted = tonumber(os.getenv("WANTED"), 16)
 local a_stage = tonumber(os.getenv("STAGE") or "0", 16)
 local seconds = tonumber(os.getenv("SECONDS") or "300")
+local clicks = {}
+for f, x, y in string.gmatch(os.getenv("CLICKS") or "", "(%d+):(%d+):(%d+)") do
+  table.insert(clicks, {tonumber(f), tonumber(x), tonumber(y)})
+end
+local a_curx = tonumber(os.getenv("CURX") or "0", 16)
+local a_cury = tonumber(os.getenv("CURY") or "0", 16)
 local snaps = os.getenv("SNAPS") ~= nil
 local mem = manager.machine.devices[":maincpu"].spaces["program"]
 local ports = manager.machine.ioport.ports
 local enter = ports[":row6"].fields["ENTER"]
+local button = ports[":joystick_buttons"].fields["Right Button 1"]
 local drive = manager.machine.images[":ext:fdc:wd17xx:0:525dd"]
 local n, ef, launched, started, swapped, room, snap_at = 0, 0, nil, nil, 1, -1, nil
 
@@ -48,6 +60,16 @@ emu.register_frame_done(function()
     return
   end
   if n < started + 30 then return end           -- let the engine set up its memory map
+  for _, c in ipairs(clicks) do
+    -- the cursor goes there 2 s before the press: the engine samples it once
+    -- per script cycle, which takes several frames on the CoCo
+    local t = n - started - c[1]
+    if t >= -120 and t < 20 then
+      mem:write_u16(a_curx, c[2]); mem:write_u8(a_cury, c[3])
+      if t == 0 then button:set_value(1) end
+      if t == 12 then button:clear_value() end
+    end
+  end
   local want = mem:read_u8(a_wanted)
   if want ~= 0 and want <= #disks and want ~= swapped and ef == 0 then
     print(string.format("frame %d: disk %d wanted", n, want))
