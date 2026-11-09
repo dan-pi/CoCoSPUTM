@@ -198,10 +198,13 @@ static void want_disk(uint8_t n)
   }
 }
 
+uint16_t gamedisk_last;                /* last entry loaded (test scripts) */
+
 uint8_t gamedisk_load(uint16_t n, uint8_t block, uint16_t offset)
 {
   gamedisk_entry_t e;
   uint16_t sectors, sum, left;
+  gamedisk_last = n;
   gamedisk_entry(n, &e);
   if (!e.disk) {
     return GAMEDISK_NO_ROOM;

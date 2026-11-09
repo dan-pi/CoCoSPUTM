@@ -508,8 +508,16 @@ fill
         LDA     MMU_SLOT6
         ANDA    #$3F
         STA     saved6
+        ; quota: what was free in the ring as the refill starts, at most
+        ; REFILL_MAX. Not more: the FIRQ frees a byte at a time while this
+        ; runs, and chasing it costs whole frames in 1-2 byte runs.
+        LDA     rd_s
+        SUBA    wr_s
+        DECA
+        CMPA    #REFILL_MAX
+        BLS     fq1
         LDA     #REFILL_MAX
-        STA     quota
+fq1     STA     quota
         LDA     mix_mode
         LBNE    mix_fill
 fill_loop

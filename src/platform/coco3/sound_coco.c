@@ -44,7 +44,9 @@ static uint8_t l_n[LOADED_MAX];          /* blocks */
 static uint8_t l_next;                   /* where the next one goes */
 static uint8_t effect_id = SOUND_NONE;   /* engine ids playing */
 static uint8_t music_id = SOUND_NONE;
-uint8_t sound_coco_ready;                /* read by the interrupt (engine_coco.c) */
+static uint8_t effect_looped;            /* the effect playing loops forever */
+uint8_t sound_coco_ready;
+uint8_t sound_coco_wanted;               /* last id asked for (test scripts) */                /* read by the interrupt (engine_coco.c) */
 
 void diskio_motor_used(void);
 
@@ -146,6 +148,7 @@ void sound_play(uint8_t sound_id)
   if (!sound_coco_ready) {
     return;
   }
+  sound_coco_wanted = sound_id;
   blk = provide(sound_id);
   if (!blk) {
     return;
@@ -168,6 +171,7 @@ void sound_play(uint8_t sound_id)
   snd_play(0);
   if (sound_current_id == 0) {
     effect_id = sound_id;                /* it started */
+    effect_looped = sound_is_looped(0);
   }
   else {
     sound_current_id = was_effect;       /* a more important one plays on */
@@ -199,9 +203,16 @@ void sound_stop_music(void)
   music_id = SOUND_NONE;
 }
 
+/* A looping effect counts as finished for scripts that wait on it: it
+ * plays until stopped, and a script waiting for it would wait forever
+ * (Maniac Mansion's intro starts one, sound 56, then waits). */
+uint8_t sound_coco_asked;                /* last id a script asked about (tests) */
+
 uint8_t sound_is_playing(uint8_t sound_id)
 {
-  return (sound_id == effect_id && sound_state) || (sound_id == music_id && sound_music_on);
+  sound_coco_asked = sound_id;
+  return (sound_id == effect_id && sound_state && !effect_looped) ||
+         (sound_id == music_id && sound_music_on);
 }
 
 void sound_reset(void)
