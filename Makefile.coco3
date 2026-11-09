@@ -276,6 +276,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
+	    --first $(TOOLS)/order/$(GAME).txt \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay)
 
 # ---- Milestone M9: sound effects ------------------------------------------

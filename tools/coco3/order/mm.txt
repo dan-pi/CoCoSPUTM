@@ -1,0 +1,26 @@
+# mm: resources its opening loads, in order (mame_m5_test.lua LOADLOG and SOUNDLOG)
+entry 0
+entry 141
+entry 142
+entry 144
+entry 304
+entry 145
+entry 44
+entry 271
+entry 45
+entry 254
+entry 317
+sound 54
+entry 373
+entry 103
+entry 101
+entry 106
+entry 260
+entry 122
+entry 49
+entry 275
+entry 33
+sound 56
+entry 375
+sound 57
+sound 58

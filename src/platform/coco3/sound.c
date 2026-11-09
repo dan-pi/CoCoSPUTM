@@ -26,6 +26,7 @@
 #define NUM_SOUNDS       120
 #define KIND_EFFECT      1
 #define KIND_MUSIC       2
+#define KIND_LOOPED      3     /* an effect that plays until stopped (engine banks) */
 
 #define SSC_RESET        (*(volatile uint8_t *)0xFF7D)
 #define SSC_PORT         (*(volatile uint8_t *)0xFF7E)
@@ -219,6 +220,16 @@ uint8_t sound_init(uint8_t bank_block)
   return bank_byte(0, 0) == 'S' && bank_byte(0, 1) == 'N' && bank_byte(0, 2) == BANK_VERSION;
 }
 
+uint8_t sound_is_looped(uint8_t id)
+{
+  uint8_t e[ENTRY_SIZE];
+  if (id >= NUM_SOUNDS) {
+    return 0;
+  }
+  read_entry(id, e);
+  return e[3] == KIND_LOOPED;
+}
+
 void sound_set_bank(uint8_t bank_block)
 {
   bank = bank_block;
@@ -231,7 +242,7 @@ uint8_t sound_available(uint8_t id)
     return 0;
   }
   read_entry(id, e);
-  return e[3] == KIND_EFFECT || e[3] == KIND_MUSIC;
+  return e[3] == KIND_EFFECT || e[3] == KIND_MUSIC || e[3] == KIND_LOOPED;
 }
 
 uint8_t sound_is_music(uint8_t id)
@@ -285,7 +296,7 @@ void sound_play(uint8_t id)
     music_hw_start(bank, hi, slo);
     return;
   }
-  if (e[3] != KIND_EFFECT) {
+  if (e[3] != KIND_EFFECT && e[3] != KIND_LOOPED) {
     return;                         /* nothing for this id: stay silent */
   }
   priority = bank_byte(e[0], lo);

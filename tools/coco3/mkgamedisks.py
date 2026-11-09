@@ -243,7 +243,7 @@ def entry_number(kind, rid, n_costumes, n_scripts=0):
     return ROOM_ENTRIES + n_costumes + rid
 
 
-def build(game, gamedata, boot_files=(), engine=None, sounds=False):
+def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=()):
     resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds)
     images = engine["images"] if engine else []
     n_entries = ROOM_ENTRIES + n_costumes + n_scripts + n_sounds + len(images)
@@ -272,13 +272,32 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False):
         used += -(-len(chunk) // SECTOR)
     if used > capacity(True, raw_start):
         raise ValueError("the engine doesn't fit on the boot disk")
-    # Then each room with its resources, kept together on one disk, in the
-    # order of the game's files.
+    # Then the resources listed in `first` (the ones the game loads before
+    # play begins: its intro, title music, first room), in that order, so
+    # the opening plays from the boot disk; then each room with the rest of
+    # its resources, kept together on one disk, in the order of the files.
+    by_entry = {entry_number(kind, rid, n_costumes, n_scripts): (kind, rid, chunk)
+                for kind, rid, chunk, _room in resources}
+    early = []
+    for what, n in first:
+        e = int(n) if what == "entry" else ROOM_ENTRIES + n_costumes + n_scripts + int(n)
+        if e in by_entry and e not in early:
+            early.append(e)
+    for e in early:
+        kind, rid, chunk = by_entry[e]
+        need = -(-len(chunk) // SECTOR)
+        if used + need > capacity(True, raw_start):
+            break
+        placed[e] = (1, used, chunk)
+        used += need
     groups = []
     for kind, rid, chunk, room in resources:
+        if entry_number(kind, rid, n_costumes, n_scripts) in placed:
+            continue
         if not groups or groups[-1][0] != room:
             groups.append((room, []))
         groups[-1][1].append((kind, rid, chunk))
+    groups = [(room, items) for room, items in groups if items]
     free = {1: capacity(True, raw_start) - used}
     nxt = {1: used}
     disk = 1
@@ -289,6 +308,8 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False):
         # in order: rooms that follow each other in the game files tend to
         # be played together, so a new disk only when this one is full
         target = disk if free[disk] >= need else None
+        if not items:
+            continue
         if target is None:
             disk += 1
             free[disk] = capacity(False, raw_start) - 1
@@ -376,6 +397,9 @@ def main():
     ap.add_argument("--engine", help="images.json from engineimg.py: put the engine on the boot disk")
     ap.add_argument("--sounds", action="store_true",
                     help="store every sound (GAMEDATA from gameconv.py extract --keep-sounds)")
+    ap.add_argument("--first", metavar="FILE",
+                    help="resources to put first on the boot disk, in order: lines 'entry N' "
+                         "(directory entry) or 'sound N' (sound id), as logged by mame_m5_test.lua")
     ap.add_argument("--no-fm", action="store_true", help="music without SuperSprite FM+ versions")
     ap.add_argument("--no-ay", action="store_true", help="music without AY-3-8913 versions")
     args = ap.parse_args()
@@ -393,7 +417,11 @@ def main():
     if args.engine:
         with open(args.engine) as f:
             engine = json.load(f)
-    disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds)
+    first = []
+    if args.first:
+        with open(args.first) as f:
+            first = [line.split() for line in f if line.strip() and not line.startswith("#")]
+    disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds, first)
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):
