@@ -27,6 +27,7 @@
 #include "vm.h"
 #include "irq.h"
 #include "gfx.h"
+#include "gime.h"
 #include "resource.h"
 #include "inventory.h"
 #include "script.h"
@@ -43,8 +44,17 @@ static volatile uint8_t frame_counter;
 extern uint8_t sound_coco_ready;
 void sound_coco_tick(void);
 
+/* A screen to show at this vsync (gfx_coco.c show_screen). */
+volatile uint8_t flip_pending;
+uint16_t flip_addr8;
+
 static void frame_hook(void)
 {
+  if (flip_pending) {
+    GIME_VOFF_HI = (uint8_t)(flip_addr8 >> 8);
+    GIME_VOFF_LO = (uint8_t)flip_addr8;
+    flip_pending = 0;
+  }
   ++frame_counter;
   if (jiffy_quarters < 0xF0) {
     jiffy_quarters += 4;              /* 60 Hz, like the MEGA65 in NTSC */

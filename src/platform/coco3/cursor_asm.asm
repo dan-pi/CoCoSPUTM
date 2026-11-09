@@ -81,9 +81,18 @@ _cursor_draw
         LSLB
         LSLB
         STB     col_hi
+        CLR     num_saved
+        ; fast path: the whole cross on screen (all but the edges)
+        LDD     cur_left
+        CMPD    #SCREEN_W-15
+        BHI     slow                    ; (unsigned: negative is huge)
+        LDD     cur_top
+        CMPD    #SCREEN_H-15
+        BHI     slow
+        LBRA    fast
+slow
         LDA     #$FF
         STA     cur_row
-        CLR     num_saved
         CLR     idx
 
 draw_loop
@@ -153,6 +162,26 @@ draw_done
 _cursor_erase
         PSHS    Y
         JSR     save_window
+        LDA     _cursor_fast_mode
+        BEQ     erase_slow
+        CLR     _cursor_fast_mode
+        LDA     fast_blk                ; put the saved bytes back, last first
+        STA     MMU_SLOT4
+        INCA
+        STA     MMU_SLOT5
+        PSHS    U
+        LDU     fast_end
+fe_loop CMPU    #fast_save
+        BLS     fe_done
+        LEAU    -3,U
+        LDX     ,U
+        LDA     2,U
+        STA     ,X
+        BRA     fe_loop
+fe_done PULS    U
+        JSR     restore_window
+        PULS    Y,PC
+erase_slow
         LDA     #$FF
         STA     cur_row
 erase_loop
@@ -179,6 +208,86 @@ erase_mapped
 erase_done
         JSR     restore_window
         PULS    Y,PC
+
+; ---- fast path ----------------------------------------------------------------
+; The cross is 15 x 15 pixels, so it spans at most 2,400 bytes of screen:
+; map the two blocks from its top-left byte once, then each pixel is that
+; byte plus an offset from _cursor_off (built by cursor_init for an even and
+; an odd left edge; bit 15 set = the low nibble, the odd pixel).
+fast
+        LDB     cur_top+1
+        LDA     #BYTES_PER_ROW
+        MUL
+        STD     tmp16
+        LDD     cur_left
+        LSRA
+        RORB
+        ADDD    tmp16                   ; byte offset of the top-left corner
+        STD     tmp16
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    saved_block
+        STA     fast_blk
+        STA     MMU_SLOT4
+        INCA
+        STA     MMU_SLOT5
+        LDD     tmp16
+        ANDA    #$1F
+        ADDD    #DATA_WINDOW
+        STD     fast_base
+        LDY     #_cursor_off            ; even left edge
+        LDB     cur_left+1
+        BITB    #1
+        BEQ     f_even
+        LDY     #_cursor_off+2*MAX_SAVED
+f_even  LDB     _cursor_num_pix
+        BEQ     f_out
+        STB     fast_cnt
+        LDU     #fast_save
+f_loop  LDD     ,Y++
+        BMI     f_odd
+        ADDD    fast_base
+        TFR     D,X
+        LDA     ,X
+        STX     ,U++
+        STA     ,U+
+        ANDA    #$0F                    ; even pixel: high nibble
+        ORA     col_hi
+        STA     ,X
+        DEC     fast_cnt
+        BNE     f_loop
+        BRA     f_out
+f_odd   ANDA    #$7F
+        ADDD    fast_base
+        TFR     D,X
+        LDA     ,X
+        STX     ,U++
+        STA     ,U+
+        ANDA    #$F0                    ; odd pixel: low nibble
+        ORA     col_lo
+        STA     ,X
+        DEC     fast_cnt
+        BNE     f_loop
+f_out   STU     fast_end
+        LDA     #1
+        STA     _cursor_fast_mode
+        JSR     restore_window
+        PULS    U,Y,PC
+
+; In the code section: in the engine this is the cursor's own bank (RAM),
+; which keeps the crowded always-mapped data block free of it.
+_cursor_off             EXPORT
+_cursor_fast_mode       EXPORT
+_cursor_off     RMB     4*MAX_SAVED     ; offsets for an even, then an odd left edge
+_cursor_fast_mode RMB   1
+fast_blk        RMB     1
+fast_base       RMB     2
+fast_cnt        RMB     1
+fast_end        RMB     2
+fast_save       RMB     3*MAX_SAVED     ; address and old byte of each pixel
 
 ; ---- save_window / restore_window: data window slots 4-5 ----------------
 save_window

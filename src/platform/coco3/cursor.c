@@ -43,6 +43,8 @@ uint8_t cursor_pix_dy[MAX_PIXELS];
 uint8_t cursor_num_pix;
 
 extern uint8_t cursor_num_saved;     /* in cursor_asm.asm */
+extern uint16_t cursor_off[2 * MAX_PIXELS];   /* its fast path's offsets */
+extern uint8_t cursor_fast_mode;
 
 static uint8_t cycle_index;
 static uint8_t cycle_wait;
@@ -55,21 +57,28 @@ void cursor_init(void)
   for (row = 0; row < CURSOR_SIZE; ++row) {
     for (col = 0; col < CURSOR_SIZE; ++col) {
       if (cross_bits[row * 3 + (col >> 3)] & (0x80 >> (col & 7))) {
+        uint8_t p;
         cursor_pix_dx[cursor_num_pix] = col;
         cursor_pix_dy[cursor_num_pix] = row;
+        for (p = 0; p < 2; ++p) {      /* left edge even, then odd */
+          uint8_t x = (uint8_t)(p + col);
+          cursor_off[p * MAX_PIXELS + cursor_num_pix] =
+            (uint16_t)row * 160 + (x >> 1) + ((x & 1) ? 0x8000u : 0u);
+        }
         ++cursor_num_pix;
       }
     }
   }
   cursor_num_saved = 0;
+  cursor_fast_mode = 0;
   cycle_index = 0;
-  cycle_wait = 8;
+  cycle_wait = 16;
 }
 
 uint8_t cursor_cycle_colour(void)
 {
   if (--cycle_wait == 0) {
-    cycle_wait = 8;
+    cycle_wait = 16;                /* (each change redraws the cursor) */
     cycle_index = (cycle_index + 1) & 3;
   }
   return cycle_colours[cycle_index];
