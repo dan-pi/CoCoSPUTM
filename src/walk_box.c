@@ -53,8 +53,8 @@ static uint16_t dist(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2);
 
 uint8_t walkbox_get_next_box(uint8_t cur_box, uint8_t target_box)
 {
-  __auto_type matrix_row = walk_box_matrix + num_walk_boxes + walk_box_matrix[cur_box];
-  __auto_type box_ptr = walk_box_matrix;
+  uint8_t *matrix_row = walk_box_matrix + num_walk_boxes + walk_box_matrix[cur_box];
+  uint8_t *box_ptr = walk_box_matrix;
 
   //debug_out("walk_box_matrix %p matrix_row %p", walk_box_matrix, matrix_row);
   uint8_t next_box = matrix_row[target_box];
@@ -65,7 +65,7 @@ uint8_t walkbox_get_box_masking(uint8_t box_id)
 {
   SAVE_DS_AUTO_RESTORE
   map_ds_resource(room_res_slot);
-  __auto_type box = walk_boxes[box_id];
+  struct walk_box box = walk_boxes[box_id];
   uint8_t masking = box.mask;
   return masking;
 }

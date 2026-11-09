@@ -24,7 +24,7 @@
 /* Decode a SCUMM v2 RLE picture starting src_off bytes into src_block
  * (it may run on through the following blocks) to strips first_strip...,
  * rows row0... Returns the offset just past its data. */
-uint16_t room_decode(uint8_t src_block, uint16_t src_off, uint8_t first_strip,
+uint16_t room_decode(uint8_t src_block, uint16_t src_off, int8_t first_strip,
                      uint8_t row0, uint16_t width, uint8_t height);
 
 /* Decode a room's mask (columns of 8 pixels). */
@@ -41,5 +41,17 @@ void text_draw(uint8_t screen_block, uint8_t col, uint8_t row, const char *s,
 
 /* Sum of the first `strips` strips' bytes (tests). */
 uint16_t room_strip_sum(uint8_t strips);
+
+/* Copy or clear whole strips; a strip bitmap is given by its first block. */
+void room_copy_strips(uint8_t src_block, uint8_t src_strip, uint8_t dst_block,
+                      uint8_t dst_strip, uint8_t count);
+void room_clear_strips(uint8_t block, uint8_t strip, uint8_t count);
+
+/* The strip bitmap room_decode, room_blit and room_strip_sum work on (its
+ * first block; BLK_ROOM_BITMAP to start with) and how many strips it has.
+ * room_decode stores nothing outside strips 0..room_strips-1, so
+ * first_strip may be negative (an object off the left edge). */
+extern uint8_t room_block;
+extern uint8_t room_strips;
 
 #endif

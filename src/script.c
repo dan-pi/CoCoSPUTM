@@ -575,13 +575,7 @@ uint8_t script_is_room_object_script(uint8_t slot)
  //__attribute__((section("code")))
 void exec_opcode(uint8_t opcode)
 {
-  //opcode_jump_table[opcode]();
-  __asm (" asl a\n"
-         " tax\n"
-         " jsr (opcode_jump_table, x)"
-         : /* no output operands */
-         : "Ka" (opcode)
-         : "x");
+  opcode_jump_table[opcode & 0x7f]();
 }
 
 #pragma clang section text="code_script"
@@ -789,18 +783,9 @@ static uint16_t read_word(void)
 {
   uint16_t value;
 
-  // value = *NEAR_U16_PTR(pc);
-  // pc += 2;
-  __asm (" ldy #0\n"
-         " lda (pc),y\n"
-         " sta %0\n"
-         " inw pc\n"
-         " lda (pc),y\n"
-         " sta %0+1\n"
-         " inw pc"
-         : "=Kzp16" (value)
-         :
-         : "a", "y");
+  // little-endian, as in the game data
+  value = (uint16_t)pc[0] | ((uint16_t)pc[1] << 8);
+  pc += 2;
 
   return value;
 }
@@ -818,23 +803,12 @@ static int32_t read_int24(void)
 {
   int32_t value;
 
-  __asm (" ldz #0\n"
-         " ldq (pc),z\n"
-         " sta %0\n"
-         " stx %0+1\n"
-         " sty %0+2\n"
-         " ldz #0\n"
-         " tya\n"
-         " bpl positive\n"
-         " dez\n"
-         "positive:\n"
-         " stz %0+3\n"
-         " inw pc\n"
-         " inw pc\n"
-         " inw pc\n"
-         : "=Kzp32" (value)
-         :
-         : "a", "x", "y", "z");
+  // 24-bit little-endian, sign-extended
+  value = (int32_t)((uint32_t)pc[0] | ((uint32_t)pc[1] << 8) | ((uint32_t)pc[2] << 16));
+  if (pc[2] & 0x80) {
+    value |= (int32_t)0xFF000000;
+  }
+  pc += 3;
 
   return value;
 }
@@ -1208,7 +1182,7 @@ static void set_preposition(void)
   uint16_t obj_id = resolve_next_param16();
   uint8_t preposition = read_byte();
 
-  __auto_type obj_hdr = vm_get_object_hdr(obj_id);
+  struct object_code *obj_hdr = vm_get_object_hdr(obj_id);
   if (obj_hdr) {
     obj_hdr->walk_to_y_and_preposition = (obj_hdr->walk_to_y_and_preposition & 0x1f) | (preposition << 5);
   }
@@ -1494,8 +1468,7 @@ static void random_number(void)
   uint8_t var_idx = read_byte();
   uint8_t upper_bound = resolve_next_param8();
   //debug_scr("VAR[%d] = random %d", var_idx, upper_bound);
-  while (RNDRDY & 0x80); // wait for random number generator to be ready
-  uint8_t rnd_number = (RNDGEN * (upper_bound + 1)) >> 8;
+  uint8_t rnd_number = (uint8_t)(((uint16_t)util_random() * (uint16_t)(upper_bound + 1)) >> 8);
   vm_write_var(var_idx, rnd_number);
 }
 
@@ -1599,7 +1572,7 @@ static void jump_if_not_class_of(void)
   int16_t offset = read_word();
 
   SAVE_DS_AUTO_RESTORE
-  __auto_type obj_hdr = vm_get_object_hdr(obj_id);
+  struct object_code *obj_hdr = vm_get_object_hdr(obj_id);
   if (!obj_hdr || !(obj_hdr->classes & class)) {
     pc += offset;
   }
@@ -1699,7 +1672,7 @@ static void come_out_door(void)
   // we must not access any further script bytes anymore past this point.
   vm_set_current_room(new_room_id);
 
-  __auto_type obj_hdr = vm_get_room_object_hdr(arrive_at_object_id);
+  struct object_code *obj_hdr = vm_get_room_object_hdr(arrive_at_object_id);
   uint8_t x = obj_hdr->walk_to_x;
   uint8_t y = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
   uint8_t dir = actor_invert_direction(obj_hdr->height_and_actor_dir & 0x03);
@@ -2725,6 +2698,5 @@ static void sound_running(void)
 static void unimplemented_opcode(void)
 {
   debug_out("Unimplemented opcode: %x at %x", opcode, (uint16_t)(pc - 1));
-  VICIV.bordercol = 4;
   fatal_error(ERR_UNKNOWN_OPCODE);
 }

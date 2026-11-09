@@ -201,7 +201,7 @@ void vm_init(void)
 {
   if (!diskio_load_index()) {
     MAP_CS_GFX
-    VICII.ctrl1 = 0x1b;
+    // (the MEGA65 turns its screen on here)
     gfx_print_dialog(0x0e, "Loading 00.lfl (Amiga) failed", 32);
     fatal_error(ERR_INDEX_LOAD_FAILED);
   }
@@ -268,12 +268,8 @@ void vm_init(void)
   */
 __task void vm_mainloop(void)
 {
-  // We will never return, so reset the stack pointer to the top of the stack
-  __asm(" ldx #0xff\n"
-        " txs"
-        : /* no output operands */
-        : /* no input operands */
-        : "x" /* clobber list */);
+  // (the MEGA65 resets its stack here; vm_mainloop is the CoCo's last call
+  // from main, so its stack is already near the top)
 
   MAP_CS_GFX
   gfx_start();
@@ -629,7 +625,7 @@ void vm_set_current_room(uint8_t room_no)
   // save DS
   SAVE_DS_AUTO_RESTORE
 
-  __auto_type room_hdr = (struct room_header *)RES_MAPPED;
+  struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
 
   if (script_is_room_object_script(active_script_slot)) {
     script_stop_slot(active_script_slot);
@@ -983,10 +979,10 @@ uint16_t vm_get_object_at(uint8_t x, uint8_t y)
 
   for (uint8_t i = 0; i < num_objects; ++i) {
     map_ds_resource(obj_page[i]);
-    __auto_type obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
-    //debug_out("Checking object %d at %d, %d state %d - parent_state %d", obj_hdr->id, obj_hdr->pos_x, obj_hdr->pos_y_and_parent_state & 0x7f, vm_state.global_game_objects[obj_hdr->id] & OBJ_STATE, obj_hdr->pos_y_and_parent_state & 0x80);
-    //debug_out("  obj_state %x", vm_state.global_game_objects[obj_hdr->id]);
-    if (vm_state.global_game_objects[obj_hdr->id] & OBJ_CLASS_UNTOUCHABLE) {
+    struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
+    //debug_out("Checking object %d at %d, %d state %d - parent_state %d", OBJ_ID(obj_hdr), obj_hdr->pos_x, obj_hdr->pos_y_and_parent_state & 0x7f, vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE, obj_hdr->pos_y_and_parent_state & 0x80);
+    //debug_out("  obj_state %x", vm_state.global_game_objects[OBJ_ID(obj_hdr)]);
+    if (vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_CLASS_UNTOUCHABLE) {
       continue;
     }
     if (obj_hdr->parent != 0) {
@@ -1002,7 +998,7 @@ uint16_t vm_get_object_at(uint8_t x, uint8_t y)
 
     if (x >= obj_x && x < obj_x + width && y >= obj_y && y < obj_y + height)
     {
-      found_obj_id = obj_hdr->id;
+      found_obj_id = OBJ_ID(obj_hdr);
       break;
     }
   }
@@ -1026,7 +1022,7 @@ uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y
   }
 
   // check if object is in current room
-  __auto_type obj_hdr = vm_get_room_object_hdr(global_object_id);
+  struct object_code *obj_hdr = vm_get_room_object_hdr(global_object_id);
   if (!obj_hdr) {
     return 0;
   }
@@ -1134,7 +1130,7 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
   vm_state.global_game_objects[global_id] |= OBJ_STATE;
 
   map_ds_resource(obj_page[local_id]);
-  __auto_type obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[local_id]);
+  struct object_code * obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[local_id]);
   
   uint8_t width  = obj_hdr->width;
   uint8_t height = obj_hdr->height_and_actor_dir >> 3;
@@ -1350,9 +1346,9 @@ uint8_t vm_save_game(uint8_t slot)
   // write inventory objects
   UNMAP_DS
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    __auto_type object = vm_state.inv_objects[i];
+    struct object_code *object = vm_state.inv_objects[i];
     if (object) {
-      diskio_write((uint8_t __huge *)object, object->chunk_size);
+      diskio_write((uint8_t __huge *)object, OBJ_SIZE(object));
     } 
   }
 
@@ -1380,8 +1376,8 @@ uint8_t vm_load_game(uint8_t slot)
 
   uint8_t      cur_script_id    = vm_state.proc_script_or_object_id[active_script_slot];
   uint8_t      heap_slot        = res_reserve_heap(5);
-  __auto_type  heap_obj_huge    = (struct object_code __huge *)res_get_huge_ptr(heap_slot);
-  __auto_type  heap_obj_near    = (struct object_code *)RES_MAPPED;
+  struct object_code *  heap_obj_huge    = (struct object_code *)res_get_huge_ptr(heap_slot);
+  struct object_code *  heap_obj_near    = (struct object_code *)RES_MAPPED;
   uint16_t    *locked_resources = NEAR_U16_PTR(RES_MAPPED);
   uint8_t     *pal_ptr          = NEAR_U8_PTR(RES_MAPPED + 0x200);
 
@@ -1425,7 +1421,7 @@ uint8_t vm_load_game(uint8_t slot)
       continue;
     }
     diskio_read((uint8_t *)heap_obj_near, 2);
-    diskio_read(((uint8_t *)heap_obj_near) + 2, heap_obj_near->chunk_size - 2);
+    diskio_read(((uint8_t *)heap_obj_near) + 2, OBJ_SIZE(heap_obj_near) - 2);
     // This will overwrite the inventory pointer vm_state.inv_objects[i] as it will
     // allocate new memory for the object via malloc.
     inv_copy_object_data(i, heap_obj_huge);
@@ -1705,7 +1701,7 @@ static void read_objects(void)
 
   uint8_t __huge* room_ptr = res_get_huge_ptr(room_res_slot);
 
-  __auto_type room_hdr = (struct room_header *)RES_MAPPED;
+  struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
   num_objects = room_hdr->num_objects;
 
   uint16_t *image_offset = NEAR_U16_PTR(RES_MAPPED + sizeof(struct room_header));
@@ -1724,8 +1720,8 @@ static void read_objects(void)
 
     // read object metadata from header
     map_ds_resource(cur_obj_page);
-    __auto_type obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + cur_obj_offset);
-    obj_id[i] = obj_hdr->id;
+    struct object_code * obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + cur_obj_offset);
+    obj_id[i] = OBJ_ID(obj_hdr);
     //debug_out("obj %u is local %u", obj_id[i], i);
 
     // read object image
@@ -1766,9 +1762,9 @@ static void redraw_screen(void)
   for (int8_t i = num_objects - 1; i >= 0; --i)
   {
     map_ds_resource(obj_page[i]);
-    __auto_type obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[i]);
+    struct object_code * obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[i]);
     // OBJ_STATE is used to determine visibility of object in this room
-    if (!(vm_state.global_game_objects[obj_hdr->id] & OBJ_STATE)) {
+    if (!(vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE)) {
       continue;
     }
     if (obj_hdr->parent != 0) {
@@ -1972,12 +1968,12 @@ static uint8_t match_parent_object_state(uint8_t parent, uint8_t expected_state)
   SAVE_DS_AUTO_RESTORE
   map_ds_resource(obj_page[parent]);
 
-  __auto_type obj_hdr  = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[parent]);
+  struct object_code * obj_hdr  = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[parent]);
   uint8_t new_parent   = obj_hdr->parent;
-  uint8_t cur_state    = vm_state.global_game_objects[obj_hdr->id] & OBJ_STATE;
+  uint8_t cur_state    = vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE;
   uint8_t parent_state = obj_hdr->pos_y_and_parent_state & 0x80;
 
-  //debug_out("  check parent %d state %d - expected_state %d", obj_hdr->id, cur_state, expected_state);
+  //debug_out("  check parent %d state %d - expected_state %d", OBJ_ID(obj_hdr), cur_state, expected_state);
 
   if (cur_state != expected_state) {
     return 0;
@@ -2088,7 +2084,7 @@ static void execute_sentence_stack(void)
  */
 static void load_room(uint8_t room_no)
 {
-  __auto_type room_hdr = (struct room_header *)RES_MAPPED;
+  struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
 
   // reset flag indicating that a savegame image was already mounted when loading any room
   savegames_image_mounted = 0;
@@ -2557,13 +2553,13 @@ static void reset_game_state(void)
 
 static void read_walk_boxes(void)
 {
-  __auto_type room_hdr = (struct room_header *)RES_MAPPED;
-  __auto_type box_ptr = NEAR_U8_PTR(RES_MAPPED + room_hdr->walk_boxes_offset);
+  struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
+  uint8_t *box_ptr = NEAR_U8_PTR(RES_MAPPED + room_hdr->walk_boxes_offset);
   num_walk_boxes = *box_ptr++;
   walk_boxes = (struct walk_box *)box_ptr;
   //debug_out("Reading %d walk boxes", num_walk_boxes);
   for (uint8_t i = 0; i < num_walk_boxes; ++i) {
-    __auto_type box = (struct walk_box *)box_ptr;
+    struct walk_box * box = (struct walk_box *)box_ptr;
     //debug_out("Walk box %d:", i);
     //debug_out("  uy:  %d", box->top_y);
     //debug_out("  ly:  %d", box->bottom_y);
@@ -2606,12 +2602,12 @@ static void clear_all_other_object_states(uint8_t local_object_id)
   SAVE_DS_AUTO_RESTORE
 
   map_ds_resource(obj_page[local_object_id]);
-  __auto_type obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[local_object_id]);
+  struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[local_object_id]);
   uint8_t width = obj_hdr->width;
   uint8_t height = obj_hdr->height_and_actor_dir >> 3;
   uint8_t x = obj_hdr->pos_x;
   uint8_t y = obj_hdr->pos_y_and_parent_state & 0x7f;
-  uint16_t global_object_id = obj_hdr->id;
+  uint16_t global_object_id = OBJ_ID(obj_hdr);
 
   for (uint8_t i = 0; i < num_objects; ++i)
   {
@@ -2621,16 +2617,16 @@ static void clear_all_other_object_states(uint8_t local_object_id)
     }
 
     map_ds_resource(obj_page[i]);
-    __auto_type obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
+    struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
     if (obj_hdr->width == width && 
        (obj_hdr->height_and_actor_dir >> 3) == height &&
         obj_hdr->pos_x == x && 
        (obj_hdr->pos_y_and_parent_state & 0x7f) == y)
     {
-      vm_state.global_game_objects[obj_hdr->id] &= ~OBJ_STATE;
+      vm_state.global_game_objects[OBJ_ID(obj_hdr)] &= ~OBJ_STATE;
       // since actors could potentially be affected, we need to redraw those as well
       vm_update_actors();
-      //debug_out("Cleared state of object %d due to identical position and size", obj_hdr->id);
+      //debug_out("Cleared state of object %d due to identical position and size", OBJ_ID(obj_hdr));
     }
   }
 }
@@ -2763,7 +2759,7 @@ static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const 
   uint8_t len = strlen(name);
   vm_state.verbs.len[slot] = len;
   ++len; // include null terminator
-  __auto_type heap_ptr = (char *)malloc(len);
+  char *heap_ptr = (char *)malloc(len);
   if (!heap_ptr) {
     fatal_error(ERR_OUT_OF_HEAP_MEMORY);
   }
@@ -2862,7 +2858,7 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
   }
 
   // is room object
-  __auto_type obj_hdr = vm_get_room_object_hdr(object_or_actor_id);
+  struct object_code *obj_hdr = vm_get_room_object_hdr(object_or_actor_id);
   if (!obj_hdr) {
     *room_id = 0xff;
   } 

@@ -51,15 +51,23 @@ class Room:
         self.num_objects = data[20]
 
     def objects(self):
-        """(x chars, y chars, width chars, height chars, image offset, id) per object."""
+        """(x chars, y chars, width chars, height chars, image offset, id) per object.
+
+        An image offset at or past the first object header is no image: the
+        object is a hotspot drawn as part of the background (doors, Maniac
+        Mansion has 171 of them). Its offset is reported as 0."""
         out = []
         n = self.num_objects
+        headers = [self.data[28 + 2 * n + 2 * i] | self.data[29 + 2 * n + 2 * i] << 8 for i in range(n)]
+        first_header = min(headers) if headers else 0
         for i in range(n):
             img = struct.unpack_from("<H", self.data, 28 + 2 * i)[0]
             hdr = struct.unpack_from("<H", self.data, 28 + 2 * n + 2 * i)[0]
             obj_id = struct.unpack_from("<H", self.data, hdr + 4)[0]
             x, y, w = self.data[hdr + 7], self.data[hdr + 8] & 0x1F, self.data[hdr + 9]
             h = self.data[hdr + 13] >> 3
+            if img >= first_header:
+                img = 0
             out.append((x, y, w, h, img, obj_id))
         return out
 

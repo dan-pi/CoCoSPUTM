@@ -70,8 +70,14 @@ void inv_add_object(uint8_t local_object_id)
     fatal_error(ERR_TOO_MANY_INVENTORY_OBJECTS);
   }
 
+#ifdef _CMOC_VERSION_
+  SAVE_DS_AUTO_RESTORE
+  map_ds_resource(obj_page[local_object_id]);
+  struct object_code *obj_hdr = (struct object_code *)(res_mapped + obj_offset[local_object_id]);
+#else
   __auto_type obj_hdr = (struct object_code __huge *)(res_get_huge_ptr(obj_page[local_object_id]) + obj_offset[local_object_id]);
-  uint16_t size = obj_hdr->chunk_size;
+#endif
+  uint16_t size = OBJ_SIZE(obj_hdr);
 
   inv_copy_object_data(inv_slot, obj_hdr);
   ++vm_state.inv_num_objects;
@@ -82,7 +88,7 @@ void inv_copy_object_data(uint8_t target_pos, struct object_code __huge *object)
   SAVE_DS_AUTO_RESTORE
   UNMAP_DS
 
-  uint16_t size = object->chunk_size;
+  uint16_t size = OBJ_SIZE(object);
 
   void *inv_obj = malloc(size);
   if (!inv_obj) {
@@ -107,8 +113,8 @@ struct object_code *inv_get_object_by_id(uint16_t global_object_id)
   UNMAP_DS
 
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    __auto_type obj_hdr = vm_state.inv_objects[i];
-    if (obj_hdr && obj_hdr->id == global_object_id) {
+    struct object_code *obj_hdr = vm_state.inv_objects[i];
+    if (obj_hdr && OBJ_ID(obj_hdr) == global_object_id) {
       return obj_hdr;
     }
   }
@@ -131,7 +137,7 @@ const char *inv_get_object_name(uint8_t position)
 uint16_t inv_get_global_object_id(uint8_t position)
 {
   UNMAP_DS
-  return vm_state.inv_objects[position]->id;
+  return OBJ_ID(vm_state.inv_objects[position]);
 }
 
 uint8_t inv_get_position_by_id(uint16_t global_object_id)
@@ -139,8 +145,8 @@ uint8_t inv_get_position_by_id(uint16_t global_object_id)
   UNMAP_DS
 
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    __auto_type obj_hdr = vm_state.inv_objects[i];
-    if (obj_hdr && obj_hdr->id == global_object_id) {
+    struct object_code *obj_hdr = vm_state.inv_objects[i];
+    if (obj_hdr && OBJ_ID(obj_hdr) == global_object_id) {
       return i;
     }
   }
@@ -176,7 +182,7 @@ void inv_update_displayed_inventory(void)
   do {
     uint8_t inv_obj_processed = 0;
     for (uint8_t i = 0; i < MAX_INVENTORY && inv_obj_processed < vm_state.inv_num_objects; ++i) {
-      __auto_type object_ptr = vm_state.inv_objects[i];
+      struct object_code *object_ptr = vm_state.inv_objects[i];
       
       if (!object_ptr) {
         continue;
@@ -184,7 +190,7 @@ void inv_update_displayed_inventory(void)
 
       ++inv_obj_processed;
 
-      uint16_t object_id    = object_ptr->id;
+      uint16_t object_id    = OBJ_ID(object_ptr);
       uint8_t  object_owner = vm_state.global_game_objects[object_id] & 0x0f;
       
       if (object_owner == actor_id) {

@@ -29,6 +29,6 @@ uint8_t fdc_read_run(uint8_t track, uint8_t side, uint8_t sector, uint8_t count,
 void fdc_motor_off(void);
 
 /* Sum of the first `length` bytes (up to 8192) of a block, modulo 65536. */
-uint16_t mem_sum(uint8_t block, uint16_t length);
+uint16_t mem_sum(uint8_t block, uint16_t offset, uint16_t length);
 
 #endif

@@ -21,6 +21,8 @@
 
 #pragma once
 
+#ifndef _CMOC_VERSION_   /* MEGA65 hardware registers */
+
 #include <mega65.h>
 #include <stdint.h>
 
@@ -183,3 +185,5 @@ struct __sid_raw {
 #define DMA         (*(volatile struct __dma *)         0xd700)
 #define RNDGEN      (*(volatile uint8_t *)              0xd7ef)
 #define RNDRDY      (*(volatile uint8_t *)              0xd7fe)
+
+#endif /* _CMOC_VERSION_ */

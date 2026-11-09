@@ -63,6 +63,9 @@ emu.register_frame_done(function()
     return
   end
   local rooms = mem:read_u8(a_rooms)
+  if rooms == 0 and mem:read_u8(a_state) == 1 and af == 0 and n % 120 == 0 then
+    key_a:set_value(1); af = 6              -- A again until the slideshow starts
+  end
   if rooms ~= shown then
     shown = rooms
     if snaps then manager.machine.video:snapshot() end

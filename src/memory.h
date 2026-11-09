@@ -21,7 +21,15 @@
 
 #pragma once
 
+#ifdef _CMOC_VERSION_
+/* The CoCo maps 8K blocks, so a resource starts wherever its 256-byte page
+ * falls in the window: res_mapped (map.h), set by every map_ds_* call. Take
+ * pointers from it only after mapping the resource they point into. */
+extern unsigned char *res_mapped;
+#define RES_MAPPED          ((unsigned)res_mapped)
+#else
 #define RES_MAPPED          0x8000
+#endif
 #define HEAP                0x8000
 #define BACKBUFFER_SCREEN   0xa000
 #define BACKBUFFER_COLRAM   0xaf00
@@ -29,7 +37,13 @@
 #define DISKIO_SECTION      0x12000UL
 #define GFX_SECTION         0x14000UL
 #define SOUND_SECTION       0x16000UL
+#ifdef _CMOC_VERSION_
+/* Resource heap: a "huge pointer" on the CoCo is an offset into the heap
+ * blocks (BLK_HEAP_FIRST...); see map_ds_heap_page. */
+#define RESOURCE_BASE       0
+#else
 #define RESOURCE_BASE       0x18000UL
+#endif
 #define FLASHLIGHT_CHARS    0x28000
 #define BG_BITMAP           0x28100
 #define MUSIC_DATA          0x54200

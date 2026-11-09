@@ -29,7 +29,9 @@ extern volatile uint8_t jiffies;
 extern void (*platform_frame_hook)(void);
 
 /* Take over the machine: interrupts off, 1.79 MHz, all-RAM, GIME in CoCo 3
- * mode with the MMU on and task 0 equal to Disk BASIC's map. */
+ * mode with the MMU on and task 0 equal to Disk BASIC's map (unless
+ * platform_keep_map is set: the engine keeps the map its loader set up). */
+extern uint8_t platform_keep_map;
 void platform_init(void);
 
 /* Install the vsync handler and enable the GIME vertical border IRQ. */

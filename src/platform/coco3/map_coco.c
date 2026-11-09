@@ -30,6 +30,7 @@ void map_save_ds(uint8_t *saved)
   saved[0] = MAP_MMU(SLOT_DATA0) & 0x3F;
   saved[1] = MAP_MMU(SLOT_DATA1) & 0x3F;
   saved[2] = MAP_MMU(SLOT_DATA2) & 0x3F;
+  *(uint8_t **)(saved + 3) = res_mapped;
 }
 
 void map_restore_ds(const uint8_t *saved)
@@ -37,6 +38,7 @@ void map_restore_ds(const uint8_t *saved)
   MAP_MMU(SLOT_DATA0) = saved[0];
   MAP_MMU(SLOT_DATA1) = saved[1];
   MAP_MMU(SLOT_DATA2) = saved[2];
+  res_mapped = *(uint8_t * const *)(saved + 3);
 }
 
 static uint8_t *map_ds_block_offset(uint8_t block, uint16_t offset)

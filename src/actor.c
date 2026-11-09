@@ -323,7 +323,7 @@ void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
   if (!actor_is_in_current_room(actor_id)) {
     return;
   }
-  __auto_type object_hdr = vm_get_room_object_hdr(object_id);
+  struct object_code *object_hdr = vm_get_room_object_hdr(object_id);
   if (!object_hdr) {
     return;
   }
@@ -467,7 +467,7 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
   if (animation >= U8(MAPPED_COSTUME->num_animations + 1) || !MAPPED_COSTUME->animation_offsets[animation]) {
     return;
   }
-  __auto_type anim_ptr = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_offsets[animation]);
+  uint8_t *anim_ptr = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_offsets[animation]);
   uint16_t cel_level_mask = *((uint16_t *)anim_ptr);
   anim_ptr += 2;
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
@@ -507,7 +507,7 @@ void actor_update_animation(uint8_t local_id)
   uint8_t redraw_needed = 0;
 
   map_ds_resource(local_actors.res_slot[local_id]);
-  __auto_type anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
+  uint8_t *anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
 
   set_cel_arrays(local_id);
 
@@ -636,10 +636,10 @@ void actor_draw(uint8_t local_id)
   int16_t max_y   = 0;
 
   map_ds_resource(local_actors.res_slot[local_id]);
-  __auto_type anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
+  uint8_t *anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
 
-  __auto_type cmd_offsets = local_actors.cel_level_cmd_offs[local_id];
-  __auto_type cel_level_table_offset = MAPPED_COSTUME->level_table_offsets;
+  uint8_t *cmd_offsets = local_actors.cel_level_cmd_offs[local_id];
+  uint16_t *cel_level_table_offset = MAPPED_COSTUME->level_table_offsets;
 
   // step 1: determine bounding box, relative position and image pointers for all cels
   uint8_t mirror = actors.dir[global_id] == 0 && !(MAPPED_COSTUME->disable_mirroring_and_format & 0x80);
@@ -655,11 +655,11 @@ void actor_draw(uint8_t local_id)
     if (cmd_offset != 0xff) {
       uint8_t cmd = anim_cmds[cmd_offset] & 0x7f;
 
-      __auto_type cel_ptrs_for_cur_level = NEAR_U16_PTR(RES_MAPPED + cel_level_table_offset[level]);
+      uint16_t *cel_ptrs_for_cur_level = NEAR_U16_PTR(RES_MAPPED + cel_level_table_offset[level]);
 
       uint16_t cel_offs = cel_ptrs_for_cur_level[cmd];
 
-      __auto_type cur_cel_data = (struct costume_cel*)(RES_MAPPED + cel_offs);
+      struct costume_cel *cur_cel_data = (struct costume_cel*)(RES_MAPPED + cel_offs);
       cel_data[level] = cur_cel_data;
 
       // calculate scene x position in pixels for this actor cel image
@@ -771,7 +771,7 @@ void actor_change_direction(uint8_t local_id, uint8_t dir)
   uint8_t actor_id = local_actors.global_id[local_id];
   actors.dir[actor_id] = dir;
 
-  __auto_type cel_level_animation = local_actors.cel_level_animation[local_id];
+  uint8_t *cel_level_animation = local_actors.cel_level_animation[local_id];
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     uint8_t cur_anim = cel_level_animation[level];
     if (cur_anim != 0xff) {
