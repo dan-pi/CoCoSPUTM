@@ -50,6 +50,7 @@ enum {
 #define HOTSPOT_OFFSET_Y 7
 
 extern uint16_t input_cursor_x;        /* 0-319 */
+#define INPUT_CURSOR_X2 ((uint8_t)(input_cursor_x >> 1))   /* half x, as MEGASPUTM keeps it */
 extern uint8_t  input_cursor_y;        /* 0-199 */
 extern uint8_t  input_button_pressed;  /* INPUT_BUTTON_* bits */
 extern uint8_t  input_key_pressed;     /* 0 = none; the engine clears it */

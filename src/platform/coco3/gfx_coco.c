@@ -124,7 +124,26 @@ void gfx_print_dialog(uint8_t color, const char *text, uint8_t num_chars)
   put_text(0, row, text + start, (uint8_t)(num_chars - start), color);
 }
 
-void gfx_print_interface_text(uint8_t x, uint8_t y, const char *name, uint8_t color)
+#ifdef GAME_MM
+/* Maniac Mansion's engine names text styles instead of colours. */
+static uint8_t style_colour(enum text_style style)
+{
+  switch (style) {
+    case TEXT_STYLE_HIGHLIGHTED:     return 0x0e;
+    case TEXT_STYLE_SENTENCE:
+    case TEXT_STYLE_INVENTORY:       return 0x0d;
+    case TEXT_STYLE_INVENTORY_ARROW: return 0x01;
+    default:                         return 0x02;
+  }
+}
+#define TEXT_COLOUR_PARAM enum text_style style
+#define TEXT_COLOUR       style_colour(style)
+#else
+#define TEXT_COLOUR_PARAM uint8_t color
+#define TEXT_COLOUR       color
+#endif
+
+void gfx_print_interface_text(uint8_t x, uint8_t y, const char *name, TEXT_COLOUR_PARAM)
 {
   uint8_t n = 0;
   if (y >= TEXT_ROWS) {
@@ -133,17 +152,18 @@ void gfx_print_interface_text(uint8_t x, uint8_t y, const char *name, uint8_t co
   while (name[n]) {
     ++n;
   }
-  put_text(x, y, name, n, color);
+  put_text(x, y, name, n, TEXT_COLOUR);
 }
 
-void gfx_change_interface_text_style(uint8_t x, uint8_t y, uint8_t size, uint8_t color)
+void gfx_change_interface_text_style(uint8_t x, uint8_t y, uint8_t size, TEXT_COLOUR_PARAM)
 {
   uint8_t i;
+  uint8_t colour = TEXT_COLOUR;
   if (y >= TEXT_ROWS || (y >= 2 && y < 18)) {
     return;
   }
   for (i = 0; i < size && x + i < TEXT_COLS; ++i) {
-    text_col[KEPT(y)][x + i] = color;
+    text_col[KEPT(y)][x + i] = colour;
   }
   redraw_cells(x, y, (uint8_t)(i));
 }
@@ -228,7 +248,11 @@ void gfx_decode_masking_buffer(uint16_t bg_masking_offset, uint16_t width)
   room_decode_mask(HEAP_BLOCK(at), HEAP_OFF(at), (uint8_t)(width / 8));
 }
 
+#ifdef GAME_MM
+void gfx_set_object_image(uint8_t __huge *src, uint8_t x, uint8_t y, uint8_t width, uint8_t height)
+#else
 void gfx_set_object_image(uint8_t __huge *src, uint8_t width, uint8_t height)
+#endif
 {
   if (next_obj_slot >= MAX_OBJ) {
     return;
@@ -254,14 +278,18 @@ void gfx_draw_bg(uint8_t lights)
   num_objects_drawn = 0;
 }
 
+#ifdef GAME_MM
+/* Maniac Mansion's engine passes the screen position directly. */
+void gfx_draw_object(uint8_t local_id, int8_t screen_x, int8_t y)
+#else
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
+#endif
 {
   uint16_t src;
-  (void)x;
   if (local_id >= next_obj_slot || !obj_w[local_id] || !obj_h[local_id]) {
     return;
   }
-  if (screen_x >= VIEW_STRIPS || screen_x + (int8_t)obj_w[local_id] <= 0 || y >= 16) {
+  if (screen_x >= VIEW_STRIPS || screen_x + (int8_t)obj_w[local_id] <= 0 || (uint8_t)y >= 16) {
     return;
   }
   src = obj_src[local_id];
@@ -305,10 +333,18 @@ void gfx_reset_actor_palette(uint8_t palette_idx) { (void)palette_idx; }
 void gfx_enable_flashlight(void) {}
 void gfx_disable_flashlight(void) {}
 void gfx_flashlight_irq_update(uint8_t enable) { (void)enable; }
+#ifdef GAME_MM
+uint8_t gfx_prepare_actor_drawing(int16_t screen_pos_x, int8_t screen_pos_y,
+                                  uint8_t width, uint8_t height, uint8_t palette)
+#else
 uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, int8_t screen_pos_y,
                                   uint8_t width, uint8_t height, uint8_t palette)
+#endif
 {
-  (void)rrb_idx; (void)screen_pos_x; (void)screen_pos_y; (void)width; (void)height; (void)palette;
+#ifndef GAME_MM
+  (void)rrb_idx;
+#endif
+  (void)screen_pos_x; (void)screen_pos_y; (void)width; (void)height; (void)palette;
   return 0;
 }
 void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data, uint8_t mirror)
@@ -323,3 +359,22 @@ void gfx_finalize_actor_drawing(void) {}
 void gfx_reset_actor_drawing(void) {}
 void gfx_update_cursor(uint8_t snail_override) { (void)snail_override; }
 void gfx_helpscreen(void) {}
+
+#ifdef GAME_MM
+/* Calls that Maniac Mansion's engine has in its gfx module. */
+uint8_t irq_wait_for_jiffy_timer(void);
+void irq_wait_vsync(void);
+uint8_t gfx_wait_for_jiffy_timer(void) { return irq_wait_for_jiffy_timer(); }
+void gfx_wait_vsync(void) { irq_wait_vsync(); }
+void gfx_fade_out(void) {}
+void gfx_update_flashlight(void) {}
+void gfx_get_palette(uint8_t palette, uint8_t col_idx, uint8_t *r, uint8_t *g, uint8_t *b)
+{
+  (void)palette; (void)col_idx;
+  *r = *g = *b = 0;
+}
+void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uint8_t b)
+{
+  (void)palette; (void)col_idx; (void)r; (void)g; (void)b;
+}
+#endif

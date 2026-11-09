@@ -646,6 +646,7 @@ void vm_set_current_room(uint8_t room_no)
 
   if (VAR_DIRECT8(VAR_SELECTED_ROOM) != 0) {
     map_ds_resource(room_res_slot);
+    room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
     uint16_t exit_script_offset = room_hdr->exit_script_offset;
     if (exit_script_offset) {
       UNMAP_CS
@@ -683,6 +684,7 @@ void vm_set_current_room(uint8_t room_no)
     actor_new_room();
   
     // run entry script
+    room_hdr = (struct room_header *)RES_MAPPED;   // (load_room left the room mapped)
     uint16_t entry_script_offset = room_hdr->entry_script_offset;
     if (entry_script_offset) {
       UNMAP_CS
@@ -2092,6 +2094,7 @@ static void load_room(uint8_t room_no)
   room_res_slot = res_provide(RES_TYPE_ROOM, room_no, 0);
   res_activate_slot(room_res_slot);
   map_ds_resource(room_res_slot);
+  room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
   uint16_t room_width_px = room_hdr->bg_width;
   room_width_chars = room_width_px / 8;
   uint16_t bg_data_offset = room_hdr->bg_data_offset;
