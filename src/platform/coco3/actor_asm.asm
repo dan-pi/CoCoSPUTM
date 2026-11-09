@@ -242,13 +242,39 @@ _actor_mask
         LDA     10,S
         LBEQ    am_out
         STA     cols
-        LDD     13,S
+        ; the rows on screen, once for all columns: canvas rows from
+        ; m_skip, mask rows from m_r0, m_n of them
+        CLR     m_skip
+        LDD     15,S                    ; sy
+        BPL     am_pos
+        NEGA                            ; -sy
+        NEGB
+        SBCA    #0
+        TSTA
+        LBNE    am_out
+        CMPB    12,S
+        LBHS    am_out
+        STB     m_skip
+        CLRB
+am_pos  TSTA
+        LBNE    am_out                  ; below the play area
+        CMPB    #ROWS
+        LBHS    am_out
+        STB     m_r0
+        LDA     12,S                    ; n = h - skip, at most 128 - r0
+        SUBA    m_skip
+        STA     m_n
+        LDA     #ROWS
+        SUBA    m_r0
+        CMPA    m_n
+        BHS     am_nok
+        STA     m_n
+am_nok  LDD     13,S
         STD     px
 am_col  LDD     px                      ; on screen?
         LBMI    am_next
         CMPD    #320
         LBGE    am_next
-        ; mask column address and bit
         ANDB    #$07
         LDX     #bit_tab
         LDA     B,X
@@ -260,28 +286,29 @@ am_col  LDD     px                      ; on screen?
         RORB
         LSRA
         RORB                            ; B = column (0-39)
+        LDX     #_mask_any              ; nothing in front in this column?
+        LDA     B,X
+        ANDA    bit
+        BEQ     am_next
         LDA     #ROWS
         MUL
+        ADDB    m_r0
+        ADCA    #0
         ADDD    #$8000
-        TFR     D,X                     ; mask column
-        LDY     colptr
-        LDD     15,S                    ; row = sy
-        STD     py
-        LDA     12,S
-        STA     rows
-am_px   LDD     py
-        BMI     am_skip
-        CMPD    #ROWS
-        BGE     am_skip
-        LDA     B,X                     ; B = row 0-127: positive offset
-        ANDA    bit
-        BEQ     am_skip
-        CLR     ,Y
-am_skip LEAY    1,Y
-        LDD     py
-        ADDD    #1
-        STD     py
-        DEC     rows
+        TFR     D,X                     ; mask column, first row
+        LDB     m_skip
+        CLRA
+        ADDD    colptr
+        TFR     D,Y                     ; canvas column, first row
+        LDB     m_n
+        LDA     bit
+        STA     am_and+1                ; patch the bit into the loop
+am_px   LDA     ,X+
+am_and  ANDA    #$00
+        BEQ     am_k
+        CLR     ,Y                      ; the room is in front: hide it
+am_k    LEAY    1,Y
+        DECB
         BNE     am_px
 am_next LDD     px
         ADDD    #1
@@ -295,6 +322,35 @@ am_next LDD     px
 am_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
+
+; mask_scan: A = first view column, B = count. _mask_any[c] = the OR of
+; view mask column c (only columns 0-39): actor_mask skips any column whose
+; pixels the room never covers. Maps the view mask into slot 4.
+mask_scan
+        STA     ms_col
+        STB     ms_n
+        BEQ     ms_out
+        LDA     #BLK_VIEW_MASK
+        STA     MMU_SLOT4
+ms_c    LDA     ms_col
+        CMPA    #VIEW_COLS
+        BHS     ms_next
+        LDB     #ROWS
+        MUL
+        ADDD    #$8000
+        TFR     D,X
+        CLRA
+        LDB     #ROWS
+ms_r    ORA     ,X+
+        DECB
+        BNE     ms_r
+        LDX     #_mask_any
+        LDB     ms_col
+        STA     B,X
+ms_next INC     ms_col
+        DEC     ms_n
+        BNE     ms_c
+ms_out  RTS
 
 bit_tab FCB     $80,$40,$20,$10,$08,$04,$02,$01
 
@@ -618,6 +674,9 @@ vm_loop LDD     ,X++
         LEAY    -1,Y
         BNE     vm_loop
 cpuend_8
+        CLRA                            ; every column's flags
+        LDB     #VIEW_COLS
+        LBSR    mask_scan
         LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
@@ -714,6 +773,9 @@ vo_done LDA     src_blk                 ; offset after the mask
         SUBD    #$8000
         ADDD    ,S++
         PSHS    D
+        LDA     14,S                    ; col0 (D pushed): its columns' flags
+        LDB     18,S                    ; cols
+        LBSR    mask_scan
         LBSR    map_restore_all
         PULS    D
         PULS    CC
@@ -744,6 +806,12 @@ colptr          RMB     2
 colstep         RMB     2
 run             RMB     1
 colour          RMB     1
+m_skip          RMB     1
+m_r0            RMB     1
+m_n             RMB     1
+ms_col          RMB     1
+ms_n            RMB     1
+_mask_any       RMB     VIEW_COLS       ; OR of each view mask column
 runw            RMB     2
 seg_n           RMB     1
 fill            RMB     1

@@ -200,6 +200,29 @@ emu.register_frame_done(function()
     if snaps then manager.machine.video:snapshot() end
     manager.machine:exit() return
   end
+  -- BENCH="ROOM:DELAY:X:Y:LEN": DELAY frames after first entering ROOM,
+  -- click at X,Y (to walk there), then count screen flips over LEN frames
+  if os.getenv("BENCH") then
+    local br, bd, bx, by, bl = string.match(os.getenv("BENCH"), "(%d+):(%d+):(%d+):(%d+):(%d+)")
+    br, bd, bx, by, bl = tonumber(br), tonumber(bd), tonumber(bx), tonumber(by), tonumber(bl)
+    local rr = mem:read_u8(a_room)
+    if rr == br and not bench_t0 then bench_t0 = n end
+    if bench_t0 then
+      local t = n - bench_t0 - bd
+      if t == -120 or (t > -120 and t < 20) then mem:write_u16(a_curx, bx); mem:write_u8(a_cury, by) end
+      if t == 0 then button:set_value(1) end
+      if t == 8 then button:clear_value() end
+      if t == 10 and not bench_tap then
+        bench_flips = 0
+        bench_tap = mem:install_write_tap(0xFF9D, 0xFF9D, "bench", function(o, d, m) bench_flips = bench_flips + 1; return d end)
+      end
+      if t == 10 + bl and bench_tap then
+        print(string.format("bench: %d flips in %d frames (%.1f per second)", bench_flips, bl, bench_flips * 60 / bl))
+        bench_tap:remove(); bench_tap = nil; bench_done = true
+        if snaps then manager.machine.video:snapshot() end
+      end
+    end
+  end
   local r = mem:read_u8(a_room)
   if r ~= room then
     room = r
