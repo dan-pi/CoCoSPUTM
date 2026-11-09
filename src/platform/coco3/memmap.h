@@ -2,8 +2,8 @@
  *
  * The CoCo 3 MMU maps 8K physical blocks ($00-$3F on a 512K machine) into
  * eight 8K CPU slots. At power-on Disk BASIC uses blocks $38-$3F for the
- * 64K CPU view; the engine keeps $38, $3A, $3B and $3F there and reuses
- * everything else. See the porting plan, "Memory map and banking".
+ * 64K CPU view; the engine runs from $39, $3B and $3F and reuses the rest.
+ * See the porting plan, "Memory map and banking".
  *
  * Data window (decided 9 Nov 2026): 24K, slots 4-6. The MEGA65 maps its
  * 16K data window at 256-byte granularity, so a mapped resource always
@@ -21,35 +21,62 @@
 #ifndef SPUTM_MEMMAP_H
 #define SPUTM_MEMMAP_H
 
-/* ---- CPU slots ------------------------------------------------------ */
-#define SLOT_RUNTIME     0  /* $0000-$1FFF  direct page, stack, runtime  */
-#define SLOT_CODE_WINDOW 1  /* $2000-$3FFF  banked code modules          */
-#define SLOT_MAIN_LO     2  /* $4000-$5FFF  main code                    */
-#define SLOT_MAIN_HI     3  /* $6000-$7FFF  main code and globals        */
-#define SLOT_DATA0       4  /* $8000-$9FFF  data window, first 8K        */
-#define SLOT_DATA1       5  /* $A000-$BFFF  data window                  */
-#define SLOT_DATA2       6  /* $C000-$DFFF  data window, last 8K         */
-#define SLOT_TOP         7  /* $E000-$FDFF  globals; $FE00-$FEFF is the  */
-                            /* constant page (vectors), $FF00 up is I/O  */
+/* ---- CPU view while the engine runs -------------------------------
+ *
+ *   slot 0  $0000-$1FFF  low: stack (below $0600), low code (room, fdc,
+ *                        input, font), low bss          block $39
+ *   slots 1-2 $2000-$5FFF  one of four 16K code banks   blocks $18-$1F
+ *   slot 3  $6000-$7FFF  fixed code: C runtime, interrupt hook, platform,
+ *                        bank thunks; the tightest part block $3B
+ *   slots 4-6 $8000-$DFFF  data window (24K): a resource, the near data
+ *                        (UNMAP_DS), or a drawing routine's borrowed blocks
+ *   slot 7  $E000-$FDFF  data: VM state, globals      block $3F
+ *                        ($FE00-$FEFF vectors, $FF00 up I/O)
+ *
+ * (The test programs m0-m9 are single images at $4000 and use the same
+ * physical blocks for screens, room and heap.) */
+#define SLOT_RUNTIME     0
+#define SLOT_CODE_WINDOW 1  /* banks: slots 1-2 */
+#define SLOT_MAIN_LO     2
+#define SLOT_MAIN_HI     3  /* fixed code */
+#define SLOT_DATA0       4
+#define SLOT_DATA1       5
+#define SLOT_DATA2       6
+#define SLOT_TOP         7
 
 #define CODE_WINDOW_ADDR 0x2000
 #define DATA_WINDOW_ADDR 0x8000
 #define DATA_WINDOW_SIZE 0x6000   /* 24K */
 
-/* ---- Physical blocks ------------------------------------------------ */
-#define BLK_SCREEN_A     0x00  /* 4 blocks, 32,000 bytes used */
-#define BLK_SCREEN_B     0x04  /* 4 blocks                    */
-#define BLK_ROOM_BITMAP  0x08  /* 8 blocks, up to 960x128 4bpp */
-#define BLK_ROOM_MASK    0x10  /* 2 blocks, 960x128 1bpp       */
-#define BLK_OBJECT_CACHE 0x12  /* 4 blocks                    */
-#define BLK_ACTOR_WORK   0x16  /* 2 blocks                    */
-#define BLK_MODULES      0x18  /* 8 blocks of banked code      */
-#define BLK_HEAP_FIRST   0x20  /* resource heap, contiguous    */
-#define BLK_HEAP_COUNT   21    /* $20-$34, 168K                */
-#define BLK_NEAR_DATA    0x35  /* 3 blocks: what UNMAP_DS maps */
+/* ---- Physical blocks (512K = $00-$3F) ---------------------------------
+ * Sizes checked 9 Nov 2026 against both games:                        */
+#define BLK_SCREEN_A     0x00  /* 4 blocks: 32,000 bytes                     */
+#define BLK_SCREEN_B     0x04  /* 4 blocks (double buffering)                */
+#define BLK_ROOM_BITMAP  0x08  /* 8 blocks: widest room 960 px = 61,440      */
+#define BLK_ROOM_MASK    0x10  /* 2 blocks: 960 px = 15,360                  */
+#define BLK_OBJECT_CACHE 0x12  /* 4 blocks: composite 20,480 + view mask     */
+                               /*   5,120 (block $15); 6.5K spare            */
+#define BLK_ACTOR_WORK   0x16  /* 2 blocks: actor canvases (16K), nothing    */
+                               /*   else                                     */
+#define BLK_MODULES      0x18  /* 8 blocks: four 16K code banks              */
+#define BLK_HEAP_FIRST   0x20  /* resource heap, contiguous                  */
+#define BLK_HEAP_COUNT   21    /* $20-$34, 168K; largest room 30K (Zak),     */
+                               /*   all Zak costumes 64K, scripts 51K        */
+#define BLK_NEAR_DATA    0x35  /* 3 blocks: what UNMAP_DS maps at $8000;     */
+                               /*   the inventory heap is its first 16K      */
+                               /*   (heap_coco.c), the rest is free          */
+#define BLK_DISK_DIR     0x38  /* game disk directory (gamedisk.c)           */
+#define BLK_ENGINE_LOW   0x39  /* slot 0 while the engine runs               */
+#define BLK_DISK_SCRATCH 0x3A  /* raw sector scratch (the loader's block     */
+                               /*   until it hands over)                     */
+#define BLK_ENGINE_FIXED 0x3B  /* slot 3                                     */
+#define BLK_FREE_FIRST   0x3C  /* $3C-$3E: free (24K), for sound (M9)        */
+#define BLK_FREE_COUNT   3
+#define BLK_ENGINE_DATA  0x3F  /* slot 7                                     */
 
-/* Banked code modules, one block each (MEGASPUTM's names in map.h). */
-#define BLK_MOD_SCRIPT     (BLK_MODULES + 0)  /* default code window   */
+/* One-block code modules: only the M2 mapping test (m2/m2_map_test.c) still
+ * uses these (map.h without SPUTM_BANKLINK); the engine has four 16K banks. */
+#define BLK_MOD_SCRIPT     (BLK_MODULES + 0)
 #define BLK_MOD_MAIN_PRIV  (BLK_MODULES + 1)
 #define BLK_MOD_DISKIO     (BLK_MODULES + 2)
 #define BLK_MOD_GFX        (BLK_MODULES + 3)
@@ -57,7 +84,8 @@
 #define BLK_MOD_SOUND      (BLK_MODULES + 5)
 #define BLK_MOD_HELPSCREEN (BLK_MODULES + 6)
 
-/* Blocks Disk BASIC leaves in the CPU map at boot */
+/* Blocks Disk BASIC leaves in the CPU map at boot (the loader and the test
+ * programs start from this map) */
 #define BLK_BOOT_SLOT0   0x38
 #define BLK_BOOT_SLOT1   0x39
 #define BLK_BOOT_SLOT2   0x3A

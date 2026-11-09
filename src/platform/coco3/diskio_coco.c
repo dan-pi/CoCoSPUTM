@@ -24,8 +24,8 @@
 #include "gamedisk.h"
 #include "fdc.h"
 
-#define BLK_DIRECTORY   (BLK_ACTOR_WORK + 1)
-#define BLK_SCRATCH     BLK_ACTOR_WORK
+#define BLK_DIRECTORY   BLK_DISK_DIR      /* (not the actor canvases: they */
+#define BLK_SCRATCH     BLK_DISK_SCRATCH  /*  fill BLK_ACTOR_WORK)         */
 #define MOTOR_OFF_TICKS 120
 
 static uint16_t pending_entry;

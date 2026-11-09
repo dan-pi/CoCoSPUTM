@@ -85,12 +85,18 @@ void inv_add_object(uint8_t local_object_id)
 
 void inv_copy_object_data(uint8_t target_pos, struct object_code __huge *object)
 {
-#ifndef _CMOC_VERSION_
-  // (on the CoCo the object is read through the data window, so it stays
-  // mapped; the copy goes to the engine's own memory, which is always there)
+#ifdef _CMOC_VERSION_
+  // (on the CoCo the object is read through the data window, which stays
+  // mapped; inv_copy_in takes it across to the inventory heap at $8000)
+  uint16_t size = OBJ_SIZE(object);
+  void *inv_obj = inv_malloc(size);
+  if (!inv_obj) {
+    fatal_error(ERR_OUT_OF_HEAP_MEMORY);
+  }
+  inv_copy_in(inv_obj, (const void *)object, size);
+#else
   SAVE_DS_AUTO_RESTORE
   UNMAP_DS
-#endif
 
   uint16_t size = OBJ_SIZE(object);
 
@@ -99,6 +105,7 @@ void inv_copy_object_data(uint8_t target_pos, struct object_code __huge *object)
     fatal_error(ERR_OUT_OF_HEAP_MEMORY);
   }
   memcpy_chipram((void __far *)inv_obj, (void __far *)object, size);
+#endif
 
   vm_state.inv_objects[target_pos] = inv_obj;
 }
@@ -108,7 +115,7 @@ void inv_remove_object(uint8_t position)
   SAVE_DS_AUTO_RESTORE
   UNMAP_DS
 
-  free(vm_state.inv_objects[position]);
+  INV_FREE(vm_state.inv_objects[position]);
   vm_state.inv_objects[position] = NULL;
 }
 
