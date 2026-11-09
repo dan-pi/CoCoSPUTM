@@ -58,6 +58,8 @@ static const uint8_t key_map[7][8] = {
 
 static uint8_t prev_rows[8];      /* last frame's pressed rows per column */
 static uint8_t prev_buttons;
+static uint8_t keys_were_down;    /* a key was down at the last scan */
+static uint8_t axis_turn;
 static uint8_t last_mouse_x = 0xFF;
 static uint8_t last_mouse_y = 0xFF;
 
@@ -75,6 +77,8 @@ void input_init(void)
     prev_rows[i] = 0;
   }
   prev_buttons = 0;
+  keys_were_down = 0;
+  input_analog_x = input_analog_y = 32;   /* centred until read */
   PIA1_CB &= ~0x08;        /* sound output off until a sound plays */
 }
 
@@ -108,12 +112,21 @@ void input_update(void)
   button_rows = (uint8_t)(~PIA0_DA) & 0x0F;
   buttons = button_rows & 0x05;            /* right port: bits 0 and 2 */
 
-  /* Keyboard. Rows pulled low by a held button can't be read reliably. */
+  /* Keyboard. Rows pulled low by a held button can't be read reliably.
+   * All columns strobed at once first: with no key down (the usual case)
+   * and none down last frame, the column-by-column scan is skipped. */
+  PIA0_DB = 0x00;
+  rows = (uint8_t)(~PIA0_DA) & 0x7F & (uint8_t)~button_rows;
+  if (rows || keys_were_down) {
+    keys_were_down = 0;
   for (col = 0; col < 8; ++col) {
     PIA0_DB = (uint8_t)~(1 << col);
     rows = (uint8_t)(~PIA0_DA) & 0x7F & (uint8_t)~button_rows;
     fresh = rows & (uint8_t)~prev_rows[col];
     prev_rows[col] = rows;
+    if (rows) {
+      keys_were_down = 1;
+    }
     if (rows == 0) {
       continue;              /* the usual case; keeps the scan cheap */
     }
@@ -131,6 +144,7 @@ void input_update(void)
         key_down_now = (code == K_BREAK) ? input_override_key : code;
       }
     }
+  }
   }
   PIA0_DB = 0xFF;
 
@@ -157,9 +171,15 @@ void input_update(void)
   if (held_arrows & 4) x -= ARROW_SPEED;
   if (held_arrows & 8) x += ARROW_SPEED;
 
-  /* Analog port. */
-  input_analog_x = input_read_axis(0);
-  input_analog_y = input_read_axis(1);
+  /* Analog port: one axis a frame, in turn (each read takes a successive
+   * approximation through the DAC). */
+  axis_turn ^= 1;
+  if (axis_turn) {
+    input_analog_x = input_read_axis(0);
+  }
+  else {
+    input_analog_y = input_read_axis(1);
+  }
   if (input_device == INPUT_DEVICE_MOUSE) {
     /* Absolute: follow the mouse only when it moves, so arrows still work. */
     if (input_analog_x != last_mouse_x || input_analog_y != last_mouse_y) {

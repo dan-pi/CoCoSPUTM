@@ -55,7 +55,8 @@ fc_ok   INC     _bank_depth
         LDD     #farret
         STD     3,S
         PULS    X
-        LDB     trace_at                ; debugging: ring of the last 16 targets
+        IFDEF   FAR_TRACE               ; debugging: ring of the last 16 targets
+        LDB     trace_at                ; (lwasm --define=FAR_TRACE)
         INCB
         ANDB    #15
         STB     trace_at
@@ -65,6 +66,7 @@ fc_ok   INC     _bank_depth
         LDU     #_far_trace
         STY     B,U
         PULS    Y,U
+        ENDC
         LDA     ,X                      ; the function's bank
         STA     _bank_current
         STA     MMU_SLOT1
