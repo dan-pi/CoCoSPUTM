@@ -28,6 +28,20 @@ static const uint8_t room_palette[16] = {
 
 uint8_t platform_keep_map;
 
+/* Room colour dst_idx shows the default colour src_idx (the GIME has one
+ * palette, so actors and text in that colour change with it). */
+void platform_room_colour(uint8_t dst_idx, uint8_t src_idx)
+{
+  GIME_PALETTE(dst_idx & 15) = room_palette[src_idx & 15];
+}
+void platform_reset_colours(void)
+{
+  uint8_t i;
+  for (i = 0; i < 16; ++i) {
+    GIME_PALETTE(i) = room_palette[i];
+  }
+}
+
 uint8_t cpu_is_6309;           /* 1 on a Hitachi 6309 (in native mode) */
 uint8_t cpu_probe;
 
