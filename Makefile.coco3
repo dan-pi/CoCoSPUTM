@@ -19,7 +19,14 @@ PLAT    = src/platform/coco3
 TOOLS   = tools/coco3
 BUILD   = build/coco3
 
-CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror
+# SuperSprite FM+ support (YM2413 music): 0 leaves out its detection, its
+# player code and the FM versions of the music in the sound banks; 1 builds
+# them in. Off by default to save memory and disk space. Objects aren't
+# rebuilt when it changes: `make -f Makefile.coco3 clean` first.
+SUPERSPRITE_VM ?= 0
+LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM)
+
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DSUPERSPRITE_VM=$(SUPERSPRITE_VM)
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
@@ -44,7 +51,7 @@ $(M0)/m0main.map: $(M0)/m0main.bin
 # Symbols of the main program, for linking the banked module against it.
 $(M0)/m0main_syms.o: $(M0)/m0main.map $(TOOLS)/syms_from_map.py
 	$(PYTHON) $(TOOLS)/syms_from_map.py $< $(@:.o=.asm)
-	$(LWASM) --format=obj -o $@ $(@:.o=.asm)
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $(@:.o=.asm)
 
 # Banked module: raw image linked at $2000.
 $(M0)/m0module.raw: $(M0_MODULE_OBJS) $(M0)/m0main_syms.o $(MODULE_LINK)
@@ -80,7 +87,7 @@ $(M2)/%.o: $(PLAT)/%.c
 
 $(M2)/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
-	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
 
 # Mapping test: map.h, map_coco.c/.asm, run by tests/coco3/test_map.py
 M2MAP_OBJS = $(M2)/m2_map_test.o $(M2)/platform.o $(M2)/map_coco.o $(M2)/map_coco_asm.o
@@ -95,7 +102,7 @@ $(M2)/MAPTEST.DSK: $(M2)/MAPTEST.BIN $(TOOLS)/mkdsk.py
 
 $(M2)/map_coco_asm.o: $(PLAT)/map_coco.asm
 	@mkdir -p $(dir $@)
-	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
 
 $(M2)/%.o: $(PLAT)/m2/%.c
 	@mkdir -p $(dir $@)
@@ -127,7 +134,7 @@ $(M3)/%.o: $(PLAT)/%.c
 
 $(M3)/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
-	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
 
 $(M3)/%.o: $(PLAT)/m3/%.c
 	@mkdir -p $(dir $@)
@@ -158,7 +165,7 @@ $(M4)/%.o: $(PLAT)/%.c
 
 $(M4)/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
-	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
 
 $(M4)/%.o: $(PLAT)/m4/%.c
 	@mkdir -p $(dir $@)
@@ -182,7 +189,7 @@ else
 LOGIC   = src
 GAMEDEF = -DGAME_ZAK
 endif
-ECFLAGS = --coco -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c
@@ -216,7 +223,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(TOOLS)/banklink.py
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(PLAT)/input_asm.asm $(PLAT)/font_data.asm \
 	    --low-bss $(M5E)/s/gfx_coco.s $(M5E)/s/engine_coco.s
-	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
+	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
 	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \
 	    --map=../engine.map -L$(CMOC_LIB) -lcmoc-crt-ecb -lcmoc-std-ecb *.o
@@ -240,7 +247,7 @@ $(M5)/loader/%.o: $(PLAT)/loader/%.c
 
 $(M5)/loader/%.o: $(PLAT)/loader/%.asm
 	@mkdir -p $(dir $@)
-	$(LWASM) --format=obj -o $@ $<
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
 
 $(M5)/loader/%.o: $(PLAT)/%.c
 	@mkdir -p $(dir $@)
@@ -248,7 +255,7 @@ $(M5)/loader/%.o: $(PLAT)/%.c
 
 $(M5)/loader/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
-	$(LWASM) --format=obj -o $@ $<
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
 
 m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
@@ -282,7 +289,8 @@ $(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract --keep-sounds"; exit 1; }
 	@mkdir -p $(M9G)
 	rm -f $(M9G)/SOUNDS?.DAT
-	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES)
+	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES) \
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm)
 	touch $@
 
 $(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TOOLS)/mkdsk.py
@@ -302,7 +310,7 @@ $(M9)/%.o: $(PLAT)/%.c
 
 $(M9)/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
-	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
 
 $(M9)/%.o: $(PLAT)/m9/%.c
 	@mkdir -p $(dir $@)
@@ -315,7 +323,7 @@ test: m0 m2 m4 $(M9)/SPUTM.BIN
 	$(PYTHON) tests/coco3/test_gameconv.py
 	$(PYTHON) tests/coco3/test_m2.py
 	$(PYTHON) tests/coco3/test_map.py
-	$(PYTHON) tests/coco3/test_sound.py
+	SUPERSPRITE_VM=$(SUPERSPRITE_VM) $(PYTHON) tests/coco3/test_sound.py
 	$(PYTHON) tests/coco3/test_room.py
 
 # ---- Pattern rules ---------------------------------------------------------
@@ -330,7 +338,7 @@ $(M0)/%.o: $(PLAT)/m0/%.c
 
 $(M0)/%.o: $(PLAT)/m0/%.asm
 	@mkdir -p $(dir $@)
-	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
 
 clean:
 	rm -rf $(BUILD)
