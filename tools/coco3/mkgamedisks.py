@@ -79,6 +79,7 @@ SECTOR = mkdsk.SECTOR_SIZE
 SECTORS = mkdsk.SECTORS
 FORMAT = 2
 GAME_CODE = {"zak": b"Z", "mm": b"M"}
+NO_EFFECTS = False            # --no-effects: store only the music
 ROOM_ENTRIES = 100
 ENTRY = struct.Struct(">BHHHB")
 DIR_TRACK = 17                # Disk BASIC's directory track, never raw
@@ -214,6 +215,8 @@ def collect(gamedata, sounds=False):
             if kind == "sound":
                 if sounds and rid < gamesound.NUM_SOUNDS:
                     bank = gamesound.single_bank(rooms, rid)
+                    if bank and NO_EFFECTS and bank[9] != 2:
+                        bank = None           # an effect, and effects are off: music only
                     if bank:
                         out.append(("sound", rid, bank, r))
                 continue
@@ -400,9 +403,13 @@ def main():
     ap.add_argument("--first", metavar="FILE",
                     help="resources to put first on the boot disk, in order: lines 'entry N' "
                          "(directory entry) or 'sound N' (sound id), as logged by mame_m5_test.lua")
+    ap.add_argument("--no-effects", action="store_true",
+                    help="with --sounds, store only the music: no sound effects (SOUND_EFFECTS=0)")
     ap.add_argument("--no-fm", action="store_true", help="music without SuperSprite FM+ versions")
     ap.add_argument("--no-ay", action="store_true", help="music without AY-3-8913 versions")
     args = ap.parse_args()
+    global NO_EFFECTS
+    NO_EFFECTS = args.no_effects
     gamesound.WITH_FM = not args.no_fm
     gamesound.WITH_AY = not args.no_ay
 
