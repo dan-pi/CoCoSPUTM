@@ -19,18 +19,22 @@ PLAT    = src/platform/coco3
 TOOLS   = tools/coco3
 BUILD  ?= build/coco3
 
-# SuperSprite FM+ support (YM2413 music): 0 leaves out its detection, its
-# player code and the FM versions of the music in the sound banks; 1 builds
-# them in. Off by default to save memory and disk space. Objects aren't
-# rebuilt when it changes: `make -f Makefile.coco3 clean` first.
-SUPERSPRITE_VM ?= 0
+# SuperSprite FM+ support (YM2413 music): 1 builds in its detection, its
+# player code and the FM versions of the music in the sound banks, used
+# when the cartridge is found; 0 leaves them out to save memory and disk.
+# SSC_MUSIC: 1 also plays music on a Speech/Sound Cartridge's AY-3-8913
+# when there is no FM+; 0 (the default) only silences the AY and leaves
+# its streams out: square-wave versions of the Amiga music sound poor.
+# Objects aren't rebuilt when these change: `make -f Makefile.coco3 clean`.
+SUPERSPRITE_VM ?= 1
+SSC_MUSIC ?= 0
 LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
 # switch it to native mode and the assembly uses its instructions; on a
 # 6809 they run as 6809 code. One build serves both.
 
-CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DSUPERSPRITE_VM=$(SUPERSPRITE_VM)
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC)
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
@@ -193,7 +197,7 @@ else
 LOGIC   = src
 GAMEDEF = -DGAME_ZAK
 endif
-ECFLAGS = --coco -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
@@ -295,7 +299,7 @@ $(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes
 	@mkdir -p $(M9G)
 	rm -f $(M9G)/SOUNDS?.DAT
 	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES) \
-	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm)
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay)
 	touch $@
 
 $(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TOOLS)/mkdsk.py
@@ -330,7 +334,7 @@ test: m0 m2 m4 $(M9)/SPUTM.BIN
 	$(PYTHON) tests/coco3/test_gameconv.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m2.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_map.py
-	SPUTM_BUILD=$(BUILD) SUPERSPRITE_VM=$(SUPERSPRITE_VM) $(PYTHON) tests/coco3/test_sound.py
+	SPUTM_BUILD=$(BUILD) SUPERSPRITE_VM=$(SUPERSPRITE_VM) SSC_MUSIC=$(SSC_MUSIC) $(PYTHON) tests/coco3/test_sound.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_room.py
 
 # ---- Pattern rules ---------------------------------------------------------
