@@ -58,6 +58,9 @@ void sound_play(uint8_t id);
 /* Play from another bank from now on (the engine loads each sound as a
  * small bank of its own). */
 void sound_set_bank(uint8_t bank_block);
+
+/* 1 if the id is an effect that loops until stopped (engine banks only). */
+uint8_t sound_is_looped(uint8_t id);
 void sound_stop(uint8_t id);
 void sound_stop_all(void);
 uint8_t sound_is_playing(uint8_t id);

@@ -263,6 +263,8 @@ class Script:
         self.fixups = []            # (code offset, Sample) for PLAY's u24
 
     def op(self, *b):
+        if b and b[0] == OP_JUMP:
+            self.looped = True        # plays until stopped
         self.code += bytes(b)
 
     def play(self, smp):
@@ -737,6 +739,9 @@ def assemble(entries, scripts, samples, rate):
     return bytes(out)
 
 
+KIND_LOOPED_EFFECT = 3              # single_bank only: see sound.c
+
+
 def single_bank(rooms, sid, rate=DEFAULT_RATE):
     """A bank holding one sound as entry 0, or None: how the engine stores
     each sound on the game disks (mkgamedisks.py), loading it to play. The
@@ -760,6 +765,8 @@ def single_bank(rooms, sid, rate=DEFAULT_RATE):
     finally:
         HEADER = saved
     bank[5] = 1                       # one entry
+    if bank[9] == 1 and getattr(script, "looped", False):
+        bank[9] = KIND_LOOPED_EFFECT  # an effect that plays until stopped
     return bytes(bank)
 
 

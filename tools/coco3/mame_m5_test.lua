@@ -94,6 +94,32 @@ emu.register_frame_done(function()
       return data
     end)
   end
+  -- LOADLOG=ADDR (gamedisk_last): print each directory entry loaded, once
+  if os.getenv("LOADLOG") and not load_tap then
+    local la = tonumber(os.getenv("LOADLOG"), 16)
+    load_seen = {}
+    load_tap = mem:install_write_tap(la + 1, la + 1, "loadlog", function(offset, data, mask)
+      local e = mem:read_u8(la) * 256 + (data & 0xFF)
+      if not load_seen[e] then
+        load_seen[e] = true
+        print(string.format("load entry %d", e))
+      end
+      return data
+    end)
+  end
+  -- SOUNDLOG=ADDR (sound_coco_wanted): print each sound id asked for, once
+  if os.getenv("SOUNDLOG") and not sound_tap then
+    local sa = tonumber(os.getenv("SOUNDLOG"), 16)
+    sound_seen = {}
+    sound_tap = mem:install_write_tap(sa, sa, "soundlog", function(offset, data, mask)
+      local id = data & 0xFF
+      if not sound_seen[id] then
+        sound_seen[id] = true
+        print(string.format("sound %d", id))
+      end
+      return data
+    end)
+  end
   if os.getenv("MMUTAP") and not mmu_tap then
     local cpu = manager.machine.devices[":maincpu"]
     mmu_tap = mem:install_write_tap(0xFFA0, 0xFFA7, "mmutap", function(offset, data, mask)
