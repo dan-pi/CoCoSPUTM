@@ -29,6 +29,7 @@ typedef struct {
   uint16_t sector;              /* first raw sector on that disk */
   uint16_t length;
   uint16_t checksum;
+  uint8_t copies;               /* disks that also hold it (bit 0 = disk 1) */
 } gamedisk_entry_t;
 
 /* Directory entry numbers: rooms 0-99 (0 is the index's global object

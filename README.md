@@ -1,6 +1,6 @@
 # SPUTM-CoCo - Graphic Adventure Engine for the Tandy Color Computer 3
 
-SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo to the Tandy Color Computer 3 with 512K RAM. It is a snapshot of upstream's main branch, imported here in commit f9e1694 (upstream main was at 12e1ad5 from 27 September 2026 at the time), and diverges from there. The goal is to play the English Amiga versions of Zak McKracken and Maniac Mansion from 40-track double-sided floppy disk images, using the player's own original disks. Maniac Mansion support comes from upstream's `1.x-mm` branch; one source tree builds either game (`GAME=zak` or `GAME=mm`).
+SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo to the Tandy Color Computer 3 with 512K RAM. It is a snapshot of upstream's main branch, imported here in commit f9e1694 (upstream main was at 12e1ad5 from 27 September 2026 at the time), and diverges from there. The goal is to play the English Amiga versions of Zak McKracken and Maniac Mansion from 80-track double-sided floppy disk images (40-track with `DISK_TRACKS=40`), using the player's own original disks. Maniac Mansion support comes from upstream's `1.x-mm` branch; one source tree builds either game (`GAME=zak` or `GAME=mm`).
 
 **Status:** platform layer (M0, M2), game data converter (M1), sound effects and cartridge music (M9) for both games. The game does not run yet.
 
@@ -37,12 +37,13 @@ One build runs on either CPU: at start-up the programs check whether the CoCo 3 
     make -f Makefile.coco3 ... SUPERSPRITE_VM=0  # leave out SuperSprite FM+ music (default 1)
     make -f Makefile.coco3 ... SSC_MUSIC=1       # also play music on a Speech/Sound Cartridge (default 0)
     make -f Makefile.coco3 ... SOUND_EFFECTS=0   # music only: no sound effects on the game disks (default 1)
+    make -f Makefile.coco3 ... DISK_TRACKS=40    # 40-track game disks (default 80)
 
 Run `make -f Makefile.coco3 clean` after changing it. `make test` runs the 6809 paths (the headless harness emulates a 6809); the 6309 paths are checked in MAME's `coco3h` (`tools/coco3/mame_m4_test.lua` compares every room's picture with the reference).
 
 ### Game disks (M3)
 
-`tools/coco3/mkgamedisks.py` packs the converted rooms onto 40-track double-sided disks (Zak: 3, Maniac Mansion: 2). The boot disk keeps a small Disk BASIC file system for the engine; everything else is raw sectors with a label and a directory of every room (disk, sector, length, checksum). The engine reads them itself, without Disk BASIC (`src/platform/coco3/fdc_asm.asm`), a track per disk revolution, and asks for the next disk when a room is on another one.
+`tools/coco3/mkgamedisks.py` packs the converted rooms onto 80-track double-sided disks (with every sound: Zak 3, Maniac Mansion 2; 40-track: Zak 5, Maniac Mansion 3). Each game's opening (intro, title music, first room) goes first on disk 1, so it plays without a disk swap. In MAME use 80-track drives: `-ext:fdc:wd17xx:0 525qd` (or `-ext:multi:slot4:wd17xx:0 525qd` with a Multi-Pak). The boot disk keeps a small Disk BASIC file system for the engine; everything else is raw sectors with a label and a directory of every room (disk, sector, length, checksum). The engine reads them itself, without Disk BASIC (`src/platform/coco3/fdc_asm.asm`), a track per disk revolution, and asks for the next disk when a room is on another one.
 
     python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamedata
     make -f Makefile.coco3 m3disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
