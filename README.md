@@ -75,7 +75,9 @@ Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. I
 - Inventory objects have a 16K heap of their own, as on the MEGA65.
 - Memory: Disk BASIC is gone once the loader hands over (the engine never returns to it), so all 512K is the engine's. The resource heap is 64K, the size MEGASPUTM's 8-bit page index allows; every resource read from disk is also copied into a 136K cache in the blocks nothing else uses ($28-$34, $37, $3C-$3E; `memmap.h`), so one the heap has dropped comes back without a disk read or a disk swap. Saves are written to their slot as the game produces them, header last. `CACHE=` in `tools/coco3/mame_m5_test.lua` logs hits and disk reads.
 
-Not yet: room palette changes and fades between rooms (no-ops for now), the help screen (the CoCo has no Help key), a check that every resource loads from every disk, and the full playthrough that ends M7.
+- Room changes fade out and in as on the MEGA65: a box closing over the play area and opening on the new room, 20 frames each (Maniac Mansion only fades out, as upstream). Room colour changes (Zak's `roomColor`) set the GIME palette, so on the CoCo they also recolour actors and text drawn in that colour until the next room; Maniac Mansion's per-actor colour copies are remap tables.
+
+Not yet: the help screen (the CoCo has no Help key), a check that every resource loads from every disk, and the full playthrough that ends M7.
 
 ### Sound effects (M9)
 
