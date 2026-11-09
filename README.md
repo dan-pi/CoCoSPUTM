@@ -67,6 +67,15 @@ Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. I
 
 `src/platform/coco3/actor_asm.asm` draws each actor into a canvas of a byte per pixel (the costume's cels decoded, mirrored when the actor faces left, coloured through the actor's palette), clears the pixels that the view mask covers (the room's mask with each drawn object's mask over it), and puts it on the screen over the background and objects. The play area is drawn on the hidden one of two screens and the screens are swapped at vsync, so actors don't flicker; each screen only redraws where its actors were, unless the background changed. In MAME, Zak wakes up, walks to his desk and, when clicked about, to the bed (behind it), the door and back; Maniac Mansion's kids stand on the sidewalk after its intro. Drawing actors slows the intro down noticeably; making it fast is the speed pass (M8).
 
+### Playing (M7, in progress)
+
+- The cursor (MEGASPUTM's crosshair) is drawn in software from the engine's main loop and hidden in cutscenes.
+- Saved games go on a save disk of their own, `ZAKSAVE.DSK` / `MMSAVE.DSK`, made blank alongside the game disks and never overwritten: 14 slots. Press 5 (F5; the digit keys are the function keys) for the game's save screen; the engine asks for the save disk, then for the game disk again when it needs one. In MAME, Zak saves and loads a game this way and Maniac Mansion saves one.
+- Zak's flashlight shows a 48 x 32 window of the dark room around the cursor.
+- Inventory objects have a 16K heap of their own, as on the MEGA65.
+
+Not yet: room palette changes and fades between rooms (no-ops for now), the help screen (the CoCo has no Help key), a check that every resource loads from every disk, and the full playthrough that ends M7.
+
 ### Sound effects (M9)
 
 `tools/coco3/gamesound.py` turns every Amiga sound effect into a bank for the CoCo's 6-bit DAC, using `v2a_recipes.py`, a Python port of ScummVM's Amiga v2 sound player, and `paula.py`, a model of the Amiga's sound channels. Real recordings stay recordings (resampled to 5,966 Hz). The long synthesized effects (pitch sweeps and fades on tiny waveforms, such as Zak's 22-second airplane) become short scripts for one synth voice on the CoCo, which changes pitch and volume 60 times a second; held chords become short loops with a volume envelope. All of Zak's effects take 459K this way instead of about 1.1 MB as recordings; Maniac Mansion's take 206K.
