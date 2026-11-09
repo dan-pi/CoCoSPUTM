@@ -212,11 +212,11 @@ rd_pair
         LDY     #bufA
         LBSR     decode_col
         LDA     strip                   ; outside the bitmap: decode only
-        BMI     rd_skip                 ; (left of strip 0: an object at the
+        LBMI    rd_skip                 ; (left of strip 0: an object at the
         CMPA    _room_strips            ;  screen's left edge)
-        BHS     rd_skip
+        LBHS    rd_skip
         LDB     visible
-        BEQ     rd_skip
+        LBEQ    rd_skip
         ; combine into the strip
         STX     src_ptr
         LDA     strip
@@ -244,6 +244,42 @@ rd_pair
         LDY     #bufA
         LDU     #bufB
         LDB     visible
+        BITB    #3                      ; four rows a turn when it divides
+        BNE     rd_comb
+        LSRB
+        LSRB
+rd_c4   LDA     ,Y+
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        ORA     ,U+
+        STA     ,X
+        LDA     ,Y+
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        ORA     ,U+
+        STA     4,X
+        LDA     ,Y+
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        ORA     ,U+
+        STA     8,X
+        LDA     ,Y+
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        ORA     ,U+
+        STA     12,X
+        LEAX    16,X
+        DECB
+        BNE     rd_c4
+        BRA     rd_cdone
 rd_comb LDA     ,Y+
         LSLA
         LSLA
@@ -254,6 +290,7 @@ rd_comb LDA     ,Y+
         LEAX    4,X
         DECB
         BNE     rd_comb
+rd_cdone
         LDX     src_ptr
 rd_skip LDA     pair_in
         INCA
@@ -345,10 +382,21 @@ dc_copy LDB     n
         TFM     Y+,U+
         LBRA    cpuend_2
 cpu9_2
-dc_cp   LDA     ,Y+
+        CLRA                            ; end of the copy in this column
+        PSHS    U
+        ADDD    ,S++
+        STD     cp_end
+        LDB     n
+        LSRB                            ; odd length: one byte first
+        BCC     dc_cp2
+        LDA     ,Y+
         STA     ,U+
-        DECB
-        BNE     dc_cp
+        CMPU    cp_end
+        BEQ     cpuend_2
+dc_cp2  LDD     ,Y++                    ; two bytes a turn (the two buffers
+        STD     ,U++                    ;  never overlap)
+        CMPU    cp_end
+        BNE     dc_cp2
 cpuend_2
 dc_next TST     left
         LBNE    dc_loop
@@ -862,4 +910,5 @@ nib_tab         RMB     32
 bufA            RMB     ROWS
 bufB            RMB     ROWS
 nib_key         RMB     2               ; fg, bg the table was built for
+cp_end          RMB     2
         ENDSECTION
