@@ -130,7 +130,14 @@ NVOICES         EQU     4
 _sound_hw_start         EXPORT
 _sound_hw_stop          EXPORT
 _sound_refill           EXPORT
-_sound_firq             EXPORT
+        IMPORT  _sound_firq             ; sound_firq.asm (always mapped)
+rd_s                    EXPORT
+wr_s                    EXPORT
+ring                    EXPORT
+q_rd                    EXPORT
+q_wr                    EXPORT
+ssc_ok                  EXPORT
+q                       EXPORT
 _sound_state            EXPORT
 _sound_voltab           EXPORT
 _sound_mixtab           EXPORT
@@ -141,45 +148,6 @@ _sound_music_on         EXPORT
 _sound_music_dev        EXPORT
 _sound_mux              IMPORT
 _gime_init0     IMPORT
-
-; ---- FIRQ: one sample -------------------------------------------------------
-_sound_firq
-        PSHS    A,B,X
-        LDB     GIME_FIRQENR            ; acknowledge
-        LDA     _sound_state
-        BEQ     firq_ssc                ; no effect: leave the DAC alone
-        LDB     rd_s
-        CMPB    wr_s
-        BEQ     firq_empty              ; nothing queued: hold silence
-        LDX     #ring+128
-        LDB     B,X
-        STB     DAC
-        INC     rd_s
-        BRA     firq_ssc
-firq_empty
-        LDB     #SILENCE
-        STB     DAC
-firq_ssc
-        LDA     q_rd                    ; anything for the cartridge?
-        CMPA    q_wr
-        BEQ     firq_out
-        LDB     SSC_PORT
-        BPL     firq_busy               ; bit 7 clear: still busy
-        INC     ssc_ok
-        LDB     ssc_ok
-        CMPB    #SSC_SETTLE
-        BLO     firq_out
-        LDX     #q
-        LDB     A,X
-        STB     SSC_PORT
-        INCA
-        ANDA    #QMASK
-        STA     q_rd
-firq_busy
-        CLR     ssc_ok
-firq_out
-        PULS    A,B,X
-        RTI
 
 ; ---- sound_hw_start(bank_block, script_hi, script_lo) -----------------------
 ; Stack after PSHS Y,U: 0-3 Y,U, 4-5 return, 7 bank_block, 9 script_hi,
@@ -1147,12 +1115,17 @@ mt_done
         STA     MMU_SLOT6
         RTS
 
-        ENDSECTION
-
-        SECTION bss
-_sound_state    RMB     1
-rd_s            RMB     1
-wr_s            RMB     1
+; Tables used only by this code and sound.c: in the engine they live in
+; the sound bank with the code (RAM, filled by sound.c), not in the
+; crowded always-mapped data.
+_sound_voltab   RMB     2048
+_sound_mixtab   RMB     2048
+_sound_clamptab RMB     256
+mixbuf          RMB     REFILL_MAX
+; the player's other state, also only used here and by sound.c
+        IFEQ    SSC_MUSIC
+q               RMB     128             ; (no cartridge music: never read)
+        ENDC
 bank_blk        RMB     1
 scr_blk         RMB     1
 scr_off         RMB     2
@@ -1182,11 +1155,6 @@ s_base          RMB     2
 s_looplen       RMB     2
 saved5          RMB     1
 saved6          RMB     1
-ring            RMB     256
-_sound_voltab   RMB     2048
-_sound_mixtab   RMB     2048
-_sound_clamptab RMB     256
-mixbuf          RMB     REFILL_MAX
 timer_on        RMB     1
 _sound_music_on RMB     1
 _sound_music_dev RMB    1
@@ -1196,8 +1164,19 @@ m_blk           RMB     1
 m_off           RMB     2
 m_lblk          RMB     1
 m_loff          RMB     2
+
+        ENDSECTION
+
+        SECTION bss
+; read by the FIRQ handler (sound_firq.asm): always mapped
+_sound_state    RMB     1
+rd_s            RMB     1
+wr_s            RMB     1
+ring            RMB     256
 q_rd            RMB     1
 q_wr            RMB     1
 ssc_ok          RMB     1
-q               RMB     128
+        IFNE    SSC_MUSIC
+q               RMB     128             ; the cartridge queue
+        ENDC
         ENDSECTION

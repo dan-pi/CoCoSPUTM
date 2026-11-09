@@ -38,6 +38,10 @@ local savedisk = os.getenv("SAVEDISK")
 local a_curx = tonumber(os.getenv("CURX") or "0", 16)
 local a_cury = tonumber(os.getenv("CURY") or "0", 16)
 local snaps = os.getenv("SNAPS") ~= nil
+-- MMUTAP=1: report writes to the MMU slots the engine never changes once
+-- running (0, 3, 7), with the PC and the last bank calls (FARTRACE=addr)
+mmu_tap = nil
+mmu_taps = 0
 -- CACHE=_diskio_cache_hits from engine.map: room changes also show the
 -- resource cache's hits and misses (disk reads) so far.
 local a_cache = tonumber(os.getenv("CACHE") or "0", 16)
@@ -76,6 +80,46 @@ emu.register_frame_done(function()
     return
   end
   if n < started + 30 then return end           -- let the engine set up its memory map
+  -- WTAP=ADDR (hex): report writes to that byte with the PC (first 4)
+  if os.getenv("WTAP") and not w_tap then
+    local cpu = manager.machine.devices[":maincpu"]
+    local wa = tonumber(os.getenv("WTAP"), 16)
+    w_n = 0
+    w_tap = mem:install_write_tap(wa, wa, "wtap", function(offset, data, mask)
+      if w_n < 4 then
+        w_n = w_n + 1
+        print(string.format("write %02X to %04X at PC %04X (MMU slot 3 = %02X)", data & 0xFF, offset,
+          cpu.state["PC"].value, mem:read_u8(0xFFA3)))
+      end
+      return data
+    end)
+  end
+  if os.getenv("MMUTAP") and not mmu_tap then
+    local cpu = manager.machine.devices[":maincpu"]
+    mmu_tap = mem:install_write_tap(0xFFA0, 0xFFA7, "mmutap", function(offset, data, mask)
+      local slot = offset - 0xFFA0
+      if (slot == 0 or slot == 3 or slot == 7) and mmu_taps < 6 then
+        mmu_taps = mmu_taps + 1
+        local pc = cpu.state["PC"].value
+        local s = cpu.state["S"].value
+        local t = {}
+        for i = 0, 15 do t[#t + 1] = string.format("%02X", mem:read_u8(s + i)) end
+        if mmu_taps == 1 and os.getenv("FARTRACE") then
+          local a = tonumber(os.getenv("FARTRACE"), 16)
+          local at = mem:read_u8(a)
+          local u = {}
+          for i = 1, 16 do
+            local k = (at + i) % 16
+            u[#u + 1] = string.format("%04X", mem:read_u16(a + 1 + 2 * k))
+          end
+          print("bank calls, oldest first: " .. table.concat(u, " "))
+        end
+        print(string.format("frame %d: MMU slot %d <- %02X at PC %04X, S %04X: %s", manager.machine.screens[":screen"]:frame_number(),
+          slot, data & 0xFF, pc, s, table.concat(t, " ")))
+      end
+      return data
+    end)
+  end
   for _, c in ipairs(clicks) do
     -- the cursor goes there 2 s before the press: the engine samples it once
     -- per script cycle, which takes several frames on the CoCo
@@ -104,6 +148,26 @@ emu.register_frame_done(function()
   elseif want ~= 0 and want == swapped and ef == 0 and n % 120 == 0 then
     press()
   end
+  -- TRACE="F1:F2:FILE": trace instructions from frame F1 to F2 (needs -debug)
+  if os.getenv("TRACE") then
+    local f1, f2, file = string.match(os.getenv("TRACE"), "(%d+):(%d+):(.+)")
+    if n == tonumber(f1) then manager.machine.debugger:command("trace " .. file .. ",maincpu") end
+    if n == tonumber(f2) then manager.machine.debugger:command("trace off,maincpu") end
+  end
+  -- WATCH=ADDR (hex): report each change of that byte, with DUMP
+  if os.getenv("WATCH") then
+    local w = mem:read_u8(tonumber(os.getenv("WATCH"), 16))
+    if watch_last and w ~= watch_last then
+      print(string.format("frame %d: watched byte %02X -> %02X, PC %04X", n, watch_last, w,
+        manager.machine.devices[":maincpu"].state["PC"].value))
+      for a, l in string.gmatch(os.getenv("DUMP") or "", "(%x+):(%d+)") do
+        local t = {}
+        for i = 0, tonumber(l) - 1 do t[#t + 1] = string.format("%02X", mem:read_u8(tonumber(a, 16) + i)) end
+        print(a .. ": " .. table.concat(t, " "))
+      end
+    end
+    watch_last = w
+  end
   local err = mem:read_u8(a_error)
   if err ~= 0 then
     print(string.format("engine error %d at frame %d (room %d)", err, n, room))
@@ -123,6 +187,12 @@ emu.register_frame_done(function()
     -- PEEK="ADDR,..." (hex): print those bytes and the PC at the end
     for a in string.gmatch(os.getenv("PEEK") or "", "%x+") do
       print(string.format("%s = %02X", a, mem:read_u8(tonumber(a, 16))))
+    end
+    -- DUMP="ADDR:LEN,..." (hex, decimal): those bytes in hex
+    for a, l in string.gmatch(os.getenv("DUMP") or "", "(%x+):(%d+)") do
+      local t = {}
+      for i = 0, tonumber(l) - 1 do t[#t + 1] = string.format("%02X", mem:read_u8(tonumber(a, 16) + i)) end
+      print(a .. ": " .. table.concat(t, " "))
     end
     -- COUNTBLK="B,..." (hex): nonzero bytes in those physical blocks
     for b in string.gmatch(os.getenv("COUNTBLK") or "", "%x+") do

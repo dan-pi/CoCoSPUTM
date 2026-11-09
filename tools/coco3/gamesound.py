@@ -737,6 +737,32 @@ def assemble(entries, scripts, samples, rate):
     return bytes(out)
 
 
+def single_bank(rooms, sid, rate=DEFAULT_RATE):
+    """A bank holding one sound as entry 0, or None: how the engine stores
+    each sound on the game disks (mkgamedisks.py), loading it to play. The
+    header has one entry, so offsets start right after it; the bank is
+    loaded on a block boundary, as synth samples need."""
+    global HEADER
+    _bank, entries, _report = build(None, rate, {sid}, rooms)
+    if not entries[sid]:
+        return None
+    script = entries[sid][0]
+    scripts = [script] + getattr(script, "parts", [])
+    samples = []
+    for sc in scripts:
+        for _at, smp in sc.fixups:
+            if not hasattr(smp, "code") and all(smp is not x for x in samples):
+                samples.append(smp)
+    saved = HEADER
+    HEADER = 6 + 4
+    try:
+        bank = bytearray(assemble([entries[sid]], scripts, samples, rate))
+    finally:
+        HEADER = saved
+    bank[5] = 1                       # one entry
+    return bytes(bank)
+
+
 # ---- Playing a bank back (previews and tests) --------------------------------
 
 def voltab_level(i, vol):

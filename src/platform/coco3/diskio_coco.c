@@ -106,6 +106,13 @@ uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
   return e.length;
 }
 
+/* A sound was just read (sound_coco.c): the motor goes off later as after
+ * any other read. */
+void diskio_motor_used(void)
+{
+  motor_ticks = 0;
+}
+
 /* ---- resource cache ----------------------------------------------------
  * MEGASPUTM keeps the whole game in the MEGA65's attic RAM, so a resource
  * dropped from the 64K heap comes back without a disk read. Here a copy of
@@ -115,13 +122,11 @@ uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
 
 static const uint8_t cache_blocks[] = {
   BLK_CACHE_FIRST + 0, BLK_CACHE_FIRST + 1, BLK_CACHE_FIRST + 2, BLK_CACHE_FIRST + 3,
-  BLK_CACHE_FIRST + 4, BLK_CACHE_FIRST + 5, BLK_CACHE_FIRST + 6, BLK_CACHE_FIRST + 7,
-  BLK_CACHE_FIRST + 8, BLK_CACHE_FIRST + 9, BLK_CACHE_FIRST + 10, BLK_CACHE_FIRST + 11,
-  BLK_CACHE_FIRST + 12,
+  BLK_CACHE_FIRST + 4,
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2
 };
 #define CACHE_PAGES  ((uint16_t)sizeof cache_blocks * 32)
-#define CACHE_SLOTS  48
+#define CACHE_SLOTS  32
 
 static uint16_t c_entry[CACHE_SLOTS];      /* directory entry + 1, 0 = free */
 static uint16_t c_page[CACHE_SLOTS];

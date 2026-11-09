@@ -53,6 +53,9 @@ import re
 import sys
 
 CALL_OPS = {"LBSR", "BSR", "JSR", "LBRA", "BRA", "JMP"}
+# a label on one of these is data (a table kept in a code section), not a
+# function: references to it are never sent through thunks
+DATA_OPS = {"RMB", "FCB", "FDB", "FCC", "FCN", "FQB", "ZMB", "ZMD", "EQU", "EXPORT", "IMPORT"}
 FUNC_RE = re.compile(r"^\* FUNCTION (\w+)\(\): defined at")
 STATIC_RE = re.compile(r"^\.static\.function\.(\w+)\s+EQU")
 SECTION_RE = re.compile(r"^\s+SECTION\s+(\w+)", re.I)
@@ -118,7 +121,9 @@ class Unit:
                     section = m.group(1).lower()
                     continue
                 m = LABEL_RE.match(line)
-                if m and section in ("code", "code_lo") and m.group(1) in self.exports:
+                words = line.split()
+                is_data = len(words) > 1 and words[1].upper() in DATA_OPS
+                if m and section in ("code", "code_lo") and m.group(1) in self.exports and not is_data:
                     self.functions.add(m.group(1))
 
     def static_alias(self, name):
