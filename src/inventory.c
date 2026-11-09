@@ -85,8 +85,12 @@ void inv_add_object(uint8_t local_object_id)
 
 void inv_copy_object_data(uint8_t target_pos, struct object_code __huge *object)
 {
+#ifndef _CMOC_VERSION_
+  // (on the CoCo the object is read through the data window, so it stays
+  // mapped; the copy goes to the engine's own memory, which is always there)
   SAVE_DS_AUTO_RESTORE
   UNMAP_DS
+#endif
 
   uint16_t size = OBJ_SIZE(object);
 
