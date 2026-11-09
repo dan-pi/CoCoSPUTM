@@ -87,6 +87,8 @@ static uint8_t  shown_w[2][MAX_DRAWN];
 static uint8_t  shown_h[2][MAX_DRAWN];
 static uint8_t  needs_full[2];
 static uint8_t  comp_changed;          /* the composite was rebuilt */
+/* Flashlight (Zak's dark rooms): only a window around the cursor shows. */
+static uint8_t  fl_on, fl_x, fl_y, fl_w, fl_h;
 static uint8_t  view_left;             /* first visible room strip */
 
 static uint16_t obj_src[MAX_OBJ];
@@ -416,7 +418,9 @@ void gfx_draw_bg(uint8_t lights)
 {
   uint8_t left = (uint8_t)(camera_x - 20);
   view_left = left;
-  if (lights && room_strip_count) {
+  /* With the flashlight (lights 12) the composite keeps the lit room: the
+   * window shows it and the rest of the play area is cleared on screen. */
+  if ((lights || vm_state.variables_lo[VAR_CURRENT_LIGHTS] == 12) && room_strip_count) {
     room_copy_strips(BLK_ROOM_BITMAP, left, COMP, 0, VIEW_STRIPS);
   }
   else {
@@ -499,7 +503,13 @@ void gfx_update_main_screen(void)
     needs_full[0] = needs_full[1] = 1;
     comp_changed = 0;
   }
-  if (needs_full[b]) {
+  if (fl_on) {                          /* darkness, then the lit window */
+    screen_clear(0, ROOM_ROWS, scr);
+    comp_restore(fl_x, fl_w, fl_y, fl_h, scr);
+    needs_full[0] = needs_full[1] = 1;  /* (the next normal update redraws all) */
+    shown_n[b] = 0;
+  }
+  else if (needs_full[b]) {
     room_block = COMP;
     room_blit(0, scr, ROOM_SCREEN_ROW, 0);
     room_block = BLK_ROOM_BITMAP;
@@ -527,8 +537,7 @@ void gfx_update_main_screen(void)
   front = b;
 }
 
-/* ---- not yet: palettes and fades (M7), flashlight (M7), actors (M6),
- *      cursor (M7), help screen ------------------------------------------ */
+/* ---- palettes, flashlight, actors -------------------------------------- */
 
 void gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 {
@@ -541,7 +550,26 @@ void fwd_gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 }
 void gfx2_fade_in(void) {}
 void gfx2_fade_out(void) {}
-void gfx2_update_flashlight(void) {}
+void gfx2_update_flashlight(void)
+{
+  /* MEGASPUTM's window: flashlight_width characters by flashlight_height
+   * x 8 rows, centred on the cursor and kept inside the play area. */
+  uint8_t w = vm_state.flashlight_width, h = (uint8_t)(vm_state.flashlight_height * 8);
+  int16_t x = (int16_t)(input_cursor_x >> 3) - (w >> 1);
+  int16_t y = (int16_t)input_cursor_y - ROOM_SCREEN_ROW - (h >> 1);
+  if (x < 0) x = 0;
+  if (x > VIEW_STRIPS - w) x = VIEW_STRIPS - w;
+  if (y < 0) y = 0;
+  if (y > ROOM_ROWS - h) y = ROOM_ROWS - h;
+  if (!fl_on || x != fl_x || y != fl_y || w != fl_w || h != fl_h) {
+    fl_on = 1;
+    fl_x = (uint8_t)x;
+    fl_y = (uint8_t)y;
+    fl_w = w;
+    fl_h = h;
+    gfx_update_main_screen();
+  }
+}
 void gfx_reset_actor_palette(uint8_t palette_idx)
 {
   uint8_t i;
@@ -568,8 +596,15 @@ void gfx_set_remap(const uint8_t *src)
 {
   memcpy(actor_remap, src, sizeof actor_remap);
 }
-void gfx_enable_flashlight(void) {}
-void gfx_disable_flashlight(void) {}
+void gfx_enable_flashlight(void)
+{
+  fl_on = 1;
+}
+void gfx_disable_flashlight(void)
+{
+  fl_on = 0;
+  comp_changed = 1;
+}
 void gfx_flashlight_irq_update(uint8_t enable) { (void)enable; }
 
 #ifdef GAME_MM
@@ -640,7 +675,7 @@ void irq_wait_vsync(void);
 uint8_t gfx_wait_for_jiffy_timer(void) { return irq_wait_for_jiffy_timer(); }
 void gfx_wait_vsync(void) { irq_wait_vsync(); }
 void gfx_fade_out(void) {}
-void gfx_update_flashlight(void) {}
+void gfx_update_flashlight(void) { gfx2_update_flashlight(); }
 void gfx_get_palette(uint8_t palette, uint8_t col_idx, uint8_t *r, uint8_t *g, uint8_t *b)
 {
   (void)palette; (void)col_idx;
