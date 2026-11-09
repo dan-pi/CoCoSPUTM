@@ -23,8 +23,9 @@
  *     actor_remap[p][c] (colour 1 is black by default, palette 15 is the
  *     dark-room palette).
  *
- * Not yet (later milestones): the cursor, flashlight and palette fades
- * (M7), double buffering (M8).
+ *   - The cursor (M7) is drawn in software on the screen being shown, from
+ *     the main loop (gfx_cursor_refresh, called while the engine waits for
+ *     the next frame); everything that draws on that screen hides it first.
  *
  * A "huge pointer" from the engine is an offset into the resource heap
  * (see memory.h), turned into a block and an offset here.
@@ -44,6 +45,8 @@
 #include "map.h"
 #include "actorgfx.h"
 #include "gime.h"
+#include "cursor.h"
+#include "input.h"
 
 #define SCR_A       BLK_SCREEN_A
 #define SCR_B       BLK_SCREEN_B
@@ -95,11 +98,50 @@ static uint8_t  text_chr[KEPT_ROWS][TEXT_COLS];
 static uint8_t  text_col[KEPT_ROWS][TEXT_COLS];
 static char     cell[TEXT_COLS + 1];
 
+/* ---- cursor ------------------------------------------------------------ */
+
+static uint8_t  cur_shown;
+static uint16_t cur_x;
+static uint8_t  cur_y, cur_colour;
+static uint8_t  cur_ready;
+
+void gfx_cursor_hide(void)
+{
+  if (cur_shown) {
+    cursor_erase();
+    cur_shown = 0;
+  }
+}
+
+void gfx_cursor_refresh(void)
+{
+  uint8_t colour;
+  if (!cur_ready) {
+    cursor_init();
+    cur_ready = 1;
+  }
+  if (!(ui_state & UI_FLAGS_ENABLE_CURSOR)) {
+    gfx_cursor_hide();
+    return;
+  }
+  colour = cursor_cycle_colour();
+  if (cur_shown && cur_x == input_cursor_x && cur_y == input_cursor_y && cur_colour == colour) {
+    return;
+  }
+  gfx_cursor_hide();
+  cur_x = input_cursor_x;
+  cur_y = input_cursor_y;
+  cur_colour = colour;
+  cursor_draw(front ? SCR_B : SCR_A, cur_x, cur_y, colour);
+  cur_shown = 1;
+}
+
 /* ---- text ----------------------------------------------------------- */
 
 static void clear_rows(uint8_t first, uint8_t count)
 {
   uint8_t r, c;
+  gfx_cursor_hide();
   video_fill_rect(SCR_A, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
   video_fill_rect(SCR_B, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
   for (r = first; r < first + count; ++r) {
@@ -116,6 +158,7 @@ static void clear_rows(uint8_t first, uint8_t count)
 static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
 {
   uint8_t ky = KEPT(y);
+  gfx_cursor_hide();
   while (n) {
     uint8_t colour = text_col[ky][x];
     uint8_t k = 0;
@@ -242,6 +285,7 @@ void gfx_start(void)
     mmu_fill_block(SCR_A + i, 0x00);
     mmu_fill_block(SCR_B + i, 0x00);
   }
+  cur_shown = 0;
   video_init(SCR_A);
   front = 0;
   clear_rows(0, TEXT_ROWS);
@@ -386,6 +430,7 @@ static uint8_t clip_rect(int16_t x, int16_t y, uint8_t w, uint8_t h,
 static void show_screen(uint8_t screen_block)
 {
   uint16_t addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
+  gfx_cursor_hide();                  /* it is on the screen going away */
   platform_wait_vsync();
   GIME_VOFF_HI = (uint8_t)(addr8 >> 8);
   GIME_VOFF_LO = (uint8_t)addr8;
@@ -513,7 +558,11 @@ void gfx_reset_actor_drawing(void)
   canvas_next = 0;
 }
 
-void gfx_update_cursor(uint8_t snail_override) { (void)snail_override; }
+void gfx_update_cursor(uint8_t snail_override)
+{
+  (void)snail_override;
+  gfx_cursor_refresh();
+}
 void gfx_helpscreen(void) {}
 
 #ifdef GAME_MM

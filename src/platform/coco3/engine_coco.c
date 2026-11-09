@@ -50,11 +50,22 @@ static void frame_hook(void)
   }
 }
 
+void gfx_cursor_refresh(void);
+void gfx_cursor_hide(void);
+
+/* The main loop waits here for each frame; the cursor is kept up to date
+ * meanwhile (it is drawn in software, from here rather than from the IRQ). */
 uint8_t irq_wait_for_jiffy_timer(void)
 {
   static uint8_t last = 0;
   uint8_t elapsed;
+  uint8_t seen = frame_counter;
+  gfx_cursor_refresh();
   while (last == frame_counter) {
+    if (seen != frame_counter) {
+      seen = frame_counter;
+      gfx_cursor_refresh();
+    }
   }
   elapsed = frame_counter - last;
   last = frame_counter;
@@ -92,6 +103,7 @@ void fatal_error_int(uint8_t err)
   msg[7] = (char)('0' + err / 10 % 10);
   msg[8] = (char)('0' + err % 10);
   asm { orcc #$50 }
+  gfx_cursor_hide();
   video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 4);   /* both screens: either may be shown */
   video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 4);
   text_draw(BLK_SCREEN_A, 0, 0, msg, 15, 4);
@@ -207,6 +219,7 @@ static uint8_t ask_for_disk(uint8_t disk)
 {
   char msg[] = "Insert disk 0 and press ENTER";
   msg[12] = (char)('0' + disk);
+  gfx_cursor_hide();
   video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
   video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
   text_draw(BLK_SCREEN_A, 0, 0, msg, 14, 0);
