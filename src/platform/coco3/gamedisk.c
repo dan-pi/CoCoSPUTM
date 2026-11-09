@@ -17,6 +17,7 @@
 #define SECTORS      18
 #define TRACKS       40
 #define FORMAT       2
+#define DIR_TRACK    17
 #define ENTRY_SIZE   8
 #define SCRATCH_SLOT 4
 #define SCRATCH_WIN  ((uint8_t *)0x8000)
@@ -35,8 +36,8 @@ static uint8_t dir_block;
 static uint8_t raw_start;
 
 /* Where raw sector `index` is: the boot disk's raw area is all of side 1,
- * then side 0 from raw_start; a data disk's is every track, side 0 then
- * side 1. */
+ * then side 0 from raw_start, skipping track 17 (Disk BASIC's directory); a
+ * data disk's is every track, side 0 then side 1. */
 static void raw_place(uint8_t boot, uint16_t index, uint8_t *track, uint8_t *side, uint8_t *sector)
 {
   uint8_t t = (uint8_t)(index / SECTORS);
@@ -48,6 +49,9 @@ static void raw_place(uint8_t boot, uint16_t index, uint8_t *track, uint8_t *sid
     }
     else {
       *track = (uint8_t)(raw_start + t - TRACKS);
+      if (raw_start <= DIR_TRACK && *track >= DIR_TRACK) {
+        ++*track;
+      }
       *side = 0;
     }
   }
