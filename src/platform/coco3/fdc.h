@@ -28,6 +28,12 @@ uint8_t fdc_read_run(uint8_t track, uint8_t side, uint8_t sector, uint8_t count,
 
 void fdc_motor_off(void);
 
+extern uint8_t fdc_last;      /* the controller status after the last command */
+
+/* Write one 256-byte sector from physical memory block:offset. 0 = ok,
+ * else the controller status ($40 = write-protected). */
+uint8_t fdc_write(uint8_t track, uint8_t side, uint8_t sector, uint8_t block, uint16_t offset);
+
 /* Sum of the first `length` bytes (up to 8192) of a block, modulo 65536. */
 uint16_t mem_sum(uint8_t block, uint16_t offset, uint16_t length);
 

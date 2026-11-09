@@ -37,6 +37,7 @@
  */
 
 #include "gfx.h"
+#include <string.h>
 #include "vm.h"
 #include "resource.h"
 #include "platform.h"
@@ -174,11 +175,49 @@ static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
   }
 }
 
+/* ---- text in the play area ----------------------------------------------
+ * Verbs can sit in the play area (the save screen's "Game A".."Game J").
+ * They are kept here and drawn over the play area after every redraw. */
+#define OV_MAX  12
+#define OV_LEN  20
+static uint8_t ov_n;
+static uint8_t ov_x[OV_MAX], ov_y[OV_MAX], ov_col[OV_MAX];
+static char    ov_text[OV_MAX][OV_LEN + 1];
+
+static void overlay_draw(uint8_t scr, uint8_t i)
+{
+  text_draw(scr, ov_x[i], ov_y[i], ov_text[i], ov_col[i], 0);
+}
+
+static void overlay_put(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t colour)
+{
+  uint8_t i, k;
+  for (i = 0; i < ov_n && !(ov_x[i] == x && ov_y[i] == y); ++i) {
+  }
+  if (i == OV_MAX) {
+    return;
+  }
+  if (i == ov_n) {
+    ++ov_n;
+  }
+  for (k = 0; k < n && k < OV_LEN; ++k) {
+    ov_text[i][k] = s[k];
+  }
+  ov_text[i][k] = 0;
+  ov_x[i] = x;
+  ov_y[i] = y;
+  ov_col[i] = colour;
+  gfx_cursor_hide();
+  overlay_draw(SCR_A, i);
+  overlay_draw(SCR_B, i);
+}
+
 static void put_text(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t colour)
 {
   uint8_t i, start = x;
   if (y >= 2 && y < 18) {
-    return;                             /* not a text row */
+    overlay_put(x, y, s, n, colour);    /* in the play area */
+    return;
   }
   for (i = 0; i < n && x < TEXT_COLS; ++i, ++x) {
     text_chr[KEPT(y)][x] = (uint8_t)s[i];
@@ -241,7 +280,18 @@ void gfx_change_interface_text_style(uint8_t x, uint8_t y, uint8_t size, TEXT_CO
 {
   uint8_t i;
   uint8_t colour = TEXT_COLOUR;
-  if (y >= TEXT_ROWS || (y >= 2 && y < 18)) {
+  if (y >= TEXT_ROWS) {
+    return;
+  }
+  if (y >= 2 && y < 18) {
+    for (i = 0; i < ov_n; ++i) {
+      if (ov_x[i] == x && ov_y[i] == y) {
+        ov_col[i] = colour;
+        gfx_cursor_hide();
+        overlay_draw(SCR_A, i);
+        overlay_draw(SCR_B, i);
+      }
+    }
     return;
   }
   for (i = 0; i < size && x + i < TEXT_COLS; ++i) {
@@ -258,6 +308,10 @@ void gfx_clear_sentence(void)
 void gfx_clear_verbs(void)
 {
   clear_rows(19, 3);
+  if (ov_n) {                           /* verbs in the play area go too */
+    ov_n = 0;
+    comp_changed = 1;
+  }
 }
 
 void gfx_clear_inventory(void)
@@ -466,6 +520,9 @@ void gfx_update_main_screen(void)
     shown_h[b][i] = act_h[i];
   }
   shown_n[b] = act_n;
+  for (i = 0; i < ov_n; ++i) {
+    overlay_draw(scr, i);
+  }
   show_screen(scr);
   front = b;
 }
@@ -500,6 +557,17 @@ void gfx_reset_palettes(void)
   }
 }
 void gfx_reset_room_palette(void) {}
+
+/* Saved games keep the actor palettes (the remap tables; 256 of the 768
+ * bytes MEGASPUTM saves for its palette registers). */
+void gfx_get_remap(uint8_t *dst)
+{
+  memcpy(dst, actor_remap, sizeof actor_remap);
+}
+void gfx_set_remap(const uint8_t *src)
+{
+  memcpy(actor_remap, src, sizeof actor_remap);
+}
 void gfx_enable_flashlight(void) {}
 void gfx_disable_flashlight(void) {}
 void gfx_flashlight_irq_update(uint8_t enable) { (void)enable; }

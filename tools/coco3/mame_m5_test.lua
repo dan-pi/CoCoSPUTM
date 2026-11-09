@@ -27,6 +27,14 @@ local clicks = {}
 for f, x, y in string.gmatch(os.getenv("CLICKS") or "", "(%d+):(%d+):(%d+)") do
   table.insert(clicks, {tonumber(f), tonumber(x), tonumber(y)})
 end
+-- KEYS="F:PORT:FIELD,..." presses a key F frames after the engine started,
+-- e.g. 30000:row4:5  % (F5 on the CoCo: the save screen); SAVEDISK is the
+-- image to insert when the engine asks for the save disk.
+local keys = {}
+for f, port, field in string.gmatch(os.getenv("KEYS") or "", "(%d+):(%w+):([^,]+)") do
+  table.insert(keys, {tonumber(f), port, field})
+end
+local savedisk = os.getenv("SAVEDISK")
 local a_curx = tonumber(os.getenv("CURX") or "0", 16)
 local a_cury = tonumber(os.getenv("CURY") or "0", 16)
 local snaps = os.getenv("SNAPS") ~= nil
@@ -71,8 +79,18 @@ emu.register_frame_done(function()
     end
     if snaps and t == 90 then manager.machine.video:snapshot() end
   end
+  for _, k in ipairs(keys) do
+    local t = n - started - k[1]
+    local fld = ports[":" .. k[2]].fields[k[3]]
+    if t == 0 then fld:set_value(1) end
+    if t == 6 then fld:clear_value() end
+    if snaps and t == 120 then manager.machine.video:snapshot() end
+  end
   local want = mem:read_u8(a_wanted)
-  if want ~= 0 and want <= #disks and want ~= swapped and ef == 0 then
+  if want == 255 and savedisk and swapped ~= 255 and ef == 0 then
+    print(string.format("frame %d: save disk wanted", n))
+    drive:load(savedisk); swapped = 255; press()
+  elseif want ~= 0 and want <= #disks and want ~= swapped and ef == 0 then
     print(string.format("frame %d: disk %d wanted", n, want))
     drive:load(disks[want]); swapped = want; press()
   elseif want ~= 0 and want == swapped and ef == 0 and n % 120 == 0 then

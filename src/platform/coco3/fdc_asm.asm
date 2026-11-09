@@ -71,6 +71,10 @@ STEP_RATE       EQU     3               ; 30 ms: safe for old 5.25-inch drives
 CMD_RESTORE     EQU     $00+STEP_RATE
 CMD_SEEK        EQU     $10+STEP_RATE
 CMD_READ        EQU     $80
+CMD_WRITE       EQU     $A0
+WPRECOMP        EQU     $10             ; DSKREG: write precompensation
+PRECOMP_TRACK   EQU     22              ; from here inwards (as Disk BASIC)
+WERR_MASK       EQU     $5C             ; write protect, not found, CRC, lost
 ERR_MASK        EQU     $1C             ; record not found, CRC, lost data
 RETRIES         EQU     5
 
@@ -82,6 +86,7 @@ _fdc_init               EXPORT
 _fdc_read               EXPORT
 _fdc_read_run           EXPORT
 _fdc_motor_off          EXPORT
+_fdc_write              EXPORT
 _mem_sum                EXPORT
 _fdc_status             EXPORT
 _fdc_last               EXPORT
@@ -92,8 +97,11 @@ fdc_nmi
         BNE     nmi_xfer
         RTI                             ; not ours to handle (seek, restore)
 nmi_xfer
+        LDA     in_xfer                 ; 1 a read, 2 a write
         CLR     in_xfer
         LDS     nmi_sp                  ; drop the stacked state
+        CMPA    #2
+        LBEQ    wr_done
         JMP     xfer_done
 
 ; ---- fdc_init ----------------------------------------------------------------
@@ -287,6 +295,89 @@ read_out
         LDMD    #1                      ; back to native mode
 cpu9_10
         LDB     status
+        CLRA
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- fdc_write(track, side, sector, block, offset) -------------------------
+; One sector from physical memory, the same way round as a read: halt
+; enabled, a tight LDA ,X+ / STA $FF4B loop paced by the controller, the
+; NMI at the end of the command. Write precompensation from track 22.
+; Returns 0, or the controller status ($40: the disk is write-protected).
+; Stack after PSHS Y,U and PSHS CC: 0 CC, 1-4 Y,U, 5-6 return, 8 track,
+; 10 side, 12 sector, 14 block, 15-16 offset.
+_fdc_write
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        TST     _cpu_is_6309
+        BEQ     wr_m
+        LDMD    #0                      ; 6809 timing for the transfer
+wr_m    LBSR    motor_up
+        LDA     8,S                     ; seek
+        CMPA    cur_track
+        BEQ     wr_on
+        STA     FDC_DAT
+        STA     cur_track
+        LDA     #CMD_SEEK
+        LBSR    command
+wr_on   LDA     #BASE
+        TST     10,S
+        BEQ     wr_s0
+        ORA     #SIDE1
+wr_s0   LDB     8,S
+        CMPB    #PRECOMP_TRACK
+        BLO     wr_np
+        ORA     #WPRECOMP
+wr_np   STA     dsk_val
+        STA     DSKREG
+        LDA     MMU_SLOT4
+        ANDA    #$3F
+        STA     saved4
+        LDA     14,S
+        STA     MMU_SLOT4
+        LDD     15,S
+        ANDA    #$1F
+        ADDD    #WIN
+        STD     dest
+        LDA     12,S
+        STA     FDC_SEC
+        CLR     status
+        LDA     #RETRIES
+        STA     tries
+wr_try  LDA     #CMD_WRITE
+        STA     FDC_CMD
+        LBSR    settle
+        STS     nmi_sp
+        LDA     #2
+        STA     in_xfer
+        LDA     dsk_val
+        ORA     #HALT
+        STA     DSKREG
+        LDX     dest
+wr_xfer LDA     ,X+                     ; halted until the controller wants it
+        STA     FDC_DAT
+        BRA     wr_xfer
+wr_done
+        LDA     dsk_val                 ; halt off
+        STA     DSKREG
+        LDA     FDC_CMD
+        STA     _fdc_last
+        ANDA    #WERR_MASK
+        BEQ     wr_ok
+        STA     status
+        BITA    #$40                    ; write-protected: no point retrying
+        BNE     wr_out
+        DEC     tries
+        BNE     wr_try
+        BRA     wr_out
+wr_ok   CLR     status
+wr_out  LDA     saved4
+        STA     MMU_SLOT4
+        TST     _cpu_is_6309
+        BEQ     wr_m2
+        LDMD    #1
+wr_m2   LDB     status
         CLRA
         PULS    CC
         PULS    Y,U,PC
