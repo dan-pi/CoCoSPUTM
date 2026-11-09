@@ -2259,7 +2259,7 @@ static void reset_game_state(void)
   }
   memset(&vm_state.verbs.name, 0, sizeof(vm_state.verbs.name));
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    free(vm_state.inv_objects[i]);
+    INV_FREE(vm_state.inv_objects[i]);
   }
   memset(&vm_state.inv_objects, 0, sizeof(vm_state.inv_objects));
   res_deactivate_and_unlock_all();

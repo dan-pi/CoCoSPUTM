@@ -7,7 +7,9 @@
  * are hooked up to the engine.
  *
  * This file is fixed code: the vsync hook runs from the interrupt, which
- * must never find a banked function behind a pointer.
+ * must never find a banked function behind a pointer. Everything that need
+ * not be fixed is in engine_bank.c (the fixed block is the tightest part
+ * of the memory map).
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -95,23 +97,6 @@ void __enable_interrupts(void)
   asm { andcc #$AF }
 }
 
-void fatal_error_int(uint8_t err)
-{
-  char msg[] = "Error 000";
-  engine_error = err;
-  msg[6] = (char)('0' + err / 100);
-  msg[7] = (char)('0' + err / 10 % 10);
-  msg[8] = (char)('0' + err % 10);
-  asm { orcc #$50 }
-  gfx_cursor_hide();
-  video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 4);   /* both screens: either may be shown */
-  video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 4);
-  text_draw(BLK_SCREEN_A, 0, 0, msg, 15, 4);
-  text_draw(BLK_SCREEN_B, 0, 0, msg, 15, 4);
-  for (;;) {
-  }
-}
-
 uint8_t util_random(void)
 {
   static uint16_t lfsr = 0xACE1;
@@ -124,67 +109,6 @@ uint8_t util_random(void)
     }
   }
   return (uint8_t)(lfsr ^ frame_counter);
-}
-
-void __far *memcpy_chipram(void __far *dest, const void __far *src, size_t n)
-{
-  return memcpy(dest, src, n);
-}
-
-void __far *memcpy_far(void __far *dest, const void __far *src, size_t n)
-{
-  return memcpy(dest, src, n);
-}
-
-/* A small first-fit allocator for the engine's few dynamic strings (verb
- * names, object names). Blocks carry a 2-byte size; bit 15 marks a free one. */
-#define ARENA_SIZE 1536
-static uint8_t arena[ARENA_SIZE];
-static uint8_t arena_ready;
-
-void *malloc(size_t n)
-{
-  uint16_t at = 0;
-  n = (n + 1) & ~1u;
-  if (!arena_ready) {
-    *(uint16_t *)arena = 0x8000 | (ARENA_SIZE - 2);
-    arena_ready = 1;
-  }
-  while (at < ARENA_SIZE) {
-    uint16_t hdr = *(uint16_t *)(arena + at);
-    uint16_t size = hdr & 0x7FFF;
-    if ((hdr & 0x8000) && size >= n) {
-      if (size >= n + 4) {             /* split */
-        *(uint16_t *)(arena + at + 2 + n) = 0x8000 | (size - n - 2);
-        size = (uint16_t)n;
-      }
-      *(uint16_t *)(arena + at) = size;
-      return (void *)(arena + at + 2);
-    }
-    at += 2 + size;
-  }
-  return 0;
-}
-
-void free(void *p)
-{
-  uint16_t at, hdr, next;
-  if (!p) {
-    return;
-  }
-  at = (uint16_t)((uint8_t *)p - arena) - 2;
-  *(uint16_t *)(arena + at) |= 0x8000;
-  /* merge free neighbours, front to back */
-  at = 0;
-  while (at < ARENA_SIZE) {
-    hdr = *(uint16_t *)(arena + at);
-    next = at + 2 + (hdr & 0x7FFF);
-    if ((hdr & 0x8000) && next < ARENA_SIZE && (*(uint16_t *)(arena + next) & 0x8000)) {
-      *(uint16_t *)(arena + at) = 0x8000 | ((hdr & 0x7FFF) + 2 + (*(uint16_t *)(arena + next) & 0x7FFF));
-      continue;
-    }
-    at = next;
-  }
 }
 
 /* ---- sound: not yet connected to the engine ----------------------------- */
@@ -215,24 +139,7 @@ void c64_mute_sounds(uint8_t mute) { (void)mute; }
 
 /* ---- start-up ---------------------------------------------------------- */
 
-static uint8_t ask_for_disk(uint8_t disk)
-{
-  char msg[] = "Insert disk 0 and press ENTER";
-  msg[12] = (char)('0' + disk);
-  gfx_cursor_hide();
-  video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
-  video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
-  text_draw(BLK_SCREEN_A, 0, 0, msg, 14, 0);
-  text_draw(BLK_SCREEN_B, 0, 0, msg, 14, 0);
-  input_key_pressed = 0;
-  while (input_key_pressed != 13) {
-    irq_wait_vsync();
-  }
-  input_key_pressed = 0;
-  video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
-  video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
-  return 1;
-}
+void engine_start(void);
 
 int main(void)
 {
@@ -245,19 +152,6 @@ int main(void)
   input_init();
   platform_frame_hook = frame_hook;
   platform_start_timer();
-  gamedisk_swap_hook = ask_for_disk;
-  engine_stage = 3;
-
-  res_init();
-  engine_stage = 4;
-  inv_init();
-  engine_stage = 5;
-  script_init();
-  engine_stage = 6;
-  actor_init();
-  engine_stage = 7;
-  vm_init();
-  engine_stage = 8;
-  vm_mainloop();
+  engine_start();                 /* the rest is banked: engine_bank.c */
   return 0;
 }
