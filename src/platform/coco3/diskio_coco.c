@@ -12,10 +12,11 @@
  * length, big-endian) and the saved stream. The engine names a slot by the
  * last character of the file name ("ZAK.SAV.3" is slot 3).
  *
- * Writing: the engine only names the file when it closes it, so the stream
- * is gathered in the free blocks BLK_FREE_FIRST... (24K) and written out
- * then. Reading goes sector by sector through a buffer in the engine's
- * always-mapped data block. Whatever the caller has mapped stays mapped.
+ * Writing goes straight to the slot (vm.c tells diskio_save_slot first),
+ * sector by sector through a buffer in the engine's always-mapped data
+ * block: the old header is cleared first and the new one written last, so
+ * a slot is only valid once all of it is there. Reading goes the same way.
+ * Whatever the caller has mapped stays mapped.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -44,7 +45,6 @@ void engine_prompt(const char *msg);
 #define SLOT_SECTORS    96
 #define SAVE_SLOTS      14                /* (1440 - 1) / 96 */
 #define SAVE_MAX        ((SLOT_SECTORS - 1) * 256u)
-#define STAGE_BYTES     ((uint16_t)BLK_FREE_COUNT * 0x2000u)
 #define DATA_BLOCK_ADDR 0xE000u
 
 static uint16_t pending_entry;
@@ -106,10 +106,113 @@ uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
   return e.length;
 }
 
+/* ---- resource cache ----------------------------------------------------
+ * MEGASPUTM keeps the whole game in the MEGA65's attic RAM, so a resource
+ * dropped from the 64K heap comes back without a disk read. Here a copy of
+ * every resource read from disk goes into a ring of 256-byte pages in the
+ * blocks nothing else uses (memmap.h, BLK_CACHE_*); a resource asked for
+ * again is copied from there. The oldest entries make way for new ones. */
+
+static const uint8_t cache_blocks[] = {
+  BLK_CACHE_FIRST + 0, BLK_CACHE_FIRST + 1, BLK_CACHE_FIRST + 2, BLK_CACHE_FIRST + 3,
+  BLK_CACHE_FIRST + 4, BLK_CACHE_FIRST + 5, BLK_CACHE_FIRST + 6, BLK_CACHE_FIRST + 7,
+  BLK_CACHE_FIRST + 8, BLK_CACHE_FIRST + 9, BLK_CACHE_FIRST + 10, BLK_CACHE_FIRST + 11,
+  BLK_CACHE_FIRST + 12,
+  BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2
+};
+#define CACHE_PAGES  ((uint16_t)sizeof cache_blocks * 32)
+#define CACHE_SLOTS  48
+
+static uint16_t c_entry[CACHE_SLOTS];      /* directory entry + 1, 0 = free */
+static uint16_t c_page[CACHE_SLOTS];
+static uint8_t  c_pages[CACHE_SLOTS];
+static uint8_t  c_next_slot;
+static uint16_t c_head;                    /* next free page of the ring */
+uint16_t diskio_cache_hits, diskio_cache_misses;
+
+/* Copy `length` bytes between page-aligned places, 256 bytes at a time:
+ * the source in slot 4, the destination in slot 5. */
+static void copy_pages(uint8_t from_cache, uint16_t cpage, uint8_t heap_blk, uint16_t heap_off,
+                       uint16_t length)
+{
+  uint8_t saved[MAP_DS_SAVE_SIZE];
+  map_save_ds(saved);
+  while (length) {
+    uint16_t n = length > 256 ? 256 : length;
+    uint8_t cblk = cache_blocks[cpage >> 5];
+    uint16_t coff = (cpage & 31) << 8;
+    if (from_cache) {
+      mmu_map(SLOT_DATA0, cblk);
+      mmu_map(SLOT_DATA1, heap_blk);
+      memcpy((uint8_t *)0xA000 + heap_off, (uint8_t *)0x8000 + coff, n);
+    }
+    else {
+      mmu_map(SLOT_DATA0, heap_blk);
+      mmu_map(SLOT_DATA1, cblk);
+      memcpy((uint8_t *)0xA000 + coff, (uint8_t *)0x8000 + heap_off, n);
+    }
+    length -= n;
+    ++cpage;
+    heap_off += 256;
+    if (heap_off >= 0x2000) {
+      heap_off = 0;
+      ++heap_blk;
+    }
+  }
+  map_restore_ds(saved);
+}
+
+static uint8_t cache_find(uint16_t entry)
+{
+  uint8_t i;
+  for (i = 0; i < CACHE_SLOTS; ++i) {
+    if (c_entry[i] == entry + 1) {
+      return i;
+    }
+  }
+  return 0xFF;
+}
+
+static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint16_t length)
+{
+  uint16_t pages = (length + 255) >> 8;
+  uint16_t end;
+  uint8_t i;
+  if (pages > 255 || pages > CACHE_PAGES) {
+    return;
+  }
+  if (c_head + pages > CACHE_PAGES) {
+    c_head = 0;                            /* wrap: a resource stays in one run */
+  }
+  end = c_head + pages;
+  for (i = 0; i < CACHE_SLOTS; ++i) {      /* make way */
+    if (c_entry[i] && c_page[i] < end && c_page[i] + c_pages[i] > c_head) {
+      c_entry[i] = 0;
+    }
+  }
+  i = c_next_slot;
+  c_next_slot = (uint8_t)((c_next_slot + 1) % CACHE_SLOTS);
+  c_entry[i] = entry + 1;
+  c_page[i] = c_head;
+  c_pages[i] = (uint8_t)pages;
+  copy_pages(0, c_head, heap_blk, heap_off, length);
+  c_head = end;
+}
+
 void diskio_continue_resource_loading_page(uint8_t page)
 {
-  uint8_t r = gamedisk_load(pending_entry, (uint8_t)(BLK_HEAP_FIRST + (page >> 5)),
-                            (uint16_t)(page & 0x1F) << 8);
+  uint8_t heap_blk = (uint8_t)(BLK_HEAP_FIRST + (page >> 5));
+  uint16_t heap_off = (uint16_t)(page & 0x1F) << 8;
+  uint8_t r, i = cache_find(pending_entry);
+  gamedisk_entry_t e;
+  if (i != 0xFF) {
+    gamedisk_entry(pending_entry, &e);
+    copy_pages(1, c_page[i], heap_blk, heap_off, e.length);
+    ++diskio_cache_hits;
+    return;
+  }
+  ++diskio_cache_misses;
+  r = gamedisk_load(pending_entry, heap_blk, heap_off);
   motor_ticks = 0;
   if (r == GAMEDISK_BAD_SUM) {
     fatal_error(ERR_SECTOR_DATA_CORRUPT);
@@ -117,6 +220,8 @@ void diskio_continue_resource_loading_page(uint8_t page)
   if (r != GAMEDISK_OK) {
     fatal_error(ERR_READ_TRACK_FAILED);
   }
+  gamedisk_entry(pending_entry, &e);
+  cache_put(pending_entry, heap_blk, heap_off, e.length);
 }
 
 void diskio_continue_resource_loading(uint8_t __huge *target_ptr)
@@ -142,6 +247,7 @@ static uint16_t s_pos;              /* bytes of the stream so far */
 static uint16_t s_len;              /* reading: its length */
 static uint8_t  s_slot;
 static uint8_t  s_error;
+uint8_t         diskio_save_slot;   /* set by vm_save_game before it writes */
 
 static uint16_t sbuf_offset(void)
 {
@@ -265,60 +371,58 @@ void diskio_close_for_reading(void)
   fdc_motor_off();
 }
 
-void diskio_open_for_writing(void)
+static void write_sbuf(uint16_t index)
 {
-  s_pos = 0;
-  s_error = 0;
+  if (!s_error && save_io(index, BLK_ENGINE_DATA, sbuf_offset(), 1)) {
+    s_error = 1;
+  }
 }
 
-/* Put sbuf's first n bytes into the stage at stream offset `pos`. */
-static void stage_put(uint16_t pos, uint16_t n)
+void diskio_open_for_writing(void)
 {
-  uint8_t saved[MAP_DS_SAVE_SIZE];
-  map_save_ds(saved);
-  mmu_map(SLOT_DATA0, (uint8_t)(BLK_FREE_FIRST + (pos >> 13)));
-  mmu_map(SLOT_DATA1, (uint8_t)(BLK_FREE_FIRST + (pos >> 13) + 1));
-  memcpy((uint8_t *)DATA_WINDOW_ADDR + (pos & 0x1FFF), sbuf, n);
-  map_restore_ds(saved);
+  need_save_disk();
+  s_slot = diskio_save_slot < SAVE_SLOTS ? diskio_save_slot : 0;
+  s_pos = 0;
+  s_error = 0;
+  memset(sbuf, 0, sizeof sbuf);            /* the slot is invalid until done */
+  write_sbuf(slot_base(s_slot));
 }
 
 void diskio_write(const uint8_t __huge *data, uint16_t size)
 {
   while (size) {
-    uint16_t n = size > sizeof sbuf ? sizeof sbuf : size;
-    if (s_pos + n > SAVE_MAX || s_pos + n > STAGE_BYTES) {
+    uint8_t at = (uint8_t)s_pos;
+    uint16_t n = 256 - at;
+    if (n > size) {
+      n = size;
+    }
+    if (s_pos + n > SAVE_MAX) {
       s_error = 1;                         /* too big for a slot */
       return;
     }
-    memcpy(sbuf, (const uint8_t *)data, n);   /* with the caller's mapping */
-    stage_put(s_pos, n);
+    memcpy(sbuf + at, (const uint8_t *)data, n);   /* with the caller's mapping */
     data += n;
     size -= n;
     s_pos += n;
+    if (((uint8_t)s_pos) == 0) {           /* a full sector */
+      write_sbuf(slot_base(s_slot) + (s_pos >> 8));
+    }
   }
 }
 
 void diskio_close_for_writing(const char *filename, uint8_t file_type)
 {
-  uint16_t base, i, sectors;
-  (void)file_type;
+  (void)filename; (void)file_type;
   need_save_disk();
-  base = slot_base(slot_of(filename));
-  sectors = (s_pos + 255) >> 8;
-  for (i = 0; i < sectors && !s_error; ++i) {
-    uint16_t off = i << 8;
-    if (save_io(base + 1 + i, (uint8_t)(BLK_FREE_FIRST + (off >> 13)), off & 0x1FFF, 1)) {
-      s_error = 1;
-    }
+  if ((uint8_t)s_pos) {                    /* the last, partial sector */
+    write_sbuf(slot_base(s_slot) + 1 + (s_pos >> 8));
   }
-  if (!s_error) {                          /* the header last: a slot is only */
-    memset(sbuf, 0, sizeof sbuf);          /* valid once its data is there   */
+  if (!s_error) {
+    memset(sbuf, 0, sizeof sbuf);
     sbuf[0] = 'S'; sbuf[1] = 'A'; sbuf[2] = 'V'; sbuf[3] = 'E';
     sbuf[4] = (uint8_t)(s_pos >> 8);
     sbuf[5] = (uint8_t)s_pos;
-    if (save_io(base, BLK_ENGINE_DATA, sbuf_offset(), 1)) {
-      s_error = 1;
-    }
+    write_sbuf(slot_base(s_slot));
   }
   fdc_motor_off();
   if (s_error) {

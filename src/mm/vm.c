@@ -133,6 +133,9 @@ static void stop_current_actor_talking(void);
 static void stop_all_dialog(void);
 static uint8_t wait_for_jiffy(void);
 #ifdef _CMOC_VERSION_
+extern uint8_t diskio_save_slot;
+#endif
+#ifdef _CMOC_VERSION_
 void gfx_get_remap(uint8_t *dst);
 void gfx_set_remap(const uint8_t *src);
 #endif
@@ -1184,6 +1187,9 @@ uint8_t vm_save_game(uint8_t slot)
 #endif
 
   savegame_file[7] = slot + 0x30;
+#ifdef _CMOC_VERSION_
+  diskio_save_slot = slot;       // the CoCo writes the slot as the stream comes
+#endif
   diskio_open_for_writing();
   diskio_write((uint8_t __huge *)savegame_magic, sizeof(savegame_magic));
   diskio_write((uint8_t __huge *)&version, 1);

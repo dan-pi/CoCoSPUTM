@@ -73,6 +73,7 @@ Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. I
 - Saved games go on a save disk of their own, `ZAKSAVE.DSK` / `MMSAVE.DSK`, made blank alongside the game disks and never overwritten: 14 slots. Press 5 (F5; the digit keys are the function keys) for the game's save screen; the engine asks for the save disk, then for the game disk again when it needs one. In MAME, Zak saves and loads a game this way and Maniac Mansion saves one.
 - Zak's flashlight shows a 48 x 32 window of the dark room around the cursor.
 - Inventory objects have a 16K heap of their own, as on the MEGA65.
+- Memory: Disk BASIC is gone once the loader hands over (the engine never returns to it), so all 512K is the engine's. The resource heap is 64K, the size MEGASPUTM's 8-bit page index allows; every resource read from disk is also copied into a 136K cache in the blocks nothing else uses ($28-$34, $37, $3C-$3E; `memmap.h`), so one the heap has dropped comes back without a disk read or a disk swap. Saves are written to their slot as the game produces them, header last. `CACHE=` in `tools/coco3/mame_m5_test.lua` logs hits and disk reads.
 
 Not yet: room palette changes and fades between rooms (no-ops for now), the help screen (the CoCo has no Help key), a check that every resource loads from every disk, and the full playthrough that ends M7.
 
