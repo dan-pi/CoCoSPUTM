@@ -485,6 +485,63 @@ static uint8_t clip_rect(int16_t x, int16_t y, uint8_t w, uint8_t h,
   return 1;
 }
 
+/* ---- fades -------------------------------------------------------------
+ * MEGASPUTM's fades close and open a box over the play area in 20 steps,
+ * one a frame: 8-pixel rows and 8-pixel columns, rows stopping at the
+ * middle 7 steps in. Fading out blanks each ring of the shown screen
+ * (its play area is in its first three blocks, mapped at slots 4-6);
+ * fading in copies each ring of the new room from the composite with
+ * comp_restore, and the update then flips to the full picture. */
+
+static uint8_t fade_pending;
+
+static void ring_clear(uint8_t r, uint8_t c)
+{
+  uint8_t y, y0 = (uint8_t)(r * 8), y1 = (uint8_t)((15 - r) * 8), w = (uint8_t)(160 - 8 * c);
+  uint8_t *p;
+  for (y = 0; y < 8; ++y) {
+    memset((uint8_t *)DATA_WINDOW_ADDR + (uint16_t)(ROOM_SCREEN_ROW + y0 + y) * 160 + c * 4, 0, w);
+    memset((uint8_t *)DATA_WINDOW_ADDR + (uint16_t)(ROOM_SCREEN_ROW + y1 + y) * 160 + c * 4, 0, w);
+  }
+  p = (uint8_t *)DATA_WINDOW_ADDR + (uint16_t)(ROOM_SCREEN_ROW + y0 + 8) * 160 + c * 4;
+  for (y = (uint8_t)(y0 + 8); y < y1; ++y, p += 160) {
+    *(uint32_t *)p = 0;
+    *(uint32_t *)(p + (uint8_t)(156 - 8 * c)) = 0;
+  }
+}
+
+/* in: 1 to open onto the composite, 0 to close to black. */
+static void fade(uint8_t in)
+{
+  uint8_t saved[MAP_DS_SAVE_SIZE];
+  uint8_t dst = front ? SCR_B : SCR_A;
+  uint8_t r, c, step;
+  gfx_cursor_hide();
+  map_save_ds(saved);
+  for (step = 0; step < 20; ++step) {
+    c = in ? (uint8_t)(19 - step) : step;
+    r = c < 7 ? c : 7;
+    if (in) {
+      uint8_t w = (uint8_t)(40 - 2 * c), y0 = (uint8_t)(r * 8), h = (uint8_t)(128 - 16 * r);
+      comp_restore(c, w, y0, 8, dst);
+      comp_restore(c, w, (uint8_t)(y0 + h - 8), 8, dst);
+      if (h > 16) {
+        comp_restore(c, 1, (uint8_t)(y0 + 8), (uint8_t)(h - 16), dst);
+        comp_restore((uint8_t)(39 - c), 1, (uint8_t)(y0 + 8), (uint8_t)(h - 16), dst);
+      }
+    }
+    else {
+      mmu_map(SLOT_DATA0, dst);
+      mmu_map(SLOT_DATA1, dst + 1);
+      mmu_map(SLOT_DATA2, dst + 2);
+      ring_clear(r, c);
+    }
+    platform_wait_vsync();
+  }
+  map_restore_ds(saved);
+  needs_full[0] = needs_full[1] = 1;
+}
+
 static void show_screen(uint8_t screen_block)
 {
   uint16_t addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
@@ -533,6 +590,10 @@ void gfx_update_main_screen(void)
   for (i = 0; i < ov_n; ++i) {
     overlay_draw(scr, i);
   }
+  if (fade_pending) {                   /* the iris opens on the new picture */
+    fade_pending = 0;
+    fade(1);
+  }
   show_screen(scr);
   front = b;
 }
@@ -541,15 +602,25 @@ void gfx_update_main_screen(void)
 
 void gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 {
-  /* palette 14 is the room's (not yet: its colours are the GIME's) */
+  if ((dst_palette & 15) == 14) {      /* the room's colours: the GIME's */
+    platform_room_colour(dst_idx, src_idx);
+    return;
+  }
   actor_remap[dst_palette & 15][dst_idx & 15] = src_idx & 15;
 }
 void fwd_gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 {
   gfx_copy_palette(dst_palette, src_idx, dst_idx);
 }
-void gfx2_fade_in(void) {}
-void gfx2_fade_out(void) {}
+void gfx2_fade_in(void)
+{
+  fade_pending = 1;                    /* done by the next update */
+}
+void gfx2_fade_out(void)
+{
+  fade_pending = 0;
+  fade(0);
+}
 void gfx2_update_flashlight(void)
 {
   /* MEGASPUTM's window: flashlight_width characters by flashlight_height
@@ -584,7 +655,10 @@ void gfx_reset_palettes(void)
     gfx_reset_actor_palette(p);
   }
 }
-void gfx_reset_room_palette(void) {}
+void gfx_reset_room_palette(void)
+{
+  platform_reset_colours();
+}
 
 /* Saved games keep the actor palettes (the remap tables; 256 of the 768
  * bytes MEGASPUTM saves for its palette registers). */
@@ -674,15 +748,19 @@ uint8_t irq_wait_for_jiffy_timer(void);
 void irq_wait_vsync(void);
 uint8_t gfx_wait_for_jiffy_timer(void) { return irq_wait_for_jiffy_timer(); }
 void gfx_wait_vsync(void) { irq_wait_vsync(); }
-void gfx_fade_out(void) {}
+void gfx_fade_out(void) { gfx2_fade_out(); }
 void gfx_update_flashlight(void) { gfx2_update_flashlight(); }
+/* actor.c copies a default colour into an actor's palette through these:
+ * on the CoCo the "colour" passed along is the colour's index, and an
+ * actor palette is a remap table. */
 void gfx_get_palette(uint8_t palette, uint8_t col_idx, uint8_t *r, uint8_t *g, uint8_t *b)
 {
-  (void)palette; (void)col_idx;
-  *r = *g = *b = 0;
+  (void)palette;
+  *r = *g = *b = col_idx & 15;
 }
 void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uint8_t b)
 {
-  (void)palette; (void)col_idx; (void)r; (void)g; (void)b;
+  (void)g; (void)b;
+  actor_remap[palette & 15][col_idx & 15] = r;
 }
 #endif

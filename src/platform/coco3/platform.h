@@ -61,6 +61,9 @@ void mmu_fill_block(uint8_t block, uint8_t value);
 
 /* ---- Video ---------------------------------------------------------- */
 
+void platform_room_colour(uint8_t dst_idx, uint8_t src_idx);
+void platform_reset_colours(void);
+
 /* Set 320x200x16, load the room palette, show the screen starting at block. */
 void video_init(uint8_t screen_block);
 
