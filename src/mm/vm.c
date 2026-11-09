@@ -132,6 +132,10 @@ static void process_dialog(uint8_t jiffies_elapsed);
 static void stop_current_actor_talking(void);
 static void stop_all_dialog(void);
 static uint8_t wait_for_jiffy(void);
+#ifdef _CMOC_VERSION_
+void gfx_get_remap(uint8_t *dst);
+void gfx_set_remap(const uint8_t *src);
+#endif
 static void read_objects(void);
 static void redraw_screen(void);
 static void handle_input(void);
@@ -1173,7 +1177,11 @@ uint8_t vm_save_game(uint8_t slot)
   num_locked_resources = res_get_locked_resources(locked_resources, 255);
 
   uint8_t *pal_ptr = NEAR_U8_PTR(RES_MAPPED + 0x200);
+#ifdef _CMOC_VERSION_
+  gfx_get_remap(pal_ptr);        // the CoCo's actor palettes: remap tables
+#else
   memcpy(pal_ptr, (const void *)0xd100, 0x300);
+#endif
 
   savegame_file[7] = slot + 0x30;
   diskio_open_for_writing();
@@ -1197,10 +1205,19 @@ uint8_t vm_save_game(uint8_t slot)
 
   // write locked resources states
   diskio_write((uint8_t __huge *)&num_locked_resources, 1);
+#ifdef _CMOC_VERSION_
+  map_ds_resource(heap_slot);    // a huge pointer is a heap offset here
+  diskio_write((uint8_t __huge *)locked_resources, num_locked_resources * 2);
+#else
   diskio_write(res_get_huge_ptr(heap_slot), num_locked_resources * 2);
+#endif
 
   // write palettes
+#ifdef _CMOC_VERSION_
+  diskio_write((uint8_t __huge *)pal_ptr, 0x300);
+#else
   diskio_write(res_get_huge_ptr(heap_slot + 2), 0x300);
+#endif
 
   diskio_close_for_writing(savegame_file, FILE_TYPE_SEQ);
 
@@ -1266,7 +1283,11 @@ uint8_t vm_load_game(uint8_t slot)
     diskio_read(((uint8_t *)heap_obj_near) + 2, OBJ_SIZE(heap_obj_near) - 2);
     // This will overwrite the inventory pointer vm_state.inv_objects[i] as it will
     // allocate new memory for the object via malloc.
+#ifdef _CMOC_VERSION_
+    inv_copy_object_data(i, heap_obj_near);   // (the heap slot is mapped)
+#else
     inv_copy_object_data(i, heap_obj_huge);
+#endif
   }
 
   // read actors
@@ -1282,7 +1303,10 @@ uint8_t vm_load_game(uint8_t slot)
 
   diskio_close_for_reading();
 
-#ifndef _CMOC_VERSION_   /* MEGA65 palette registers; the CoCo's save games come with M7 */
+#ifdef _CMOC_VERSION_
+  map_ds_resource(heap_slot);
+  gfx_set_remap(pal_ptr);        // the CoCo's actor palettes: remap tables
+#else
   // restore palettes
   memcpy((void *)0xd100, pal_ptr, 0x300);
 
