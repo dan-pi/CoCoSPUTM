@@ -1,5 +1,5 @@
 ; SPUTM-CoCo 8x8 font, made by tools/coco3/mkfont.py; do not edit.
-; ASCII glyphs: font8x8 by Daniel Hepper, public domain.
+; ASCII glyphs: font8x8 by Daniel Hepper, public domain; special characters: MEGASPUTM's charset.c.
         SECTION rodata
 _font_data      EXPORT
 _font_data
@@ -94,10 +94,10 @@ _font_data
         FCB     $C6,$C6,$6C,$38,$38,$6C,$C6,$00   ; $58
         FCB     $CC,$CC,$CC,$78,$30,$30,$78,$00   ; $59
         FCB     $FE,$C6,$8C,$18,$32,$66,$FE,$00   ; $5A
-        FCB     $78,$60,$60,$60,$60,$60,$78,$00   ; $5B
-        FCB     $C0,$60,$30,$18,$0C,$06,$02,$00   ; $5C
-        FCB     $78,$18,$18,$18,$18,$18,$78,$00   ; $5D
-        FCB     $10,$38,$6C,$C6,$00,$00,$00,$00   ; $5E
+        FCB     $66,$00,$66,$66,$66,$66,$3E,$00   ; $5B
+        FCB     $66,$00,$3C,$06,$3E,$66,$3E,$00   ; $5C
+        FCB     $66,$00,$66,$66,$66,$66,$3C,$00   ; $5D
+        FCB     $00,$00,$00,$00,$00,$DB,$DB,$00   ; $5E
         FCB     $00,$00,$00,$00,$00,$00,$00,$FF   ; $5F
         FCB     $6C,$6C,$00,$00,$00,$00,$00,$00   ; $60
         FCB     $00,$00,$78,$0C,$7C,$CC,$76,$00   ; $61
@@ -126,9 +126,9 @@ _font_data
         FCB     $00,$00,$C6,$6C,$38,$6C,$C6,$00   ; $78
         FCB     $00,$00,$CC,$CC,$CC,$7C,$0C,$F8   ; $79
         FCB     $00,$00,$FC,$98,$30,$64,$FC,$00   ; $7A
-        FCB     $1C,$30,$30,$E0,$30,$30,$1C,$00   ; $7B
-        FCB     $18,$18,$18,$00,$18,$18,$18,$00   ; $7C
-        FCB     $E0,$30,$30,$1C,$30,$30,$E0,$00   ; $7D
-        FCB     $76,$DC,$00,$00,$00,$00,$00,$00   ; $7E
+        FCB     $66,$00,$3C,$66,$66,$66,$3C,$00   ; $7B
+        FCB     $66,$18,$3C,$66,$7E,$66,$66,$00   ; $7C
+        FCB     $42,$3C,$66,$66,$66,$66,$3C,$00   ; $7D
+        FCB     $1C,$36,$36,$7C,$66,$66,$7C,$40   ; $7E
         FCB     $00,$00,$00,$00,$00,$00,$00,$00   ; $7F
         ENDSECTION
