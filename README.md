@@ -77,7 +77,9 @@ Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. I
 
 - Room changes fade out and in as on the MEGA65: a box closing over the play area and opening on the new room, 20 frames each (Maniac Mansion only fades out, as upstream). Room colour changes (Zak's `roomColor`) set the GIME palette, so on the CoCo they also recolour actors and text drawn in that colour until the next room; Maniac Mansion's per-actor colour copies are remap tables.
 
-Not yet: the help screen (the CoCo has no Help key), a check that every resource loads from every disk, and the full playthrough that ends M7.
+- 0 shows the help screen (MEGASPUTM's HELP key): credits and the CoCo's keys; any key goes back to the game.
+
+Not yet: a check that every resource loads from every disk, and the full playthrough that ends M7.
 
 ### Sound effects (M9)
 

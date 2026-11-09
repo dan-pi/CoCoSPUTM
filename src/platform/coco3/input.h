@@ -18,6 +18,7 @@
  *   , .            '<' and '>' (unshifted, like the MEGA65's < > keys)
  *   1-8            function keys F1-F8 (codes 1, 2, 3, 4, 5, -, -, 8);
  *                  F1 and F2 on the CoCo 3 keyboard work too
+ *   0              help (0x1f, the MEGA65's HELP key)
  *   BREAK          the override key (skips cutscenes), as ESC on the MEGA65
  *   CLEAR          left button, for keyboard-only play
  *
