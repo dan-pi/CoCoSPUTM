@@ -1030,17 +1030,11 @@ fm_write
         NOP
         NOP
         NOP
-        IFDEF   H6309
-        NOP                             ; native-mode NOPs take 1 cycle
-        NOP
-        NOP
-        ENDC
+        NOP                             ; (6 NOPs: enough on a 6309 in
+        NOP                             ;  native mode, where they take 1
+        NOP                             ;  cycle each)
         STB     OPLL_DATA
-        IFDEF   H6309
-        LDA     #11                     ; native mode: 11 x 4 cycles
-        ELSE
-        LDA     #8                      ; 8 x 5 cycles
-        ENDC
+        LDA     #11                     ; 11 x 4 cycles or more (6309 native: 4)
 fw_wait DECA
         BNE     fw_wait
         RTS

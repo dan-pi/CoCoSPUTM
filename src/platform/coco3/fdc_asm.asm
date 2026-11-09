@@ -22,8 +22,8 @@
 ;
 ; C interface (see fdc.h):
 ;   void fdc_init(void);                 install the NMI handler, restore to track 0
-;   (Built for the 6309, the reads run in 6809 mode: the halted transfer
-;   is timed for it, and the disk sets the pace anyway.)
+;   (On a 6309 the reads run in 6809 mode: the halted transfer is timed
+;   for it, and the disk sets the pace anyway.)
 ;   uint8_t fdc_read(uint8_t track, uint8_t side, uint8_t sector,
 ;                    uint8_t block, uint16_t offset);
 ;                                        0 = ok, else the controller status
@@ -75,6 +75,8 @@ ERR_MASK        EQU     $1C             ; record not found, CRC, lost data
 RETRIES         EQU     5
 
         SECTION code
+
+        IMPORT  _cpu_is_6309            ; platform.c: 1 on a 6309 (native mode)
 
 _fdc_init               EXPORT
 _fdc_read               EXPORT
@@ -136,11 +138,7 @@ cmd_wait
 
 ; settle: the controller needs a few microseconds before its status is valid.
 settle
-        IFDEF   H6309
-        LDB     #16                     ; native mode loops run faster
-        ELSE
-        LDB     #12
-        ENDC
+        LDB     #16                     ; (enough for a 6309 in native mode too)
 st_loop DECB
         BNE     st_loop
         RTS
@@ -179,9 +177,10 @@ _fdc_read_run
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
-        IFDEF   H6309
+        TST     _cpu_is_6309            ; 6309 code on a 6309
+        LBEQ    cpu9_9
         LDMD    #0                      ; 6809 timing for the halted transfer
-        ENDC
+cpu9_9
         LBSR    motor_up
         LDA     8,S                     ; track
         CMPA    cur_track
@@ -283,9 +282,10 @@ sl_ok   STA     slot
 read_out
         LDA     saved4
         STA     MMU_SLOT4
-        IFDEF   H6309
+        TST     _cpu_is_6309            ; 6309 code on a 6309
+        LBEQ    cpu9_10
         LDMD    #1                      ; back to native mode
-        ENDC
+cpu9_10
         LDB     status
         CLRA
         PULS    CC
