@@ -11,7 +11,8 @@ any amount of tracing.
     simengine.py DISK1.DSK [DISK2.DSK ...] [--frames N] [--png OUT.png]
                  [--rooms] [--trace-far]
 
-Needs build/coco3/m5 (make m5disks).
+Needs build/coco3/m5 (make m5disks) built with CPU=6809: the harness emulates a 6809
+(set SPUTM_BUILD if that build is in another folder).
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -29,7 +30,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coco3sim  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-BUILD = os.path.join(ROOT, "build", "coco3", "m5", "eng-" + os.environ.get("GAME", "zak"))
+BUILD = os.path.join(ROOT, os.environ.get("SPUTM_BUILD", os.path.join("build", "coco3")), "m5",
+                     "eng-" + os.environ.get("GAME", "zak"))
 JVC_HEADER = 0          # mkdsk writes headerless 18-sector images
 
 

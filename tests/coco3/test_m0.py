@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "coco3"))
 
 import coco3sim  # noqa: E402
 
-BUILD = os.path.join(ROOT, "build", "coco3", "m0")
+BUILD = os.path.join(ROOT, os.environ.get("SPUTM_BUILD", os.path.join("build", "coco3")), "m0")
 EXPECTED_PALETTE = [0x00, 0x08, 0x10, 0x18, 0x20, 0x28, 0x22, 0x38,
                     0x07, 0x0F, 0x12, 0x1B, 0x27, 0x2D, 0x36, 0x3F]
 BLK_MODULES, BLK_STAGING, BLK_SCREEN = 0x18, 0x39, 0x00

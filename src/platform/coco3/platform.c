@@ -32,6 +32,13 @@ void platform_init(void)
 {
   asm { orcc #$50 }          /* mask IRQ and FIRQ */
 
+#ifdef H6309
+  /* Hitachi 6309: native mode (LDMD #1). Most instructions take fewer
+   * cycles; IRQ and NMI stack W as well (the handlers don't look). Written
+   * as bytes because CMOC assembles its C for the 6809. */
+  asm { fcb $11,$3D,$01 }
+#endif
+
   SAM_FAST = 0;
   SAM_ALLRAM = 0;
 
