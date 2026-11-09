@@ -1532,7 +1532,8 @@ static void assign_variable(void)
 static void assign_bit_variable(void)
 {
   //debug_scr("assign-bit-variable");
-  uint16_t bit_var_hi = read_word() + resolve_next_param8();
+  uint16_t bit_var_hi = read_word();   // (two statements: the order of the reads
+  bit_var_hi += resolve_next_param8(); //  matters, and C leaves it to the compiler)
   uint8_t bit_var_lo = bit_var_hi & 0x0f;
   bit_var_hi >>= 4;
   if (resolve_next_param8()) {
@@ -1830,7 +1831,8 @@ static void set_box(void)
 static void assign_from_bit_variable(void)
 {
   uint8_t var_idx = read_byte();
-  uint16_t bit_var_hi = read_word() + resolve_next_param8();
+  uint16_t bit_var_hi = read_word();   // (two statements: the order of the reads
+  bit_var_hi += resolve_next_param8(); //  matters, and C leaves it to the compiler)
   uint8_t bit_var_lo = bit_var_hi & 0x0f;
   bit_var_hi >>= 4;
   //debug_scr("VAR[%d] = bit-variable %x.%x", var_idx, bit_var_hi, bit_var_lo);

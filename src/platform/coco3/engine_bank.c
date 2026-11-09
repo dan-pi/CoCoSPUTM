@@ -109,10 +109,9 @@ void free(void *p)
   }
 }
 
-static uint8_t ask_for_disk(uint8_t disk)
+/* A message on the dialog line (both screens) until ENTER is pressed. */
+void engine_prompt(const char *msg)
 {
-  char msg[] = "Insert disk 0 and press ENTER";
-  msg[12] = (char)('0' + disk);
   gfx_cursor_hide();
   video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
   video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
@@ -125,6 +124,13 @@ static uint8_t ask_for_disk(uint8_t disk)
   input_key_pressed = 0;
   video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
   video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
+}
+
+static uint8_t ask_for_disk(uint8_t disk)
+{
+  char msg[] = "Insert disk 0 and press ENTER";
+  msg[12] = (char)('0' + disk);
+  engine_prompt(msg);
   return 1;
 }
 
