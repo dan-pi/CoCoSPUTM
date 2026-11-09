@@ -76,6 +76,7 @@ _actor_cel              EXPORT
 _actor_mask             EXPORT
 _actor_put              EXPORT
 _comp_restore           EXPORT
+_screen_clear           EXPORT
 _view_mask_copy         EXPORT
 _view_mask_object       EXPORT
 
@@ -463,6 +464,39 @@ cr_row  LDD     ,X++                    ; (small rectangles: no 6309 variant)
         DEC     cols
         BNE     cr_strip
 cr_out  LBSR    map_restore_all
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- screen_clear(row0, rows, screen_block) -----------------------------------
+; Clear play-area rows row0.. (all 320 pixels) to colour 0 (the flashlight's
+; darkness). Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 row0, 10 rows,
+; 12 screen_block.
+_screen_clear
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    map_save_all
+        LDA     12,S
+        LBSR    map_screen
+        LDB     8,S
+        ADDB    #SCREEN_ROW0
+        LDA     #160
+        MUL
+        ADDD    #$8000
+        TFR     D,X
+        LDB     10,S                    ; bytes = rows * 160
+        LDA     #160
+        MUL
+        TFR     D,Y
+        BEQ     sc_out
+        LEAY    D,X                     ; end
+        STY     rowbase
+        LDD     #0
+sc_loop STD     ,X++
+        STD     ,X++
+        CMPX    rowbase
+        BLO     sc_loop
+sc_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
 
