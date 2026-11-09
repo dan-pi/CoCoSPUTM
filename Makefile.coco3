@@ -198,7 +198,7 @@ ECFLAGS = --coco -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -I$(PLAT)/include -I$(PLAT) 
 E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c
 E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
-E_BANK3 = $(PLAT)/gfx_coco.c
+E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c
 E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(PLAT)/font_data.asm $(PLAT)/actor_asm.asm
@@ -218,12 +218,12 @@ $(M5E)/s/%.s: $(LOGIC)/%.c Makefile.coco3
 	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $< 2>&1 | grep -v "invalid pragma" || true
 	@test -f $@
 
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(TOOLS)/banklink.py
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(TOOLS)/banklink.py
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
 	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
 	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
 	    --bank 0 $(call s_of,$(E_BANK0)) --bank 1 $(call s_of,$(E_BANK1)) \
-	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) \
+	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(PLAT)/cursor_asm.asm \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(PLAT)/input_asm.asm $(PLAT)/font_data.asm \
 	    --low-bss $(M5E)/s/gfx_coco.s $(M5E)/s/engine_coco.s
