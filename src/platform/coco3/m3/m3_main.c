@@ -37,9 +37,10 @@
 #define C_WHITE    15
 
 uint8_t m3_state;
-uint8_t m3_ok;
-uint8_t m3_bad;
+uint16_t m3_ok;
+uint16_t m3_bad;
 uint8_t m3_current_room;
+uint16_t m3_first_bad;
 
 static void cell(uint8_t room, uint8_t colour)
 {
@@ -127,6 +128,26 @@ int main(void)
       else {
         ++m3_bad;
         cell(room, r == GAMEDISK_BAD_SUM ? C_BAD : C_READ_ERR);
+      }
+    }
+  }
+  /* Then every costume and script, a disk at a time (M7: every resource
+   * loads from every disk). Counted in m3_ok / m3_bad as well. */
+  for (d = 1; d <= gamedisk_count; ++d) {
+    uint16_t n;
+    for (n = GAMEDISK_MAX_ROOMS; n < gamedisk_entries; ++n) {
+      uint8_t r;
+      gamedisk_entry(n, &e);
+      if (e.disk != d) {
+        continue;
+      }
+      r = gamedisk_load(n, BLK_HEAP_FIRST, 0);
+      if (r == GAMEDISK_OK) {
+        ++m3_ok;
+      }
+      else {
+        ++m3_bad;
+        m3_first_bad = n;
       }
     }
   }
