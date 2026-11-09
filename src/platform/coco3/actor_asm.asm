@@ -165,35 +165,57 @@ ac_nm   LDA     can_h
         SBCA    #0
 ac_step STD     colstep
         LDU     19,S                    ; remap table
-        LDA     #1
-        STA     run
+        CLR     runw                    ; no run yet
+        CLR     runw+1
         CLR     colour
 ac_col  LDY     colptr
         LDA     cel_h
         STA     rows
-ac_px   DEC     run
+ac_seg  LDD     runw                    ; a run (or what is left of it)
         BNE     ac_have
-        LDA     ,X+
+        LDA     ,X+                     ; colour in the high nibble, length low
         TFR     A,B
-        ANDB    #$0F
-        STB     run
         LSRA
         LSRA
         LSRA
         LSRA
         STA     colour
-        TSTB
-        BNE     ac_have
+        CLRA
+        ANDB    #$0F
+        BNE     ac_len
         LDB     ,X+                     ; long run (0 = 256)
-        STB     run
-ac_have LDA     colour
+        BNE     ac_len
+        INCA
+ac_len  STD     runw
+ac_have ; n = min(run, rows left in this column)
+        TSTA
+        BNE     ac_all                  ; run >= 256: the rest of the column
+        CMPB    rows
+        BLO     ac_n
+ac_all  LDB     rows
+ac_n    STB     seg_n
+        LDA     colour
         BEQ     ac_skip
-        LDA     A,U
+        LDA     A,U                     ; remapped, marked opaque
         ORA     #$10
-        STA     ,Y
-ac_skip LEAY    1,Y
-        DEC     rows
-        BNE     ac_px
+ac_fill STA     ,Y+
+        DECB
+        BNE     ac_fill
+        BRA     ac_adv
+ac_skip LEAY    B,Y                     ; transparent: skip (B <= 128? see below)
+        TSTB
+        BPL     ac_adv
+        LEAY    256,Y                   ; B was 128-255: LEAY B,Y took it as negative
+ac_adv  LDB     seg_n
+        CLRA
+        PSHS    D
+        LDD     runw
+        SUBD    ,S++
+        STD     runw
+        LDA     rows
+        SUBA    seg_n
+        STA     rows
+        BNE     ac_seg
         LDD     colptr
         ADDD    colstep
         STD     colptr
@@ -350,7 +372,71 @@ ap_col  LDD     px
         STA     n
         LDA     px+1
         LSRA
-        BCS     ap_low
+        LBCS    ap_low
+        ; even column with its right neighbour also on screen: both at once
+        LDA     cols
+        CMPA    #2
+        LBLO    ap_high
+        LDD     px
+        CMPD    #318
+        LBHI    ap_high
+        PSHS    U
+        LDB     14,S                    ; canvas column stride = h (U pushed)
+        CLRA
+        ADDD    colptr
+        TFR     D,U                     ; U: right column, Y: left column
+ap_pair LDB     ,U+
+        BITB    #$10
+        BEQ     ap_r0
+        LDA     ,Y+                     ; right opaque
+        BITA    #$10
+        BEQ     ap_ronly
+        ANDB    #$0F                    ; both opaque: write the byte
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        STB     tmp
+        ORA     tmp
+        STA     ,X
+        BRA     ap_pn
+ap_ronly
+        ANDB    #$0F
+        STB     tmp
+        LDA     ,X
+        ANDA    #$F0
+        ORA     tmp
+        STA     ,X
+        BRA     ap_pn
+ap_r0   LDA     ,Y+                     ; right transparent
+        BITA    #$10
+        BEQ     ap_pn                   ; both transparent: nothing
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        STA     tmp
+        LDA     ,X
+        ANDA    #$0F
+        ORA     tmp
+        STA     ,X
+ap_pn   LEAX    160,X
+        DEC     n
+        BNE     ap_pair
+        PULS    U
+        LDD     px                      ; two columns done
+        ADDD    #2
+        STD     px
+        LDB     12,S
+        CLRA
+        LSLB
+        ROLA
+        ADDD    colptr
+        STD     colptr
+        DEC     cols
+        DEC     cols
+        LBNE    ap_col
+        LBRA    ap_out
 ap_high LDB     ,Y+                     ; left pixel: high nibble
         BITB    #$10
         BEQ     ap_hs
@@ -658,6 +744,8 @@ colptr          RMB     2
 colstep         RMB     2
 run             RMB     1
 colour          RMB     1
+runw            RMB     2
+seg_n           RMB     1
 fill            RMB     1
 bit             RMB     1
 px              RMB     2

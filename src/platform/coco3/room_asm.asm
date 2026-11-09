@@ -542,7 +542,13 @@ _text_draw
         PSHS    CC
         ORCC    #$50
         LBSR    save_map
-        ; nibble table: four pixels for each 4-bit glyph pattern
+        ; nibble table: four pixels for each 4-bit glyph pattern; kept
+        ; while the colours stay the same (most text is one colour)
+        LDA     16,S                    ; fg
+        LDB     18,S                    ; bg
+        CMPD    nib_key
+        LBEQ    td_tabok
+        STD     nib_key
         LDY     #nib_tab
         CLRB
 td_tab  PSHS    B
@@ -583,6 +589,7 @@ td_bg   ANDA    #$0F
         INCB
         CMPB    #16
         BLO     td_tab
+td_tabok
         ; destination: row * 1280 + col * 4 in the screen
         LDB     12,S
         LDA     #5                      ; 1280 = 5 * 256
@@ -854,4 +861,5 @@ pat             RMB     1
 nib_tab         RMB     32
 bufA            RMB     ROWS
 bufB            RMB     ROWS
+nib_key         RMB     2               ; fg, bg the table was built for
         ENDSECTION
