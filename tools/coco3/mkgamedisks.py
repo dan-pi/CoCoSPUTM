@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SPUTM-CoCo game disk packer (milestone M3).
+"""SPUTM-CoCo game disk packer (format 2, milestone M5).
 
 Turns the room files from gameconv.py into a set of 40-track double-sided
 CoCo disk images that the engine reads sector by sector, without Disk
@@ -11,26 +11,48 @@ GAMEDATA is gameconv.py's output folder (rooms/NN.LFL and manifest.json).
 --boot files (the engine, as Disk BASIC binaries) go into a Disk BASIC file
 system on the boot disk, so `LOADM"SPUTM":EXEC` starts the game.
 
+Every resource the engine loads - each room, costume and script - is stored
+on its own, starting on a sector boundary, so it can be read straight into
+the engine's resource heap (whose pages are 256 bytes, like sectors). A
+directory on the boot disk says where each one is.
+
 Disk layout (JVC, 40 tracks, 2 sides, 18 sectors of 256 bytes):
 
-  * boot disk (disk 1): side 0, tracks 0-34 hold the Disk BASIC file
-    system; the raw area is side 0 tracks 35-39, then side 1 tracks 0-39
-    (810 sectors, 207,360 bytes).
+  * boot disk (disk 1): side 0 holds the Disk BASIC file system up to
+    track `raw_start` - 1 (at least 18, more if the engine files need it;
+    the tracks from raw_start on are booked in the FAT to a file named
+    SPUTM.DAT so Disk BASIC leaves them alone). The raw area is all of
+    side 1, then side 0 from raw_start to track 39, so the label (raw
+    sector 0) is always at side 1, track 0, sector 1.
   * data disks (2, 3, ...): all of both sides is raw area, in track order:
-    track 0 side 0, track 0 side 1, track 1 side 0, ... (1,440 sectors,
-    368,640 bytes).
+    track 0 side 0, track 0 side 1, track 1 side 0, ...
 
-Raw sector 0 of every disk is its label:
-    "SPUTM" (5 bytes), format version (1), game ('Z' Zak, 'M' Maniac
-    Mansion), disk number (1-based), disk count, directory entry count
-    (u8; boot disk only, 0 elsewhere), 6 bytes unused
-The boot disk's directory follows from byte 16 of raw sector 0, one 8-byte
-entry per room number 0-99 (room 0 is the index file):
-    disk (u8, 0 = no such room), raw sector (u16), length (u24),
-    checksum (u16: sum of the bytes, modulo 65536)
-All numbers are big-endian. A room starts on a sector boundary and never
-spans two disks. Rooms are packed in the order of the original Amiga disks,
-so rooms that were together stay together.
+Raw sector 0 of every disk is its label (16 bytes):
+    0  "SPUTM"   5  format (2)   6  game ('Z' Zak, 'M' Maniac Mansion)
+    7  disk number (1-based)     8  disk count
+    9  directory entries (u16)   11 costume count   12 script count
+    13 directory sectors          14 raw_start (boot disk's first raw track)
+    boot disk only, when the engine is on it (--engine):
+    16 engine images   17 entry address (u16)   19.. each image's first
+       block (u8); image i is directory entry `entries - images + i`
+The boot disk's directory follows from raw sector 1, one 8-byte entry each:
+    disk (u8, 0 = none), raw sector (u16), length (u16),
+    checksum (u16: sum of the bytes, mod 65536), unused (u8)
+Entries 0-99 are rooms (entry 0 is the index's object table: one state
+byte per global object); then costumes 0..; then scripts 0..; then the
+engine's images (tools/coco3/engineimg.py), which the loader (SPUTM.BIN)
+puts in their memory blocks. They come first on the boot disk.
+
+Byte order. The 6809 is big-endian and the game data little-endian. The
+engine's C code reads some 16-bit fields straight out of a resource, so
+those are swapped here: every resource's size word; in a room its header
+words and the object image offsets. Object headers keep the original
+order (some object images run on into them) and are read with OBJ_ID and
+OBJ_SIZE (src/vm.h). Script
+bytecode is left alone (the interpreter reads its operands byte by byte),
+and so are costumes apart from their size word (M6 adds their tables).
+
+All numbers in the label and directory are big-endian.
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -50,95 +72,201 @@ import mkdsk  # noqa: E402
 
 SECTOR = mkdsk.SECTOR_SIZE
 SECTORS = mkdsk.SECTORS
-MAX_ROOMS = 100
-ENTRY = struct.Struct(">BHBHH")       # disk, sector, length hi, length lo16, checksum
-DIR_START = 16
-DIR_SECTORS = -(-(DIR_START + MAX_ROOMS * ENTRY.size) // SECTOR)
-FORMAT = 1
+FORMAT = 2
 GAME_CODE = {"zak": b"Z", "mm": b"M"}
-DECB_TRACKS = 35
+ROOM_ENTRIES = 100
+ENTRY = struct.Struct(">BHHHB")
+MIN_RAW_START = 18
+ROOM_HEADER_WORDS = (0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 24, 26)
 
 
-def raw_tracks(boot):
-    """(track, side) list of a disk's raw area, in order."""
+# ---- byte order ------------------------------------------------------------
+
+def swap16(buf, off):
+    buf[off], buf[off + 1] = buf[off + 1], buf[off]
+
+
+def big_endian_room(data):
+    """A room resource with the fields the engine reads as words swapped."""
+    b = bytearray(data)
+    n = b[20]
+    obj_headers = []
+    for i in range(n):
+        lsb, msb = b[28 + 2 * n + 2 * i], b[28 + 2 * n + 2 * i + 1]
+        obj_headers.append(msb * 256 + lsb)
+    for off in ROOM_HEADER_WORDS:
+        swap16(b, off)
+    for i in range(n):
+        swap16(b, 28 + 2 * i)                 # image offsets
+    # Object headers stay little-endian: some object images run past their
+    # data into the headers (as in the original), so changing them would
+    # change those pictures. The engine reads their words with OBJ_ID and
+    # OBJ_SIZE (vm.h).
+    return bytes(b)
+
+
+def big_endian_size_only(data):
+    b = bytearray(data)
+    swap16(b, 0)
+    return bytes(b)
+
+
+# ---- layout ----------------------------------------------------------------
+
+def raw_tracks(boot, raw_start):
     if boot:
-        return [(t, 0) for t in range(DECB_TRACKS, mkdsk.TRACKS)] + [(t, 1) for t in range(mkdsk.TRACKS)]
+        return [(t, 1) for t in range(mkdsk.TRACKS)] + [(t, 0) for t in range(raw_start, mkdsk.TRACKS)]
     return [(t, s) for t in range(mkdsk.TRACKS) for s in range(mkdsk.SIDES)]
 
 
-def raw_sector(boot, index):
-    """(track, side, sector 1-18) of raw sector `index`."""
-    track, side = raw_tracks(boot)[index // SECTORS]
+def raw_sector(boot, raw_start, index):
+    track, side = raw_tracks(boot, raw_start)[index // SECTORS]
     return track, side, index % SECTORS + 1
 
 
-def capacity(boot):
-    return len(raw_tracks(boot)) * SECTORS
+def capacity(boot, raw_start):
+    return len(raw_tracks(boot, raw_start)) * SECTORS
 
 
 def checksum(data):
     return sum(data) & 0xFFFF
 
 
-def plan(rooms, order):
-    """Place rooms on disks. Returns {room: (disk, first raw sector)} and the disk count."""
+def collect(gamedata):
+    """[(entry kind, id, bytes)] in the order of the original room files, and
+    the costume and script counts."""
+    rooms = {}
+    room_dir = os.path.join(gamedata, "rooms")
+    for name in sorted(os.listdir(room_dir)):
+        if name.upper().endswith(".LFL"):
+            with open(os.path.join(room_dir, name), "rb") as f:
+                rooms[int(name[:2])] = f.read()
+    index = gameconv.parse_index(rooms[0])
+    tables = index["tables"]
+    out = [("room", 0, bytes(index["objects"]))]
+    skipped = []
+    for r in sorted(rooms):
+        if r == 0:
+            continue
+        data = rooms[r]
+        end = 0
+        for off, kind, rid in sorted(gameconv.resources_in_room(index, r)):
+            if off < end:
+                # a stray index entry pointing into the resource before it
+                # (gameconv.py reports these); not a resource of its own
+                skipped.append(f"{kind} {rid} (room {r})")
+                continue
+            size = struct.unpack_from("<H", data, off)[0]
+            end = off + size
+            if kind == "sound":
+                continue
+            chunk = data[off:off + size]
+            if len(chunk) != size:
+                raise ValueError(f"{kind} {rid} in room {r} runs past the file")
+            chunk = big_endian_room(chunk) if kind == "room" else big_endian_size_only(chunk)
+            out.append((kind, rid if kind != "room" else r, chunk))
+    if skipped:
+        print("stray index entries left out: " + ", ".join(skipped))
+    return out, tables["costume"]["count"], tables["script"]["count"]
+
+
+def entry_number(kind, rid, n_costumes):
+    if kind == "room":
+        return rid
+    if kind == "costume":
+        return ROOM_ENTRIES + rid
+    return ROOM_ENTRIES + n_costumes + rid
+
+
+def build(game, gamedata, boot_files=(), engine=None):
+    resources, n_costumes, n_scripts = collect(gamedata)
+    images = engine["images"] if engine else []
+    n_entries = ROOM_ENTRIES + n_costumes + n_scripts + len(images)
+    first_image = ROOM_ENTRIES + n_costumes + n_scripts
+    engine_res = []
+    for i, img in enumerate(images):
+        with open(img["file"], "rb") as f:
+            engine_res.append((first_image + i, f.read()))
+    dir_sectors = -(-(n_entries * ENTRY.size) // SECTOR)
+
+    # boot disk Disk BASIC files first, to know where the raw area can start
+    boot = mkdsk.Disk()
+    mkdsk.format_decb(boot)
+    for name, payload in boot_files:
+        mkdsk.add_decb_file(boot, name, payload)
+    fat = bytearray(boot.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR)[:mkdsk.GRANULES])
+    used_tracks = [mkdsk.granule_location(g)[0] for g in range(mkdsk.GRANULES) if fat[g] != 0xFF]
+    raw_start = max([MIN_RAW_START] + [t + 1 for t in used_tracks])
+    reserve_raw_tracks(boot, raw_start)
+
+    # place resources: the engine first, so it is all on the boot disk
     placed = {}
-    disk, used = 1, DIR_SECTORS
-    for r in order:
-        need = -(-len(rooms[r]) // SECTOR)
-        cap = capacity(disk == 1)
-        if need > capacity(False) - 1:
-            raise ValueError(f"room {r} ({len(rooms[r])} bytes) is larger than a disk")
-        if used + need > cap:
+    disk, used = 1, 1 + dir_sectors
+    for e, chunk in engine_res:
+        placed[e] = (1, used, chunk)
+        used += -(-len(chunk) // SECTOR)
+    if used > capacity(True, raw_start):
+        raise ValueError("the engine doesn't fit on the boot disk")
+    for kind, rid, chunk in resources:
+        need = -(-len(chunk) // SECTOR)
+        if used + need > capacity(disk == 1, raw_start):
             disk += 1
-            used = 1                     # sector 0 is the label
-        placed[r] = (disk, used)
+            used = 1
+        if need > capacity(False, raw_start) - 1:
+            raise ValueError(f"{kind} {rid} is larger than a disk")
+        placed[entry_number(kind, rid, n_costumes)] = (disk, used, chunk)
         used += need
-    return placed, disk
+    count = disk
 
-
-def room_order(game, rooms):
-    """Rooms in the order of the original disks (index first), then any others."""
-    order = [0]
-    for table in gameconv.GAMES[game]["disks"]:
-        for r, _size, _check in table:
-            if r in rooms and r not in order:
-                order.append(r)
-    order += sorted(r for r in rooms if r not in order)
-    return order
-
-
-def build(game, rooms, boot_files=()):
-    """Return a list of disk images (bytes) and the placement."""
-    order = room_order(game, rooms)
-    placed, count = plan(rooms, order)
     disks = []
     for n in range(1, count + 1):
-        d = mkdsk.Disk()
-        boot = n == 1
-        if boot:
-            mkdsk.format_decb(d)
-            for name, payload in boot_files:
-                mkdsk.add_decb_file(d, name, payload)
-        label = bytearray(SECTOR * (DIR_SECTORS if boot else 1))
-        label[0:10] = b"SPUTM" + bytes([FORMAT]) + GAME_CODE[game] + bytes([n, count, MAX_ROOMS if boot else 0])
-        if boot:
-            for r in range(MAX_ROOMS):
-                if r in placed:
-                    disk, sec = placed[r]
-                    length = len(rooms[r])
-                    ENTRY.pack_into(label, DIR_START + r * ENTRY.size, disk, sec, length >> 16,
-                                    length & 0xFFFF, checksum(rooms[r]))
-        for i in range(len(label) // SECTOR):
-            d.write_sector(*raw_sector(boot, i), label[i * SECTOR:(i + 1) * SECTOR])
-        for r, (disk, sec) in placed.items():
-            if disk != n:
+        d = boot if n == 1 else mkdsk.Disk()
+        is_boot = n == 1
+        label = bytearray(SECTOR)
+        label[0:15] = (b"SPUTM" + bytes([FORMAT]) + GAME_CODE[game] +
+                       bytes([n, count]) + struct.pack(">H", n_entries if is_boot else 0) +
+                       bytes([n_costumes, n_scripts, dir_sectors if is_boot else 0, raw_start]))
+        if is_boot and images:
+            label[16] = len(images)
+            label[17:19] = struct.pack(">H", engine["entry"])
+            for i, img in enumerate(images):
+                label[19 + i] = img["block"]
+        d.write_sector(*raw_sector(is_boot, raw_start, 0), bytes(label))
+        if is_boot:
+            directory = bytearray(dir_sectors * SECTOR)
+            for e, (dn, sec, chunk) in placed.items():
+                ENTRY.pack_into(directory, e * ENTRY.size, dn, sec, len(chunk), checksum(chunk), 0)
+            for i in range(dir_sectors):
+                d.write_sector(*raw_sector(True, raw_start, 1 + i), bytes(directory[i * SECTOR:(i + 1) * SECTOR]))
+        for e, (dn, sec, chunk) in placed.items():
+            if dn != n:
                 continue
-            data = rooms[r]
-            for i in range(0, len(data), SECTOR):
-                d.write_sector(*raw_sector(boot, sec + i // SECTOR), data[i:i + SECTOR])
+            for i in range(0, len(chunk), SECTOR):
+                d.write_sector(*raw_sector(is_boot, raw_start, sec + i // SECTOR), chunk[i:i + SECTOR])
         disks.append(d.image())
-    return disks, placed
+    return disks, placed, raw_start
+
+
+def reserve_raw_tracks(disk, raw_start):
+    """Book every granule from raw_start on to a file SPUTM.DAT."""
+    fat = bytearray(disk.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR))
+    chain = [g for g in range(mkdsk.GRANULES)
+             if mkdsk.granule_location(g)[0] >= raw_start and fat[g] == 0xFF]
+    if not chain:
+        return
+    for i, g in enumerate(chain):
+        fat[g] = chain[i + 1] if i + 1 < len(chain) else 0xC0 | mkdsk.SECTORS_PER_GRANULE
+    disk.write_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR, bytes(fat))
+    entry = b"SPUTM   DAT" + bytes([0x03, 0x00, chain[0]]) + struct.pack(">H", SECTOR)
+    entry += b"\x00" * (32 - len(entry))
+    for s in range(mkdsk.DIR_FIRST_SECTOR, mkdsk.DIR_LAST_SECTOR + 1):
+        sector = bytearray(disk.read_sector(mkdsk.DIR_TRACK, 0, s))
+        for e in range(SECTOR // 32):
+            if sector[e * 32] in (0x00, 0xFF):
+                sector[e * 32:(e + 1) * 32] = entry
+                disk.write_sector(mkdsk.DIR_TRACK, 0, s, bytes(sector))
+                return
+    raise ValueError("directory full")
 
 
 def main():
@@ -148,33 +276,31 @@ def main():
     ap.add_argument("--boot", action="append", default=[], metavar="NAME=FILE",
                     help="a file for the boot disk's Disk BASIC file system")
     ap.add_argument("--prefix", help="disk image name prefix (default: the game, ZAK or MM)")
+    ap.add_argument("--engine", help="images.json from engineimg.py: put the engine on the boot disk")
     args = ap.parse_args()
 
     with open(os.path.join(args.gamedata, "manifest.json")) as f:
-        manifest = json.load(f)
-    game = manifest.get("game", "zak")
-    rooms = {}
-    room_dir = os.path.join(args.gamedata, "rooms")
-    for name in sorted(os.listdir(room_dir)):
-        if name.upper().endswith(".LFL"):
-            with open(os.path.join(room_dir, name), "rb") as f:
-                rooms[int(name[:2])] = f.read()
+        game = json.load(f).get("game", "zak")
     boot_files = []
     for spec in args.boot:
         name, _, path = spec.partition("=")
         with open(path, "rb") as f:
             boot_files.append((name, f.read()))
-
-    disks, placed = build(game, rooms, boot_files)
+    engine = None
+    if args.engine:
+        with open(args.engine) as f:
+            engine = json.load(f)
+    disks, placed, raw_start = build(game, args.gamedata, boot_files, engine)
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):
         path = os.path.join(args.outdir, f"{prefix}{n}.DSK")
         with open(path, "wb") as f:
             f.write(image)
-        on = [r for r, (d, _s) in placed.items() if d == n]
-        size = sum(len(rooms[r]) for r in on)
-        print(f"{path}: {len(on)} rooms, {size:,} bytes of {capacity(n == 1) * SECTOR:,}")
+        on = [c for d, _s, c in placed.values() if d == n]
+        size = sum(len(c) for c in on)
+        print(f"{path}: {len(on)} resources, {size:,} bytes of {capacity(n == 1, raw_start) * SECTOR:,}")
+    print(f"boot disk raw area from track {raw_start}")
     return 0
 
 

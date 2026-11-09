@@ -21,6 +21,10 @@
 
 #pragma once
 
+#ifdef _CMOC_VERSION_
+#include "util_coco.h"
+#else
+
 #include "error.h"
 #include "io.h"
 #include <calypsi/intrinsics6502.h>
@@ -192,3 +196,4 @@ inline int16_t i16_div_by_256(int16_t x)
   return x >> 8;
 }
 
+#endif /* _CMOC_VERSION_ */

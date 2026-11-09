@@ -27,6 +27,18 @@
 ;       8x8 text on the 40x25 character grid; stops at a NUL or column 40
 ;   uint16_t room_strip_sum(uint8_t strips);
 ;       sum of the first `strips` strips' bytes, mod 65536 (for tests)
+;   void room_copy_strips(uint8_t src_block, uint8_t src_strip,
+;                         uint8_t dst_block, uint8_t dst_strip, uint8_t count);
+;       copy whole strips between strip bitmaps (each given by its first block)
+;   void room_clear_strips(uint8_t block, uint8_t strip, uint8_t count);
+;       fill strips with colour 0
+;
+; room_block is the first block of the strip bitmap that room_decode writes,
+; room_blit reads and room_strip_sum adds up (BLK_ROOM_BITMAP until set);
+; room_strips is how many strips it has (strips outside 0..room_strips-1
+; are decoded but not stored). The engine points them at the room's own
+; bitmap to decode a room, and at the composite (the 40 visible strips with
+; objects drawn over them) to draw objects and show the screen.
 ;
 ; Each routine borrows slots 1 and 4-6 with interrupts masked and puts
 ; them back.
@@ -52,6 +64,10 @@ _room_decode_mask       EXPORT
 _room_blit              EXPORT
 _text_draw              EXPORT
 _room_strip_sum         EXPORT
+_room_copy_strips       EXPORT
+_room_clear_strips      EXPORT
+_room_block             EXPORT
+_room_strips            EXPORT
         IMPORT  _font_data
 
 ; save_map / restore_map: keep slots 1, 4, 5 and 6.
@@ -179,8 +195,9 @@ rd_pair
         LDU     #bufB                   ; right column: bufA
         LDY     #bufA
         LBSR     decode_col
-        LDA     strip                   ; past the last strip: decode only
-        CMPA    #ROOM_STRIPS
+        LDA     strip                   ; outside the bitmap: decode only
+        BMI     rd_skip                 ; (left of strip 0: an object at the
+        CMPA    _room_strips            ;  screen's left edge)
         BHS     rd_skip
         LDB     visible
         BEQ     rd_skip
@@ -191,7 +208,7 @@ rd_pair
         LSRA
         LSRA
         LSRA
-        ADDA    #BLK_ROOM_BITMAP
+        ADDA    _room_block
         STA     MMU_SLOT4
         LDA     strip
         ANDA    #$0F
@@ -232,7 +249,7 @@ rd_same STA     pair_in
         LDD     pairs
         SUBD    #1
         STD     pairs
-        BNE     rd_pair
+        LBNE    rd_pair
         LBSR    src_tell
         PSHS    D
         LBSR    restore_map
@@ -391,7 +408,7 @@ bl_loop
         LSRA
         LSRA
         LSRA
-        ADDA    #BLK_ROOM_BITMAP
+        ADDA    _room_block
         STA     MMU_SLOT1
         LDA     strip
         ANDA    #$0F
@@ -618,7 +635,7 @@ ss_strip
         LSRA
         LSRA
         LSRA
-        ADDA    #BLK_ROOM_BITMAP
+        ADDA    _room_block
         STA     MMU_SLOT1
         LDA     strip
         ANDA    #$0F
@@ -641,6 +658,107 @@ ss_byte LDB     ,X+
         PULS    CC
         PULS    Y,U,PC
 
+; ---- room_copy_strips(src_block, src_strip, dst_block, dst_strip, count) ------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 src_block, 10 src_strip, 12 dst_block,
+; 14 dst_strip, 16 count.
+_room_copy_strips
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LDA     16,S
+        BEQ     cs_out
+        STA     n
+cs_strip
+        LDA     10,S                    ; source strip -> slot 4
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    8,S
+        STA     MMU_SLOT4
+        LDA     10,S
+        ANDA    #$0F
+        LSLA
+        CLRB
+        ADDD    #$8000
+        TFR     D,X
+        LDA     14,S                    ; destination strip -> slot 5
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    12,S
+        STA     MMU_SLOT5
+        LDA     14,S
+        ANDA    #$0F
+        LSLA
+        CLRB
+        ADDD    #$A000
+        TFR     D,U
+        LDB     #64                     ; 512 bytes, 8 a turn
+cs_loop LDY     ,X++
+        STY     ,U++
+        LDY     ,X++
+        STY     ,U++
+        LDY     ,X++
+        STY     ,U++
+        LDY     ,X++
+        STY     ,U++
+        DECB
+        BNE     cs_loop
+        INC     10,S
+        INC     14,S
+        DEC     n
+        BNE     cs_strip
+cs_out  LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- room_clear_strips(block, strip, count) -----------------------------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 block, 10 strip, 12 count.
+_room_clear_strips
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LDA     12,S
+        BEQ     cl_out
+        STA     n
+cl_strip
+        LDA     10,S
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    8,S
+        STA     MMU_SLOT4
+        LDA     10,S
+        ANDA    #$0F
+        LSLA
+        CLRB
+        ADDD    #$8000
+        TFR     D,X
+        LDY     #0
+        LDB     #64
+cl_loop STY     ,X++
+        STY     ,X++
+        STY     ,X++
+        STY     ,X++
+        DECB
+        BNE     cl_loop
+        INC     10,S
+        DEC     n
+        BNE     cl_strip
+cl_out  LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+        ENDSECTION
+
+        SECTION rwdata
+_room_block     FCB     BLK_ROOM_BITMAP
+_room_strips    FCB     ROOM_STRIPS
         ENDSECTION
 
         SECTION bss

@@ -10,9 +10,11 @@
 ; puts the mapping back and jumps to the real return address, keeping D
 ; (the return value), U and Y.
 ;
-; Entries are 5 bytes: return address (2), then slot 1 (CS) or slots 4-6
-; (DS). A function that arms both unwinds them in reverse order, because
-; the second arm records the first trampoline as its return address.
+; Entries are 7 bytes: return address (2), then slot 1 (CS) or slots 4-6
+; and res_mapped (DS: on the CoCo a resource's address in the window
+; depends on its page, so res_mapped belongs to the mapping). A function
+; that arms both unwinds them in reverse order, because the second arm
+; records the first trampoline as its return address.
 ;
 ; This code must live in main code (slots 2-3), never in a window it
 ; restores.
@@ -26,7 +28,7 @@ MMU_SLOT1       EQU     $FFA1
 MMU_SLOT4       EQU     $FFA4
 MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
-ENTRY_SIZE      EQU     5
+ENTRY_SIZE      EQU     7
 MAX_ENTRIES     EQU     32
 
         SECTION code
@@ -34,6 +36,7 @@ MAX_ENTRIES     EQU     32
 _map_arm_auto_cs        EXPORT
 _map_arm_auto_ds        EXPORT
 _map_auto_depth         EXPORT
+        IMPORT  _res_mapped
 
 ; push_entry: X <- address of a new entry, filled with 2,U (return address)
 ; Trashes D. Stops with SWI if the stack overflows (a bug, not a runtime case).
@@ -82,6 +85,8 @@ _map_arm_auto_ds
         LDA     MMU_SLOT6
         ANDA    #$3F
         STA     4,X
+        LDD     _res_mapped
+        STD     5,X
         LDD     #ds_trampoline
         STD     2,U
         RTS
@@ -104,6 +109,8 @@ ds_trampoline
         STA     MMU_SLOT5
         LDA     4,X
         STA     MMU_SLOT6
+        LDD     5,X
+        STD     _res_mapped
         LDX     ,X
         PULS    D
         JMP     ,X

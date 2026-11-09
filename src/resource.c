@@ -173,10 +173,15 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
   MAP_CS_MAIN_PRIV
   uint8_t num_pages = (chunk_size + 255) / 256;
   uint8_t allocated_page = allocate_optimized(type, id, num_pages);
+#ifdef _CMOC_VERSION_
+  MAP_CS_DISKIO
+  diskio_continue_resource_loading_page(allocated_page);
+#else
   __auto_type dest = HUGE_U8_PTR(RESOURCE_BASE + (uint16_t)allocated_page * 256);
   
   MAP_CS_DISKIO
   diskio_continue_resource_loading(dest);
+#endif
 
 #ifdef HEAP_DEBUG_OUT  
   MAP_CS_MAIN_PRIV
@@ -218,6 +223,7 @@ void res_precache(uint8_t type, uint8_t id)
  *
  * Small sounds will still get loaded into heap first to make access faster later, and then copied to dest.
  */
+#ifndef _CMOC_VERSION_   /* MOD sound resources; the CoCo has its own sound banks */
 void res_load_sound(uint8_t id, uint8_t __huge *dest)
 {
   SAVE_CS_AUTO_RESTORE
@@ -256,6 +262,7 @@ void res_load_sound(uint8_t id, uint8_t __huge *dest)
     memcpy_far(FAR_U8_PTR(dest), FAR_U8_PTR(src), chunk_size);
   }
 }
+#endif
 
 /**
   * @brief Deactivates all resources in memory
@@ -678,7 +685,7 @@ static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
     }
   }
 
-  return allocated_page;
+  return (uint8_t)allocated_page;
 }
 
 /**

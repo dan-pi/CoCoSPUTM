@@ -26,6 +26,8 @@ static const uint8_t room_palette[16] = {
   PAL_RGB_LIGHT_RED,   PAL_RGB_LIGHT_MAGENTA, PAL_RGB_YELLOW,     PAL_RGB_WHITE
 };
 
+uint8_t platform_keep_map;
+
 void platform_init(void)
 {
   asm { orcc #$50 }          /* mask IRQ and FIRQ */
@@ -46,7 +48,9 @@ void platform_init(void)
   (void)PIA0_DA; (void)PIA0_DB; (void)PIA1_DA; (void)PIA1_DB;
 
   /* Task 0 = Disk BASIC's map. Writing the slot we are running from with
-   * its current value is harmless. */
+   * its current value is harmless. The engine, started by its loader with
+   * its own blocks in place, keeps the map it has. */
+  if (!platform_keep_map) {
   mmu_map(0, BLK_BOOT_SLOT0);
   mmu_map(1, BLK_BOOT_SLOT1);
   mmu_map(2, BLK_BOOT_SLOT2);
@@ -55,6 +59,7 @@ void platform_init(void)
   mmu_map(5, BLK_BOOT_SLOT5);
   mmu_map(6, BLK_BOOT_SLOT6);
   mmu_map(7, BLK_BOOT_SLOT7);
+  }
 
   gime_init0 = INIT0_MMUEN | INIT0_MC3 | INIT0_MC2;
   GIME_INIT0   = gime_init0;
