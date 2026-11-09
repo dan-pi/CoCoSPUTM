@@ -38,6 +38,14 @@ local savedisk = os.getenv("SAVEDISK")
 local a_curx = tonumber(os.getenv("CURX") or "0", 16)
 local a_cury = tonumber(os.getenv("CURY") or "0", 16)
 local snaps = os.getenv("SNAPS") ~= nil
+-- CACHE=_diskio_cache_hits from engine.map: room changes also show the
+-- resource cache's hits and misses (disk reads) so far.
+local a_cache = tonumber(os.getenv("CACHE") or "0", 16)
+function cache_stats()
+  if a_cache == 0 then return "" end
+  local mem = manager.machine.devices[":maincpu"].spaces["program"]
+  return string.format(" (cache %d hits, %d reads)", mem:read_u16(a_cache), mem:read_u16(a_cache + 2))
+end
 local mem = manager.machine.devices[":maincpu"].spaces["program"]
 local ports = manager.machine.ioport.ports
 local enter = ports[":row6"].fields["ENTER"]
@@ -105,13 +113,13 @@ emu.register_frame_done(function()
   local r = mem:read_u8(a_room)
   if r ~= room then
     room = r
-    print(string.format("room %d at frame %d", r, n))
+    print(string.format("room %d at frame %d", r, n) .. cache_stats())
     snap_at = n + 180
   end
   if snaps and snap_at and n == snap_at then manager.machine.video:snapshot() end
   if n - started > seconds * 60 then
     print(string.format("stopped after %d s in room %d (start-up stage %d)", seconds, room,
-      a_stage ~= 0 and mem:read_u8(a_stage) or -1))
+      a_stage ~= 0 and mem:read_u8(a_stage) or -1) .. cache_stats())
     if snaps then manager.machine.video:snapshot() end
     manager.machine:exit()
   end

@@ -2,7 +2,9 @@
  *
  * The CoCo 3 MMU maps 8K physical blocks ($00-$3F on a 512K machine) into
  * eight 8K CPU slots. At power-on Disk BASIC uses blocks $38-$3F for the
- * 64K CPU view; the engine runs from $39, $3B and $3F and reuses the rest.
+ * 64K CPU view; the engine runs from $39, $3B and $3F and reuses the rest
+ * (BASIC's ROM copy and workspace are overwritten once the loader hands
+ * over: the engine never returns to BASIC).
  * See the porting plan, "Memory map and banking".
  *
  * Data window (decided 9 Nov 2026): 24K, slots 4-6. The MEGA65 maps its
@@ -59,18 +61,21 @@
 #define BLK_ACTOR_WORK   0x16  /* 2 blocks: actor canvases (16K), nothing    */
                                /*   else                                     */
 #define BLK_MODULES      0x18  /* 8 blocks: four 16K code banks              */
-#define BLK_HEAP_FIRST   0x20  /* resource heap, contiguous                  */
-#define BLK_HEAP_COUNT   21    /* $20-$34, 168K; largest room 30K (Zak),     */
-                               /*   all Zak costumes 64K, scripts 51K        */
+#define BLK_HEAP_FIRST   0x20  /* resource heap: 8 blocks, 64K ($20-$27);    */
+#define BLK_HEAP_COUNT   8     /*   resource.c indexes it by 256-byte page   */
+                               /*   in a uint8_t, as MEGASPUTM does          */
+#define BLK_CACHE_FIRST  0x28  /* $28-$34 (104K): resource cache, with $37   */
+#define BLK_CACHE_COUNT  13    /*   and $3C-$3E: 136K (diskio_coco.c)        */
 #define BLK_NEAR_DATA    0x35  /* 3 blocks: what UNMAP_DS maps at $8000;     */
                                /*   the inventory heap is its first 16K      */
-                               /*   (heap_coco.c), the rest is free          */
+                               /*   (heap_coco.c); $37 is resource cache     */
 #define BLK_DISK_DIR     0x38  /* game disk directory (gamedisk.c)           */
 #define BLK_ENGINE_LOW   0x39  /* slot 0 while the engine runs               */
 #define BLK_DISK_SCRATCH 0x3A  /* raw sector scratch (the loader's block     */
                                /*   until it hands over)                     */
 #define BLK_ENGINE_FIXED 0x3B  /* slot 3                                     */
-#define BLK_FREE_FIRST   0x3C  /* $3C-$3E: free (24K), for sound (M9)        */
+#define BLK_FREE_FIRST   0x3C  /* $3C-$3E (24K): resource cache; Disk BASIC's */
+                               /*   blocks, reused once the loader is done   */
 #define BLK_FREE_COUNT   3
 #define BLK_ENGINE_DATA  0x3F  /* slot 7                                     */
 
