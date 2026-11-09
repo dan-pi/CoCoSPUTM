@@ -31,6 +31,8 @@ _zero_low_bss   EXPORT
 _far_trace      EXPORT
         IMPORT  s_bss_lo
         IMPORT  l_bss_lo
+        IMPORT  s_bss
+        IMPORT  l_bss
 
 farcall
         PULS    X                       ; X -> block, function
@@ -98,11 +100,19 @@ _bank_map
         STA     MMU_SLOT2
         RTS
 
-; void zero_low_bss(void): clear the data banklink put in slot 0 (CMOC's
-; start-up only clears its own bss section).
+; void zero_low_bss(void): clear all uninitialised data - the main bss and
+; the part banklink put in slot 0. CMOC's start-up for Disk BASIC programs
+; leaves bss as it finds it, and the loader finds Disk BASIC's memory there.
+; Called first thing in main(), before anything is in use (the bank stack
+; included: main is not called through a thunk).
 _zero_low_bss
         LDX     #s_bss_lo
         LDD     #l_bss_lo
+        BSR     zero_run
+        LDX     #s_bss
+        LDD     #l_bss
+zero_run
+        CMPD    #0
         BEQ     zl_out
 zl_loop CLR     ,X+
         SUBD    #1
