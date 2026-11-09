@@ -278,6 +278,9 @@ def music_player_checks():
     init = bytes(v for _t, v in m.ssc_log)
     check(m.ssc_resets == 1 and init == bytes([0xAF, 7, 0xFF, 8, 0, 9, 0, 10, 0]),
           f"cartridge reset, direct sound-chip mode, all silent ({init.hex(' ')})")
+    if os.environ.get("SSC_MUSIC", "0") != "1":
+        check(m.read_byte(sym["_sound_music_device"]) != 1, "no music on the AY (SSC_MUSIC=0)")
+        return
 
     def press(k):
         m.keys_down = {(k // 8, k % 8)}
