@@ -39,6 +39,12 @@ SOUND_EFFECTS ?= 1
 # SHARE: 1 copies every costume and script onto every game disk, so only
 # rooms (sounds are skipped) ever ask for another disk; 0 stores them once.
 SHARE ?= 1
+# CHARGEN: a Commodore character ROM file of yours (a C64 one, 4K): the
+# engine's font is built from it, laid out as MEGASPUTM lays out the MEGA65's
+# font. Empty: the public-domain font8x8 glyphs in font_data.asm. The ROM is
+# never copied into the repository.
+CHARGEN ?=
+FONT_ASM = $(if $(CHARGEN),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
 SSC_MUSIC ?= 0
 LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
 
@@ -219,12 +225,16 @@ E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/engine_bank.c
 E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c
 E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
-          $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(PLAT)/font_data.asm $(PLAT)/actor_asm.asm \
+          $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm \
           $(PLAT)/sound_firq.asm
 E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_FIXC)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 
 m5: $(M5E)/engine.bin
+
+$(BUILD)/font/font_data.asm: $(TOOLS)/mkfont.py src/charset.c $(CHARGEN)
+	@mkdir -p $(dir $@)
+	$(PYTHON) $(TOOLS)/mkfont.py --chargen $(CHARGEN) > $@
 
 # (the CoCo files first: src/ has MEGA65 files of the same names)
 # Every header, so a changed struct or constant rebuilds everything that
@@ -249,7 +259,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/
 	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(PLAT)/cursor_asm.asm \
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm \
 	    --local-ptr $(M5E)/s/script.s \
-	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(PLAT)/font_data.asm \
+	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) \
 	    --low-bss $(M5E)/s/gfx_coco.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
