@@ -297,7 +297,7 @@ static void need_save_disk(void)
   while (!is_save_disk()) {
     fdc_motor_off();
     gamedisk_wanted = SAVE_DISK;        /* (for test scripts, as for game disks) */
-    engine_prompt("Insert the save disk and press ENTER");
+    engine_prompt("Insert the save disk and press a key");
   }
   gamedisk_wanted = 0;
 }
@@ -431,7 +431,7 @@ void diskio_close_for_writing(const char *filename, uint8_t file_type)
   }
   fdc_motor_off();
   if (s_error) {
-    engine_prompt(fdc_last & 0x40 ? "Save disk is write-protected. ENTER"
-                                  : "Could not save the game. ENTER");
+    engine_prompt(fdc_last & 0x40 ? "Save disk is write-protected. Press a key"
+                                  : "Could not save the game. Press a key");
   }
 }
