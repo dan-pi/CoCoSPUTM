@@ -16,7 +16,8 @@ on its own, starting on a sector boundary, so it can be read straight into
 the engine's resource heap (whose pages are 256 bytes, like sectors). A
 directory on the boot disk says where each one is.
 
-Disk layout (JVC, 40 tracks, 2 sides, 18 sectors of 256 bytes):
+Disk layout (JVC, 80 tracks by default or 40 with --tracks 40, 2 sides,
+18 sectors of 256 bytes):
 
   * boot disk (disk 1): side 0 holds the Disk BASIC file system: its
     directory on track 17 and the loader on track 0 (more tracks if the
@@ -40,6 +41,10 @@ Raw sector 0 of every disk is its label (16 bytes):
 The boot disk's directory follows from raw sector 1, one 8-byte entry each:
     disk (u8, 0 = none), raw sector (u16), length (u16),
     checksum (u16: sum of the bytes, mod 65536), unused (u8)
+The last directory byte is a mask of the disks that also hold the entry
+at the same sector (bit 0 = disk 1): every costume and script is on every
+disk with --share (off by default: still being debugged), so the engine takes them from the disk in
+the drive and only rooms (and sounds, which are skipped) ask for a swap.
 Entries 0-99 are rooms (entry 0 is the index's object table: one state
 byte per global object); then costumes 0..; then scripts 0..; then, with
 --sounds, sounds 0.. (each a one-sound bank from gamesound.single_bank,
@@ -246,7 +251,7 @@ def entry_number(kind, rid, n_costumes, n_scripts=0):
     return ROOM_ENTRIES + n_costumes + rid
 
 
-def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=()):
+def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), share=True):
     resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds)
     images = engine["images"] if engine else []
     n_entries = ROOM_ENTRIES + n_costumes + n_scripts + n_sounds + len(images)
@@ -267,9 +272,22 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=()):
     raw_start = max([1] + [t + 1 for t in used_tracks if t != DIR_TRACK])
     reserve_raw_tracks(boot, raw_start)
 
-    # place resources: the engine first, so it is all on the boot disk
+    # Shared first: every costume and script, wanted from any room, goes on
+    # every disk in the same place (right after the boot disk's directory;
+    # the same sectors stay empty on the data disks), so the engine reads
+    # them from whichever disk is in the drive. The directory's last byte
+    # says which disks have a copy (bit 0 = disk 1).
     placed = {}
+    shared = set()
     disk, used = 1, 1 + dir_sectors
+    if share:
+        for kind, rid, chunk, _room in resources:
+            if kind in ("costume", "script"):
+                e = entry_number(kind, rid, n_costumes, n_scripts)
+                placed[e] = (1, used, chunk)
+                shared.add(e)
+                used += -(-len(chunk) // SECTOR)
+    data_start = used                 # where data disks' own resources begin
     for e, chunk in engine_res:
         placed[e] = (1, used, chunk)
         used += -(-len(chunk) // SECTOR)
@@ -287,6 +305,8 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=()):
         if e in by_entry and e not in early:
             early.append(e)
     for e in early:
+        if e in placed:
+            continue                  # (shared: already on every disk)
         kind, rid, chunk = by_entry[e]
         need = -(-len(chunk) // SECTOR)
         if used + need > capacity(True, raw_start):
@@ -306,7 +326,7 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=()):
     disk = 1
     for room, items in groups:
         need = sum(-(-len(c) // SECTOR) for _k, _r, c in items)
-        if need > capacity(False, raw_start) - 1:
+        if need > capacity(False, raw_start) - data_start:
             raise ValueError(f"room {room} and its resources are larger than a disk")
         # in order: rooms that follow each other in the game files tend to
         # be played together, so a new disk only when this one is full
@@ -315,8 +335,8 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=()):
             continue
         if target is None:
             disk += 1
-            free[disk] = capacity(False, raw_start) - 1
-            nxt[disk] = 1
+            free[disk] = capacity(False, raw_start) - data_start
+            nxt[disk] = data_start
             target = disk
         for kind, rid, chunk in items:
             placed[entry_number(kind, rid, n_costumes, n_scripts)] = (target, nxt[target], chunk)
@@ -341,12 +361,14 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=()):
         d.write_sector(*raw_sector(is_boot, raw_start, 0), bytes(label))
         if is_boot:
             directory = bytearray(dir_sectors * SECTOR)
+            every = (1 << count) - 1
             for e, (dn, sec, chunk) in placed.items():
-                ENTRY.pack_into(directory, e * ENTRY.size, dn, sec, len(chunk), checksum(chunk), 0)
+                ENTRY.pack_into(directory, e * ENTRY.size, dn, sec, len(chunk), checksum(chunk),
+                                every if e in shared else 0)
             for i in range(dir_sectors):
                 d.write_sector(*raw_sector(True, raw_start, 1 + i), bytes(directory[i * SECTOR:(i + 1) * SECTOR]))
         for e, (dn, sec, chunk) in placed.items():
-            if dn != n:
+            if dn != n and e not in shared:
                 continue
             for i in range(0, len(chunk), SECTOR):
                 d.write_sector(*raw_sector(is_boot, raw_start, sec + i // SECTOR), chunk[i:i + SECTOR])
@@ -398,6 +420,11 @@ def main():
                     help="a file for the boot disk's Disk BASIC file system")
     ap.add_argument("--prefix", help="disk image name prefix (default: the game, ZAK or MM)")
     ap.add_argument("--engine", help="images.json from engineimg.py: put the engine on the boot disk")
+    ap.add_argument("--share", action="store_true",
+                    help="also copy every costume and script onto every disk (experimental: "
+                         "Maniac Mansion's intro crashes with it)")
+    ap.add_argument("--tracks", type=int, default=80, choices=(40, 80),
+                    help="tracks per side (DISK_TRACKS): 80 (default) or 40")
     ap.add_argument("--sounds", action="store_true",
                     help="store every sound (GAMEDATA from gameconv.py extract --keep-sounds)")
     ap.add_argument("--first", metavar="FILE",
@@ -408,6 +435,7 @@ def main():
     ap.add_argument("--no-fm", action="store_true", help="music without SuperSprite FM+ versions")
     ap.add_argument("--no-ay", action="store_true", help="music without AY-3-8913 versions")
     args = ap.parse_args()
+    mkdsk.TRACKS = args.tracks
     global NO_EFFECTS
     NO_EFFECTS = args.no_effects
     gamesound.WITH_FM = not args.no_fm
@@ -428,7 +456,8 @@ def main():
     if args.first:
         with open(args.first) as f:
             first = [line.split() for line in f if line.strip() and not line.startswith("#")]
-    disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds, first)
+    disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds, first,
+                                     args.share)
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):
