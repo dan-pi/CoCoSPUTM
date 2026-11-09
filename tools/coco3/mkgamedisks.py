@@ -43,7 +43,7 @@ The boot disk's directory follows from raw sector 1, one 8-byte entry each:
     checksum (u16: sum of the bytes, mod 65536), unused (u8)
 The last directory byte is a mask of the disks that also hold the entry
 at the same sector (bit 0 = disk 1): every costume and script is on every
-disk with --share (off by default: still being debugged), so the engine takes them from the disk in
+disk with --share (the Makefile's default), so the engine takes them from the disk in
 the drive and only rooms (and sounds, which are skipped) ask for a swap.
 Entries 0-99 are rooms (entry 0 is the index's object table: one state
 byte per global object); then costumes 0..; then scripts 0..; then, with
@@ -421,8 +421,7 @@ def main():
     ap.add_argument("--prefix", help="disk image name prefix (default: the game, ZAK or MM)")
     ap.add_argument("--engine", help="images.json from engineimg.py: put the engine on the boot disk")
     ap.add_argument("--share", action="store_true",
-                    help="also copy every costume and script onto every disk (experimental: "
-                         "Maniac Mansion's intro crashes with it)")
+                    help="also copy every costume and script onto every disk (Makefile SHARE=1)")
     ap.add_argument("--tracks", type=int, default=80, choices=(40, 80),
                     help="tracks per side (DISK_TRACKS): 80 (default) or 40")
     ap.add_argument("--sounds", action="store_true",
