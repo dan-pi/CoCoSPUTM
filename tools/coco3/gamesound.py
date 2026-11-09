@@ -294,8 +294,8 @@ class Music:
     def __init__(self, priority, ay, fm, dac=None):
         self.code = bytearray(10)
         self.code[0] = priority
-        self.fixups = [(1, ay)] + ([(4, fm)] if fm else []) + ([(7, dac)] if dac else [])
-        self.parts = [ay] + ([fm] if fm else []) + ([dac] if dac else [])
+        self.fixups = ([(1, ay)] if ay else []) + ([(4, fm)] if fm else []) + ([(7, dac)] if dac else [])
+        self.parts = ([ay] if ay else []) + ([fm] if fm else []) + ([dac] if dac else [])
 
 
 def dac_music_script(resource, out_rate):
@@ -633,6 +633,7 @@ def texture_script(priority, tr, p, gains, out_rate):
 
 
 WITH_FM = True     # --no-fm leaves the SuperSprite FM versions out (offset 0)
+WITH_AY = True     # --no-ay leaves the AY-3-8913 versions out (offset 0)
 
 
 def convert_effect(resource, rate, dac_music=False):
@@ -642,10 +643,10 @@ def convert_effect(resource, rate, dac_music=False):
     if sound is None:
         return None, None, "no player recipe (broken index entry)"
     if name == "Music":
-        ay, _frames, ay_desc = aymusic.convert_track(resource)
+        ay, _frames, ay_desc = aymusic.convert_track(resource) if WITH_AY else (None, 0, "no AY version")
         fm, fm_desc = fmmusic.convert_track(resource) if WITH_FM else (None, "no FM version")
         dac, smps, dac_desc = dac_music_script(resource, rate) if dac_music else (None, [], "no DAC version")
-        return Music(resource[4], Stream(ay), Stream(fm) if fm is not None else None, dac), smps, f"{ay_desc}; {fm_desc}; {dac_desc}"
+        return Music(resource[4], Stream(ay) if ay is not None else None, Stream(fm) if fm is not None else None, dac), smps, f"{ay_desc}; {fm_desc}; {dac_desc}"
     priority = resource[4]
     tr = paula.trace(sound, resource, rate)
     pt = periodic_texture(tr)
@@ -890,9 +891,12 @@ def main():
                     help="write several banks of at most BYTES each (OUT gets A, B, ... before .DAT)")
     ap.add_argument("--no-fm", action="store_true",
                     help="leave out the SuperSprite FM versions of the music (SUPERSPRITE_VM=0)")
+    ap.add_argument("--no-ay", action="store_true",
+                    help="leave out the AY-3-8913 versions of the music (SSC_MUSIC=0)")
     args = ap.parse_args()
-    global WITH_FM
+    global WITH_FM, WITH_AY
     WITH_FM = not args.no_fm
+    WITH_AY = not args.no_ay
 
     ids = None
     if args.ids:

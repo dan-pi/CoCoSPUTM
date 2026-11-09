@@ -14,6 +14,10 @@
 #include "sound.h"
 #include "gime.h"
 
+#ifndef SSC_MUSIC
+#define SSC_MUSIC 0
+#endif
+
 #define BANK_WINDOW_SLOT 6
 #define BANK_WINDOW      ((uint8_t *)0xC000)
 #define BANK_VERSION     2
@@ -203,7 +207,7 @@ uint8_t sound_init(uint8_t bank_block)
   }
   else
 #endif
-  if (ssc_init()) {
+  if (ssc_init() && SSC_MUSIC) {        /* (ssc_init silences the AY either way) */
     sound_music_device = MUSIC_SSC;
   }
   else {
