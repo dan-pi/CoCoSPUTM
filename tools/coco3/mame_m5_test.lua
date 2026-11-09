@@ -69,6 +69,7 @@ emu.register_frame_done(function()
       if t == 0 then button:set_value(1) end
       if t == 12 then button:clear_value() end
     end
+    if snaps and t == 90 then manager.machine.video:snapshot() end
   end
   local want = mem:read_u8(a_wanted)
   if want ~= 0 and want <= #disks and want ~= swapped and ef == 0 then

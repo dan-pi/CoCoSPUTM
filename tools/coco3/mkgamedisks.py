@@ -51,7 +51,7 @@ words and the object image offsets. Object headers keep the original
 order (some object images run on into them) and are read with OBJ_ID and
 OBJ_SIZE (src/vm.h). Script
 bytecode is left alone (the interpreter reads its operands byte by byte),
-and so are costumes apart from their size word (M6 adds their tables).
+and in a costume every word the engine reads (big_endian_costume).
 
 All numbers in the label and directory are big-endian.
 
@@ -103,6 +103,48 @@ def big_endian_room(data):
     # data into the headers (as in the original), so changing them would
     # change those pictures. The engine reads their words with OBJ_ID and
     # OBJ_SIZE (vm.h).
+    return bytes(b)
+
+
+def costume_words(d):
+    """Offsets of the words the engine reads from a costume: the header's
+    command offset, 16 level table offsets and the animation offsets; each
+    animation's level mask; each level table's cel offsets (a table runs to
+    the next one, the last to the first cel); each cel's six header words."""
+    def w(o):
+        return struct.unpack_from("<H", d, o)[0]
+    words = {7}
+    words.update(9 + 2 * i for i in range(16))
+    n_anim = d[4] + 1
+    words.update(41 + 2 * i for i in range(n_anim))
+    for i in range(n_anim):
+        a = w(41 + 2 * i)
+        if a and a + 1 < len(d):
+            words.add(a)
+    tables = sorted(set(w(9 + 2 * i) for i in range(16)))
+    cels = set()
+    first_cel = len(d)
+    for k, t in enumerate(tables):
+        end = tables[k + 1] if k + 1 < len(tables) else None
+        o = t
+        while o + 1 < len(d) and (o < end if end is not None else o < first_cel):
+            words.add(o)
+            c = w(o)
+            if c and c + 12 <= len(d):
+                cels.add(c)
+                first_cel = min(first_cel, c)
+            o += 2
+    for c in cels:
+        words.update(c + 2 * i for i in range(6))
+    return words
+
+
+def big_endian_costume(data):
+    """A costume with every word the engine reads swapped."""
+    b = bytearray(data)
+    for off in sorted(costume_words(bytes(data))):
+        swap16(b, off)
+    swap16(b, 0)
     return bytes(b)
 
 
@@ -165,7 +207,12 @@ def collect(gamedata):
             chunk = data[off:off + size]
             if len(chunk) != size:
                 raise ValueError(f"{kind} {rid} in room {r} runs past the file")
-            chunk = big_endian_room(chunk) if kind == "room" else big_endian_size_only(chunk)
+            if kind == "room":
+                chunk = big_endian_room(chunk)
+            elif kind == "costume":
+                chunk = big_endian_costume(chunk)
+            else:
+                chunk = big_endian_size_only(chunk)
             out.append((kind, rid if kind != "room" else r, chunk))
     if skipped:
         print("stray index entries left out: " + ", ".join(skipped))

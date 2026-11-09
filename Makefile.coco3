@@ -190,7 +190,7 @@ E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gam
 E_BANK3 = $(PLAT)/gfx_coco.c
 E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
-          $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(PLAT)/font_data.asm
+          $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(PLAT)/font_data.asm $(PLAT)/actor_asm.asm
 E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_FIXC)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 

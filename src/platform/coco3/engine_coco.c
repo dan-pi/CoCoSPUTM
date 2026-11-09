@@ -92,8 +92,10 @@ void fatal_error_int(uint8_t err)
   msg[7] = (char)('0' + err / 10 % 10);
   msg[8] = (char)('0' + err % 10);
   asm { orcc #$50 }
-  video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 4);
+  video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 4);   /* both screens: either may be shown */
+  video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 4);
   text_draw(BLK_SCREEN_A, 0, 0, msg, 15, 4);
+  text_draw(BLK_SCREEN_B, 0, 0, msg, 15, 4);
   for (;;) {
   }
 }
@@ -206,13 +208,16 @@ static uint8_t ask_for_disk(uint8_t disk)
   char msg[] = "Insert disk 0 and press ENTER";
   msg[12] = (char)('0' + disk);
   video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
+  video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
   text_draw(BLK_SCREEN_A, 0, 0, msg, 14, 0);
+  text_draw(BLK_SCREEN_B, 0, 0, msg, 14, 0);
   input_key_pressed = 0;
   while (input_key_pressed != 13) {
     irq_wait_vsync();
   }
   input_key_pressed = 0;
   video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
+  video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
   return 1;
 }
 

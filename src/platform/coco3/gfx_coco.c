@@ -14,8 +14,17 @@
  *   - Text goes straight to the screen in the 8x8 font. A copy of the text
  *     rows is kept so a highlight change can redraw words in a new colour.
  *
- * Not yet (later milestones): actors (M6), the cursor, flashlight and
- * palette fades (M7), double buffering (M8).
+ *   - Actors (M6): each is drawn into a canvas (actor_asm.asm), masked
+ *     against the view mask (the room mask with drawn objects' masks over
+ *     it), and put on the screen over the composite. Before that, the
+ *     places where actors were last time are restored from the composite,
+ *     unless the whole play area is being copied anyway.
+ *   - Actor palettes become remap tables: palette p maps colour c to
+ *     actor_remap[p][c] (colour 1 is black by default, palette 15 is the
+ *     dark-room palette).
+ *
+ * Not yet (later milestones): the cursor, flashlight and palette fades
+ * (M7), double buffering (M8).
  *
  * A "huge pointer" from the engine is an offset into the resource heap
  * (see memory.h), turned into a block and an offset here.
@@ -33,8 +42,11 @@
 #include "memmap.h"
 #include "room.h"
 #include "map.h"
+#include "actorgfx.h"
+#include "gime.h"
 
-#define SCR         BLK_SCREEN_A
+#define SCR_A       BLK_SCREEN_A
+#define SCR_B       BLK_SCREEN_B
 #define COMP        BLK_OBJECT_CACHE
 #define VIEW_STRIPS 40
 #define TEXT_ROWS   25
@@ -47,6 +59,31 @@
 #define HEAP_OFF(p)   ((uint16_t)(p) & 0x1FFF)
 
 uint8_t num_objects_drawn;
+
+/* ---- actors --------------------------------------------------------------- */
+
+#define MAX_DRAWN 8
+static uint8_t  actor_remap[16][16];
+static uint8_t  act_n;                 /* actors drawn since the last reset */
+static uint16_t act_canvas[MAX_DRAWN];
+static int16_t  act_x[MAX_DRAWN];      /* play-area position */
+static int16_t  act_y[MAX_DRAWN];
+static uint8_t  act_w[MAX_DRAWN];
+static uint8_t  act_h[MAX_DRAWN];
+static uint8_t  act_pal[MAX_DRAWN];
+static uint16_t canvas_next;
+/* Two screens: the play area is drawn on the one not shown, then they are
+ * flipped at vsync. Each keeps the rectangles of the actors drawn on it and
+ * whether it still needs the whole composite (after a change). */
+static uint8_t  front;                 /* 0: A shown, 1: B shown */
+static uint8_t  shown_n[2];
+static int16_t  shown_x[2][MAX_DRAWN];
+static int16_t  shown_y[2][MAX_DRAWN];
+static uint8_t  shown_w[2][MAX_DRAWN];
+static uint8_t  shown_h[2][MAX_DRAWN];
+static uint8_t  needs_full[2];
+static uint8_t  comp_changed;          /* the composite was rebuilt */
+static uint8_t  view_left;             /* first visible room strip */
 
 static uint16_t obj_src[MAX_OBJ];
 static uint8_t  obj_w[MAX_OBJ];
@@ -63,7 +100,8 @@ static char     cell[TEXT_COLS + 1];
 static void clear_rows(uint8_t first, uint8_t count)
 {
   uint8_t r, c;
-  video_fill_rect(SCR, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
+  video_fill_rect(SCR_A, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
+  video_fill_rect(SCR_B, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
   for (r = first; r < first + count; ++r) {
     if (r >= 2 && r < 18) {
       continue;
@@ -86,7 +124,8 @@ static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
       ++k;
     }
     cell[k] = 0;
-    text_draw(SCR, x, y, cell, colour, 0);
+    text_draw(SCR_A, x, y, cell, colour, 0);     /* text goes on both screens */
+    text_draw(SCR_B, x, y, cell, colour, 0);
     x += k;
     n -= k;
   }
@@ -187,15 +226,24 @@ void gfx_clear_inventory(void)
 
 void gfx_init(void)
 {
+  uint8_t i;
+  gfx_reset_palettes();
+  for (i = 0; i < 16; ++i) {
+    actor_remap[15][i] = i == 12 ? 0 : 8;   /* actors in the dark */
+    actor_remap[0][i] = i;
+    actor_remap[14][i] = i;
+  }
 }
 
 void gfx_start(void)
 {
   uint8_t i;
   for (i = 0; i < 4; ++i) {
-    mmu_fill_block(SCR + i, 0x00);
+    mmu_fill_block(SCR_A + i, 0x00);
+    mmu_fill_block(SCR_B + i, 0x00);
   }
-  video_init(SCR);
+  video_init(SCR_A);
+  front = 0;
   clear_rows(0, TEXT_ROWS);
 }
 
@@ -269,12 +317,17 @@ void gfx_set_object_image(uint8_t __huge *src, uint8_t width, uint8_t height)
 void gfx_draw_bg(uint8_t lights)
 {
   uint8_t left = (uint8_t)(camera_x - 20);
+  view_left = left;
   if (lights && room_strip_count) {
     room_copy_strips(BLK_ROOM_BITMAP, left, COMP, 0, VIEW_STRIPS);
   }
   else {
     room_clear_strips(COMP, 0, VIEW_STRIPS);
   }
+  if (room_strip_count) {
+    view_mask_copy(left);
+  }
+  comp_changed = 1;
   num_objects_drawn = 0;
 }
 
@@ -285,7 +338,7 @@ void gfx_draw_object(uint8_t local_id, int8_t screen_x, int8_t y)
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
 #endif
 {
-  uint16_t src;
+  uint16_t src, end;
   if (local_id >= next_obj_slot || !obj_w[local_id] || !obj_h[local_id]) {
     return;
   }
@@ -295,10 +348,14 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
   src = obj_src[local_id];
   room_block = COMP;
   room_strips = VIEW_STRIPS;
-  room_decode(HEAP_BLOCK(src), HEAP_OFF(src), screen_x, (uint8_t)(y * 8),
-              (uint16_t)obj_w[local_id] * 8, (uint8_t)(obj_h[local_id] * 8));
+  end = room_decode(HEAP_BLOCK(src), HEAP_OFF(src), (uint8_t)screen_x, (uint8_t)(y * 8),
+                    (uint16_t)obj_w[local_id] * 8, (uint8_t)(obj_h[local_id] * 8));
   room_block = BLK_ROOM_BITMAP;
   room_strips = ROOM_MAX_STRIPS;
+  /* its mask follows the picture: it replaces the room's under the object */
+  view_mask_object(HEAP_BLOCK(src), end, (uint8_t)screen_x, (uint8_t)(y * 8),
+                   obj_w[local_id], (uint8_t)(obj_h[local_id] * 8));
+  comp_changed = 1;
   ++num_objects_drawn;
 }
 
@@ -306,57 +363,156 @@ void gfx_free_unused_objects(void)
 {
 }
 
+/* Strips and rows of the play area that a rectangle covers (clipped);
+ * 0 if none. */
+static uint8_t clip_rect(int16_t x, int16_t y, uint8_t w, uint8_t h,
+                         uint8_t *s0, uint8_t *ns, uint8_t *r0, uint8_t *nr)
+{
+  int16_t x2 = x + w, y2 = y + h;
+  if (x < 0) x = 0;
+  if (y < 0) y = 0;
+  if (x2 > 320) x2 = 320;
+  if (y2 > ROOM_ROWS) y2 = ROOM_ROWS;
+  if (x >= x2 || y >= y2) {
+    return 0;
+  }
+  *s0 = (uint8_t)(x >> 3);
+  *ns = (uint8_t)(((x2 + 7) >> 3) - *s0);
+  *r0 = (uint8_t)y;
+  *nr = (uint8_t)(y2 - y);
+  return 1;
+}
+
+static void show_screen(uint8_t screen_block)
+{
+  uint16_t addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
+  platform_wait_vsync();
+  GIME_VOFF_HI = (uint8_t)(addr8 >> 8);
+  GIME_VOFF_LO = (uint8_t)addr8;
+}
+
 void gfx_update_main_screen(void)
 {
-  room_block = COMP;
-  room_blit(0, SCR, ROOM_SCREEN_ROW, 0);
-  room_block = BLK_ROOM_BITMAP;
+  uint8_t i, s0, ns, r0, nr;
+  uint8_t b = (uint8_t)(front ^ 1);
+  uint8_t scr = b ? SCR_B : SCR_A;
+  if (comp_changed) {
+    needs_full[0] = needs_full[1] = 1;
+    comp_changed = 0;
+  }
+  if (needs_full[b]) {
+    room_block = COMP;
+    room_blit(0, scr, ROOM_SCREEN_ROW, 0);
+    room_block = BLK_ROOM_BITMAP;
+    needs_full[b] = 0;
+  }
+  else {
+    for (i = 0; i < shown_n[b]; ++i) {
+      if (clip_rect(shown_x[b][i], shown_y[b][i], shown_w[b][i], shown_h[b][i], &s0, &ns, &r0, &nr)) {
+        comp_restore(s0, ns, r0, nr, scr);
+      }
+    }
+  }
+  for (i = 0; i < act_n; ++i) {
+    actor_put(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i], scr);
+    shown_x[b][i] = act_x[i];
+    shown_y[b][i] = act_y[i];
+    shown_w[b][i] = act_w[i];
+    shown_h[b][i] = act_h[i];
+  }
+  shown_n[b] = act_n;
+  show_screen(scr);
+  front = b;
 }
 
 /* ---- not yet: palettes and fades (M7), flashlight (M7), actors (M6),
  *      cursor (M7), help screen ------------------------------------------ */
 
-void fwd_gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
-{
-  (void)dst_palette; (void)src_idx; (void)dst_idx;
-}
 void gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 {
-  (void)dst_palette; (void)src_idx; (void)dst_idx;
+  /* palette 14 is the room's (not yet: its colours are the GIME's) */
+  actor_remap[dst_palette & 15][dst_idx & 15] = src_idx & 15;
+}
+void fwd_gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
+{
+  gfx_copy_palette(dst_palette, src_idx, dst_idx);
 }
 void gfx2_fade_in(void) {}
 void gfx2_fade_out(void) {}
 void gfx2_update_flashlight(void) {}
-void gfx_reset_palettes(void) {}
+void gfx_reset_actor_palette(uint8_t palette_idx)
+{
+  uint8_t i;
+  for (i = 0; i < 16; ++i) {
+    actor_remap[palette_idx & 15][i] = i == 1 ? 0 : i;
+  }
+}
+void gfx_reset_palettes(void)
+{
+  uint8_t p;
+  for (p = 1; p < 14; ++p) {
+    gfx_reset_actor_palette(p);
+  }
+}
 void gfx_reset_room_palette(void) {}
-void gfx_reset_actor_palette(uint8_t palette_idx) { (void)palette_idx; }
 void gfx_enable_flashlight(void) {}
 void gfx_disable_flashlight(void) {}
 void gfx_flashlight_irq_update(uint8_t enable) { (void)enable; }
+
 #ifdef GAME_MM
-uint8_t gfx_prepare_actor_drawing(int16_t screen_pos_x, int8_t screen_pos_y,
+uint8_t gfx_prepare_actor_drawing(int16_t pos_x, int8_t pos_y,
                                   uint8_t width, uint8_t height, uint8_t palette)
 #else
-uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, int8_t screen_pos_y,
+uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, int8_t pos_y,
                                   uint8_t width, uint8_t height, uint8_t palette)
 #endif
 {
+  int16_t sx = pos_x - (int16_t)view_left * 8;
+  uint16_t size = (uint16_t)width * height;
 #ifndef GAME_MM
   (void)rrb_idx;
 #endif
-  (void)screen_pos_x; (void)screen_pos_y; (void)width; (void)height; (void)palette;
-  return 0;
+  if (act_n >= MAX_DRAWN) return 0;
+  if (!width || !height) return 0;
+  if (sx >= 320 || sx + width <= 0) return 0;
+  /* (pos_y is at most 127: no check for the bottom. CMOC compares an
+   * int8_t with 128 as with -128.) */
+  if ((int16_t)pos_y + (int16_t)height <= 0) return 0;
+  if (size > CANVAS_BYTES - canvas_next) return 0;
+  act_canvas[act_n] = canvas_next;
+  act_x[act_n] = sx;
+  act_y[act_n] = pos_y;
+  act_w[act_n] = width;
+  act_h[act_n] = height;
+  act_pal[act_n] = palette & 15;
+  canvas_clear(canvas_next, size);
+  canvas_next += size;
+  ++act_n;
+  return 1;
 }
+
 void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data, uint8_t mirror)
 {
-  (void)xpos; (void)ypos; (void)cel_data; (void)mirror;
+  uint8_t i = (uint8_t)(act_n - 1);
+  actor_cel(act_canvas[i], act_h[i], xpos, ypos, (const uint8_t *)cel_data, mirror,
+            actor_remap[act_pal[i]]);
 }
+
 void gfx_apply_actor_masking(int16_t xpos, int8_t ypos, uint8_t masking)
 {
+  uint8_t i = (uint8_t)(act_n - 1);
   (void)xpos; (void)ypos; (void)masking;
+  actor_mask(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i]);
 }
+
 void gfx_finalize_actor_drawing(void) {}
-void gfx_reset_actor_drawing(void) {}
+
+void gfx_reset_actor_drawing(void)
+{
+  act_n = 0;
+  canvas_next = 0;
+}
+
 void gfx_update_cursor(uint8_t snail_override) { (void)snail_override; }
 void gfx_helpscreen(void) {}
 
