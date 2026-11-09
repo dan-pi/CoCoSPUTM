@@ -740,7 +740,70 @@ void gfx_update_cursor(uint8_t snail_override)
   (void)snail_override;
   gfx_cursor_refresh();
 }
-void gfx_helpscreen(void) {}
+/* ---- help screen (the 0 key) --------------------------------------------
+ * MEGASPUTM's help screen, cut to 40 columns and the CoCo's keys. The
+ * caller has cleared the text areas and faded the play area out; this
+ * writes on the shown screen, waits for a key with interrupts on (the
+ * caller turns them off for the MEGA65's mapping), then blanks what it
+ * wrote. The caller redraws everything after. */
+
+void __enable_interrupts(void);
+void __disable_interrupts(void);
+
+
+static uint8_t help_scr;
+
+static void help_line(uint8_t y, uint8_t colour, const char *t)
+{
+  strcpy(cell, t);                     /* text_draw borrows this bank */
+  text_draw(help_scr, 1, y, cell, colour, 0);
+}
+
+void gfx_helpscreen(void)
+{
+  uint8_t y = 1;
+  help_scr = front ? SCR_B : SCR_A;
+  gfx_cursor_hide();
+  screen_clear(0, ROOM_ROWS, help_scr);
+  help_line(y++, 14, "SPUTM-CoCo");
+  help_line(y++, 15, "MEGASPUTM for the Tandy CoCo 3");
+  ++y;
+  help_line(y++, 11, "MEGASPUTM by");
+  help_line(y++, 15, " Robert Steffens (kibo),");
+  help_line(y++, 15, " Daniel England (M3wP)");
+  help_line(y++, 11, "Thanks to the ScummVM team");
+  ++y;
+  help_line(y++, 11, "Keys");
+#ifdef GAME_MM
+  help_line(y++, 15, "1 2 3       Select kid");
+#endif
+  help_line(y++, 15, "5           Load/save game");
+  help_line(y++, 15, "8           Restart game");
+  help_line(y++, 15, "BREAK       Skip cutscene");
+  help_line(y++, 15, ", .         Change text rate");
+  help_line(y++, 15, "SPACE       Pause game");
+  help_line(y++, 15, "ENTER       Execute sentence");
+  help_line(y++, 15, "Q-T A-G Z-B Verbs, by row");
+  help_line(y++, 15, "U J I O K L Inventory");
+  help_line(y++, 15, "Arrows      Move cursor");
+  help_line(y++, 15, "CLEAR       Click (left button)");
+  help_line(y++, 15, "Joystick or mouse: right port");
+  ++y;
+  help_line(y++, 14, "Press a key");
+  input_key_pressed = 0;
+  __enable_interrupts();
+  while (!input_key_pressed) {
+    platform_wait_vsync();
+  }
+  input_key_pressed = 0;
+  __disable_interrupts();
+  memset(cell, ' ', 39);
+  cell[39] = 0;
+  while (y) {
+    text_draw(help_scr, 1, --y, cell, 0, 0);
+  }
+  needs_full[0] = needs_full[1] = 1;
+}
 
 #ifdef GAME_MM
 /* Calls that Maniac Mansion's engine has in its gfx module. */

@@ -120,6 +120,19 @@ emu.register_frame_done(function()
   if n - started > seconds * 60 then
     print(string.format("stopped after %d s in room %d (start-up stage %d)", seconds, room,
       a_stage ~= 0 and mem:read_u8(a_stage) or -1) .. cache_stats())
+    -- PEEK="ADDR,..." (hex): print those bytes and the PC at the end
+    for a in string.gmatch(os.getenv("PEEK") or "", "%x+") do
+      print(string.format("%s = %02X", a, mem:read_u8(tonumber(a, 16))))
+    end
+    -- COUNTBLK="B,..." (hex): nonzero bytes in those physical blocks
+    for b in string.gmatch(os.getenv("COUNTBLK") or "", "%x+") do
+      local old = mem:read_u8(0xFFA4); mem:write_u8(0xFFA4, tonumber(b, 16))
+      local c = 0
+      for a = 0x8000, 0x9FFF do if mem:read_u8(a) ~= 0 then c = c + 1 end end
+      mem:write_u8(0xFFA4, old)
+      print(string.format("block %s: %d nonzero", b, c))
+    end
+    print(string.format("PC = %04X", manager.machine.devices[":maincpu"].state["PC"].value))
     if snaps then manager.machine.video:snapshot() end
     manager.machine:exit()
   end
