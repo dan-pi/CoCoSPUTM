@@ -272,9 +272,8 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False):
         used += -(-len(chunk) // SECTOR)
     if used > capacity(True, raw_start):
         raise ValueError("the engine doesn't fit on the boot disk")
-    # Then each room with its resources, kept together on one disk: on the
-    # disk being filled if it fits, else on an earlier disk with room for it
-    # (first fit), else on a new disk.
+    # Then each room with its resources, kept together on one disk, in the
+    # order of the game's files.
     groups = []
     for kind, rid, chunk, room in resources:
         if not groups or groups[-1][0] != room:
@@ -287,7 +286,9 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False):
         need = sum(-(-len(c) // SECTOR) for _k, _r, c in items)
         if need > capacity(False, raw_start) - 1:
             raise ValueError(f"room {room} and its resources are larger than a disk")
-        target = disk if free[disk] >= need else next((d for d in sorted(free) if free[d] >= need), None)
+        # in order: rooms that follow each other in the game files tend to
+        # be played together, so a new disk only when this one is full
+        target = disk if free[disk] >= need else None
         if target is None:
             disk += 1
             free[disk] = capacity(False, raw_start) - 1

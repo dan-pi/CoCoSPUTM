@@ -109,7 +109,7 @@ void free(void *p)
   }
 }
 
-/* A message on the dialog line (both screens) until ENTER is pressed. */
+/* A message on the dialog line (both screens) until a key or a click. */
 void engine_prompt(const char *msg)
 {
   gfx_cursor_hide();
@@ -117,8 +117,13 @@ void engine_prompt(const char *msg)
   video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
   text_draw(BLK_SCREEN_A, 0, 0, msg, 14, 0);
   text_draw(BLK_SCREEN_B, 0, 0, msg, 14, 0);
+  /* ENTER, any other key or a click: emulators don't all pass ENTER on */
   input_key_pressed = 0;
-  while (input_key_pressed != 13) {
+  input_button_pressed = 0;
+  while (!input_key_pressed && !(input_button_pressed & INPUT_BUTTON_LEFT)) {
+    irq_wait_vsync();
+  }
+  while (input_button_pressed & INPUT_BUTTON_LEFT) {   /* not a click in the game */
     irq_wait_vsync();
   }
   input_key_pressed = 0;
@@ -128,7 +133,7 @@ void engine_prompt(const char *msg)
 
 static uint8_t ask_for_disk(uint8_t disk)
 {
-  char msg[] = "Insert disk 0 and press ENTER";
+  char msg[] = "Insert disk 0 and press a key";
   msg[12] = (char)('0' + disk);
   engine_prompt(msg);
   return 1;
