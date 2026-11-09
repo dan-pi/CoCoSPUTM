@@ -1,0 +1,338 @@
+; SPUTM-CoCo - floppy sector reads without Disk BASIC (milestone M3)
+;
+; Drives the CoCo disk controller (WD1773/1793 behind $FF40) directly:
+;
+;   $FF40 DSKREG  bit 0 drive 0, bit 3 motor, bit 5 double density and
+;                 NMI on command end, bit 6 with a drive bit: side 1,
+;                 bit 7 halt: the CPU stalls on a data read until the
+;                 byte is ready
+;   $FF48 command (write) / status (read), $FF49 track, $FF4A sector,
+;   $FF4B data
+;
+; A sector is read the way Disk BASIC does it: halt enabled, then a tight
+; LDA $FF4B / STA ,X+ loop that the controller paces byte by byte. When
+; the command ends the controller raises INTRQ, which drops the halt and
+; (with bit 5 set) fires an NMI; the NMI handler throws away the stacked
+; state and resumes after the loop. Interrupts stay masked during a read,
+; so sound pauses while a sector comes in (about 8 ms).
+;
+; Data goes straight into a physical memory block mapped into slot 4
+; ($8000-$9FFF); a sector never straddles a block because 8192 is a
+; multiple of 256.
+;
+; C interface (see fdc.h):
+;   void fdc_init(void);                 install the NMI handler, restore to track 0
+;   uint8_t fdc_read(uint8_t track, uint8_t side, uint8_t sector,
+;                    uint8_t block, uint16_t offset);
+;                                        0 = ok, else the controller status
+;   uint8_t fdc_read_run(uint8_t track, uint8_t side, uint8_t sector,
+;                        uint8_t count, uint8_t block, uint16_t offset);
+;                                        `count` consecutive sectors of one
+;                                        track; sector s goes to
+;                                        block:offset + (s - sector) * 256
+;                                        (into later blocks as needed).
+;                                        They are read in the order they pass
+;                                        the head (4:1 interleave), each
+;                                        started the moment the last ends, so
+;                                        a track takes about a revolution
+;   void fdc_motor_off(void);
+;   uint16_t mem_sum(uint8_t block, uint16_t length);
+;                                        sum of the first `length` bytes
+;                                        (up to 8192) of a block, mod 65536
+;
+; Drive 0 only. Untested on real hardware: MAME's controller is the
+; reference so far (real-hardware tests are parked).
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+
+DSKREG          EQU     $FF40
+FDC_CMD         EQU     $FF48
+FDC_TRK         EQU     $FF49
+FDC_SEC         EQU     $FF4A
+FDC_DAT         EQU     $FF4B
+MMU_SLOT4       EQU     $FFA4
+VEC_NMI         EQU     $FEFD
+WIN             EQU     $8000
+
+DRV0            EQU     $01
+MOTOR           EQU     $08
+DDEN_NMI        EQU     $20
+SIDE1           EQU     $40
+HALT            EQU     $80
+BASE            EQU     DRV0+MOTOR+DDEN_NMI
+
+STEP_RATE       EQU     3               ; 30 ms: safe for old 5.25-inch drives
+CMD_RESTORE     EQU     $00+STEP_RATE
+CMD_SEEK        EQU     $10+STEP_RATE
+CMD_READ        EQU     $80
+ERR_MASK        EQU     $1C             ; record not found, CRC, lost data
+RETRIES         EQU     5
+
+        SECTION code
+
+_fdc_init               EXPORT
+_fdc_read               EXPORT
+_fdc_read_run           EXPORT
+_fdc_motor_off          EXPORT
+_mem_sum                EXPORT
+_fdc_status             EXPORT
+_fdc_last               EXPORT
+
+; ---- NMI: end of a controller command -------------------------------------
+fdc_nmi
+        TST     in_xfer
+        BNE     nmi_xfer
+        RTI                             ; not ours to handle (seek, restore)
+nmi_xfer
+        CLR     in_xfer
+        LDS     nmi_sp                  ; drop the stacked state
+        JMP     xfer_done
+
+; ---- fdc_init ----------------------------------------------------------------
+_fdc_init
+        PSHS    CC
+        ORCC    #$50
+        LDA     #$7E                    ; JMP fdc_nmi
+        STA     VEC_NMI
+        LDX     #fdc_nmi
+        STX     VEC_NMI+1
+        CLR     in_xfer
+        CLR     motor_on
+        BSR     motor_up
+        LDA     #CMD_RESTORE
+        BSR     command
+        CLR     cur_track
+        PULS    CC,PC
+
+; motor_up: select drive 0, motor on; wait for it to spin up if it was off.
+motor_up
+        LDA     #BASE
+        STA     DSKREG
+        TST     motor_on
+        BNE     mu_out
+        LDA     #1
+        STA     motor_on
+        LDX     #0                      ; about 0.6 s
+mu_wait LEAX    -1,X
+        NOP
+        BNE     mu_wait
+mu_out  RTS
+
+; command: send a type I command (restore, seek) and wait for it to finish.
+command
+        STA     FDC_CMD
+        BSR     settle
+cmd_wait
+        LDA     FDC_CMD
+        BITA    #$01                    ; busy
+        BNE     cmd_wait
+        RTS
+
+; settle: the controller needs a few microseconds before its status is valid.
+settle
+        LDB     #12
+st_loop DECB
+        BNE     st_loop
+        RTS
+
+; ---- fdc_motor_off -----------------------------------------------------------
+_fdc_motor_off
+        CLR     DSKREG
+        CLR     motor_on
+        RTS
+
+; ---- fdc_read(track, side, sector, block, offset) ---------------------------
+; One sector: the same as a run of one.
+; Stack on entry: 0-1 return, 3 track, 5 side, 7 sector, 9 block,
+; 10-11 offset.
+_fdc_read
+        LDD     10,S                    ; offset
+        PSHS    D
+        LDB     11,S                    ; block (moved by the push)
+        PSHS    D
+        LDB     #1                      ; count
+        PSHS    D
+        LDB     13,S                    ; sector
+        PSHS    D
+        LDB     13,S                    ; side
+        PSHS    D
+        LDB     13,S                    ; track
+        PSHS    D
+        BSR     _fdc_read_run
+        LEAS    12,S
+        RTS
+
+; ---- fdc_read_run(track, side, sector, count, block, offset) ----------------
+; Stack after PSHS Y,U and PSHS CC: 0 CC, 1-4 Y,U, 5-6 return, 8 track,
+; 10 side, 12 sector, 14 count, 16 block, 17-18 offset.
+_fdc_read_run
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    motor_up
+        LDA     8,S                     ; track
+        CMPA    cur_track
+        BEQ     on_track
+        STA     FDC_DAT
+        STA     cur_track
+        LDA     #CMD_SEEK
+        LBSR    command
+on_track
+        LDA     #BASE
+        TST     10,S                    ; side
+        BEQ     side0
+        ORA     #SIDE1
+side0   STA     dsk_val
+        STA     DSKREG
+        LDA     12,S
+        STA     first
+        ADDA    14,S
+        STA     past                    ; first sector not wanted
+        LDA     MMU_SLOT4
+        ANDA    #$3F
+        STA     saved4
+        LDA     16,S
+        STA     base_blk
+        LDD     17,S
+        STD     base_off
+        CLR     status
+        LDX     #slot_of                ; start where the first sector sits
+        LDB     first
+        DECB
+        LDB     B,X
+        STB     slot
+        LDA     #18
+        STA     slots_left
+next_slot
+        LDX     #phys_order
+        LDB     slot
+        LDA     B,X                     ; sector at this point of the track
+        STA     cur_sec
+        CMPA    first
+        LBLO    skip_slot
+        CMPA    past
+        LBHS    skip_slot
+        SUBA    first                   ; destination: base + (sector - first) * 256
+        CLRB
+        ADDD    base_off
+        PSHS    A
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    base_blk
+        STA     MMU_SLOT4
+        PULS    A
+        ANDA    #$1F
+        ADDD    #WIN
+        STD     dest
+        LDA     cur_sec
+        STA     FDC_SEC
+        LDA     #RETRIES
+        STA     tries
+try
+        LDA     #CMD_READ
+        STA     FDC_CMD
+        LBSR    settle
+        STS     nmi_sp
+        LDA     #1
+        STA     in_xfer
+        LDA     dsk_val
+        ORA     #HALT
+        STA     DSKREG
+        LDX     dest                    ; not a data read: the halt takes
+                                        ; hold before the first LDA (as in
+                                        ; Disk BASIC; MAME needs it)
+xfer    LDA     FDC_DAT                 ; halted until each byte is ready
+        STA     ,X+
+        BRA     xfer
+xfer_done
+        LDA     dsk_val                 ; halt off
+        STA     DSKREG
+        LDA     FDC_CMD                 ; status (clears INTRQ)
+        STA     _fdc_last
+        ANDA    #ERR_MASK
+        BEQ     skip_slot
+        STA     status
+        DEC     tries
+        BNE     try
+        BRA     read_out
+skip_slot
+        LDA     slot
+        INCA
+        CMPA    #18
+        BLO     sl_ok
+        CLRA
+sl_ok   STA     slot
+        DEC     slots_left
+        LBNE    next_slot
+read_out
+        LDA     saved4
+        STA     MMU_SLOT4
+        LDB     status
+        CLRA
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- mem_sum(block, length) ---------------------------------------------------
+; Stack after PSHS Y,U: 0-3, 4-5 return, 7 block, 8-9 length.
+_mem_sum
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LDA     MMU_SLOT4
+        ANDA    #$3F
+        PSHS    A
+        LDA     9,S
+        STA     MMU_SLOT4
+        LDX     #WIN
+        LDD     10,S
+        LEAY    D,X                     ; end
+        STY     sum_end
+        LDU     #0
+        CMPX    sum_end
+        BEQ     ms_done
+ms_loop LDB     ,X+
+        CLRA
+        LEAU    D,U
+        CMPX    sum_end
+        BNE     ms_loop
+ms_done PULS    A
+        STA     MMU_SLOT4
+        TFR     U,D
+        PULS    CC
+        PULS    Y,U,PC
+; Disk BASIC's 4:1 interleave (and MAME's JVC layout): the sector at each
+; point of the track, and where each sector sits.
+phys_order
+        FCB     1,6,11,16,3,8,13,18,5,10,15,2,7,12,17,4,9,14
+slot_of
+        FCB     0,11,4,15,8,1,12,5,16,9,2,13,6,17,10,3,14,7
+
+        ENDSECTION
+
+        SECTION bss
+in_xfer         RMB     1
+nmi_sp          RMB     2
+motor_on        RMB     1
+cur_track       RMB     1
+dsk_val         RMB     1
+saved4          RMB     1
+dest            RMB     2
+tries           RMB     1
+status          RMB     1
+cur_sec         RMB     1
+first           RMB     1
+past            RMB     1
+base_blk        RMB     1
+base_off        RMB     2
+slot            RMB     1
+slots_left      RMB     1
+_fdc_status     EQU     status
+_fdc_last       RMB     1
+sum_end         RMB     2
+        ENDSECTION
