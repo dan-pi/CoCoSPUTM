@@ -47,6 +47,14 @@ It checks every room file against the sizes and checksums MEGASPUTM uses (Zak fr
 
 `build/coco3/m4/zak/ZAK1.DSK`: `LOADM"SPUTM":EXEC`, then `,` and `.` scroll, SPACE and P change room, O shows objects, M the mask, A runs through every room. In MAME the slideshow shows all 59 Zak rooms and 53 Maniac Mansion rooms with every room's picture matching the reference byte for byte (`tools/coco3/mame_m4_test.lua`). Objects are all drawn at once here; the game draws only those whose state says so once scripts run (M5). Decoding takes about 1.1 s for a 320-pixel room and 3.5 s for the widest (960 pixels); that is for the speed pass (M8).
 
+### The engine (M5)
+
+MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: `src/` for Zak, `src/mm/` (from upstream's Maniac Mansion branch) for Maniac Mansion. `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and four 16K banks that take turns at $2000-$5FFF; `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Actors are not drawn yet (M6) and sound is not connected.
+
+    make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
+
+Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. In MAME, Zak plays its intro (the Lucasfilm logo, the title, the dream, the credits) through to his apartment; Maniac Mansion shows the kid selection and, once two kids and START are clicked, its intro through to the sidewalk in front of the mansion, with the verbs up. `tools/coco3/mame_m5_test.lua` runs either game and logs each room change; `tools/coco3/simengine.py` runs the engine in the headless harness.
+
 ### Sound effects (M9)
 
 `tools/coco3/gamesound.py` turns every Amiga sound effect into a bank for the CoCo's 6-bit DAC, using `v2a_recipes.py`, a Python port of ScummVM's Amiga v2 sound player, and `paula.py`, a model of the Amiga's sound channels. Real recordings stay recordings (resampled to 5,966 Hz). The long synthesized effects (pitch sweeps and fades on tiny waveforms, such as Zak's 22-second airplane) become short scripts for one synth voice on the CoCo, which changes pitch and volume 60 times a second; held chords become short loops with a volume envelope. All of Zak's effects take 459K this way instead of about 1.1 MB as recordings; Maniac Mansion's take 206K.
@@ -66,6 +74,7 @@ To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the de
 
 - `src/platform/coco3/` - CoCo 3 platform layer (GIME, MMU, vsync timer, video) and the module link script
 - `src/platform/coco3/m0/`, `m2/`, `m3/`, `m4/`, `m9/` - milestone test programs
+- `src/mm/` - Maniac Mansion's engine files (upstream 1.x-mm), used with `GAME=mm`
 - `tools/coco3/` - disk image builder, map-to-symbols converter, headless CoCo 3 test harness
 - `tests/coco3/` - automated checks run by `make -f Makefile.coco3 test`
 
