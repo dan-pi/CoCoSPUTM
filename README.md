@@ -36,6 +36,7 @@ One build runs on either CPU: at start-up the programs check whether the CoCo 3 
 
     make -f Makefile.coco3 ... SUPERSPRITE_VM=0  # leave out SuperSprite FM+ music (default 1)
     make -f Makefile.coco3 ... SSC_MUSIC=1       # also play music on a Speech/Sound Cartridge (default 0)
+    make -f Makefile.coco3 ... SOUND_EFFECTS=0   # music only: no sound effects on the game disks (default 1)
 
 Run `make -f Makefile.coco3 clean` after changing it. `make test` runs the 6809 paths (the headless harness emulates a 6809); the 6309 paths are checked in MAME's `coco3h` (`tools/coco3/mame_m4_test.lua` compares every room's picture with the reference).
 

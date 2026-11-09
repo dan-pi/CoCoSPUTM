@@ -30,6 +30,9 @@ SUPERSPRITE_VM ?= 1
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
+# SOUND_EFFECTS: 0 leaves the sound effects off the game disks, so only the
+# music plays (on a SuperSprite FM+); 1 keeps them (the CoCo's 6-bit DAC).
+SOUND_EFFECTS ?= 1
 SSC_MUSIC ?= 0
 LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC)
 
@@ -276,7 +279,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
-	    --first $(TOOLS)/order/$(GAME).txt \
+	    --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay)
 
 # ---- Milestone M9: sound effects ------------------------------------------
