@@ -1,0 +1,648 @@
+; SPUTM-CoCo - actor drawing (milestone M6)
+;
+; MEGASPUTM draws each actor into a canvas of characters that the MEGA65
+; overlays on the screen in hardware. Here an actor's canvas is a byte per
+; pixel, column by column (canvas_h bytes a column), in BLK_ACTOR_WORK:
+; bit 4 set = opaque, bits 0-3 the colour (after the actor's palette); 0 =
+; transparent. gfx_coco.c builds the canvases and puts them on the screen
+; over the composite of background and objects (BLK_OBJECT_CACHE).
+;
+; The view mask is the mask of the 40 visible strips: 128 bytes per
+; 8-pixel column, bit 7 leftmost, in block BLK_VIEW_MASK. It is the room's
+; mask with each drawn object's mask in place over the object.
+;
+; C interface (see actor.h):
+;   void canvas_clear(uint16_t off, uint16_t len);
+;   void actor_cel(uint16_t canvas_off, uint8_t canvas_h, uint8_t x, uint8_t y,
+;                  const uint8_t *cel, uint8_t mirror, const uint8_t *remap);
+;       decode a costume cel (big-endian header: width, height, 4 more
+;       words; then RLE: colour in the high nibble, run in the low, run 0 =
+;       the next byte, 0 there = 256) into the canvas at column x, row y;
+;       mirrored, the first column goes at x + width - 1 and on leftwards.
+;       Colour 0 is transparent; others become remap[colour] | $10.
+;   void actor_mask(uint16_t canvas_off, uint8_t w, uint8_t h, int16_t sx, int16_t sy);
+;       clear every canvas pixel whose screen pixel (sx + column,
+;       sy + row; play-area rows 0-127) is set in the view mask
+;   void actor_put(uint16_t canvas_off, uint8_t w, uint8_t h, int16_t sx,
+;                  int16_t sy, uint8_t screen_block);
+;       draw the canvas's opaque pixels on the screen at play-area position
+;       sx, sy, clipped to 320 x 128
+;   void comp_restore(uint8_t strip0, uint8_t strips, uint8_t row0,
+;                     uint8_t rows, uint8_t screen_block);
+;       copy strips strip0.. rows row0.. of the composite to the screen
+;   void view_mask_copy(uint8_t left);
+;       view mask = the room mask's columns left..left+39
+;   uint16_t view_mask_object(uint8_t src_block, uint16_t src_off,
+;                             uint8_t col0, uint8_t row0, uint8_t cols,
+;                             uint8_t rows);
+;       decode an object's mask (byte RLE, column by column, `rows` bytes a
+;       column) into the view mask at column col0 (columns wrap at 256, so
+;       a negative column is off to the left; only 0-39 are stored) and row
+;       row0 (rows past 127 are not stored); returns the offset after it
+;
+; All borrow slots 1-2 (canvas) and 4-6 with interrupts masked and put them
+; back; they live in fixed memory.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+
+MMU_SLOT1       EQU     $FFA1
+MMU_SLOT2       EQU     $FFA2
+MMU_SLOT4       EQU     $FFA4
+MMU_SLOT5       EQU     $FFA5
+MMU_SLOT6       EQU     $FFA6
+BLK_ROOM_MASK   EQU     $10
+BLK_COMP        EQU     $12             ; BLK_OBJECT_CACHE: 40 strips
+BLK_VIEW_MASK   EQU     $15             ; last object cache block
+BLK_ACTOR_WORK  EQU     $16             ; 2 blocks: canvases
+CANVAS          EQU     $2000           ; canvases in slots 1-2
+ROWS            EQU     128
+VIEW_COLS       EQU     40
+SCREEN_ROW0     EQU     16              ; play area's first screen row
+
+        SECTION code
+
+_canvas_clear           EXPORT
+_actor_cel              EXPORT
+_actor_mask             EXPORT
+_actor_put              EXPORT
+_comp_restore           EXPORT
+_view_mask_copy         EXPORT
+_view_mask_object       EXPORT
+
+; ---- map helpers --------------------------------------------------------
+save_map
+        LDA     MMU_SLOT1
+        ANDA    #$3F
+        STA     sv1
+        LDA     MMU_SLOT2
+        ANDA    #$3F
+        STA     sv2
+        LDA     MMU_SLOT4
+        ANDA    #$3F
+        STA     sv4
+        LDA     MMU_SLOT5
+        ANDA    #$3F
+        STA     sv5
+        LDA     MMU_SLOT6
+        ANDA    #$3F
+        STA     sv6
+        RTS
+restore_map
+        LDA     sv1
+        STA     MMU_SLOT1
+        LDA     sv2
+        STA     MMU_SLOT2
+        LDA     sv4
+        STA     MMU_SLOT4
+        LDA     sv5
+        STA     MMU_SLOT5
+        LDA     sv6
+        STA     MMU_SLOT6
+        RTS
+map_canvas
+        LDA     #BLK_ACTOR_WORK
+        STA     MMU_SLOT1
+        INCA
+        STA     MMU_SLOT2
+        RTS
+; screen blocks 0-2 (rows 0-153) in slots 4-6; A = first screen block
+map_screen
+        STA     MMU_SLOT4
+        INCA
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        RTS
+
+; ---- canvas_clear(off, len) ------------------------------------------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 7-8 off, 9-10 len.
+_canvas_clear
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LBSR    map_canvas
+        LDX     7,S
+        LEAX    CANVAS,X
+        LDY     9,S
+        BEQ     cc_out
+        CLRA
+cc_loop STA     ,X+
+        LEAY    -1,Y
+        BNE     cc_loop
+cc_out  LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- actor_cel(canvas_off, canvas_h, x, y, cel, mirror, remap) -------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 7-8 canvas_off, 10 canvas_h, 12 x,
+; 14 y, 15-16 cel, 18 mirror, 19-20 remap.
+_actor_cel
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LBSR    map_canvas
+        LDX     15,S                    ; cel header
+        LDA     1,X                     ; width (low byte)
+        STA     cols
+        LBEQ    ac_out
+        LDA     3,X                     ; height
+        STA     cel_h
+        LBEQ    ac_out
+        LEAX    12,X                    ; RLE data
+        LDA     10,S
+        STA     can_h
+        ; first column: x (or x + width - 1 mirrored)
+        LDB     12,S
+        TST     18,S
+        BEQ     ac_nm
+        ADDB    cols
+        DECB
+ac_nm   LDA     can_h
+        MUL                             ; column * canvas_h
+        ADDD    7,S
+        ADDB    14,S                    ; + y
+        ADCA    #0
+        ADDD    #CANVAS
+        STD     colptr
+        LDD     #0                      ; column step: +h or -h
+        ADDB    can_h
+        TST     18,S
+        BEQ     ac_step
+        NEGA                            ; D = -h
+        NEGB
+        SBCA    #0
+ac_step STD     colstep
+        LDU     19,S                    ; remap table
+        LDA     #1
+        STA     run
+        CLR     colour
+ac_col  LDY     colptr
+        LDA     cel_h
+        STA     rows
+ac_px   DEC     run
+        BNE     ac_have
+        LDA     ,X+
+        TFR     A,B
+        ANDB    #$0F
+        STB     run
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        STA     colour
+        TSTB
+        BNE     ac_have
+        LDB     ,X+                     ; long run (0 = 256)
+        STB     run
+ac_have LDA     colour
+        BEQ     ac_skip
+        LDA     A,U
+        ORA     #$10
+        STA     ,Y
+ac_skip LEAY    1,Y
+        DEC     rows
+        BNE     ac_px
+        LDD     colptr
+        ADDD    colstep
+        STD     colptr
+        DEC     cols
+        BNE     ac_col
+ac_out  LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- actor_mask(canvas_off, w, h, sx, sy) ------------------------------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 7-8 canvas_off, 10 w, 12 h, 13-14 sx,
+; 15-16 sy.
+_actor_mask
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LBSR    map_canvas
+        LDA     #BLK_VIEW_MASK
+        STA     MMU_SLOT4
+        LDD     7,S
+        ADDD    #CANVAS
+        STD     colptr
+        LDA     10,S
+        LBEQ    am_out
+        STA     cols
+        LDD     13,S
+        STD     px
+am_col  LDD     px                      ; on screen?
+        LBMI    am_next
+        CMPD    #320
+        LBGE    am_next
+        ; mask column address and bit
+        ANDB    #$07
+        LDX     #bit_tab
+        LDA     B,X
+        STA     bit
+        LDD     px
+        LSRA                            ; >> 3
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB                            ; B = column (0-39)
+        LDA     #ROWS
+        MUL
+        ADDD    #$8000
+        TFR     D,X                     ; mask column
+        LDY     colptr
+        LDD     15,S                    ; row = sy
+        STD     py
+        LDA     12,S
+        STA     rows
+am_px   LDD     py
+        BMI     am_skip
+        CMPD    #ROWS
+        BGE     am_skip
+        LDA     B,X                     ; B = row 0-127: positive offset
+        ANDA    bit
+        BEQ     am_skip
+        CLR     ,Y
+am_skip LEAY    1,Y
+        LDD     py
+        ADDD    #1
+        STD     py
+        DEC     rows
+        BNE     am_px
+am_next LDD     px
+        ADDD    #1
+        STD     px
+        LDB     12,S                    ; next canvas column
+        CLRA
+        ADDD    colptr
+        STD     colptr
+        DEC     cols
+        LBNE    am_col
+am_out  LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+bit_tab FCB     $80,$40,$20,$10,$08,$04,$02,$01
+
+; ---- actor_put(canvas_off, w, h, sx, sy, screen_block) -----------------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 7-8 canvas_off, 10 w, 12 h, 13-14 sx,
+; 15-16 sy, 18 screen_block.
+_actor_put
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LBSR    map_canvas
+        LDA     18,S
+        LBSR    map_screen
+        ; rows: skip those above row 0, stop at row 127
+        CLR     skip
+        LDD     15,S                    ; sy
+        STD     py
+        LDB     12,S
+        STB     rows
+        LDD     py
+        BPL     ap_top
+        NEGA                            ; skip = -sy (< h, or nothing shows)
+        NEGB
+        SBCA    #0
+        TSTA
+        LBNE    ap_out
+        CMPB    rows
+        LBHS    ap_out
+        STB     skip
+        LDA     rows
+        SUBA    skip
+        STA     rows
+        LDD     #0
+        STD     py
+ap_top  LDD     py                      ; rows past 127
+        CMPD    #ROWS
+        LBGE    ap_out
+        LDB     py+1
+        ADDB    rows
+        BCS     ap_clip
+        CMPB    #ROWS
+        BLS     ap_rows_ok
+ap_clip LDA     #ROWS
+        SUBA    py+1
+        STA     rows
+ap_rows_ok
+        ; screen address of (column 0, first row): (16 + py) * 160 + $8000
+        LDB     py+1
+        ADDB    #SCREEN_ROW0
+        LDA     #160
+        MUL
+        ADDD    #$8000
+        STD     rowbase
+        LDD     7,S
+        ADDD    #CANVAS
+        ADDB    skip
+        ADCA    #0
+        STD     colptr
+        LDA     10,S
+        LBEQ    ap_out
+        STA     cols
+        LDD     13,S
+        STD     px
+ap_col  LDD     px
+        LBMI    ap_next
+        CMPD    #320
+        LBGE    ap_next
+        LSRA                            ; byte = px >> 1
+        RORB
+        ADDD    rowbase
+        TFR     D,X
+        LDY     colptr
+        LDA     rows
+        STA     n
+        LDA     px+1
+        LSRA
+        BCS     ap_low
+ap_high LDB     ,Y+                     ; left pixel: high nibble
+        BITB    #$10
+        BEQ     ap_hs
+        LSLB
+        LSLB
+        LSLB
+        LSLB
+        LDA     ,X
+        ANDA    #$0F
+        STA     tmp
+        ORB     tmp
+        STB     ,X
+ap_hs   LEAX    160,X
+        DEC     n
+        BNE     ap_high
+        BRA     ap_next
+ap_low  LDB     ,Y+                     ; right pixel: low nibble
+        BITB    #$10
+        BEQ     ap_ls
+        ANDB    #$0F
+        LDA     ,X
+        ANDA    #$F0
+        STA     tmp
+        ORB     tmp
+        STB     ,X
+ap_ls   LEAX    160,X
+        DEC     n
+        BNE     ap_low
+ap_next LDD     px
+        ADDD    #1
+        STD     px
+        LDB     12,S                    ; next canvas column
+        CLRA
+        ADDD    colptr
+        STD     colptr
+        DEC     cols
+        LBNE    ap_col
+ap_out  LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- comp_restore(strip0, strips, row0, rows, screen_block) -------------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 strip0, 10 strips, 12 row0, 14 rows,
+; 16 screen_block.
+_comp_restore
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LDA     16,S
+        LBSR    map_screen
+        LDA     10,S
+        LBEQ    cr_out
+        STA     cols
+        LDA     14,S
+        LBEQ    cr_out
+        LDA     8,S
+        STA     strip
+        LDB     12,S                    ; screen: (16 + row0) * 160 + strip0 * 4
+        ADDB    #SCREEN_ROW0
+        LDA     #160
+        MUL
+        ADDD    #$8000
+        STD     rowbase
+        LDB     strip
+        CLRA
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        ADDD    rowbase
+        STD     rowbase
+cr_strip
+        LDA     strip
+        CMPA    #VIEW_COLS
+        BHS     cr_out
+        LSRA                            ; composite block, offset
+        LSRA
+        LSRA
+        LSRA
+        ADDA    #BLK_COMP
+        STA     MMU_SLOT1
+        LDA     strip
+        ANDA    #$0F
+        LSLA
+        CLRB
+        PSHS    D
+        LDB     14,S                    ; row0 (moved by the push)
+        CLRA
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        ADDD    ,S++
+        ADDD    #$2000
+        TFR     D,X
+        LDU     rowbase
+        LDA     14,S                    ; rows
+        STA     n
+cr_row  LDD     ,X++
+        STD     ,U
+        LDD     ,X++
+        STD     2,U
+        LEAU    160,U
+        DEC     n
+        BNE     cr_row
+        LDD     rowbase
+        ADDD    #4
+        STD     rowbase
+        INC     strip
+        DEC     cols
+        BNE     cr_strip
+cr_out  LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- view_mask_copy(left) ---------------------------------------------------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 left.
+_view_mask_copy
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LDA     #BLK_ROOM_MASK
+        STA     MMU_SLOT4
+        INCA
+        STA     MMU_SLOT5
+        LDA     #BLK_VIEW_MASK
+        STA     MMU_SLOT6
+        LDA     8,S                     ; left * 128
+        CLRB
+        LSRA
+        RORB
+        ADDD    #$8000
+        TFR     D,X
+        LDU     #$C000
+        LDY     #VIEW_COLS*ROWS/2
+vm_loop LDD     ,X++
+        STD     ,U++
+        LEAY    -1,Y
+        BNE     vm_loop
+        LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+
+; ---- view_mask_object(src_block, src_off, col0, row0, cols, rows) -----------
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 src_block, 9-10 src_off, 12 col0,
+; 14 row0, 16 cols, 18 rows. Source in slots 4-5 (sliding on at $A000),
+; view mask in slot 6.
+_view_mask_object
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        LBSR    save_map
+        LDA     #BLK_VIEW_MASK
+        STA     MMU_SLOT6
+        LDD     9,S                     ; source block and pointer
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        ADDA    8,S
+        STA     src_blk
+        STA     MMU_SLOT4
+        INCA
+        STA     MMU_SLOT5
+        LDD     9,S
+        ANDA    #$1F
+        ADDD    #$8000
+        TFR     D,X
+        LDA     16,S
+        LBEQ    vo_done
+        STA     cols
+        LDA     12,S
+        STA     strip
+        CLR     run                     ; RLE: bytes left in this run
+vo_col  LDA     strip                   ; this column stored?
+        CMPA    #VIEW_COLS
+        BLO     vo_on
+        LDU     #0
+        BRA     vo_rows
+vo_on   CLRB
+        LSRA                            ; strip * 128
+        RORB
+        ADDD    #$C000
+        TFR     D,U
+vo_rows LDA     14,S
+        STA     py                      ; row
+        LDA     18,S
+        STA     rows
+vo_px   LDA     run
+        BNE     vo_more
+        LBSR    vo_getb                 ; new run
+        TFR     A,B
+        ANDB    #$7F
+        STB     run
+        ANDA    #$80
+        STA     fill
+        BEQ     vo_more0
+        LBSR    vo_getb
+        STA     colour
+vo_more0
+        TST     run
+        BNE     vo_more
+        BRA     vo_px                   ; empty run
+vo_more DEC     run
+        LDA     fill
+        BNE     vo_fill
+        LBSR    vo_getb
+        BRA     vo_put
+vo_fill LDA     colour
+vo_put  CMPU    #0
+        BEQ     vo_np
+        LDB     py
+        CMPB    #ROWS
+        BHS     vo_np
+        STA     B,U                     ; B < 128: positive offset
+vo_np   INC     py
+        DEC     rows
+        BNE     vo_px
+        INC     strip
+        DEC     cols
+        BNE     vo_col
+vo_done LDA     src_blk                 ; offset after the mask
+        SUBA    8,S
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        CLRB
+        PSHS    D
+        TFR     X,D
+        SUBD    #$8000
+        ADDD    ,S++
+        PSHS    D
+        LBSR    restore_map
+        PULS    D
+        PULS    CC
+        PULS    Y,U,PC
+vo_getb LDA     ,X+
+        CMPX    #$A000
+        BLO     vg_ok
+        PSHS    A
+        LEAX    -$2000,X
+        LDA     src_blk
+        INCA
+        STA     src_blk
+        STA     MMU_SLOT4
+        INCA
+        STA     MMU_SLOT5
+        PULS    A
+vg_ok   RTS
+
+        ENDSECTION
+
+        SECTION bss
+sv1             RMB     1
+sv2             RMB     1
+sv4             RMB     1
+sv5             RMB     1
+sv6             RMB     1
+cols            RMB     1
+rows            RMB     1
+cel_h           RMB     1
+can_h           RMB     1
+colptr          RMB     2
+colstep         RMB     2
+run             RMB     1
+colour          RMB     1
+fill            RMB     1
+bit             RMB     1
+px              RMB     2
+py              RMB     2
+skip            RMB     1
+rowbase         RMB     2
+n               RMB     1
+tmp             RMB     1
+strip           RMB     1
+src_blk         RMB     1
+        ENDSECTION
