@@ -70,6 +70,7 @@ the Free Software Foundation, either version 3 of the License, or
 """
 
 import argparse
+import collections
 import json
 import os
 import struct
@@ -238,7 +239,62 @@ def collect(gamedata, sounds=False):
     if skipped:
         print("stray index entries left out: " + ", ".join(skipped))
     n_sounds = min(tables["sound"]["count"], gamesound.NUM_SOUNDS) if sounds else 0
+    collect.rooms = rooms                # (for room_links)
     return out, tables["costume"]["count"], tables["script"]["count"], n_sounds
+
+
+def room_links(rooms):
+    """{room: Counter(target room)} from loadRoomWithEgo in object and room scripts."""
+    index=gameconv.parse_index(rooms[0])
+    g=collections.defaultdict(collections.Counter)
+    for r,data in rooms.items():
+        if r==0: continue
+        spans=[]
+        for off,kind,rid in gameconv.resources_in_room(index,r):
+            if off+2>len(data): continue
+            size=struct.unpack_from('<H',data,off)[0]
+            if kind=='script': spans.append((off+4,off+size))
+            if kind=='room':
+                room=data[off:off+size]
+                n=room[20]
+                for i in range(n):
+                    p=28+2*n+2*i
+                    if p+2>len(room): break
+                    h=struct.unpack_from('<H',room,p)[0]
+                    if h+2>len(room): continue
+                    hs=struct.unpack_from('<H',room,h)[0]
+                    spans.append((off+h+15,off+h+hs))   # (past the header fields)
+        for a,b in spans:
+            for i in range(a,min(b,len(data))-3):
+                op=data[i]
+                if op==0x24 and data[i+3] in rooms and data[i+3]!=r: g[r][data[i+3]]+=1
+                elif op==0xA4 and data[i+2] in rooms and data[i+2]!=r: g[r][data[i+2]]+=1
+    return g
+
+def walk_order(rooms, start, links):
+    """Rooms in the order of a walk over the exits (breadth first, the
+    most-used exits first) from `start`, then any not reached, by number:
+    rooms you walk between end up next to each other on the disks."""
+    near = collections.defaultdict(collections.Counter)
+    for a, targets in links.items():
+        for b, n in targets.items():
+            if a and b:
+                near[a][b] += n
+                near[b][a] += n
+    order, seen = [], set()
+    for root in list(start) + sorted(rooms):
+        if root in seen or root == 0 or root not in rooms:
+            continue
+        queue = [root]
+        seen.add(root)
+        while queue:
+            r = queue.pop(0)
+            order.append(r)
+            for b, _n in sorted(near[r].items(), key=lambda x: (-x[1], x[0])):
+                if b not in seen and b in rooms:
+                    seen.add(b)
+                    queue.append(b)
+    return order
 
 
 def entry_number(kind, rid, n_costumes, n_scripts=0):
@@ -251,7 +307,8 @@ def entry_number(kind, rid, n_costumes, n_scripts=0):
     return ROOM_ENTRIES + n_costumes + rid
 
 
-def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), share=True):
+def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), share=True,
+          walk=True):
     resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds)
     images = engine["images"] if engine else []
     n_entries = ROOM_ENTRIES + n_costumes + n_scripts + n_sounds + len(images)
@@ -321,6 +378,13 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
             groups.append((room, []))
         groups[-1][1].append((kind, rid, chunk))
     groups = [(room, items) for room, items in groups if items]
+    # Rooms in walking order from where play starts (the opening's rooms),
+    # so neighbouring rooms share a disk (room 0's group stays first).
+    links = room_links(collect.rooms)
+    if walk:
+        start = [e for e in early if e < ROOM_ENTRIES]
+        rank = {r: i for i, r in enumerate(walk_order(collect.rooms, start, links))}
+        groups.sort(key=lambda g: (g[0] != 0, rank.get(g[0], 999)))
     free = {1: capacity(True, raw_start) - used}
     nxt = {1: used}
     disk = 1
@@ -343,6 +407,10 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
             nxt[target] += -(-len(chunk) // SECTOR)
         free[target] -= need
     count = disk
+    room_disk = {e: dn for e, (dn, _s, _c) in placed.items() if e < ROOM_ENTRIES}
+    pairs = [(a, b) for a, t in links.items() for b in t if a and b]
+    build.crossing = (sum(1 for a, b in pairs if room_disk.get(a) and room_disk.get(b)
+                          and room_disk[a] != room_disk[b]), len(pairs))
 
     disks = []
     for n in range(1, count + 1):
@@ -422,6 +490,8 @@ def main():
     ap.add_argument("--engine", help="images.json from engineimg.py: put the engine on the boot disk")
     ap.add_argument("--share", action="store_true",
                     help="also copy every costume and script onto every disk (Makefile SHARE=1)")
+    ap.add_argument("--file-order", action="store_true",
+                    help="rooms in the order of the game files, not in walking order")
     ap.add_argument("--tracks", type=int, default=80, choices=(40, 80),
                     help="tracks per side (DISK_TRACKS): 80 (default) or 40")
     ap.add_argument("--sounds", action="store_true",
@@ -456,7 +526,7 @@ def main():
         with open(args.first) as f:
             first = [line.split() for line in f if line.strip() and not line.startswith("#")]
     disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds, first,
-                                     args.share)
+                                     args.share, not args.file_order)
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):
@@ -466,7 +536,8 @@ def main():
         on = [c for d, _s, c in placed.values() if d == n]
         size = sum(len(c) for c in on)
         print(f"{path}: {len(on)} resources, {size:,} bytes of {capacity(n == 1, raw_start) * SECTOR:,}")
-    print(f"boot disk raw area from track {raw_start}")
+    print(f"boot disk raw area from track {raw_start}; "
+          f"{build.crossing[0]} of {build.crossing[1]} exits lead to another disk")
     path = os.path.join(args.outdir, f"{prefix}SAVE.DSK")
     if not os.path.exists(path):          # never overwrite saved games
         with open(path, "wb") as f:
