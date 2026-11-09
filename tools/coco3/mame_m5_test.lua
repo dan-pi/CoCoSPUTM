@@ -200,6 +200,12 @@ emu.register_frame_done(function()
     if snaps then manager.machine.video:snapshot() end
     manager.machine:exit() return
   end
+  -- POINT="F:X:Y": hold the cursor at X,Y from frame F (after the engine
+  -- started) for 10 seconds, without clicking
+  for f, x, y in string.gmatch(os.getenv("POINT") or "", "(%d+):(%d+):(%d+)") do
+    local t = n - started - tonumber(f)
+    if t >= 0 and t < 600 then mem:write_u16(a_curx, tonumber(x)); mem:write_u8(a_cury, tonumber(y)) end
+  end
   -- BENCH="ROOM:DELAY:X:Y:LEN": DELAY frames after first entering ROOM,
   -- click at X,Y (to walk there), then count screen flips over LEN frames
   if os.getenv("BENCH") then

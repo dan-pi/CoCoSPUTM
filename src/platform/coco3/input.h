@@ -21,6 +21,9 @@
  *   0              help (0x1f, the MEGA65's HELP key)
  *   BREAK          the override key (skips cutscenes), as ESC on the MEGA65
  *   CLEAR          left button, for keyboard-only play
+ *   ENTER          also the left button while the game shows the cursor
+ *                  (pick an action from the keyboard); still sent as key 13,
+ *                  which runs the sentence and answers the engine's prompts
  *
  * Buttons: joystick/mouse button 1 is the left button; button 2 (on
  * two-button CoCo 3 joysticks and the mouse) is the override key, as the

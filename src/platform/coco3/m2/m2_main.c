@@ -18,6 +18,8 @@
 
 #include "../platform.h"
 #include "../input.h"
+
+uint8_t ui_state = 0x10;  /* input.c reads it: no game here, so clicks always count */
 #include "../cursor.h"
 
 uint8_t m2_last_key;
