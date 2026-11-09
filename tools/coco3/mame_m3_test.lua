@@ -40,7 +40,7 @@ emu.register_frame_done(function()
   end
   local want = mem:read_u8(a_wanted)
   if want ~= 0 and want ~= swapped and ef == 0 then
-    print(string.format("frame %d: disk %d wanted (%d ok, %d bad so far)", n, want, mem:read_u8(a_ok), mem:read_u8(a_bad)))
+    print(string.format("frame %d: disk %d wanted (%d ok, %d bad so far)", n, want, mem:read_u16(a_ok), mem:read_u16(a_bad)))
     drive:load(disks[want])
     swapped = want
     press()
@@ -49,8 +49,8 @@ emu.register_frame_done(function()
   end
   local state = mem:read_u8(a_state)
   if state == 2 then
-    print(string.format("done at frame %d (%.1f s): %d rooms ok, %d bad", n, (n - started) / 60,
-      mem:read_u8(a_ok), mem:read_u8(a_bad)))
+    print(string.format("done at frame %d (%.1f s): %d resources ok (rooms, costumes, scripts), %d bad", n, (n - started) / 60,
+      mem:read_u16(a_ok), mem:read_u16(a_bad)))
     manager.machine:exit()
   end
   if n - started > 60 * 60 * 20 then print("timed out, state " .. state); manager.machine:exit() end
