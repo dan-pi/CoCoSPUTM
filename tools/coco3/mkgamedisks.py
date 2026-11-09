@@ -33,6 +33,7 @@ Raw sector 0 of every disk is its label (16 bytes):
     7  disk number (1-based)     8  disk count
     9  directory entries (u16)   11 costume count   12 script count
     13 directory sectors          14 raw_start (boot disk's first raw track)
+    15 sound entries (0 without --sounds)
     boot disk only, when the engine is on it (--engine):
     16 engine images   17 entry address (u16)   19.. each image's first
        block (u8); image i is directory entry `entries - images + i`
@@ -40,7 +41,9 @@ The boot disk's directory follows from raw sector 1, one 8-byte entry each:
     disk (u8, 0 = none), raw sector (u16), length (u16),
     checksum (u16: sum of the bytes, mod 65536), unused (u8)
 Entries 0-99 are rooms (entry 0 is the index's object table: one state
-byte per global object); then costumes 0..; then scripts 0..; then the
+byte per global object); then costumes 0..; then scripts 0..; then, with
+--sounds, sounds 0.. (each a one-sound bank from gamesound.single_bank,
+stored after its room's other resources); then the
 engine's images (tools/coco3/engineimg.py), which the loader (SPUTM.BIN)
 puts in their memory blocks. They come first on the boot disk.
 
@@ -69,6 +72,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gameconv  # noqa: E402
+import gamesound  # noqa: E402
 import mkdsk  # noqa: E402
 
 SECTOR = mkdsk.SECTOR_SIZE
@@ -176,9 +180,10 @@ def checksum(data):
     return sum(data) & 0xFFFF
 
 
-def collect(gamedata):
+def collect(gamedata, sounds=False):
     """[(entry kind, id, bytes)] in the order of the original room files, and
-    the costume and script counts."""
+    the costume, script and sound counts. With `sounds`, each sound becomes a
+    one-sound bank (gamesound.single_bank) stored with its room."""
     rooms = {}
     room_dir = os.path.join(gamedata, "rooms")
     for name in sorted(os.listdir(room_dir)):
@@ -187,7 +192,7 @@ def collect(gamedata):
                 rooms[int(name[:2])] = f.read()
     index = gameconv.parse_index(rooms[0])
     tables = index["tables"]
-    out = [("room", 0, bytes(index["objects"]))]
+    out = [("room", 0, bytes(index["objects"]), 0)]
     skipped = []
     for r in sorted(rooms):
         if r == 0:
@@ -200,9 +205,17 @@ def collect(gamedata):
                 # (gameconv.py reports these); not a resource of its own
                 skipped.append(f"{kind} {rid} (room {r})")
                 continue
+            if off + 2 > len(data):
+                # an index entry past the end of its file (Maniac Mansion)
+                skipped.append(f"{kind} {rid} (room {r}, past the end)")
+                continue
             size = struct.unpack_from("<H", data, off)[0]
             end = off + size
             if kind == "sound":
+                if sounds and rid < gamesound.NUM_SOUNDS:
+                    bank = gamesound.single_bank(rooms, rid)
+                    if bank:
+                        out.append(("sound", rid, bank, r))
                 continue
             chunk = data[off:off + size]
             if len(chunk) != size:
@@ -213,25 +226,28 @@ def collect(gamedata):
                 chunk = big_endian_costume(chunk)
             else:
                 chunk = big_endian_size_only(chunk)
-            out.append((kind, rid if kind != "room" else r, chunk))
+            out.append((kind, rid if kind != "room" else r, chunk, r))
     if skipped:
         print("stray index entries left out: " + ", ".join(skipped))
-    return out, tables["costume"]["count"], tables["script"]["count"]
+    n_sounds = min(tables["sound"]["count"], gamesound.NUM_SOUNDS) if sounds else 0
+    return out, tables["costume"]["count"], tables["script"]["count"], n_sounds
 
 
-def entry_number(kind, rid, n_costumes):
+def entry_number(kind, rid, n_costumes, n_scripts=0):
     if kind == "room":
         return rid
     if kind == "costume":
         return ROOM_ENTRIES + rid
+    if kind == "sound":
+        return ROOM_ENTRIES + n_costumes + n_scripts + rid
     return ROOM_ENTRIES + n_costumes + rid
 
 
-def build(game, gamedata, boot_files=(), engine=None):
-    resources, n_costumes, n_scripts = collect(gamedata)
+def build(game, gamedata, boot_files=(), engine=None, sounds=False):
+    resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds)
     images = engine["images"] if engine else []
-    n_entries = ROOM_ENTRIES + n_costumes + n_scripts + len(images)
-    first_image = ROOM_ENTRIES + n_costumes + n_scripts
+    n_entries = ROOM_ENTRIES + n_costumes + n_scripts + n_sounds + len(images)
+    first_image = ROOM_ENTRIES + n_costumes + n_scripts + n_sounds
     engine_res = []
     for i, img in enumerate(images):
         with open(img["file"], "rb") as f:
@@ -256,15 +272,31 @@ def build(game, gamedata, boot_files=(), engine=None):
         used += -(-len(chunk) // SECTOR)
     if used > capacity(True, raw_start):
         raise ValueError("the engine doesn't fit on the boot disk")
-    for kind, rid, chunk in resources:
-        need = -(-len(chunk) // SECTOR)
-        if used + need > capacity(disk == 1, raw_start):
-            disk += 1
-            used = 1
+    # Then each room with its resources, kept together on one disk: on the
+    # disk being filled if it fits, else on an earlier disk with room for it
+    # (first fit), else on a new disk.
+    groups = []
+    for kind, rid, chunk, room in resources:
+        if not groups or groups[-1][0] != room:
+            groups.append((room, []))
+        groups[-1][1].append((kind, rid, chunk))
+    free = {1: capacity(True, raw_start) - used}
+    nxt = {1: used}
+    disk = 1
+    for room, items in groups:
+        need = sum(-(-len(c) // SECTOR) for _k, _r, c in items)
         if need > capacity(False, raw_start) - 1:
-            raise ValueError(f"{kind} {rid} is larger than a disk")
-        placed[entry_number(kind, rid, n_costumes)] = (disk, used, chunk)
-        used += need
+            raise ValueError(f"room {room} and its resources are larger than a disk")
+        target = disk if free[disk] >= need else next((d for d in sorted(free) if free[d] >= need), None)
+        if target is None:
+            disk += 1
+            free[disk] = capacity(False, raw_start) - 1
+            nxt[disk] = 1
+            target = disk
+        for kind, rid, chunk in items:
+            placed[entry_number(kind, rid, n_costumes, n_scripts)] = (target, nxt[target], chunk)
+            nxt[target] += -(-len(chunk) // SECTOR)
+        free[target] -= need
     count = disk
 
     disks = []
@@ -272,9 +304,10 @@ def build(game, gamedata, boot_files=(), engine=None):
         d = boot if n == 1 else mkdsk.Disk()
         is_boot = n == 1
         label = bytearray(SECTOR)
-        label[0:15] = (b"SPUTM" + bytes([FORMAT]) + GAME_CODE[game] +
+        label[0:16] = (b"SPUTM" + bytes([FORMAT]) + GAME_CODE[game] +
                        bytes([n, count]) + struct.pack(">H", n_entries if is_boot else 0) +
-                       bytes([n_costumes, n_scripts, dir_sectors if is_boot else 0, raw_start]))
+                       bytes([n_costumes, n_scripts, dir_sectors if is_boot else 0, raw_start,
+                              n_sounds]))
         if is_boot and images:
             label[16] = len(images)
             label[17:19] = struct.pack(">H", engine["entry"])
@@ -340,7 +373,13 @@ def main():
                     help="a file for the boot disk's Disk BASIC file system")
     ap.add_argument("--prefix", help="disk image name prefix (default: the game, ZAK or MM)")
     ap.add_argument("--engine", help="images.json from engineimg.py: put the engine on the boot disk")
+    ap.add_argument("--sounds", action="store_true",
+                    help="store every sound (GAMEDATA from gameconv.py extract --keep-sounds)")
+    ap.add_argument("--no-fm", action="store_true", help="music without SuperSprite FM+ versions")
+    ap.add_argument("--no-ay", action="store_true", help="music without AY-3-8913 versions")
     args = ap.parse_args()
+    gamesound.WITH_FM = not args.no_fm
+    gamesound.WITH_AY = not args.no_ay
 
     with open(os.path.join(args.gamedata, "manifest.json")) as f:
         game = json.load(f).get("game", "zak")
@@ -353,7 +392,7 @@ def main():
     if args.engine:
         with open(args.engine) as f:
             engine = json.load(f)
-    disks, placed, raw_start = build(game, args.gamedata, boot_files, engine)
+    disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds)
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):

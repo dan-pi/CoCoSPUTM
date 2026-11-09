@@ -21,6 +21,18 @@
 
 #include "stdint.h"
 
+/* In the engine the game's own sound calls (src/sound.h: sound_play and so
+ * on) are sound_coco.c's; the player's functions go by other names there. */
+#ifdef SPUTM_BANKLINK
+#define sound_init        snd_init
+#define sound_play        snd_play
+#define sound_stop        snd_stop
+#define sound_stop_all    snd_stop_all
+#define sound_is_playing  snd_is_playing
+#define sound_available   snd_available
+#define sound_is_music    snd_is_music
+#endif
+
 #define SOUND_NONE 0xFF
 
 /* Music needs a cartridge: the SuperSprite FM+ (YM2413 FM, preferred when
@@ -42,6 +54,10 @@ extern uint8_t sound_music_device;  /* what sound_init() found or assumed */
 uint8_t sound_init(uint8_t bank_block);
 
 void sound_play(uint8_t id);
+
+/* Play from another bank from now on (the engine loads each sound as a
+ * small bank of its own). */
+void sound_set_bank(uint8_t bank_block);
 void sound_stop(uint8_t id);
 void sound_stop_all(void);
 uint8_t sound_is_playing(uint8_t id);

@@ -219,6 +219,11 @@ uint8_t sound_init(uint8_t bank_block)
   return bank_byte(0, 0) == 'S' && bank_byte(0, 1) == 'N' && bank_byte(0, 2) == BANK_VERSION;
 }
 
+void sound_set_bank(uint8_t bank_block)
+{
+  bank = bank_block;
+}
+
 uint8_t sound_available(uint8_t id)
 {
   uint8_t e[ENTRY_SIZE];

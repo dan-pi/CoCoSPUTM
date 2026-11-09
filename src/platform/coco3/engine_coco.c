@@ -40,6 +40,9 @@ static volatile uint8_t frame_counter;
 
 /* ---- jiffy timer -------------------------------------------------------- */
 
+extern uint8_t sound_coco_ready;
+void sound_coco_tick(void);
+
 static void frame_hook(void)
 {
   ++frame_counter;
@@ -47,6 +50,9 @@ static void frame_hook(void)
     jiffy_quarters += 4;              /* 60 Hz, like the MEGA65 in NTSC */
   }
   input_update();
+  if (sound_coco_ready) {
+    sound_coco_tick();                /* the sound bank, through its thunk */
+  }
   if (script_watchdog < WATCHDOG_TIMEOUT) {
     ++script_watchdog;
   }
@@ -111,22 +117,12 @@ uint8_t util_random(void)
   return (uint8_t)(lfsr ^ frame_counter);
 }
 
-/* ---- sound: not yet connected to the engine ----------------------------- */
+/* ---- sound: sound_coco.c (bank 4) has the game's calls; the C64 ones
+ * are for MEGASPUTM's SID option and do nothing here. */
 
 uint8_t use_sid_sounds;
 
 void res_load_sound(uint8_t id, uint8_t __huge *dest) { (void)id; (void)dest; }
-
-void sound_play(uint8_t sound_id) { (void)sound_id; }
-void sound_stop(uint8_t sound_id) { (void)sound_id; }
-void sound_stop_music(void) {}
-uint8_t sound_is_playing(uint8_t sound_id) { (void)sound_id; return 0; }
-void sound_handle_play_triggers(void) {}
-void sound_mute_sounds(uint8_t enable_mute) { (void)enable_mute; }
-void sound_reset(void) {}
-void sound_stop_finished_slots(void) {}
-uint8_t sound_is_music_id(uint8_t sound_id) { (void)sound_id; return 0; }
-void sound_play_music(uint8_t sound_id) { (void)sound_id; }
 
 void c64_start_sound(uint8_t sound_id, uint8_t flags) { (void)sound_id; (void)flags; }
 void c64_stop_sound(uint8_t sound_id, uint8_t flags) { (void)sound_id; (void)flags; }

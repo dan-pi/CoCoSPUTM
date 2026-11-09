@@ -27,8 +27,11 @@ BUILD  ?= build/coco3
 # its streams out: square-wave versions of the Amiga music sound poor.
 # Objects aren't rebuilt when these change: `make -f Makefile.coco3 clean`.
 SUPERSPRITE_VM ?= 1
+# SOUNDS: 1 puts every sound on the game disks for the engine to play
+# (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
+SOUNDS ?= 1
 SSC_MUSIC ?= 0
-LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM)
+LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
 # switch it to native mode and the assembly uses its instructions; on a
@@ -204,10 +207,12 @@ E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui
           $(PLAT)/heap_coco.c
 E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
 E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/engine_bank.c
+E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c
 E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
-          $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(PLAT)/font_data.asm $(PLAT)/actor_asm.asm
-E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_FIXC)
+          $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(PLAT)/font_data.asm $(PLAT)/actor_asm.asm \
+          $(PLAT)/sound_firq.asm
+E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_FIXC)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 
 m5: $(M5E)/engine.bin
@@ -223,12 +228,13 @@ $(M5E)/s/%.s: $(LOGIC)/%.c Makefile.coco3
 	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $< 2>&1 | grep -v "invalid pragma" || true
 	@test -f $@
 
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(TOOLS)/banklink.py
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(TOOLS)/banklink.py
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
 	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
 	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
 	    --bank 0 $(call s_of,$(E_BANK0)) --bank 1 $(call s_of,$(E_BANK1)) \
 	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(PLAT)/cursor_asm.asm \
+	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(PLAT)/input_asm.asm $(PLAT)/font_data.asm \
 	    --low-bss $(M5E)/s/gfx_coco.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s
@@ -269,7 +275,8 @@ $(M5)/loader/%.o: $(PLAT)/%.asm
 m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
-	    --engine $(M5E)/img/images.json
+	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay)
 
 # ---- Milestone M9: sound effects ------------------------------------------
 # The demo disks need the sound banks, made from your own game disks:
@@ -284,7 +291,7 @@ GAMEDATA ?=
 M9      = $(BUILD)/m9
 M9G     = $(M9)/$(GAME)
 M9_OBJS = $(M9)/m9_main.o $(M9)/platform.o $(M9)/input.o $(M9)/input_asm.o \
-          $(M9)/cursor.o $(M9)/cursor_asm.o $(M9)/sound.o $(M9)/sound_asm.o
+          $(M9)/cursor.o $(M9)/cursor_asm.o $(M9)/sound.o $(M9)/sound_asm.o $(M9)/sound_firq.o
 M9_BANK_BLOCK = 0x08
 M9_DISK_BYTES = 140000
 

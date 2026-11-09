@@ -1,0 +1,227 @@
+/* SPUTM-CoCo - the game's sound calls (src/sound.h) on the CoCo's player
+ *
+ * Each sound is stored on the game disks as a bank of its own holding one
+ * entry (gamesound.single_bank, placed by mkgamedisks.py --sounds next to
+ * its room). Playing one loads it, if it isn't already, into the sound area
+ * (memmap.h: BLK_SOUND_AREA, 48K) on a block boundary, points the player at
+ * it and plays entry 0. Loaded sounds stay until their blocks are needed;
+ * the effect and the music playing are never pushed out.
+ *
+ * A sound whose disk isn't the one in the drive is skipped rather than
+ * asking for a disk swap in the middle of play.
+ *
+ * Effects play on the 6-bit DAC; music plays on a SuperSprite FM+ when
+ * sound_init found one (sound.c) and is silent otherwise. The player
+ * itself (sound.c, sound_asm.asm) lives in this bank (bank 4) with this
+ * file; only its FIRQ handler (sound_firq.asm) and the bytes it reads are
+ * in always-mapped memory. The 60 Hz interrupt calls sound_coco_tick.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+#include "sound.h"
+#include "memmap.h"
+#include "gamedisk.h"
+
+/* sound.h renamed the player's functions to snd_*; the names are the
+ * game's again from here on. */
+#undef sound_init
+#undef sound_play
+#undef sound_stop
+#undef sound_stop_all
+#undef sound_is_playing
+#undef sound_available
+#undef sound_is_music
+
+#define LOADED_MAX 6
+
+static uint8_t l_id[LOADED_MAX];         /* engine sound id, SOUND_NONE free */
+static uint8_t l_blk[LOADED_MAX];        /* first block, 0-5 in the area */
+static uint8_t l_n[LOADED_MAX];          /* blocks */
+static uint8_t l_next;                   /* where the next one goes */
+static uint8_t effect_id = SOUND_NONE;   /* engine ids playing */
+static uint8_t music_id = SOUND_NONE;
+uint8_t sound_coco_ready;                /* read by the interrupt (engine_coco.c) */
+
+void diskio_motor_used(void);
+
+void sound_coco_init(void)
+{
+  uint8_t i;
+  for (i = 0; i < LOADED_MAX; ++i) {
+    l_id[i] = SOUND_NONE;
+  }
+  snd_init(BLK_SOUND_AREA);              /* finds the FM+, builds the tables */
+  sound_coco_ready = 1;
+}
+
+/* From the 60 Hz interrupt: the player's work for this frame. */
+void sound_coco_tick(void)
+{
+  sound_refill();
+}
+
+static uint8_t protected(uint8_t i)
+{
+  return (l_id[i] == effect_id && sound_state) || (l_id[i] == music_id && sound_music_on);
+}
+
+/* A free run of n blocks at or after `from`, pushing out what's there
+ * unless it is playing; 0xFF if there is none. */
+static uint8_t place(uint8_t n)
+{
+  uint8_t k, i, start;
+  for (k = 0; k < BLK_SOUND_COUNT; ++k) {
+    uint8_t ok = 1;
+    start = (uint8_t)((l_next + k) % BLK_SOUND_COUNT);
+    if (start + n > BLK_SOUND_COUNT) {
+      continue;
+    }
+    for (i = 0; i < LOADED_MAX; ++i) {
+      if (l_id[i] != SOUND_NONE && protected(i) &&
+          l_blk[i] < start + n && l_blk[i] + l_n[i] > start) {
+        ok = 0;
+      }
+    }
+    if (ok) {
+      for (i = 0; i < LOADED_MAX; ++i) {
+        if (l_id[i] != SOUND_NONE && l_blk[i] < start + n && l_blk[i] + l_n[i] > start) {
+          l_id[i] = SOUND_NONE;
+        }
+      }
+      l_next = (uint8_t)((start + n) % BLK_SOUND_COUNT);
+      return start;
+    }
+  }
+  return 0xFF;
+}
+
+/* The first block of sound `id`, loading it if need be; 0 if it can't be. */
+static uint8_t provide(uint8_t id)
+{
+  gamedisk_entry_t e;
+  uint8_t i, n, at;
+  for (i = 0; i < LOADED_MAX; ++i) {
+    if (l_id[i] == id) {
+      return (uint8_t)(BLK_SOUND_AREA + l_blk[i]);
+    }
+  }
+  if (id >= gamedisk_sounds) {
+    return 0;
+  }
+  gamedisk_entry(GAMEDISK_SOUND(id), &e);
+  if (!e.disk || (gamedisk_current && e.disk != gamedisk_current)) {
+    return 0;                            /* none, or not on this disk */
+  }
+  n = (uint8_t)((e.length + 0x1FFF) >> 13);
+  if (n == 0 || n > BLK_SOUND_COUNT) {
+    return 0;
+  }
+  at = place(n);
+  if (at == 0xFF) {
+    return 0;
+  }
+  for (i = 0; i < LOADED_MAX && l_id[i] != SOUND_NONE; ++i) {
+  }
+  if (i == LOADED_MAX) {
+    i = 0;                               /* (not reached: at most 6 blocks) */
+  }
+  if (gamedisk_load(GAMEDISK_SOUND(id), (uint8_t)(BLK_SOUND_AREA + at), 0) != GAMEDISK_OK) {
+    diskio_motor_used();
+    return 0;
+  }
+  diskio_motor_used();
+  l_id[i] = id;
+  l_blk[i] = at;
+  l_n[i] = n;
+  return (uint8_t)(BLK_SOUND_AREA + at);
+}
+
+void sound_play(uint8_t sound_id)
+{
+  uint8_t blk, was_effect;
+  if (!sound_coco_ready) {
+    return;
+  }
+  blk = provide(sound_id);
+  if (!blk) {
+    return;
+  }
+  sound_set_bank(blk);
+  was_effect = sound_current_id;
+  sound_current_id = SOUND_NONE;
+  sound_music_id = SOUND_NONE;
+  if (snd_is_music(0)) {
+    if (sound_music_device == MUSIC_NONE) {
+      return;                            /* no FM+ (and the AY is off) */
+    }
+    snd_play(0);
+    if (sound_music_on) {
+      music_id = sound_id;
+    }
+    sound_current_id = was_effect;
+    return;
+  }
+  snd_play(0);
+  if (sound_current_id == 0) {
+    effect_id = sound_id;                /* it started */
+  }
+  else {
+    sound_current_id = was_effect;       /* a more important one plays on */
+  }
+}
+
+void sound_play_music(uint8_t sound_id)
+{
+  sound_play(sound_id);
+}
+
+void sound_stop(uint8_t sound_id)
+{
+  if (sound_id == effect_id && sound_state) {
+    sound_hw_stop();
+    effect_id = SOUND_NONE;
+  }
+  if (sound_id == music_id && sound_music_on) {
+    music_hw_stop();
+    music_id = SOUND_NONE;
+  }
+}
+
+void sound_stop_music(void)
+{
+  if (sound_music_on) {
+    music_hw_stop();
+  }
+  music_id = SOUND_NONE;
+}
+
+uint8_t sound_is_playing(uint8_t sound_id)
+{
+  return (sound_id == effect_id && sound_state) || (sound_id == music_id && sound_music_on);
+}
+
+void sound_reset(void)
+{
+  sound_hw_stop();
+  music_hw_stop();
+  effect_id = music_id = SOUND_NONE;
+}
+
+void sound_mute_sounds(uint8_t enable_mute)
+{
+  if (enable_mute) {
+    sound_reset();                       /* (pause: the DAC has no mute) */
+  }
+}
+
+uint8_t sound_is_music_id(uint8_t sound_id)
+{
+  return sound_id == music_id;
+}
+
+void sound_handle_play_triggers(void) {}
+void sound_stop_finished_slots(void) {}
