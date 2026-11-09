@@ -40,8 +40,8 @@
 ;       a negative column is off to the left; only 0-39 are stored) and row
 ;       row0 (rows past 127 are not stored); returns the offset after it
 ;
-; Built for the 6309 (H6309), the copies and fills are TFM block moves and
-; 32-bit loads.
+; On a 6309 (cpu_is_6309) the copies and fills are TFM block moves and
+; 32-bit loads; on a 6809, 6809 instructions only.
 ;
 ; All borrow slots 1-2 (canvas) and 4-6 with interrupts masked and put them
 ; back; they live in fixed memory.
@@ -67,6 +67,10 @@ SCREEN_ROW0     EQU     16              ; play area's first screen row
 
         SECTION code
 
+        IMPORT  _cpu_is_6309
+        IMPORT  map_save_all            ; room_asm.asm: slots 1, 2, 4-6
+        IMPORT  map_restore_all            ; platform.c: 1 on a 6309 (native mode)
+
 _canvas_clear           EXPORT
 _actor_cel              EXPORT
 _actor_mask             EXPORT
@@ -75,36 +79,7 @@ _comp_restore           EXPORT
 _view_mask_copy         EXPORT
 _view_mask_object       EXPORT
 
-; ---- map helpers --------------------------------------------------------
-save_map
-        LDA     MMU_SLOT1
-        ANDA    #$3F
-        STA     sv1
-        LDA     MMU_SLOT2
-        ANDA    #$3F
-        STA     sv2
-        LDA     MMU_SLOT4
-        ANDA    #$3F
-        STA     sv4
-        LDA     MMU_SLOT5
-        ANDA    #$3F
-        STA     sv5
-        LDA     MMU_SLOT6
-        ANDA    #$3F
-        STA     sv6
-        RTS
-restore_map
-        LDA     sv1
-        STA     MMU_SLOT1
-        LDA     sv2
-        STA     MMU_SLOT2
-        LDA     sv4
-        STA     MMU_SLOT4
-        LDA     sv5
-        STA     MMU_SLOT5
-        LDA     sv6
-        STA     MMU_SLOT6
-        RTS
+; ---- map helpers (saving and restoring: room_asm.asm) ---------------------
 map_canvas
         LDA     #BLK_ACTOR_WORK
         STA     MMU_SLOT1
@@ -126,23 +101,25 @@ _canvas_clear
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
-        LBSR    save_map
+        LBSR    map_save_all
         LBSR    map_canvas
         LDX     7,S
         LEAX    CANVAS,X
         LDY     9,S
         BEQ     cc_out
-        IFDEF   H6309
+        TST     _cpu_is_6309            ; 6309 code on a 6309
+        LBEQ    cpu9_6
         LDW     9,S                     ; a block fill from a zero
         LDY     #zero_byte
         TFM     Y,X+
-        ELSE
+        LBRA    cpuend_6
+cpu9_6
         CLRA
 cc_loop STA     ,X+
         LEAY    -1,Y
         BNE     cc_loop
-        ENDC
-cc_out  LBSR    restore_map
+cpuend_6
+cc_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
 
@@ -153,7 +130,7 @@ _actor_cel
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
-        LBSR    save_map
+        LBSR    map_save_all
         LBSR    map_canvas
         LDX     15,S                    ; cel header
         LDA     1,X                     ; width (low byte)
@@ -221,7 +198,7 @@ ac_skip LEAY    1,Y
         STD     colptr
         DEC     cols
         BNE     ac_col
-ac_out  LBSR    restore_map
+ac_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
 
@@ -232,7 +209,7 @@ _actor_mask
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
-        LBSR    save_map
+        LBSR    map_save_all
         LBSR    map_canvas
         LDA     #BLK_VIEW_MASK
         STA     MMU_SLOT4
@@ -292,7 +269,7 @@ am_next LDD     px
         STD     colptr
         DEC     cols
         LBNE    am_col
-am_out  LBSR    restore_map
+am_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
 
@@ -305,7 +282,7 @@ _actor_put
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
-        LBSR    save_map
+        LBSR    map_save_all
         LBSR    map_canvas
         LDA     18,S
         LBSR    map_screen
@@ -410,7 +387,7 @@ ap_next LDD     px
         STD     colptr
         DEC     cols
         LBNE    ap_col
-ap_out  LBSR    restore_map
+ap_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
 
@@ -421,7 +398,7 @@ _comp_restore
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
-        LBSR    save_map
+        LBSR    map_save_all
         LDA     16,S
         LBSR    map_screen
         LDA     10,S
@@ -472,17 +449,10 @@ cr_strip
         LDU     rowbase
         LDA     14,S                    ; rows
         STA     n
-cr_row
-        IFDEF   H6309
-        LDQ     ,X
-        STQ     ,U
-        LEAX    4,X
-        ELSE
-        LDD     ,X++
+cr_row  LDD     ,X++                    ; (small rectangles: no 6309 variant)
         STD     ,U
         LDD     ,X++
         STD     2,U
-        ENDC
         LEAU    160,U
         DEC     n
         BNE     cr_row
@@ -492,7 +462,7 @@ cr_row
         INC     strip
         DEC     cols
         BNE     cr_strip
-cr_out  LBSR    restore_map
+cr_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
 
@@ -502,7 +472,7 @@ _view_mask_copy
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
-        LBSR    save_map
+        LBSR    map_save_all
         LDA     #BLK_ROOM_MASK
         STA     MMU_SLOT4
         INCA
@@ -516,17 +486,19 @@ _view_mask_copy
         ADDD    #$8000
         TFR     D,X
         LDU     #$C000
-        IFDEF   H6309
+        TST     _cpu_is_6309            ; 6309 code on a 6309
+        LBEQ    cpu9_8
         LDW     #VIEW_COLS*ROWS         ; a block move
         TFM     X+,U+
-        ELSE
+        LBRA    cpuend_8
+cpu9_8
         LDY     #VIEW_COLS*ROWS/2
 vm_loop LDD     ,X++
         STD     ,U++
         LEAY    -1,Y
         BNE     vm_loop
-        ENDC
-        LBSR    restore_map
+cpuend_8
+        LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
 
@@ -538,7 +510,7 @@ _view_mask_object
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
-        LBSR    save_map
+        LBSR    map_save_all
         LDA     #BLK_VIEW_MASK
         STA     MMU_SLOT6
         LDD     9,S                     ; source block and pointer
@@ -622,7 +594,7 @@ vo_done LDA     src_blk                 ; offset after the mask
         SUBD    #$8000
         ADDD    ,S++
         PSHS    D
-        LBSR    restore_map
+        LBSR    map_restore_all
         PULS    D
         PULS    CC
         PULS    Y,U,PC
@@ -644,11 +616,6 @@ zero_byte       FCB     0
         ENDSECTION
 
         SECTION bss
-sv1             RMB     1
-sv2             RMB     1
-sv4             RMB     1
-sv5             RMB     1
-sv6             RMB     1
 cols            RMB     1
 rows            RMB     1
 cel_h           RMB     1

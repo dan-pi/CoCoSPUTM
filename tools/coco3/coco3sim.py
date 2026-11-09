@@ -339,6 +339,16 @@ class Sim:
         b0 = m.read_byte(pc)
         if b0 in (0x10, 0x11):
             op, pb_addr = (b0 << 8) | m.read_byte(pc + 1), pc + 2
+            if op not in cpu.opcode_dict:
+                # A real 6809 ignores a page prefix before an opcode it
+                # doesn't extend ($10 $4F runs as CLRA; the 6309 test in
+                # platform.c relies on that): skip it, one cycle.
+                cpu.program_counter.set(pc + 1)
+                self.step()
+                cpu.cycles += 1
+                m.now = cpu.cycles
+                m.tick_timer(1)
+                return
         else:
             op, pb_addr = b0, pc + 1
         base = BASE_FIX.get(op) or cpu.opcode_dict[op][0] if op in cpu.opcode_dict else 0

@@ -34,6 +34,10 @@ extern void (*platform_frame_hook)(void);
 extern uint8_t platform_keep_map;
 void platform_init(void);
 
+/* 1 when the CPU is a Hitachi 6309 (platform_init has put it in native
+ * mode and the assembly routines use its instructions), 0 on a 6809. */
+extern uint8_t cpu_is_6309;
+
 /* Install the vsync handler and enable the GIME vertical border IRQ. */
 void platform_start_timer(void);
 

@@ -40,8 +40,9 @@
 ; bitmap to decode a room, and at the composite (the 40 visible strips with
 ; objects drawn over them) to draw objects and show the screen.
 ;
-; Built for the 6309 (H6309), runs and strip copies are TFM block moves and
-; the screen copy moves 32 bits at a time.
+; On a 6309 (cpu_is_6309, found at start-up), runs and strip copies are TFM
+; block moves and the screen copy moves 32 bits at a time; on a 6809 the
+; same routines use 6809 instructions only.
 ;
 ; Each routine borrows slots 1 and 4-6 with interrupts masked and puts
 ; them back.
@@ -62,6 +63,8 @@ ROOM_STRIPS     EQU     120             ; 960 pixels: the blocks reserved
 
         SECTION code
 
+        IMPORT  _cpu_is_6309            ; platform.c: 1 on a 6309 (native mode)
+
 _room_decode            EXPORT
 _room_decode_mask       EXPORT
 _room_blit              EXPORT
@@ -73,11 +76,18 @@ _room_block             EXPORT
 _room_strips            EXPORT
         IMPORT  _font_data
 
-; save_map / restore_map: keep slots 1, 4, 5 and 6.
+; save_map / restore_map: keep slots 1, 2, 4, 5 and 6 (also used by
+; actor_asm.asm, as map_save_all / map_restore_all).
+map_save_all            EXPORT
+map_restore_all         EXPORT
+map_save_all
 save_map
         LDA     MMU_SLOT1
         ANDA    #$3F
         STA     sv1
+        LDA     MMU_SLOT1+1
+        ANDA    #$3F
+        STA     sv2
         LDA     MMU_SLOT4
         ANDA    #$3F
         STA     sv4
@@ -88,9 +98,12 @@ save_map
         ANDA    #$3F
         STA     sv6
         RTS
+map_restore_all
 restore_map
         LDA     sv1
         STA     MMU_SLOT1
+        LDA     sv2
+        STA     MMU_SLOT1+1
         LDA     sv4
         STA     MMU_SLOT4
         LDA     sv5
@@ -306,9 +319,10 @@ dc_n    STB     n
         LDB     n                       ; skip the column to the left
         CLRA                            ; (n can be 128: unsigned)
         LEAY    D,Y
-        IFDEF   H6309
+        TST     _cpu_is_6309            ; 6309 code on a 6309
+        LBEQ    cpu9_1
         CMPB    #8                      ; long runs: a block fill
-        BLO     dc_fsh
+        BLO     dc_fsh_h
         CLRE                            ; W = n
         TFR     B,F
         PSHS    X
@@ -316,24 +330,26 @@ dc_n    STB     n
         TFM     X,U+
         PULS    X
         BRA     dc_next
-dc_fsh
-        ENDC
+dc_fsh_h
+cpu9_1
         LDA     colour
 dc_fill STA     ,U+
         DECB
         BNE     dc_fill
         BRA     dc_next
 dc_copy LDB     n
-        IFDEF   H6309
+        TST     _cpu_is_6309            ; 6309 code on a 6309
+        LBEQ    cpu9_2
         CLRE                            ; copy run: a block move
         TFR     B,F
         TFM     Y+,U+
-        ELSE
+        LBRA    cpuend_2
+cpu9_2
 dc_cp   LDA     ,Y+
         STA     ,U+
         DECB
         BNE     dc_cp
-        ENDC
+cpuend_2
 dc_next TST     left
         LBNE    dc_loop
         RTS
@@ -438,15 +454,17 @@ bl_loop
         ADDD    #$2000
         TFR     D,X
         LDU     dst_ptr
-        IFDEF   H6309
+        TST     _cpu_is_6309            ; 6309 code on a 6309
+        LBEQ    cpu9_3
         LDY     #ROWS                   ; (Q is D:W, so the count is in Y)
-bl_row  LDQ     ,X
+bl_row_h  LDQ     ,X
         STQ     ,U
         LEAX    4,X
         LEAU    160,U
         LEAY    -1,Y
-        BNE     bl_row
-        ELSE
+        BNE     bl_row_h
+        LBRA    cpuend_3
+cpu9_3
         LDB     #ROWS
 bl_row  LDY     ,X++
         STY     ,U
@@ -455,7 +473,7 @@ bl_row  LDY     ,X++
         LEAU    160,U
         DECB
         BNE     bl_row
-        ENDC
+cpuend_3
         LDD     dst_ptr
         ADDD    #4
         STD     dst_ptr
@@ -727,10 +745,12 @@ cs_strip
         CLRB
         ADDD    #$A000
         TFR     D,U
-        IFDEF   H6309
+        TST     _cpu_is_6309            ; 6309 code on a 6309
+        LBEQ    cpu9_4
         LDW     #512                    ; a block move
         TFM     X+,U+
-        ELSE
+        LBRA    cpuend_4
+cpu9_4
         LDB     #64                     ; 512 bytes, 8 a turn
 cs_loop LDY     ,X++
         STY     ,U++
@@ -742,7 +762,7 @@ cs_loop LDY     ,X++
         STY     ,U++
         DECB
         BNE     cs_loop
-        ENDC
+cpuend_4
         INC     10,S
         INC     14,S
         DEC     n
@@ -775,11 +795,13 @@ cl_strip
         CLRB
         ADDD    #$8000
         TFR     D,X
-        IFDEF   H6309
+        TST     _cpu_is_6309            ; 6309 code on a 6309
+        LBEQ    cpu9_5
         LDY     #zero_byte              ; a block fill from a zero
         LDW     #512
         TFM     Y,X+
-        ELSE
+        LBRA    cpuend_5
+cpu9_5
         LDY     #0
         LDB     #64
 cl_loop STY     ,X++
@@ -788,7 +810,7 @@ cl_loop STY     ,X++
         STY     ,X++
         DECB
         BNE     cl_loop
-        ENDC
+cpuend_5
         INC     10,S
         DEC     n
         BNE     cl_strip
@@ -806,6 +828,7 @@ zero_byte       FCB     0
 
         SECTION bss
 sv1             RMB     1
+sv2             RMB     1
 sv4             RMB     1
 sv5             RMB     1
 sv6             RMB     1

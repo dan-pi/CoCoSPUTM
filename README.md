@@ -32,12 +32,11 @@ It checks every room file against the sizes and checksums MEGASPUTM uses (Zak fr
 
 ### CPU and build options
 
-The build targets a CoCo 3 with a Hitachi HD6309 by default (`CPU=6309`): the programs switch the 6309 to native mode at start-up, where most instructions take fewer cycles, and the assembly uses its block moves (TFM) and 32-bit loads for room decoding, strip and mask copies and the screen copy. Floppy reads drop back to 6809 mode for each sector, since the halted transfer is timed for it. The C code is 6809 code either way (CMOC has no 6309 code generator). In MAME (`coco3h`, the 6309 CoCo 3) Zak's intro reaches his bedroom about 15% sooner than the 6809 build does, and loading, decoding and scrolling every room is about 22% faster.
+One build runs on either CPU: at start-up the programs check whether the CoCo 3 has a Hitachi HD6309 (`$10 $4F` is CLRD on a 6309 and CLRA on a 6809). On a 6309 they switch it to native mode, where most instructions take fewer cycles, and the assembly takes its 6309 paths: block moves (TFM) and 32-bit loads for room decoding, strip and mask copies and the screen copy. Floppy reads drop back to 6809 mode for each sector, since the halted transfer is timed for it. On a 6809 everything runs as 6809 code. The C is 6809 code either way (CMOC has no 6309 code generator). In MAME, from the same disks, Zak's intro reaches his bedroom about 15% sooner on the 6309 (`coco3h`) than on the 6809 (`coco3`), and loading, decoding and scrolling every room takes 483 s instead of 615 s, every room matching the reference on both.
 
-    make -f Makefile.coco3 ... CPU=6809          # a stock CoCo 3 (MAME: coco3)
     make -f Makefile.coco3 ... SUPERSPRITE_VM=1  # include SuperSprite FM+ music (default 0)
 
-Run `make -f Makefile.coco3 clean` after changing either. `make test` always builds and runs a 6809 copy in `build/coco3-6809`, since the headless harness emulates a 6809; the 6309 code is checked in MAME (`tools/coco3/mame_m4_test.lua` compares every room's picture with the reference).
+Run `make -f Makefile.coco3 clean` after changing it. `make test` runs the 6809 paths (the headless harness emulates a 6809); the 6309 paths are checked in MAME's `coco3h` (`tools/coco3/mame_m4_test.lua` compares every room's picture with the reference).
 
 ### Game disks (M3)
 

@@ -22,6 +22,8 @@ void loader_stack(void (*fn)(void));
 void loader_go(uint16_t entry);
 
 uint8_t loader_state;            /* for test scripts: 1 loading, 2 started, 3+ errors */
+uint8_t cpu_is_6309;             /* 0: the loader runs as 6809 code (fdc_asm reads
+                                    it); the engine's platform_init finds the CPU */
 
 static void say(const char *s)
 {
