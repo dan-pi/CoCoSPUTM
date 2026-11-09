@@ -29,6 +29,7 @@ uint8_t gamedisk_current;
 uint8_t gamedisk_wanted;
 uint8_t gamedisk_costumes;
 uint8_t gamedisk_scripts;
+uint8_t gamedisk_sounds;
 uint16_t gamedisk_entries;
 uint8_t (*gamedisk_swap_hook)(uint8_t disk);
 
@@ -148,6 +149,7 @@ uint8_t gamedisk_open(uint8_t directory_block)
   gamedisk_entries = dir_word(LABEL_AT + 9);
   gamedisk_costumes = dir_byte(LABEL_AT + 11);
   gamedisk_scripts = dir_byte(LABEL_AT + 12);
+  gamedisk_sounds = dir_byte(LABEL_AT + 15);
   dir_sectors = dir_byte(LABEL_AT + 13);
   raw_start = dir_byte(LABEL_AT + 14);
   if (raw_read_many(1, 1, dir_sectors, dir_block, 0)) {

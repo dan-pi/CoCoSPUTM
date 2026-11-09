@@ -35,6 +35,8 @@ typedef struct {
  * table), then costumes, then scripts. */
 #define GAMEDISK_COSTUME(id) ((uint16_t)GAMEDISK_MAX_ROOMS + (id))
 #define GAMEDISK_SCRIPT(id)  ((uint16_t)GAMEDISK_MAX_ROOMS + gamedisk_costumes + (id))
+#define GAMEDISK_SOUND(id)   ((uint16_t)GAMEDISK_MAX_ROOMS + gamedisk_costumes + \
+                              gamedisk_scripts + (id))
 
 extern uint8_t gamedisk_game;          /* 'Z' or 'M' */
 extern uint8_t gamedisk_count;         /* disks in the set */
@@ -42,6 +44,7 @@ extern uint8_t gamedisk_current;       /* disk now in the drive, 0 unknown */
 extern uint8_t gamedisk_wanted;        /* disk being asked for, 0 none */
 extern uint8_t gamedisk_costumes;      /* costume entries */
 extern uint8_t gamedisk_scripts;       /* script entries */
+extern uint8_t gamedisk_sounds;        /* sound entries (label byte 15) */
 extern uint16_t gamedisk_entries;      /* directory entries */
 
 /* Called while gamedisk_wanted is set, until the player says the disk is

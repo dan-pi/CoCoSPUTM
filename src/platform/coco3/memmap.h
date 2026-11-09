@@ -60,12 +60,16 @@
                                /*   5,120 (block $15); 6.5K spare            */
 #define BLK_ACTOR_WORK   0x16  /* 2 blocks: actor canvases (16K), nothing    */
                                /*   else                                     */
-#define BLK_MODULES      0x18  /* 8 blocks: four 16K code banks              */
-#define BLK_HEAP_FIRST   0x20  /* resource heap: 8 blocks, 64K ($20-$27);    */
+#define BLK_MODULES      0x18  /* 10 blocks: five 16K code banks; bank 4    */
+                               /*   ($20-$21) is the sound player            */
+#define BLK_SOUND_CODE   0x20
+#define BLK_HEAP_FIRST   0x22  /* resource heap: 8 blocks, 64K ($22-$29);    */
 #define BLK_HEAP_COUNT   8     /*   resource.c indexes it by 256-byte page   */
                                /*   in a uint8_t, as MEGASPUTM does          */
-#define BLK_CACHE_FIRST  0x28  /* $28-$34 (104K): resource cache, with $37   */
-#define BLK_CACHE_COUNT  13    /*   and $3C-$3E: 136K (diskio_coco.c)        */
+#define BLK_CACHE_FIRST  0x2A  /* $2A-$2E (40K): resource cache, with $37    */
+#define BLK_CACHE_COUNT  5     /*   and $3C-$3E: 72K (diskio_coco.c)         */
+#define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
+#define BLK_SOUND_COUNT  6     /*   (sound_coco.c); the largest is 38K       */
 #define BLK_NEAR_DATA    0x35  /* 3 blocks: what UNMAP_DS maps at $8000;     */
                                /*   the inventory heap is its first 16K      */
                                /*   (heap_coco.c); $37 is resource cache     */

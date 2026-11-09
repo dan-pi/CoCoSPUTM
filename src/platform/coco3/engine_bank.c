@@ -134,6 +134,8 @@ static uint8_t ask_for_disk(uint8_t disk)
   return 1;
 }
 
+void sound_coco_init(void);
+
 void engine_start(void)
 {
   gamedisk_swap_hook = ask_for_disk;
@@ -147,6 +149,7 @@ void engine_start(void)
   actor_init();
   engine_stage = 7;
   vm_init();
+  sound_coco_init();
   engine_stage = 8;
   vm_mainloop();
 }
