@@ -27,6 +27,7 @@ uint8_t  input_button_pressed;
 uint8_t  input_key_pressed;
 uint8_t  input_override_key;
 uint8_t  input_cursor_enabled;
+extern uint8_t ui_state;          /* the engine's (vm.c); test programs define it */
 uint8_t  input_device;
 uint8_t  input_analog_x;
 uint8_t  input_analog_y;
@@ -58,7 +59,10 @@ static const uint8_t key_map[7][8] = {
 
 static uint8_t prev_rows[8];      /* last frame's pressed rows per column */
 static uint8_t prev_buttons;
-static uint8_t keys_were_down;    /* a key was down at the last scan */
+static uint8_t keys_were_down;
+#define CLICK_HOLD 30             /* frames a click lasts at least (half a second) */
+static uint8_t was_down;          /* left button (or CLEAR, ENTER) last frame */
+static uint8_t click_hold;    /* a key was down at the last scan */
 static uint8_t axis_turn;
 static uint8_t last_mouse_x = 0xFF;
 static uint8_t last_mouse_y = 0xFF;
@@ -106,6 +110,7 @@ void input_update(void)
   uint8_t held_arrows = 0;
   uint8_t key_down_now = 0;
   uint8_t clear_held = 0;
+  uint8_t enter_down = 0;
 
   /* Buttons first, with no column strobed. */
   PIA0_DB = 0xFF;
@@ -140,8 +145,13 @@ void input_update(void)
       else if (code == K_LEFT)  held_arrows |= 4;
       else if (code == K_RIGHT) held_arrows |= 8;
       else if (code == K_CLEAR) clear_held = 1;
-      else if ((fresh & (1 << row)) && code != K_IGNORE && !key_down_now) {
-        key_down_now = (code == K_BREAK) ? input_override_key : code;
+      else {
+        if (code == 0x0d) {
+          enter_down = 1;                /* a click as well as a key */
+        }
+        if ((fresh & (1 << row)) && code != K_IGNORE && !key_down_now) {
+          key_down_now = (code == K_BREAK) ? input_override_key : code;
+        }
       }
     }
   }
@@ -211,10 +221,29 @@ void input_update(void)
   input_cursor_x = (uint16_t)clamp(x, 319);
   input_cursor_y = (uint8_t)clamp(y, 199);
 
-  if (input_cursor_enabled) {
-    input_button_pressed = ((buttons & 0x01) || clear_held) ? INPUT_BUTTON_LEFT : 0;
+  /* As MEGASPUTM's input.c: clicks only count while the game shows the
+   * cursor (ui_state's UI_FLAGS_ENABLE_CURSOR, $10), so cutscenes ignore
+   * them; otherwise the last state stands. input_cursor_enabled lets the
+   * test programs, which have no game, switch it off. */
+  if (enter_down) {
+    clear_held = 1;                  /* ENTER clicks too (see below) */
+  }
+  /* A click lasts at least CLICK_HOLD frames: the engine samples the
+   * button once a game cycle (several frames), and a short press - or
+   * ENTER, whose key it handles first - could fall between two looks. */
+  if ((buttons & 0x01) || clear_held) {
+    if (!was_down) {
+      click_hold = CLICK_HOLD;
+    }
+    was_down = 1;
   }
   else {
-    input_button_pressed = 0;
+    was_down = 0;
+  }
+  if (click_hold) {
+    --click_hold;
+  }
+  if (input_cursor_enabled && (ui_state & 0x10)) {
+    input_button_pressed = (was_down || click_hold) ? INPUT_BUTTON_LEFT : 0;
   }
 }

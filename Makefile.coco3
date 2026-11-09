@@ -224,12 +224,16 @@ s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 m5: $(M5E)/engine.bin
 
 # (the CoCo files first: src/ has MEGA65 files of the same names)
-$(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3
+# Every header, so a changed struct or constant rebuilds everything that
+# might use it (a stale object with an old struct layout corrupts memory).
+E_HDRS  = $(wildcard $(PLAT)/*.h src/*.h src/mm/*.h)
+
+$(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)
 	@mkdir -p $(dir $@)
 	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $< 2>&1 | grep -v "invalid pragma" || true
 	@test -f $@
 
-$(M5E)/s/%.s: $(LOGIC)/%.c Makefile.coco3
+$(M5E)/s/%.s: $(LOGIC)/%.c Makefile.coco3 $(E_HDRS)
 	@mkdir -p $(dir $@)
 	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $< 2>&1 | grep -v "invalid pragma" || true
 	@test -f $@
@@ -262,7 +266,7 @@ $(M5E)/img/images.json: $(M5E)/engine.bin $(TOOLS)/engineimg.py
 $(M5)/SPUTM.BIN: $(M5L_OBJS)
 	$(CMOC) --coco -i --intdir=$(M5)/loader --org=4000 --limit=5E00 -o $@ $^
 
-$(M5)/loader/%.o: $(PLAT)/loader/%.c
+$(M5)/loader/%.o: $(PLAT)/loader/%.c $(E_HDRS)
 	@mkdir -p $(dir $@)
 	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
 
@@ -270,7 +274,7 @@ $(M5)/loader/%.o: $(PLAT)/loader/%.asm
 	@mkdir -p $(dir $@)
 	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
 
-$(M5)/loader/%.o: $(PLAT)/%.c
+$(M5)/loader/%.o: $(PLAT)/%.c $(E_HDRS)
 	@mkdir -p $(dir $@)
 	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
 

@@ -130,12 +130,14 @@ def main():
     px, py = cursor()
     hold([], 3, buttons=0x01)
     painted = (px & 0xFFFE, py)
+    hold([], 35)                  # a click lasts at least 30 frames (input.c)
     hold(["left"], 30)
     check(pixel(m, painted[0], painted[1]) == 15 and pixel(m, painted[0] + 1, painted[1]) == 15,
           f"button 1 painted a white dot at {painted}")
 
     clear_at = cursor()
     tap("clear")
+    hold([], 35)                  # (the minimum click length)
     check(u8("_input_button_pressed") == 0, "button released after CLEAR is let go")
     clear_dot = (clear_at[0] & 0xFFFE, clear_at[1])
     check(pixel(m, clear_dot[0], clear_dot[1]) == 15, "CLEAR works as the button (painted a dot)")
