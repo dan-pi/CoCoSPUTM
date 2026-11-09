@@ -40,6 +40,9 @@
 ; bitmap to decode a room, and at the composite (the 40 visible strips with
 ; objects drawn over them) to draw objects and show the screen.
 ;
+; Built for the 6309 (H6309), runs and strip copies are TFM block moves and
+; the screen copy moves 32 bits at a time.
+;
 ; Each routine borrows slots 1 and 4-6 with interrupts masked and puts
 ; them back.
 ;
@@ -303,18 +306,36 @@ dc_n    STB     n
         LDB     n                       ; skip the column to the left
         CLRA                            ; (n can be 128: unsigned)
         LEAY    D,Y
+        IFDEF   H6309
+        CMPB    #8                      ; long runs: a block fill
+        BLO     dc_fsh
+        CLRE                            ; W = n
+        TFR     B,F
+        PSHS    X
+        LDX     #colour
+        TFM     X,U+
+        PULS    X
+        BRA     dc_next
+dc_fsh
+        ENDC
         LDA     colour
 dc_fill STA     ,U+
         DECB
         BNE     dc_fill
         BRA     dc_next
 dc_copy LDB     n
+        IFDEF   H6309
+        CLRE                            ; copy run: a block move
+        TFR     B,F
+        TFM     Y+,U+
+        ELSE
 dc_cp   LDA     ,Y+
         STA     ,U+
         DECB
         BNE     dc_cp
+        ENDC
 dc_next TST     left
-        BNE     dc_loop
+        LBNE    dc_loop
         RTS
 
 ; ---- room_decode_mask(src_block, src_off, columns) ---------------------------
@@ -417,6 +438,15 @@ bl_loop
         ADDD    #$2000
         TFR     D,X
         LDU     dst_ptr
+        IFDEF   H6309
+        LDY     #ROWS                   ; (Q is D:W, so the count is in Y)
+bl_row  LDQ     ,X
+        STQ     ,U
+        LEAX    4,X
+        LEAU    160,U
+        LEAY    -1,Y
+        BNE     bl_row
+        ELSE
         LDB     #ROWS
 bl_row  LDY     ,X++
         STY     ,U
@@ -425,6 +455,7 @@ bl_row  LDY     ,X++
         LEAU    160,U
         DECB
         BNE     bl_row
+        ENDC
         LDD     dst_ptr
         ADDD    #4
         STD     dst_ptr
@@ -696,6 +727,10 @@ cs_strip
         CLRB
         ADDD    #$A000
         TFR     D,U
+        IFDEF   H6309
+        LDW     #512                    ; a block move
+        TFM     X+,U+
+        ELSE
         LDB     #64                     ; 512 bytes, 8 a turn
 cs_loop LDY     ,X++
         STY     ,U++
@@ -707,6 +742,7 @@ cs_loop LDY     ,X++
         STY     ,U++
         DECB
         BNE     cs_loop
+        ENDC
         INC     10,S
         INC     14,S
         DEC     n
@@ -739,6 +775,11 @@ cl_strip
         CLRB
         ADDD    #$8000
         TFR     D,X
+        IFDEF   H6309
+        LDY     #zero_byte              ; a block fill from a zero
+        LDW     #512
+        TFM     Y,X+
+        ELSE
         LDY     #0
         LDB     #64
 cl_loop STY     ,X++
@@ -747,6 +788,7 @@ cl_loop STY     ,X++
         STY     ,X++
         DECB
         BNE     cl_loop
+        ENDC
         INC     10,S
         DEC     n
         BNE     cl_strip
@@ -759,6 +801,7 @@ cl_out  LBSR    restore_map
         SECTION rwdata
 _room_block     FCB     BLK_ROOM_BITMAP
 _room_strips    FCB     ROOM_STRIPS
+zero_byte       FCB     0
         ENDSECTION
 
         SECTION bss

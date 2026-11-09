@@ -40,6 +40,9 @@
 ;       a negative column is off to the left; only 0-39 are stored) and row
 ;       row0 (rows past 127 are not stored); returns the offset after it
 ;
+; Built for the 6309 (H6309), the copies and fills are TFM block moves and
+; 32-bit loads.
+;
 ; All borrow slots 1-2 (canvas) and 4-6 with interrupts masked and put them
 ; back; they live in fixed memory.
 ;
@@ -129,10 +132,16 @@ _canvas_clear
         LEAX    CANVAS,X
         LDY     9,S
         BEQ     cc_out
+        IFDEF   H6309
+        LDW     9,S                     ; a block fill from a zero
+        LDY     #zero_byte
+        TFM     Y,X+
+        ELSE
         CLRA
 cc_loop STA     ,X+
         LEAY    -1,Y
         BNE     cc_loop
+        ENDC
 cc_out  LBSR    restore_map
         PULS    CC
         PULS    Y,U,PC
@@ -463,10 +472,17 @@ cr_strip
         LDU     rowbase
         LDA     14,S                    ; rows
         STA     n
-cr_row  LDD     ,X++
+cr_row
+        IFDEF   H6309
+        LDQ     ,X
+        STQ     ,U
+        LEAX    4,X
+        ELSE
+        LDD     ,X++
         STD     ,U
         LDD     ,X++
         STD     2,U
+        ENDC
         LEAU    160,U
         DEC     n
         BNE     cr_row
@@ -500,11 +516,16 @@ _view_mask_copy
         ADDD    #$8000
         TFR     D,X
         LDU     #$C000
+        IFDEF   H6309
+        LDW     #VIEW_COLS*ROWS         ; a block move
+        TFM     X+,U+
+        ELSE
         LDY     #VIEW_COLS*ROWS/2
 vm_loop LDD     ,X++
         STD     ,U++
         LEAY    -1,Y
         BNE     vm_loop
+        ENDC
         LBSR    restore_map
         PULS    CC
         PULS    Y,U,PC
@@ -619,6 +640,7 @@ vo_getb LDA     ,X+
         PULS    A
 vg_ok   RTS
 
+zero_byte       FCB     0
         ENDSECTION
 
         SECTION bss

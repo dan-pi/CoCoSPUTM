@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "coco3"))
 import coco3sim  # noqa: E402
 import roomgfx  # noqa: E402
 
-BUILD = os.path.join(ROOT, "build", "coco3", "m4")
+BUILD = os.path.join(ROOT, os.environ.get("SPUTM_BUILD", os.path.join("build", "coco3")), "m4")
 HEAP = 0x20
 BITMAP = 0x08
 MASK = 0x10
