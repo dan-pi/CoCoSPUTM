@@ -23,9 +23,9 @@ CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
-.PHONY: all clean m0 m2 m9 test
+.PHONY: all clean m0 m2 m3 m3disks m9 test
 
-all: m0 m2
+all: m0 m2 m3
 
 # ---- Milestone M0: toolchain and platform smoke test -----------------------
 
@@ -98,6 +98,38 @@ $(M2)/map_coco_asm.o: $(PLAT)/map_coco.asm
 	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
 
 $(M2)/%.o: $(PLAT)/m2/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+# ---- Milestone M3: game disks ---------------------------------------------
+# build/coco3/m3/SPUTM.BIN reads the game's own disks without Disk BASIC and
+# checks every room. To make a disk set with it on the boot disk:
+#   python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamedata
+#   make -f Makefile.coco3 m3disks GAME=zak GAMEDATA=gamedata
+# -> build/coco3/m3/zak/ZAK1.DSK, ZAK2.DSK, ... On the CoCo: LOADM"SPUTM":EXEC
+
+M3      = $(BUILD)/m3
+M3_OBJS = $(M3)/m3_main.o $(M3)/platform.o $(M3)/input.o $(M3)/input_asm.o \
+          $(M3)/gamedisk.o $(M3)/fdc_asm.o
+
+m3: $(M3)/SPUTM.BIN
+
+$(M3)/SPUTM.BIN: $(M3_OBJS)
+	$(CMOC) --coco -i --intdir=$(M3) --org=4000 --limit=7800 -o $@ $^
+
+m3disks: $(M3)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
+	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M3)/$(GAME) --boot SPUTM.BIN=$(M3)/SPUTM.BIN
+
+$(M3)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M3)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+$(M3)/%.o: $(PLAT)/m3/%.c
 	@mkdir -p $(dir $@)
 	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
 
