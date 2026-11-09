@@ -28,16 +28,27 @@ static const uint8_t room_palette[16] = {
 
 uint8_t platform_keep_map;
 
+uint8_t cpu_is_6309;           /* 1 on a Hitachi 6309 (in native mode) */
+uint8_t cpu_probe;
+
 void platform_init(void)
 {
   asm { orcc #$50 }          /* mask IRQ and FIRQ */
 
-#ifdef H6309
-  /* Hitachi 6309: native mode (LDMD #1). Most instructions take fewer
-   * cycles; IRQ and NMI stack W as well (the handlers don't look). Written
-   * as bytes because CMOC assembles its C for the 6809. */
-  asm { fcb $11,$3D,$01 }
-#endif
+/* Hitachi 6309 or Motorola 6809? $10 $4F is CLRD on a 6309 and CLRA on a
+   * 6809 (which ignores the prefix), so B tells. On a 6309, native mode
+   * (LDMD #1): most instructions take fewer cycles; IRQ and NMI stack W as
+   * well (the handlers don't look). Bytes, because CMOC assembles its C for
+   * the 6809. */
+  asm {
+        ldd     #$FFFF
+        fcb     $10,$4F
+        stb     _cpu_probe
+  }
+  cpu_is_6309 = cpu_probe == 0;
+  if (cpu_is_6309) {
+    asm { fcb $11,$3D,$01 }
+  }
 
   SAM_FAST = 0;
   SAM_ALLRAM = 0;
