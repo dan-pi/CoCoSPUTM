@@ -15,7 +15,10 @@
 #include "gime.h"
 
 #define SECTORS      18
-#define TRACKS       40
+#ifndef DISK_TRACKS
+#define DISK_TRACKS  80          /* the game disks: 80-track double-sided */
+#endif
+#define TRACKS       DISK_TRACKS
 #define FORMAT       2
 #define DIR_TRACK    17
 #define ENTRY_SIZE   8
@@ -176,6 +179,7 @@ void gamedisk_entry(uint16_t n, gamedisk_entry_t *e)
   e->sector = dir_word(at + 1);
   e->length = dir_word(at + 3);
   e->checksum = dir_word(at + 5);
+  e->copies = dir_byte(at + 7);
 }
 
 /* Make sure disk n is in the drive. */
@@ -208,6 +212,10 @@ uint8_t gamedisk_load(uint16_t n, uint8_t block, uint16_t offset)
   gamedisk_entry(n, &e);
   if (!e.disk) {
     return GAMEDISK_NO_ROOM;
+  }
+  if (gamedisk_current && gamedisk_current <= 8 &&
+      (e.copies & (uint8_t)(1 << (gamedisk_current - 1)))) {
+    e.disk = gamedisk_current;           /* a copy is on the disk in the drive */
   }
   want_disk(e.disk);
   sectors = (e.length >> 8) + ((e.length & 0xFF) != 0);

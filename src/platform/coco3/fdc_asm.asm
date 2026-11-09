@@ -73,7 +73,11 @@ CMD_SEEK        EQU     $10+STEP_RATE
 CMD_READ        EQU     $80
 CMD_WRITE       EQU     $A0
 WPRECOMP        EQU     $10             ; DSKREG: write precompensation
-PRECOMP_TRACK   EQU     22              ; from here inwards (as Disk BASIC)
+        IFNDEF  DISK_TRACKS
+DISK_TRACKS     EQU     80
+        ENDC
+PRECOMP_TRACK   EQU     DISK_TRACKS*22/40 ; from here inwards (Disk BASIC's 22
+                                        ;  on 40 tracks, 44 on 80)
 WERR_MASK       EQU     $5C             ; write protect, not found, CRC, lost
 ERR_MASK        EQU     $1C             ; record not found, CRC, lost data
 RETRIES         EQU     5

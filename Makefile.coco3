@@ -26,6 +26,9 @@ BUILD  ?= build/coco3
 # when there is no FM+; 0 (the default) only silences the AY and leaves
 # its streams out: square-wave versions of the Amiga music sound poor.
 # Objects aren't rebuilt when these change: `make -f Makefile.coco3 clean`.
+# DISK_TRACKS: the game disks' tracks per side, 80 (default) or 40. The
+# engine and the disk images must agree: rebuild both (clean first).
+DISK_TRACKS ?= 80
 SUPERSPRITE_VM ?= 1
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
@@ -34,13 +37,13 @@ SOUNDS ?= 1
 # music plays (on a SuperSprite FM+); 1 keeps them (the CoCo's 6-bit DAC).
 SOUND_EFFECTS ?= 1
 SSC_MUSIC ?= 0
-LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC)
+LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
 # switch it to native mode and the assembly uses its instructions; on a
 # 6809 they run as 6809 code. One build serves both.
 
-CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC)
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS)
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
@@ -140,7 +143,7 @@ $(M3)/SPUTM.BIN: $(M3_OBJS)
 
 m3disks: $(M3)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
-	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M3)/$(GAME) --boot SPUTM.BIN=$(M3)/SPUTM.BIN
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M3)/$(GAME) --boot SPUTM.BIN=$(M3)/SPUTM.BIN --tracks $(DISK_TRACKS)
 
 $(M3)/%.o: $(PLAT)/%.c
 	@mkdir -p $(dir $@)
@@ -171,7 +174,7 @@ $(M4)/SPUTM.BIN: $(M4_OBJS)
 
 m4disks: $(M4)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
-	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M4)/$(GAME) --boot SPUTM.BIN=$(M4)/SPUTM.BIN
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M4)/$(GAME) --boot SPUTM.BIN=$(M4)/SPUTM.BIN --tracks $(DISK_TRACKS)
 
 $(M4)/%.o: $(PLAT)/%.c
 	@mkdir -p $(dir $@)
@@ -203,7 +206,7 @@ else
 LOGIC   = src
 GAMEDEF = -DGAME_ZAK
 endif
-ECFLAGS = --coco -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
@@ -239,7 +242,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/
 	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(PLAT)/cursor_asm.asm \
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm \
 	    --local-ptr $(M5E)/s/script.s \
-	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(PLAT)/input_asm.asm $(PLAT)/font_data.asm \
+	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(PLAT)/font_data.asm \
 	    --low-bss $(M5E)/s/gfx_coco.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
@@ -279,7 +282,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
-	    --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
+	    --tracks $(DISK_TRACKS) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay)
 
 # ---- Milestone M9: sound effects ------------------------------------------
