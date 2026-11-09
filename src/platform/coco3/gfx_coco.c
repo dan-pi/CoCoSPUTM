@@ -86,7 +86,32 @@ static int16_t  shown_y[2][MAX_DRAWN];
 static uint8_t  shown_w[2][MAX_DRAWN];
 static uint8_t  shown_h[2][MAX_DRAWN];
 static uint8_t  needs_full[2];
-static uint8_t  comp_changed;          /* the composite was rebuilt */
+/* Parts of the composite that changed (an object redrawn), still to be
+ * copied to each screen; more than DIRTY_MAX means a full redraw. */
+extern volatile uint8_t flip_pending;  /* engine_coco.c: the vsync IRQ flips */
+extern uint16_t flip_addr8;
+#define DIRTY_MAX 4
+static uint8_t  dirty_n[2];
+static uint8_t  dirty_s0[DIRTY_MAX], dirty_ns[DIRTY_MAX], dirty_r0[DIRTY_MAX], dirty_nr[DIRTY_MAX];
+static uint8_t  dirty_base[2];         /* first entry each screen still needs */
+static uint8_t  dirty_count;
+
+static uint8_t clip_rect(int16_t x, int16_t y, uint8_t w, uint8_t h,
+                         uint8_t *s0, uint8_t *ns, uint8_t *r0, uint8_t *nr);
+static uint8_t comp_changed;          /* the composite was rebuilt */
+
+static void mark_dirty(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr)
+{
+  if (dirty_count >= DIRTY_MAX) {
+    comp_changed = 1;                  /* too many: redraw all */
+    return;
+  }
+  dirty_s0[dirty_count] = s0;
+  dirty_ns[dirty_count] = ns;
+  dirty_r0[dirty_count] = r0;
+  dirty_nr[dirty_count] = nr;
+  ++dirty_count;
+}
 /* Flashlight (Zak's dark rooms): only a window around the cursor shows. */
 static uint8_t  fl_on, fl_x, fl_y, fl_w, fl_h;
 static uint8_t  view_left;             /* first visible room strip */
@@ -457,7 +482,13 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
   /* its mask follows the picture: it replaces the room's under the object */
   view_mask_object(HEAP_BLOCK(src), end, (uint8_t)screen_x, (uint8_t)(y * 8),
                    obj_w[local_id], (uint8_t)(obj_h[local_id] * 8));
-  comp_changed = 1;
+  {
+    uint8_t s0, ns, r0, nr;              /* only its rectangle needs copying */
+    if (clip_rect((int16_t)screen_x * 8, (int16_t)y * 8, (uint8_t)(obj_w[local_id] * 8),
+                  (uint8_t)(obj_h[local_id] * 8), &s0, &ns, &r0, &nr)) {
+      mark_dirty(s0, ns, r0, nr);
+    }
+  }
   ++num_objects_drawn;
 }
 
@@ -514,8 +545,11 @@ static void ring_clear(uint8_t r, uint8_t c)
 static void fade(uint8_t in)
 {
   uint8_t saved[MAP_DS_SAVE_SIZE];
-  uint8_t dst = front ? SCR_B : SCR_A;
+  uint8_t dst;
   uint8_t r, c, step;
+  while (flip_pending) {               /* draw on what is really shown */
+  }
+  dst = front ? SCR_B : SCR_A;
   gfx_cursor_hide();
   map_save_ds(saved);
   for (step = 0; step < 20; ++step) {
@@ -542,15 +576,14 @@ static void fade(uint8_t in)
   needs_full[0] = needs_full[1] = 1;
 }
 
+/* The switch happens in the vsync interrupt (engine_coco.c), so the
+ * game carries on meanwhile; the next update waits for it if need be. */
 static void show_screen(uint8_t screen_block)
 {
-  uint16_t addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
   gfx_cursor_hide();                  /* it is on the screen going away */
-  platform_wait_vsync();
-  GIME_VOFF_HI = (uint8_t)(addr8 >> 8);
-  GIME_VOFF_LO = (uint8_t)addr8;
+  flip_addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
+  flip_pending = 1;
 }
-
 void gfx_update_main_screen(void)
 {
   uint8_t i, s0, ns, r0, nr;
@@ -559,6 +592,9 @@ void gfx_update_main_screen(void)
   if (comp_changed) {
     needs_full[0] = needs_full[1] = 1;
     comp_changed = 0;
+    dirty_count = dirty_base[0] = dirty_base[1] = 0;
+  }
+  while (flip_pending) {                /* the last flip happens at vsync */
   }
   if (fl_on) {                          /* darkness, then the lit window */
     screen_clear(0, ROOM_ROWS, scr);
@@ -571,8 +607,13 @@ void gfx_update_main_screen(void)
     room_blit(0, scr, ROOM_SCREEN_ROW, 0);
     room_block = BLK_ROOM_BITMAP;
     needs_full[b] = 0;
+    dirty_base[b] = dirty_count;
   }
   else {
+    for (i = dirty_base[b]; i < dirty_count; ++i) {
+      comp_restore(dirty_s0[i], dirty_ns[i], dirty_r0[i], dirty_nr[i], scr);
+    }
+    dirty_base[b] = dirty_count;
     for (i = 0; i < shown_n[b]; ++i) {
       if (clip_rect(shown_x[b][i], shown_y[b][i], shown_w[b][i], shown_h[b][i], &s0, &ns, &r0, &nr)) {
         comp_restore(s0, ns, r0, nr, scr);
@@ -596,6 +637,9 @@ void gfx_update_main_screen(void)
   }
   show_screen(scr);
   front = b;
+  if (dirty_base[0] == dirty_count && dirty_base[1] == dirty_count) {
+    dirty_count = dirty_base[0] = dirty_base[1] = 0;   /* both screens have them */
+  }
 }
 
 /* ---- palettes, flashlight, actors -------------------------------------- */
@@ -762,6 +806,8 @@ static void help_line(uint8_t y, uint8_t colour, const char *t)
 void gfx_helpscreen(void)
 {
   uint8_t y = 1;
+  while (flip_pending) {
+  }
   help_scr = front ? SCR_B : SCR_A;
   gfx_cursor_hide();
   screen_clear(0, ROOM_ROWS, help_scr);
