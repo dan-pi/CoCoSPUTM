@@ -145,6 +145,7 @@ static uint8_t ssc_init(void)
   return 1;
 }
 
+#if SUPERSPRITE_VM
 /* The SuperSprite's YM2149 keeps what is written to its registers; nothing
  * else answers at $FF7C/$FF7D like that. Both test values keep bit 0 clear:
  * on a Speech/Sound Cartridge $FF7D is the reset line. */
@@ -187,17 +188,22 @@ static void fm_init(void)
   }
 }
 
+#endif /* SUPERSPRITE_VM */
+
 uint8_t sound_init(uint8_t bank_block)
 {
   bank = bank_block;
   sound_current_id = SOUND_NONE;
   sound_music_id = SOUND_NONE;
   music_hw_stop();
+#if SUPERSPRITE_VM
   if (fm_detect()) {
     sound_music_device = MUSIC_FM;
     fm_init();
   }
-  else if (ssc_init()) {
+  else
+#endif
+  if (ssc_init()) {
     sound_music_device = MUSIC_SSC;
   }
   else {
