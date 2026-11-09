@@ -23,7 +23,7 @@ CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
-.PHONY: all clean m0 m2 m3 m3disks m4 m4disks m9 test
+.PHONY: all clean m0 m2 m3 m3disks m4 m4disks m5 m5disks m9 test
 
 all: m0 m2 m3 m4
 
@@ -163,6 +163,86 @@ $(M4)/%.o: $(PLAT)/%.asm
 $(M4)/%.o: $(PLAT)/m4/%.c
 	@mkdir -p $(dir $@)
 	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+# ---- Milestone M5: the engine --------------------------------------------
+# MEGASPUTM's logic files compiled by CMOC, with the CoCo platform files,
+# linked by tools/coco3/banklink.py into fixed code and data plus 16K banks
+# that take turns at $2000-$5FFF (see banklink.py for how calls between
+# banks work).
+
+M5      = $(BUILD)/m5
+ECFLAGS = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
+          -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
+E_BANK0 = src/vm.c
+E_BANK1 = src/script.c src/walk_box.c src/inventory.c src/ui_strings.c
+E_BANK2 = src/actor.c src/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
+E_BANK3 = $(PLAT)/gfx_coco.c
+E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c
+E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
+          $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(PLAT)/font_data.asm
+E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_FIXC)
+s_of    = $(addprefix $(M5)/s/,$(notdir $(1:.c=.s)))
+
+m5: $(M5)/engine.bin
+
+# (the CoCo files first: src/ has MEGA65 files of the same names)
+$(M5)/s/%.s: $(PLAT)/%.c Makefile.coco3
+	@mkdir -p $(dir $@)
+	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $< 2>&1 | grep -v "invalid pragma" || true
+	@test -f $@
+
+$(M5)/s/%.s: src/%.c Makefile.coco3
+	@mkdir -p $(dir $@)
+	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $< 2>&1 | grep -v "invalid pragma" || true
+	@test -f $@
+
+$(M5)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(TOOLS)/banklink.py
+	rm -rf $(M5)/l && mkdir -p $(M5)/l
+	$(PYTHON) $(TOOLS)/banklink.py --out $(M5)/l \
+	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
+	    --bank 0 $(call s_of,$(E_BANK0)) --bank 1 $(call s_of,$(E_BANK1)) \
+	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) \
+	    --local-ptr $(M5)/s/script.s \
+	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(PLAT)/input_asm.asm $(PLAT)/font_data.asm \
+	    --low-bss $(M5)/s/gfx_coco.s $(M5)/s/engine_coco.s
+	cd $(M5)/l && for f in *.s *.asm; do $(LWASM) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
+	    --list=$$f.lst -o $$f.o $$f || exit 1; done
+	cd $(M5)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \
+	    --map=../engine.map -L$(CMOC_LIB) -lcmoc-crt-ecb -lcmoc-std-ecb *.o
+
+# The loader and the game disks with the engine on them:
+#   make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata
+# -> build/coco3/m5/zak/ZAK1.DSK, ... On the CoCo: LOADM"SPUTM":EXEC
+
+M5L_OBJS = $(M5)/loader/loader_main.o $(M5)/loader/loader_go.o \
+           $(M5)/loader/gamedisk.o $(M5)/loader/fdc_asm.o
+
+$(M5)/img/images.json: $(M5)/engine.bin $(TOOLS)/engineimg.py
+	$(PYTHON) $(TOOLS)/engineimg.py $(M5)/engine.bin $(M5)/engine.map $(M5)/img
+
+$(M5)/SPUTM.BIN: $(M5L_OBJS)
+	$(CMOC) --coco -i --intdir=$(M5)/loader --org=4000 --limit=5E00 -o $@ $^
+
+$(M5)/loader/%.o: $(PLAT)/loader/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M5)/loader/%.o: $(PLAT)/loader/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) --format=obj -o $@ $<
+
+$(M5)/loader/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M5)/loader/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) --format=obj -o $@ $<
+
+m5disks: $(M5)/SPUTM.BIN $(M5)/img/images.json $(TOOLS)/mkgamedisks.py
+	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
+	    --engine $(M5)/img/images.json
 
 # ---- Milestone M9: sound effects ------------------------------------------
 # The demo disks need the sound banks, made from your own game disks:

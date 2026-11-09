@@ -25,27 +25,43 @@
 #define GAMEDISK_BAD_SUM    4
 
 typedef struct {
-  uint8_t disk;                 /* 0: no such room */
+  uint8_t disk;                 /* 0: no such resource */
   uint16_t sector;              /* first raw sector on that disk */
-  uint8_t length_hi;
-  uint16_t length;              /* length = length_hi * 65536 + length */
+  uint16_t length;
   uint16_t checksum;
 } gamedisk_entry_t;
+
+/* Directory entry numbers: rooms 0-99 (0 is the index's global object
+ * table), then costumes, then scripts. */
+#define GAMEDISK_COSTUME(id) ((uint16_t)GAMEDISK_MAX_ROOMS + (id))
+#define GAMEDISK_SCRIPT(id)  ((uint16_t)GAMEDISK_MAX_ROOMS + gamedisk_costumes + (id))
 
 extern uint8_t gamedisk_game;          /* 'Z' or 'M' */
 extern uint8_t gamedisk_count;         /* disks in the set */
 extern uint8_t gamedisk_current;       /* disk now in the drive, 0 unknown */
 extern uint8_t gamedisk_wanted;        /* disk being asked for, 0 none */
+extern uint8_t gamedisk_costumes;      /* costume entries */
+extern uint8_t gamedisk_scripts;       /* script entries */
+extern uint16_t gamedisk_entries;      /* directory entries */
 
 /* Called while gamedisk_wanted is set, until the player says the disk is
  * in (return 1 to check again). */
 extern uint8_t (*gamedisk_swap_hook)(uint8_t disk);
 
-/* Read the boot disk's label and directory (uses scratch_block). */
-uint8_t gamedisk_open(uint8_t scratch_block);
+/* Read the boot disk's label and directory; the directory stays in
+ * directory_block (which the disk code also uses to read labels). */
+uint8_t gamedisk_open(uint8_t directory_block);
 
-/* Directory entry for a room. */
-void gamedisk_entry(uint8_t room, gamedisk_entry_t *e);
+/* A byte of the label last read (the boot disk's, right after
+ * gamedisk_open). */
+uint8_t gamedisk_label(uint8_t offset);
+
+/* Directory entry n. */
+void gamedisk_entry(uint16_t n, gamedisk_entry_t *e);
+
+/* Load entry n to block:offset (on through the following blocks), asking
+ * for its disk if needed, and check its checksum. Leaves the motor on. */
+uint8_t gamedisk_load(uint16_t n, uint8_t block, uint16_t offset);
 
 /* Load a room into consecutive blocks from first_block, asking for its disk
  * if needed, and check its checksum. */

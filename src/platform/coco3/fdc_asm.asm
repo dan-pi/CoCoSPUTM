@@ -36,9 +36,10 @@
 ;                                        started the moment the last ends, so
 ;                                        a track takes about a revolution
 ;   void fdc_motor_off(void);
-;   uint16_t mem_sum(uint8_t block, uint16_t length);
-;                                        sum of the first `length` bytes
-;                                        (up to 8192) of a block, mod 65536
+;   uint16_t mem_sum(uint8_t block, uint16_t offset, uint16_t length);
+;                                        sum of `length` bytes from `offset`
+;                                        in a block (offset + length up to
+;                                        8192), mod 65536
 ;
 ; Drive 0 only. Untested on real hardware: MAME's controller is the
 ; reference so far (real-hardware tests are parked).
@@ -278,8 +279,9 @@ read_out
         PULS    CC
         PULS    Y,U,PC
 
-; ---- mem_sum(block, length) ---------------------------------------------------
-; Stack after PSHS Y,U: 0-3, 4-5 return, 7 block, 8-9 length.
+; ---- mem_sum(block, offset, length) -------------------------------------------
+; Stack after PSHS Y,U, PSHS CC and PSHS A: 9 block, 10-11 offset,
+; 12-13 length.
 _mem_sum
         PSHS    Y,U
         PSHS    CC
@@ -291,6 +293,8 @@ _mem_sum
         STA     MMU_SLOT4
         LDX     #WIN
         LDD     10,S
+        LEAX    D,X                     ; start
+        LDD     12,S
         LEAY    D,X                     ; end
         STY     sum_end
         LDU     #0

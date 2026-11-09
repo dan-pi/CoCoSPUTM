@@ -37,6 +37,18 @@
 extern uint8_t *res_mapped;
 
 /* ---- code window -------------------------------------------------------- */
+#ifdef SPUTM_BANKLINK
+/* The engine build: tools/coco3/banklink.py maps the right bank for every
+ * call into banked code, so the code window is never mapped by hand. */
+#define MAP_CS_MAIN_PRIV
+#define MAP_CS_DISKIO
+#define MAP_CS_GFX
+#define MAP_CS_GFX2
+#define MAP_CS_GFX_HELPSCREEN
+#define MAP_CS_SOUND
+#define UNMAP_CS
+#define UNMAP_CS_GFX_HELPSCREEN
+#else
 #define MAP_CS_MAIN_PRIV       MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_MAIN_PRIV;
 #define MAP_CS_DISKIO          MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_DISKIO;
 #define MAP_CS_GFX             MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_GFX;
@@ -45,15 +57,22 @@ extern uint8_t *res_mapped;
 #define MAP_CS_SOUND           MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_SOUND;
 #define UNMAP_CS               MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_SCRIPT;
 #define UNMAP_CS_GFX_HELPSCREEN UNMAP_CS
+#endif
+
 
 /* ---- data window -------------------------------------------------------- */
 #define UNMAP_DS               map_ds_near();
 #define UNMAP_ALL              { UNMAP_CS UNMAP_DS }
 
 /* ---- save and restore within a block -------------------------------------- */
+#ifdef SPUTM_BANKLINK
+#define SAVE_CS
+#define RESTORE_CS
+#else
 #define SAVE_CS     uint8_t map_saved_cs_ = MAP_MMU(SLOT_CODE_WINDOW) & 0x3F;
 #define RESTORE_CS  MAP_MMU(SLOT_CODE_WINDOW) = map_saved_cs_;
-#define SAVE_DS     uint8_t map_saved_ds_[3]; map_save_ds(map_saved_ds_);
+#endif
+#define SAVE_DS     uint8_t map_saved_ds_[MAP_DS_SAVE_SIZE]; map_save_ds(map_saved_ds_);
 #define RESTORE_DS  map_restore_ds(map_saved_ds_);
 #define SAVE_MAP    SAVE_CS SAVE_DS
 #define RESTORE_MAP RESTORE_DS RESTORE_CS
@@ -63,12 +82,24 @@ extern uint8_t *res_mapped;
  * small stack and points the return address at a restore routine. The
  * local makes sure CMOC gives the function a stack frame (U), which the
  * helper relies on. */
-#define SAVE_CS_AUTO_RESTORE   uint8_t map_auto_cs_ = 0; map_arm_auto_cs(&map_auto_cs_);
-#define SAVE_DS_AUTO_RESTORE   uint8_t map_auto_ds_ = 0; map_arm_auto_ds(&map_auto_ds_);
+/* The local only makes sure the function has a stack frame (U) for the
+ * trampoline to hook; it is named per line so a function can arm twice. */
+#define MAP_CAT2_(a, b) a##b
+#define MAP_CAT_(a, b) MAP_CAT2_(a, b)
+#ifdef SPUTM_BANKLINK
+#define SAVE_CS_AUTO_RESTORE
+#else
+#define SAVE_CS_AUTO_RESTORE   uint8_t MAP_CAT_(map_auto_cs_, __LINE__) = 0; \
+                               map_arm_auto_cs(&MAP_CAT_(map_auto_cs_, __LINE__));
+#endif
+#define SAVE_DS_AUTO_RESTORE   uint8_t MAP_CAT_(map_auto_ds_, __LINE__) = 0; \
+                               map_arm_auto_ds(&MAP_CAT_(map_auto_ds_, __LINE__));
 
 /* ---- functions ------------------------------------------------------------ */
 void map_init(void);
 void map_ds_near(void);
+/* Slots 4-6 and res_mapped (whose value depends on the mapping). */
+#define MAP_DS_SAVE_SIZE 5
 void map_save_ds(uint8_t *saved);
 void map_restore_ds(const uint8_t *saved);
 

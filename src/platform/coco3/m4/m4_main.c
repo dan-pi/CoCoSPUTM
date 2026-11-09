@@ -156,7 +156,8 @@ static uint8_t ask_for_disk(uint8_t disk)
 
 /* ---- rooms -------------------------------------------------------------- */
 
-/* Little-endian word at an offset of the loaded room. */
+/* Word at an offset of the loaded room (header words are big-endian on the
+ * game disks; see mkgamedisks.py). */
 static uint16_t room_word(uint16_t off)
 {
   uint8_t save = mmu_current(SLOT_DATA0);
@@ -166,7 +167,7 @@ static uint16_t room_word(uint16_t off)
   mmu_map(SLOT_DATA0, BLK_HEAP_FIRST + (off >> 13));
   mmu_map(SLOT_DATA1, BLK_HEAP_FIRST + (off >> 13) + 1);
   p = (uint8_t *)(DATA_WINDOW_ADDR + (off & 0x1FFF));
-  v = (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+  v = (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
   mmu_map(SLOT_DATA0, save);
   mmu_map(SLOT_DATA1, save1);
   return v;
@@ -174,20 +175,38 @@ static uint16_t room_word(uint16_t off)
 
 static uint8_t room_byte(uint16_t off)
 {
-  return (uint8_t)room_word(off);
+  return (uint8_t)(room_word(off) >> 8);
+}
+
+/* Offset of the first object header: an image offset at or past it is no
+ * image (a hotspot that is part of the background). */
+static uint16_t first_object_header(void)
+{
+  uint16_t first = 0xFFFF;
+  uint8_t i;
+  for (i = 0; i < num_objects; ++i) {
+    uint16_t at = 28 + 2 * (uint16_t)num_objects + 2 * (uint16_t)i;
+    uint16_t hdr = room_byte(at) | ((uint16_t)room_byte(at + 1) << 8);
+    if (hdr < first) {
+      first = hdr;
+    }
+  }
+  return first;
 }
 
 static void draw_objects(void)
 {
   uint8_t i;
+  uint16_t first = first_object_header();
   for (i = 0; i < num_objects; ++i) {
     uint16_t img = room_word(28 + 2 * (uint16_t)i);
-    uint16_t hdr = room_word(28 + 2 * (uint16_t)num_objects + 2 * (uint16_t)i);
+    uint16_t at = 28 + 2 * (uint16_t)num_objects + 2 * (uint16_t)i;
+    uint16_t hdr = room_byte(at) | ((uint16_t)room_byte(at + 1) << 8);   /* lsb, msb */
     uint8_t x = room_byte(hdr + 7);
     uint8_t y = room_byte(hdr + 8) & 0x1F;
     uint8_t w = room_byte(hdr + 9);
     uint8_t h = room_byte(hdr + 13) >> 3;
-    if (!img || !w || !h || x >= width_strips || y >= 16) {
+    if (!img || img >= first || !w || !h || x >= width_strips || y >= 16) {
       continue;
     }
     room_decode(BLK_HEAP_FIRST, img, x, (uint8_t)(y * 8), (uint16_t)w * 8, (uint8_t)(h * 8));
@@ -222,7 +241,7 @@ static void pad_room(uint8_t r)
   uint16_t off;
   uint8_t *p;
   gamedisk_entry(r, &e);
-  blk = (uint8_t)(BLK_HEAP_FIRST + e.length_hi * 8 + (e.length >> 13));
+  blk = (uint8_t)(BLK_HEAP_FIRST + (e.length >> 13));
   off = e.length & 0x1FFF;
   mmu_map(SLOT_DATA0, blk);
   for (p = (uint8_t *)DATA_WINDOW_ADDR + off; p != (uint8_t *)(DATA_WINDOW_ADDR + 0x2000); ++p) {
