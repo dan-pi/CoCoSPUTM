@@ -52,7 +52,8 @@
 ;   extern uint8_t sound_state;      0 idle, 1 playing, 2 draining the ring
 ;   extern uint8_t sound_music_on;   1 while a music stream runs
 ;   extern uint8_t sound_music_dev;  where music goes: 1 Speech/Sound
-;                                    Cartridge, 2 SuperSprite FM+ (set by
+;                                    Cartridge, 2 SuperSprite FM+ (only
+;                                    when built with SUPERSPRITE_VM=1; set by
 ;                                    sound.c before music_hw_start)
 ;   extern uint8_t sound_mux;        0 DAC to the speaker, 1 cartridge
 ;   extern uint8_t sound_voltab[];   32 x 64 volume table, filled by sound.c
@@ -990,9 +991,11 @@ music_off
         LDA     _sound_music_on
         BEQ     mo_out
         CLR     _sound_music_on
+        IFNE    SUPERSPRITE_VM
         LDA     _sound_music_dev
         CMPA    #DEV_FM
         BEQ     mo_fm
+        ENDC
         LDD     #$0800                  ; AY volumes A, B, C to 0
         BSR     q_pair
         LDD     #$0900
@@ -1000,6 +1003,7 @@ music_off
         LDD     #$0A00
         BSR     q_pair
         BRA     mo_mux
+        IFNE    SUPERSPRITE_VM
 mo_fm   LDD     #$0E00                  ; YM2413: drums off, keys off
         BSR     fm_write
         LDA     #$20
@@ -1010,12 +1014,14 @@ mo_key  CLRB
         INCA
         CMPA    #$29
         BNE     mo_key
+        ENDC
 mo_mux
         LDA     _sound_state
         BNE     mo_out
         LBSR    mux_dac
 mo_out  RTS
 
+        IFNE    SUPERSPRITE_VM
 ; fm_write: YM2413 register A = value B. The chip needs 12 of its clocks
 ; (3.4 us) after the register number and 84 (23.5 us, 42 CPU cycles) after
 ; the value. Trashes A.
@@ -1029,6 +1035,7 @@ fm_write
 fw_wait DECA
         BNE     fw_wait
         RTS
+        ENDC
 
 ; q_pair: queue register A = value B for the cartridge (dropped if full).
 q_pair
@@ -1096,6 +1103,7 @@ mt_pair BSR     m_get
         BSR     m_get
         TFR     A,B
         PULS    A
+        IFNE    SUPERSPRITE_VM
         PSHS    A
         LDA     _sound_music_dev
         CMPA    #DEV_FM
@@ -1103,6 +1111,7 @@ mt_pair BSR     m_get
         BNE     mt_ssc
         LBSR    fm_write
         BRA     mt_next
+        ENDC
 mt_ssc  PSHS    CC                      ; the FIRQ reads the queue
         ORCC    #$50
         LBSR    q_pair
