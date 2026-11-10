@@ -97,7 +97,7 @@ $(M0)/M0.DSK: $(M0)/SPUTM.BIN $(TOOLS)/mkdsk.py
 
 M2      = $(BUILD)/m2
 M2_OBJS = $(M2)/m2_main.o $(M2)/platform.o $(M2)/input.o $(M2)/input_asm.o \
-          $(M2)/cursor.o $(M2)/cursor_asm.o
+          $(M2)/cursor.o $(M2)/cursor_asm.o $(M2)/screen_stub.o
 
 m2: $(M2)/M2.DSK
 
@@ -174,7 +174,7 @@ $(M3)/%.o: $(PLAT)/m3/%.c
 
 M4      = $(BUILD)/m4
 M4_OBJS = $(M4)/m4_main.o $(M4)/platform.o $(M4)/input.o $(M4)/input_asm.o \
-          $(M4)/gamedisk.o $(M4)/fdc_asm.o $(M4)/room_asm.o $(M4)/font_data.o
+          $(M4)/gamedisk.o $(M4)/fdc_asm.o $(M4)/room_asm.o $(M4)/font_data.o $(M4)/actor_asm.o
 
 m4: $(M4)/SPUTM.BIN
 
@@ -221,7 +221,7 @@ E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
           $(PLAT)/heap_coco.c
 E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
-E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/engine_bank.c
+E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/engine_bank.c $(PLAT)/video_coco.c
 E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c
 E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
@@ -315,7 +315,7 @@ GAMEDATA ?=
 M9      = $(BUILD)/m9
 M9G     = $(M9)/$(GAME)
 M9_OBJS = $(M9)/m9_main.o $(M9)/platform.o $(M9)/input.o $(M9)/input_asm.o \
-          $(M9)/cursor.o $(M9)/cursor_asm.o $(M9)/sound.o $(M9)/sound_asm.o $(M9)/sound_firq.o
+          $(M9)/cursor.o $(M9)/cursor_asm.o $(M9)/screen_stub.o $(M9)/sound.o $(M9)/sound_asm.o $(M9)/sound_firq.o
 M9_BANK_BLOCK = 0x08
 M9_DISK_BYTES = 140000
 

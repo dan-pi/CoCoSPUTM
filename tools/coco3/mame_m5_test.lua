@@ -177,7 +177,7 @@ emu.register_frame_done(function()
   -- TRACE="F1:F2:FILE": trace instructions from frame F1 to F2 (needs -debug)
   if os.getenv("TRACE") then
     local f1, f2, file = string.match(os.getenv("TRACE"), "(%d+):(%d+):(.+)")
-    if n == tonumber(f1) then manager.machine.debugger:command("trace " .. file .. ",maincpu") end
+    if n == tonumber(f1) then manager.machine.debugger:command("trace " .. file .. ",maincpu,noloop,{tracelog \"%02X \",b@ffa1}") end
     if n == tonumber(f2) then manager.machine.debugger:command("trace off,maincpu") end
   end
   -- WATCH=ADDR (hex): report each change of that byte, with DUMP
@@ -221,13 +221,58 @@ emu.register_frame_done(function()
       if t == 10 and not bench_tap then
         bench_flips = 0
         bench_tap = mem:install_write_tap(0xFF9D, 0xFF9D, "bench", function(o, d, m) bench_flips = bench_flips + 1; return d end)
+        -- IDLE="ADDR,..." (hex): count reads of those bytes (busy-wait loops)
+        bench_idle = 0
+        bench_itaps = {}
+        for a in string.gmatch(os.getenv("IDLE") or "", "%x+") do
+          local ad = tonumber(a, 16)
+          bench_itaps[#bench_itaps + 1] = mem:install_read_tap(ad, ad, "idle" .. a, function(o, d, m) bench_idle = bench_idle + 1; return d end)
+        end
       end
       if t == 10 + bl and bench_tap then
-        print(string.format("bench: %d flips in %d frames (%.1f per second)", bench_flips, bl, bench_flips * 60 / bl))
+        print(string.format("bench: %d flips in %d frames (%.1f per second), %d idle reads", bench_flips, bl, bench_flips * 60 / bl, bench_idle))
+        for _, t in ipairs(bench_itaps) do t:remove() end
         bench_tap:remove(); bench_tap = nil; bench_done = true
         if snaps then manager.machine.video:snapshot() end
       end
     end
+  end
+  -- PHYSWATCH="BLK:F" (hex, decimal): from frame F, report the first writes
+  -- to physical block BLK through slots 1-6, with the PC
+  if os.getenv("PHYSWATCH") and started and not phys_tap then
+    local pb, pf = string.match(os.getenv("PHYSWATCH"), "(%x+):(%d+)")
+    pb, pf = tonumber(pb, 16), tonumber(pf)
+    if n - started >= pf then
+      phys_n = 0
+      phys_tap = mem:install_write_tap(0x2000, 0xDFFF, "phys", function(o, d, m)
+        local slot = o >> 13
+        if slot ~= 3 and phys_n < 6 and (mem:read_u8(0xFFA0 + slot) & 0x3F) == pb then
+          phys_n = phys_n + 1
+          local sp = manager.machine.devices[":maincpu"].state["S"].value
+          local t = {}
+          for i = 0, 23 do t[#t + 1] = string.format("%02X", mem:read_u8(sp + i)) end
+          print(string.format("write %04X=%02X blk %02X frame %d PC %04X S %04X: %s", o, d, pb, n - started,
+            manager.machine.devices[":maincpu"].state["PC"].value, sp, table.concat(t, " ")))
+        end
+        return d
+      end)
+    end
+  end
+  -- PROFILE="F1:F2": sample the PC (and the bank in slot 1) every frame
+  -- from F1 to F2 after the engine started; printed at the end
+  if os.getenv("PROFILE") and started then
+    local p1, p2 = string.match(os.getenv("PROFILE"), "(%d+):(%d+)")
+    local t = n - started
+    if t >= tonumber(p1) and t < tonumber(p2) then
+      prof = prof or {}
+      local pc = manager.machine.devices[":maincpu"].state["PC"].value
+      local key = string.format("%02X:%04X", mem:read_u8(0xFFA1) & 0x3F, pc)
+      prof[#prof + 1] = key
+    end
+  end
+  -- SNAPAT="F,..." snapshots F frames after the engine started
+  for f in string.gmatch(os.getenv("SNAPAT") or "", "%d+") do
+    if n - started == tonumber(f) then manager.machine.video:snapshot() end
   end
   local r = mem:read_u8(a_room)
   if r ~= room then
@@ -249,6 +294,14 @@ emu.register_frame_done(function()
       for i = 0, tonumber(l) - 1 do t[#t + 1] = string.format("%02X", mem:read_u8(tonumber(a, 16) + i)) end
       print(a .. ": " .. table.concat(t, " "))
     end
+    -- DUMPBLK="B:OFF:LEN,..." (hex, hex, decimal): bytes of a physical block
+    for b, o, l in string.gmatch(os.getenv("DUMPBLK") or "", "(%x+):(%x+):(%d+)") do
+      local old = mem:read_u8(0xFFA4); mem:write_u8(0xFFA4, tonumber(b, 16))
+      local t = {}
+      for i = 0, tonumber(l) - 1 do t[#t + 1] = string.format("%02X", mem:read_u8(0x8000 + tonumber(o, 16) + i)) end
+      mem:write_u8(0xFFA4, old)
+      print("blk " .. b .. ":" .. o .. " " .. table.concat(t, " "))
+    end
     -- COUNTBLK="B,..." (hex): nonzero bytes in those physical blocks
     for b in string.gmatch(os.getenv("COUNTBLK") or "", "%x+") do
       local old = mem:read_u8(0xFFA4); mem:write_u8(0xFFA4, tonumber(b, 16))
@@ -258,6 +311,16 @@ emu.register_frame_done(function()
       print(string.format("block %s: %d nonzero", b, c))
     end
     print(string.format("PC = %04X", manager.machine.devices[":maincpu"].state["PC"].value))
+    if prof then print("PROFILE " .. table.concat(prof, " ")) end
+    if os.getenv("STACK") then
+      local sp = manager.machine.devices[":maincpu"].state["S"].value
+      local t = {}
+      for i = 0, 47 do t[#t + 1] = string.format("%02X", mem:read_u8(sp + i)) end
+      print(string.format("S = %04X: ", sp) .. table.concat(t, " "))
+      local m = {}
+      for i = 0, 7 do m[#m + 1] = string.format("%02X", mem:read_u8(0xFFA0 + i) & 0x3F) end
+      print("MMU " .. table.concat(m, " "))
+    end
     if snaps then manager.machine.video:snapshot() end
     manager.machine:exit()
   end

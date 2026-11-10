@@ -322,7 +322,7 @@ int main(void)
   uint8_t i, k;
 
   platform_init();
-  for (i = 0; i < 4; ++i) {
+  for (i = 0; i < SCREEN_BLOCKS; ++i) {
     mmu_fill_block(SCR + i, 0x00);
   }
   video_init(SCR);

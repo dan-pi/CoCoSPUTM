@@ -21,8 +21,8 @@ import roomgfx  # noqa: E402
 
 BUILD = os.path.join(ROOT, os.environ.get("SPUTM_BUILD", os.path.join("build", "coco3")), "m4")
 HEAP = 0x20
-BITMAP = 0x08
-MASK = 0x10
+BITMAP = 0x0E
+MASK = 0x16
 SCREEN = 0x00
 SENTINEL = 0x7FF0
 STACK = 0x7E00
@@ -121,9 +121,9 @@ class RoomTest(unittest.TestCase):
                 # the play area of the screen: camera at the far right
                 cam = strips - 40
                 coco.call("_room_blit", cam, SCREEN, 16, 0)
-                screen = coco.block(SCREEN, 0x6000)
+                screen = coco.block(SCREEN, 0xA000)
                 for y in (0, 63, 127):
-                    row = screen[(16 + y) * 160:(17 + y) * 160]
+                    row = screen[(16 + y) * 256:(16 + y) * 256 + 160]
                     want = bytes(full[(cam + i) * 512 + y * 4 + j] for i in range(40) for j in range(4))
                     self.assertEqual(row, want, f"screen row {y}")
                 print(f"  room {r}: {room.width} px, decode {decode_cycles / 1.789773e6:.2f} s, "
@@ -143,13 +143,13 @@ class RoomTest(unittest.TestCase):
         coco.m.write_byte(s + 3, 0)
         coco.call("_text_draw", SCREEN, 2, 3, s, 15, 1)
         font = coco.m.ram[coco.m.phys(coco.sym["_font_data"]):][:1024]
-        screen = coco.block(SCREEN, 0x6000)
+        screen = coco.block(SCREEN, 0xA000)
         for ch_i, code in enumerate((ord("H"), ord("i"), 0x1C)):
             for line in range(8):
                 g = font[code * 8 + line]
                 want = bytes(((15 if g >> (7 - 2 * k) & 1 else 1) << 4) |
                              (15 if g >> (6 - 2 * k) & 1 else 1) for k in range(4))
-                off = (3 * 8 + line) * 160 + (2 + ch_i) * 4
+                off = (3 * 8 + line) * 256 + (2 + ch_i) * 4
                 self.assertEqual(screen[off:off + 4], want, f"char {ch_i} line {line}")
 
 

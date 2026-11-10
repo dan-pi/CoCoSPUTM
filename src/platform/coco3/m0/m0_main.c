@@ -39,7 +39,7 @@ int main(void)
   mmu_fill_block(BLK_BOOT_SLOT1, 0x00);
   MODULE_INIT();
 
-  for (i = 0; i < 4; ++i) {
+  for (i = 0; i < SCREEN_BLOCKS; ++i) {
     mmu_fill_block(BLK_SCREEN_A + i, 0x00);
   }
   video_init(BLK_SCREEN_A);

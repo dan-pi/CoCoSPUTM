@@ -56,14 +56,18 @@ MMU_SLOT1       EQU     $FFA1
 MMU_SLOT4       EQU     $FFA4
 MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
-BLK_ROOM_BITMAP EQU     $08
-BLK_ROOM_MASK   EQU     $10
+BLK_ROOM_BITMAP EQU     $0E
+BLK_ROOM_MASK   EQU     $16
 ROWS            EQU     128
 ROOM_STRIPS     EQU     120             ; 960 pixels: the blocks reserved
 
         SECTION code
 
         IMPORT  _cpu_is_6309            ; platform.c: 1 on a 6309 (native mode)
+        IMPORT  scr_open                ; actor_asm.asm: the screens
+        IMPORT  scr_slide
+        IMPORT  scr_xoff_of
+        IMPORT  scr_col
 
 _room_decode            EXPORT
 _room_decode_mask       EXPORT
@@ -470,24 +474,17 @@ _room_blit
         PSHS    CC
         ORCC    #$50
         LBSR    save_map
-        LDA     10,S                    ; screen blocks 0-2 in slots 4-6
-        STA     MMU_SLOT4
-        INCA
-        STA     MMU_SLOT5
-        INCA
-        STA     MMU_SLOT6
-        LDB     12,S                    ; row * 160
-        LDA     #160
-        MUL
-        ADDD    #$8000
-        STD     dst_ptr
         LDA     8,S
         STA     strip
+        CLR     scr_col
         LDA     #40
         STA     n
-        TST     14,S
-        BNE     bm_loop
 bl_loop
+        LDA     10,S                    ; this strip's screen column
+        LDB     12,S
+        LBSR    scr_open
+        TST     14,S
+        BNE     bm_strip
         LDA     strip
         LSRA
         LSRA
@@ -500,36 +497,41 @@ bl_loop
         LSLA
         CLRB
         ADDD    #$2000
-        TFR     D,X
-        LDU     dst_ptr
+        TFR     D,U
         TST     _cpu_is_6309            ; 6309 code on a 6309
         LBEQ    cpu9_3
         LDY     #ROWS                   ; (Q is D:W, so the count is in Y)
-bl_row_h  LDQ     ,X
-        STQ     ,U
-        LEAX    4,X
-        LEAU    160,U
-        LEAY    -1,Y
+bl_row_h  LDQ     ,U
+        STQ     ,X
+        LEAU    4,U
+        LEAX    256,X
+        CMPX    #$E000
+        BLO     bl_hk
+        LBSR    scr_slide
+bl_hk   LEAY    -1,Y
         BNE     bl_row_h
         LBRA    cpuend_3
 cpu9_3
         LDB     #ROWS
-bl_row  LDY     ,X++
-        STY     ,U
-        LDY     ,X++
-        STY     2,U
-        LEAU    160,U
-        DECB
+bl_row  LDY     ,U++
+        STY     ,X
+        LDY     ,U++
+        STY     2,X
+        LEAX    256,X
+        CMPX    #$E000
+        BLO     bl_k
+        LBSR    scr_slide
+bl_k    DECB
         BNE     bl_row
 cpuend_3
-        LDD     dst_ptr
-        ADDD    #4
-        STD     dst_ptr
+        LDA     scr_col
+        ADDA    #4
+        STA     scr_col
         INC     strip
         DEC     n
         BNE     bl_loop
-        BRA     bl_out
-bm_loop                                 ; mask: set bits white, others black
+        LBRA    bl_out
+bm_strip                                ; mask: set bits white, others black
         LDA     strip                   ; strip * 128 -> block, offset
         CLRB
         LSRA
@@ -545,12 +547,11 @@ bm_loop                                 ; mask: set bits white, others black
         PULS    D
         ANDA    #$1F
         ADDD    #$2000
-        TFR     D,X
-        LDU     dst_ptr
+        TFR     D,U
         LDY     #mask_pix
         LDB     #ROWS
         STB     left
-bm_row  LDB     ,X+
+bm_row  LDB     ,U+
         PSHS    B
         LSRB
         LSRB
@@ -558,21 +559,19 @@ bm_row  LDB     ,X+
         LSRB
         LSLB
         LDD     B,Y
-        STD     ,U
+        STD     ,X
         PULS    B
         ANDB    #$0F
         LSLB
         LDD     B,Y
-        STD     2,U
-        LEAU    160,U
-        DEC     left
+        STD     2,X
+        LEAX    256,X
+        CMPX    #$E000
+        BLO     bm_k
+        LBSR    scr_slide
+bm_k    DEC     left
         BNE     bm_row
-        LDD     dst_ptr
-        ADDD    #4
-        STD     dst_ptr
-        INC     strip
-        DEC     n
-        BNE     bm_loop
+        BRA     cpuend_3
 bl_out  LBSR    restore_map
         PULS    CC
         PULS    Y,U,PC
@@ -638,20 +637,18 @@ td_bg   ANDA    #$0F
         CMPB    #16
         BLO     td_tab
 td_tabok
-        ; destination: row * 1280 + col * 4 in the screen
-        LDB     12,S
-        LDA     #5                      ; 1280 = 5 * 256
-        MUL
-        TFR     B,A
-        CLRB
-        PSHS    D
-        LDB     12,S                    ; col (moved by the push)
-        CLRA
+        ; destination: row * 8 * 256 + col * 4 + the screen's offset
+        LDA     8,S
+        LBSR    scr_xoff_of
+        STB     tmp
+        LDB     10,S
         LSLB
-        ROLA
         LSLB
-        ROLA
-        ADDD    ,S++
+        ADDB    tmp
+        LDA     12,S
+        LSLA
+        LSLA
+        LSLA
         STD     dst_ptr
         LDU     13,S
         LDA     10,S
@@ -708,7 +705,7 @@ td_line LDB     ,Y+
         LDD     B,U
         STD     2,X
         PULS    B,U
-        LEAX    160,X
+        LEAX    256,X
         DEC     left
         BNE     td_line
         LDD     dst_ptr
