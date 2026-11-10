@@ -56,10 +56,12 @@ MMU_SLOT2       EQU     $FFA2
 MMU_SLOT4       EQU     $FFA4
 MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
-BLK_ROOM_MASK   EQU     $10
-BLK_COMP        EQU     $12             ; BLK_OBJECT_CACHE: 40 strips
-BLK_VIEW_MASK   EQU     $15             ; last object cache block
-BLK_ACTOR_WORK  EQU     $16             ; 2 blocks: canvases
+BLK_SCREEN_A    EQU     $00             ; memmap.h (screen B: $07)
+BLK_ROOM_MASK   EQU     $16
+BLK_COMP        EQU     $2A             ; BLK_OBJECT_CACHE: 40 strips
+BLK_VIEW_MASK   EQU     $06             ; screen A's last block, from VM_OFF
+VM_OFF          EQU     $0800
+BLK_ACTOR_WORK  EQU     $2D             ; 2 blocks: canvases
 CANVAS          EQU     $2000           ; canvases in slots 1-2
 ROWS            EQU     128
 VIEW_COLS       EQU     40
@@ -79,6 +81,13 @@ _comp_restore           EXPORT
 _screen_clear           EXPORT
 _view_mask_copy         EXPORT
 _view_mask_object       EXPORT
+_scr_xoff_a             EXPORT
+_scr_xoff_b             EXPORT
+scr_open                EXPORT
+scr_open_line           EXPORT
+scr_slide               EXPORT
+scr_xoff_of             EXPORT
+scr_col                 EXPORT
 
 ; ---- map helpers (saving and restoring: room_asm.asm) ---------------------
 map_canvas
@@ -87,14 +96,65 @@ map_canvas
         INCA
         STA     MMU_SLOT2
         RTS
-; screen blocks 0-2 (rows 0-153) in slots 4-6; A = first screen block
-map_screen
+;; ---- the screens ----------------------------------------------------------
+; A screen is 200 rows of 256 bytes (the GIME's 512-pixel virtual line); 160
+; of them show, from the screen's horizontal offset (_scr_xoff_a/b, bytes,
+; set by gfx_coco.c). Everything drawn goes at that offset, so a column here
+; is a byte of what shows (0-159).
+;
+; scr_xoff_of: A = screen block -> B = its offset (A kept).
+scr_xoff_of
+        CMPA    #BLK_SCREEN_A
+        BNE     sx_b
+        LDB     _scr_xoff_a
+        RTS
+sx_b    LDB     _scr_xoff_b
+        RTS
+; scr_open: A = screen block, B = row (0-199), scr_col = column -> maps the
+; row's block and the two after it into slots 4-6, X = the byte. Rows go on
+; with LEAX 256,X; at $E000, scr_slide moves the window on a block.
+; scr_open_line: the same for the start of the row's 256 bytes (offset 0).
+scr_open
+        PSHS    B
+        BSR     scr_xoff_of
+        ADDB    scr_col
+        BRA     so_go
+scr_open_line
+        PSHS    B
+        CLRB
+so_go   STB     scr_lo
+        LDB     ,S
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        PSHS    A
+        ADDB    ,S+
+        STB     scr_cur
+        STB     MMU_SLOT4
+        INCB
+        STB     MMU_SLOT5
+        INCB
+        STB     MMU_SLOT6
+        PULS    A                       ; row
+        ANDA    #$1F
+        ADDA    #$80
+        LDB     scr_lo
+        TFR     D,X
+        RTS
+scr_slide
+        LEAX    -$2000,X
+        PSHS    A
+        LDA     scr_cur
+        INCA
+        STA     scr_cur
         STA     MMU_SLOT4
         INCA
         STA     MMU_SLOT5
         INCA
         STA     MMU_SLOT6
-        RTS
+        PULS    A,PC
 
 ; ---- canvas_clear(off, len) ------------------------------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 7-8 off, 9-10 len.
@@ -294,7 +354,7 @@ am_col  LDD     px                      ; on screen?
         MUL
         ADDB    m_r0
         ADCA    #0
-        ADDD    #$8000
+        ADDD    #$8000+VM_OFF
         TFR     D,X                     ; mask column, first row
         LDB     m_skip
         CLRA
@@ -337,7 +397,7 @@ ms_c    LDA     ms_col
         BHS     ms_next
         LDB     #ROWS
         MUL
-        ADDD    #$8000
+        ADDD    #$8000+VM_OFF
         TFR     D,X
         CLRA
         LDB     #ROWS
@@ -363,8 +423,6 @@ _actor_put
         ORCC    #$50
         LBSR    map_save_all
         LBSR    map_canvas
-        LDA     18,S
-        LBSR    map_screen
         ; rows: skip those above row 0, stop at row 127
         CLR     skip
         LDD     15,S                    ; sy
@@ -398,13 +456,9 @@ ap_clip LDA     #ROWS
         SUBA    py+1
         STA     rows
 ap_rows_ok
-        ; screen address of (column 0, first row): (16 + py) * 160 + $8000
-        LDB     py+1
+        LDB     py+1                    ; first screen row
         ADDB    #SCREEN_ROW0
-        LDA     #160
-        MUL
-        ADDD    #$8000
-        STD     rowbase
+        STB     rowbase
         LDD     7,S
         ADDD    #CANVAS
         ADDB    skip
@@ -421,8 +475,10 @@ ap_col  LDD     px
         LBGE    ap_next
         LSRA                            ; byte = px >> 1
         RORB
-        ADDD    rowbase
-        TFR     D,X
+        STB     scr_col
+        LDA     18,S
+        LDB     rowbase
+        LBSR    scr_open
         LDY     colptr
         LDA     rows
         STA     n
@@ -476,7 +532,11 @@ ap_r0   LDA     ,Y+                     ; right transparent
         ANDA    #$0F
         ORA     tmp
         STA     ,X
-ap_pn   LEAX    160,X
+ap_pn   LEAX    256,X
+        CMPX    #$E000
+        BLO     ap_pnk
+        LBSR    scr_slide
+ap_pnk
         DEC     n
         BNE     ap_pair
         PULS    U
@@ -505,7 +565,11 @@ ap_high LDB     ,Y+                     ; left pixel: high nibble
         STA     tmp
         ORB     tmp
         STB     ,X
-ap_hs   LEAX    160,X
+ap_hs   LEAX    256,X
+        CMPX    #$E000
+        BLO     ap_hsk
+        LBSR    scr_slide
+ap_hsk
         DEC     n
         BNE     ap_high
         BRA     ap_next
@@ -518,7 +582,11 @@ ap_low  LDB     ,Y+                     ; right pixel: low nibble
         STA     tmp
         ORB     tmp
         STB     ,X
-ap_ls   LEAX    160,X
+ap_ls   LEAX    256,X
+        CMPX    #$E000
+        BLO     ap_lsk
+        LBSR    scr_slide
+ap_lsk
         DEC     n
         BNE     ap_low
 ap_next LDD     px
@@ -542,8 +610,6 @@ _comp_restore
         PSHS    CC
         ORCC    #$50
         LBSR    map_save_all
-        LDA     16,S
-        LBSR    map_screen
         LDA     10,S
         LBEQ    cr_out
         STA     cols
@@ -551,20 +617,6 @@ _comp_restore
         LBEQ    cr_out
         LDA     8,S
         STA     strip
-        LDB     12,S                    ; screen: (16 + row0) * 160 + strip0 * 4
-        ADDB    #SCREEN_ROW0
-        LDA     #160
-        MUL
-        ADDD    #$8000
-        STD     rowbase
-        LDB     strip
-        CLRA
-        LSLB
-        ROLA
-        LSLB
-        ROLA
-        ADDD    rowbase
-        STD     rowbase
 cr_strip
         LDA     strip
         CMPA    #VIEW_COLS
@@ -588,20 +640,27 @@ cr_strip
         ROLA
         ADDD    ,S++
         ADDD    #$2000
-        TFR     D,X
-        LDU     rowbase
+        TFR     D,U
+        LDB     strip                   ; screen: row 16 + row0, byte strip * 4
+        LSLB
+        LSLB
+        STB     scr_col
+        LDA     16,S
+        LDB     12,S
+        ADDB    #SCREEN_ROW0
+        LBSR    scr_open
         LDA     14,S                    ; rows
         STA     n
-cr_row  LDD     ,X++                    ; (small rectangles: no 6309 variant)
-        STD     ,U
-        LDD     ,X++
-        STD     2,U
-        LEAU    160,U
-        DEC     n
+cr_row  LDD     ,U++                    ; (small rectangles: no 6309 variant)
+        STD     ,X
+        LDD     ,U++
+        STD     2,X
+        LEAX    256,X
+        CMPX    #$E000
+        BLO     cr_k
+        LBSR    scr_slide
+cr_k    DEC     n
         BNE     cr_row
-        LDD     rowbase
-        ADDD    #4
-        STD     rowbase
         INC     strip
         DEC     cols
         BNE     cr_strip
@@ -618,26 +677,28 @@ _screen_clear
         PSHS    CC
         ORCC    #$50
         LBSR    map_save_all
+        LDA     10,S
+        BEQ     sc_out
+        STA     n
+        CLR     scr_col
         LDA     12,S
-        LBSR    map_screen
         LDB     8,S
         ADDB    #SCREEN_ROW0
-        LDA     #160
-        MUL
-        ADDD    #$8000
-        TFR     D,X
-        LDB     10,S                    ; bytes = rows * 160
-        LDA     #160
-        MUL
-        TFR     D,Y
-        BEQ     sc_out
-        LEAY    D,X                     ; end
-        STY     rowbase
-        LDD     #0
+        LBSR    scr_open
+sc_row  LDD     #0
+        LDY     #20
 sc_loop STD     ,X++
         STD     ,X++
-        CMPX    rowbase
-        BLO     sc_loop
+        STD     ,X++
+        STD     ,X++
+        LEAY    -1,Y
+        BNE     sc_loop
+        LEAX    256-160,X
+        CMPX    #$E000
+        BLO     sc_k
+        LBSR    scr_slide
+sc_k    DEC     n
+        BNE     sc_row
 sc_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
@@ -661,7 +722,7 @@ _view_mask_copy
         RORB
         ADDD    #$8000
         TFR     D,X
-        LDU     #$C000
+        LDU     #$C000+VM_OFF
         TST     _cpu_is_6309            ; 6309 code on a 6309
         LBEQ    cpu9_8
         LDW     #VIEW_COLS*ROWS         ; a block move
@@ -721,7 +782,7 @@ vo_col  LDA     strip                   ; this column stored?
 vo_on   CLRB
         LSRA                            ; strip * 128
         RORB
-        ADDD    #$C000
+        ADDD    #$C000+VM_OFF
         TFR     D,U
 vo_rows LDA     14,S
         STA     py                      ; row
@@ -824,4 +885,9 @@ n               RMB     1
 tmp             RMB     1
 strip           RMB     1
 src_blk         RMB     1
+scr_cur         RMB     1               ; screen block in slot 4
+scr_col         RMB     1               ; scr_open's column
+scr_lo          RMB     1
+_scr_xoff_a     RMB     1               ; each screen's horizontal offset
+_scr_xoff_b     RMB     1
         ENDSECTION

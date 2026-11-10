@@ -42,7 +42,7 @@ def symbol(map_path, name):
 
 def marker_x(machine):
     """Left edge, in pixels, of the yellow (colour 14) marker on its row."""
-    row = BLK_SCREEN * 0x2000 + MARKER_Y * 160
+    row = BLK_SCREEN * 0x2000 + MARKER_Y * 256
     for x in range(160):
         if machine.ram[row + x] == 0xEE:
             return x * 2
@@ -60,7 +60,7 @@ def main():
         coco3sim.read_dsk_file(os.path.join(BUILD, "M0.DSK"), "SPUTM.BIN"))
     sim.start(exec_addr)
 
-    sim.run_frames(100)
+    sim.run_frames(200)                # (clearing the 51K screen takes a while)
     j100 = machine.read_byte(jiffies_addr)
     x100 = marker_x(machine)
     sim.run_frames(20)
@@ -85,7 +85,7 @@ def main():
         check(x120 - x100 == 40, f"marker moved 2 pixels per frame (moved {x120 - x100} in 20)")
 
     # The module drew a white (15) frame at (100,30): row 30, byte 50.
-    frame_byte = machine.ram[BLK_SCREEN * 0x2000 + 30 * 160 + 50]
+    frame_byte = machine.ram[BLK_SCREEN * 0x2000 + 30 * 256 + 50]
     check(frame_byte == 0xFF, "module drew its frame using its initialised global")
 
     print(f"{failures} failure(s)")

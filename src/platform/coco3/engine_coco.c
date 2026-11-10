@@ -47,12 +47,14 @@ void sound_coco_tick(void);
 /* A screen to show at this vsync (gfx_coco.c show_screen). */
 volatile uint8_t flip_pending;
 uint16_t flip_addr8;
+uint8_t flip_hoff;                    /* its horizontal offset, with HVEN */
 
 static void frame_hook(void)
 {
   if (flip_pending) {
     GIME_VOFF_HI = (uint8_t)(flip_addr8 >> 8);
     GIME_VOFF_LO = (uint8_t)flip_addr8;
+    GIME_HOFF = flip_hoff;
     flip_pending = 0;
   }
   ++frame_counter;

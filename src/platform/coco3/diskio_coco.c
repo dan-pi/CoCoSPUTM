@@ -121,8 +121,6 @@ void diskio_motor_used(void)
  * again is copied from there. The oldest entries make way for new ones. */
 
 static const uint8_t cache_blocks[] = {
-  BLK_CACHE_FIRST + 0, BLK_CACHE_FIRST + 1, BLK_CACHE_FIRST + 2, BLK_CACHE_FIRST + 3,
-  BLK_CACHE_FIRST + 4,
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2
 };
 #define CACHE_PAGES  ((uint16_t)sizeof cache_blocks * 32)

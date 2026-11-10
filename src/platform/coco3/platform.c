@@ -163,32 +163,12 @@ void video_init(uint8_t screen_block)
   GIME_VRES    = VRES_320x200x16;
   GIME_BORDER  = PAL_RGB_BLACK;
   GIME_VSCROLL = 0;
-  GIME_HOFF    = 0;
+  GIME_HOFF    = 0x80;     /* 256-byte rows: a 512-pixel virtual screen */
   GIME_VOFF_HI = (uint8_t)(addr8 >> 8);
   GIME_VOFF_LO = (uint8_t)addr8;
 }
 
-uint8_t *video_row(uint8_t screen_block, uint16_t y)
-{
-  uint16_t off = y * SCREEN_BYTES_PER_ROW;
-  uint8_t block = screen_block + (uint8_t)(off >> 13);
-  mmu_map(SLOT_DATA0, block);
-  mmu_map(SLOT_DATA1, block + 1);
-  return (uint8_t *)(DATA_WINDOW_ADDR + (off & 0x1FFF));
-}
-
-void video_fill_rect(uint8_t screen_block, uint16_t x, uint16_t y,
-                     uint16_t w, uint16_t h, uint8_t colour)
-{
-  uint8_t byte = (uint8_t)((colour << 4) | (colour & 0x0F));
-  uint16_t bx = x >> 1;
-  uint16_t bw = w >> 1;
-  uint8_t save0 = mmu_current(SLOT_DATA0);
-  uint8_t save1 = mmu_current(SLOT_DATA1);
-  while (h--) {
-    memset(video_row(screen_block, y) + bx, byte, bw);
-    ++y;
-  }
-  mmu_map(SLOT_DATA0, save0);
-  mmu_map(SLOT_DATA1, save1);
-}
+/* video_row and video_fill_rect: video_coco.c (in a bank in the engine) */
+#ifndef SPUTM_BANKLINK
+#include "video_coco.c"
+#endif
