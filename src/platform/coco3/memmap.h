@@ -52,13 +52,17 @@
 
 /* ---- Physical blocks (512K = $00-$3F) ---------------------------------
  * Sizes checked 9 Nov 2026 against both games:                        */
-#define BLK_SCREEN_A     0x00  /* 4 blocks: 32,000 bytes                     */
-#define BLK_SCREEN_B     0x04  /* 4 blocks (double buffering)                */
-#define BLK_ROOM_BITMAP  0x08  /* 8 blocks: widest room 960 px = 61,440      */
-#define BLK_ROOM_MASK    0x10  /* 2 blocks: 960 px = 15,360                  */
-#define BLK_OBJECT_CACHE 0x12  /* 4 blocks: composite 20,480 + view mask     */
-                               /*   5,120 (block $15); 6.5K spare            */
-#define BLK_ACTOR_WORK   0x16  /* 2 blocks: actor canvases (16K), nothing    */
+#define BLK_SCREEN_A     0x00  /* 7 blocks: 200 rows of 256 bytes (51,200): */
+                               /*   the GIME's 512-pixel virtual line, so  */
+                               /*   rooms scroll by its horizontal offset  */
+#define BLK_SCREEN_B     0x07  /* 7 blocks (double buffering)                */
+#define SCREEN_BLOCKS    7
+#define BLK_VIEW_MASK    0x06  /* the view mask, 5,120 bytes from $0800 in   */
+#define VIEW_MASK_OFF    0x0800 /*  screen A's last block (past its $C800)   */
+#define BLK_ROOM_BITMAP  0x0E  /* 8 blocks: widest room 960 px = 61,440      */
+#define BLK_ROOM_MASK    0x16  /* 2 blocks: 960 px = 15,360                  */
+#define BLK_OBJECT_CACHE 0x2A  /* 3 blocks: composite, 20,480                */
+#define BLK_ACTOR_WORK   0x2D  /* 2 blocks: actor canvases (16K), nothing    */
                                /*   else                                     */
 #define BLK_MODULES      0x18  /* 10 blocks: five 16K code banks; bank 4    */
                                /*   ($20-$21) is the sound player            */
@@ -66,8 +70,8 @@
 #define BLK_HEAP_FIRST   0x22  /* resource heap: 8 blocks, 64K ($22-$29);    */
 #define BLK_HEAP_COUNT   8     /*   resource.c indexes it by 256-byte page   */
                                /*   in a uint8_t, as MEGASPUTM does          */
-#define BLK_CACHE_FIRST  0x2A  /* $2A-$2E (40K): resource cache, with $37    */
-#define BLK_CACHE_COUNT  5     /*   and $3C-$3E: 72K (diskio_coco.c)         */
+/* resource cache: $37 and $3C-$3E (32K, diskio_coco.c); the blocks it
+ * had at $2A-$2E went to the wider screens */
 #define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
 #define BLK_SOUND_COUNT  6     /*   (sound_coco.c); the largest is 38K       */
 #define BLK_NEAR_DATA    0x35  /* 3 blocks: what UNMAP_DS maps at $8000;     */
@@ -107,6 +111,6 @@
 /* ---- Display -------------------------------------------------------- */
 #define SCREEN_WIDTH        320
 #define SCREEN_HEIGHT       200
-#define SCREEN_BYTES_PER_ROW 160
+#define SCREEN_BYTES_PER_ROW 256  /* 160 shown, from the horizontal offset */
 
 #endif

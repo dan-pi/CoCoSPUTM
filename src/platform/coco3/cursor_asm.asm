@@ -35,15 +35,19 @@ _cursor_erase           EXPORT
 _cursor_pix_dx          IMPORT
 _cursor_pix_dy          IMPORT
 _cursor_num_pix         IMPORT
+scr_xoff_of             IMPORT          ; actor_asm.asm
+scr_open_line           IMPORT
+scr_slide               IMPORT
+map_save_all            IMPORT          ; room_asm.asm
+map_restore_all         IMPORT
+_text_shift             EXPORT
 
 ; ---- map_row: map screen row A into slots 4-5, set cur_ptr -------------
 ; In: A = row (0-199), saved_block set. Trashes D. Keeps X, Y, U.
-map_row
+map_row                                 ; A = row: rows are 256 bytes
         STA     cur_row
-        LDB     #BYTES_PER_ROW
-        MUL                             ; D = row * 160 (< 32000)
-        STD     tmp16
-        LSRA                            ; block offset = D >> 13 = A >> 5
+        TFR     A,B
+        LSRA
         LSRA
         LSRA
         LSRA
@@ -52,20 +56,20 @@ map_row
         STA     MMU_SLOT4
         INCA
         STA     MMU_SLOT5
-        LDD     tmp16
+        TFR     B,A
         ANDA    #$1F
-        ADDD    #DATA_WINDOW
+        ADDA    #DATA_WINDOW/256
+        LDB     cur_xoff                ; from the screen's offset
         STD     cur_ptr
         RTS
 
-; ---- cursor_draw -------------------------------------------------------
-; Stack after PSHS U,Y: 0-3 saved U,Y, 4 return, 7 screen_block,
-; 8-9 x, 11 y, 13 colour.
 _cursor_draw
         PSHS    U,Y
         JSR     save_window
         LDA     7,S
         STA     saved_block
+        JSR     scr_xoff_of
+        STB     cur_xoff
         LDD     8,S
         SUBD    #HOTSPOT
         STD     cur_left
@@ -215,14 +219,11 @@ erase_done
 ; byte plus an offset from _cursor_off (built by cursor_init for an even and
 ; an odd left edge; bit 15 set = the low nibble, the odd pixel).
 fast
-        LDB     cur_top+1
-        LDA     #BYTES_PER_ROW
-        MUL
-        STD     tmp16
         LDD     cur_left
         LSRA
         RORB
-        ADDD    tmp16                   ; byte offset of the top-left corner
+        ADDB    cur_xoff
+        LDA     cur_top+1               ; byte offset of the top-left corner
         STD     tmp16
         LSRA
         LSRA
@@ -289,6 +290,89 @@ fast_cnt        RMB     1
 fast_end        RMB     2
 fast_save       RMB     3*MAX_SAVED     ; address and old byte of each pixel
 
+; ---- text_shift(screen_block, from, to, row0, rows) ---------------------------
+; Move what shows on rows row0.. from offset `from` to offset `to` (when the
+; screen's horizontal offset changes, for the text rows, which don't
+; scroll). Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 screen_block, 10 from,
+; 12 to, 14 row0, 16 rows.
+_text_shift
+        PSHS    Y,U
+        PSHS    CC
+        ORCC    #$50
+        JSR     map_save_all
+        LDA     16,S
+        LBEQ    ts_out
+        STA     ts_n
+        LDA     8,S
+        LDB     14,S
+        JSR     scr_open_line
+ts_row  TFR     X,Y                     ; Y = the row
+        LDB     10,S
+        ABX
+        TFR     X,U                     ; U = source
+        TFR     Y,X
+        LDB     12,S
+        ABX                             ; X = destination
+        LDA     #40
+        STA     ts_cnt
+        LDB     12,S
+        CMPB    10,S
+        BHI     ts_down
+ts_up   LDD     ,U++                    ; to the left: first to last
+        STD     ,X++
+        LDD     ,U++
+        STD     ,X++
+        DEC     ts_cnt
+        BNE     ts_up
+        BRA     ts_next
+ts_down LEAU    160,U                   ; to the right: last to first
+        LEAX    160,X
+ts_dn   LDD     ,--U
+        STD     ,--X
+        LDD     ,--U
+        STD     ,--X
+        DEC     ts_cnt
+        BNE     ts_dn
+ts_next TFR     Y,X                     ; next row
+        LEAX    256,X
+        CMPX    #$E000
+        BLO     ts_ok
+        JSR     scr_slide
+ts_ok   DEC     ts_n
+        BNE     ts_row
+ts_out  JSR     map_restore_all
+        PULS    CC
+        PULS    Y,U,PC
+
+
+; Kept for gfx_coco.c's scrolling (the objects of this redraw and the last),
+; here in its bank rather than in the crowded always-mapped memory.
+TRACK_MAX       EQU     16
+_co_src         EXPORT
+_po_src         EXPORT
+_co_x           EXPORT
+_po_x           EXPORT
+_co_y           EXPORT
+_po_y           EXPORT
+_co_w           EXPORT
+_po_w           EXPORT
+_co_h           EXPORT
+_po_h           EXPORT
+_po_hit         EXPORT
+_co_src         RMB     2*TRACK_MAX
+_po_src         RMB     2*TRACK_MAX
+_co_x           RMB     TRACK_MAX
+_po_x           RMB     TRACK_MAX
+_co_y           RMB     TRACK_MAX
+_po_y           RMB     TRACK_MAX
+_co_w           RMB     TRACK_MAX
+_po_w           RMB     TRACK_MAX
+_co_h           RMB     TRACK_MAX
+_po_h           RMB     TRACK_MAX
+_po_hit         RMB     TRACK_MAX
+ts_n            RMB     1
+ts_cnt          RMB     1
+
 ; ---- save_window / restore_window: data window slots 4-5 ----------------
 save_window
         LDA     MMU_SLOT4
@@ -324,6 +408,7 @@ py8             RMB     1
 px_lo           RMB     1
 col8            RMB     1
 tmp16           RMB     2
+cur_xoff        RMB     1
 win_save        RMB     2
 saved_row       RMB     MAX_SAVED
 saved_col       RMB     MAX_SAVED

@@ -45,7 +45,7 @@ def symbols(map_path):
 
 
 def pixel(machine, x, y):
-    byte = machine.ram[y * 160 + x // 2]          # screen A starts at block 0
+    byte = machine.ram[y * 256 + x // 2]          # screen A at block 0; rows of 256 bytes
     return byte & 0x0F if x & 1 else byte >> 4
 
 
@@ -78,7 +78,7 @@ def main():
         hold([key], 2)
         sim.run_frames(2)
 
-    sim.run_frames(90)
+    sim.run_frames(151)                 # (start-up clears the 51K screen)
     f0 = u16("_m2_frames")
     sim.run_frames(60)
     f1 = u16("_m2_frames")

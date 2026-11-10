@@ -37,7 +37,7 @@ int main(void)
   uint8_t i;
 
   platform_init();
-  for (i = 0; i < 4; ++i) {
+  for (i = 0; i < SCREEN_BLOCKS; ++i) {
     mmu_fill_block(BLK_SCREEN_A + i, 0x00);
   }
   video_init(BLK_SCREEN_A);

@@ -63,7 +63,7 @@ void cursor_init(void)
         for (p = 0; p < 2; ++p) {      /* left edge even, then odd */
           uint8_t x = (uint8_t)(p + col);
           cursor_off[p * MAX_PIXELS + cursor_num_pix] =
-            (uint16_t)row * 160 + (x >> 1) + ((x & 1) ? 0x8000u : 0u);
+            ((uint16_t)row << 8) + (x >> 1) + ((x & 1) ? 0x8000u : 0u);
         }
         ++cursor_num_pix;
       }
