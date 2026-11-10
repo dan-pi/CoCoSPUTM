@@ -118,7 +118,6 @@ extern uint8_t scr_xoff_a, scr_xoff_b;  /* actor_asm.asm */
 void text_shift(uint8_t screen_block, uint8_t from, uint8_t to, uint8_t row0, uint8_t rows);
 static uint8_t  win_left;              /* room strip at byte 0 of a row */
 static uint8_t  view_off;              /* view_left - win_left, 0-24 */
-uint8_t gfx_stat[4];                   /* (tests) hard, soft, full, dirty */
 static uint8_t  buf_view[2];           /* view_left each screen shows */
 static uint8_t  room_new = 1;          /* a new room: redraw all */
 static uint8_t  bg_lit;                /* the last redraw's lighting */
@@ -128,6 +127,7 @@ static uint8_t  bg_lit;                /* the last redraw's lighting */
 static uint8_t  co_n, po_n, co_over, redraw_open;
 /* (in cursor_asm.asm: this bank's memory) */
 extern uint16_t co_src[TRACK_MAX], po_src[TRACK_MAX];
+extern uint16_t co_end[TRACK_MAX], po_end[TRACK_MAX];
 extern uint8_t  co_x[TRACK_MAX], po_x[TRACK_MAX];
 extern uint8_t  co_y[TRACK_MAX], po_y[TRACK_MAX];
 extern uint8_t  co_w[TRACK_MAX], po_w[TRACK_MAX];
@@ -478,11 +478,94 @@ void gfx_set_object_image(uint8_t __huge *src, uint8_t width, uint8_t height)
   ++next_obj_slot;
 }
 
+/* ---- the composite: a ring of strips ------------------------------------
+ * The composite holds 48 strips (3 blocks); view strip s is composite strip
+ * (comp_left + s) mod 48, so a scroll copies in only the strips coming into
+ * view instead of all 40. comp_restore and room_decode (room_ring,
+ * room_rot) map view strips to it. An object drawn the same way as last
+ * time is not decoded again, unless something under it was redrawn. */
+#define COMP_RING 48
+extern uint8_t comp_rot;              /* actor_asm.asm */
+extern uint8_t room_ring, room_rot;   /* room_asm.asm */
+static uint8_t comp_valid;            /* the ring holds comp_left's view */
+static uint8_t comp_left;
+static uint8_t comp_lit;
+static uint8_t redraw_hard;           /* this redraw rebuilt everything */
+uint8_t gfx_mask_epoch;               /* changes when the view mask may have */
+/* Rectangles of the composite redrawn in this redraw (view strips, rows):
+ * an unchanged object over one of them is decoded again. */
+#define TOUCH_MAX 6
+static uint8_t t_n, t_over;
+extern uint8_t t_s0[TOUCH_MAX], t_s1[TOUCH_MAX], t_r0[TOUCH_MAX], t_r1[TOUCH_MAX];  /* cursor_asm.asm */
+
+static void touch(uint8_t s0, uint8_t s1, uint8_t r0, uint8_t r1)
+{
+  if (t_n == TOUCH_MAX) {
+    t_over = 1;
+    return;
+  }
+  t_s0[t_n] = s0; t_s1[t_n] = s1; t_r0[t_n] = r0; t_r1[t_n] = r1;
+  ++t_n;
+}
+
+static uint8_t touched(int16_t s0, int16_t s1, uint8_t r0, uint8_t r1)
+{
+  uint8_t i;
+  if (t_over) {
+    return 1;
+  }
+  for (i = 0; i < t_n; ++i) {
+    if (s0 < t_s1[i] && s1 > t_s0[i] && r0 < t_r1[i] && r1 > t_r0[i]) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* Fill view strips v0..v0+n-1 of the composite from the room (or clear
+ * them, unlit), in at most two runs around the ring. */
+static void comp_fill(uint8_t v0, uint8_t n)
+{
+  while (n) {
+    uint8_t slot = (uint8_t)((comp_rot + v0) % COMP_RING);
+    uint8_t k = (uint8_t)(COMP_RING - slot);
+    if (k > n) {
+      k = n;
+    }
+    if (comp_lit) {
+      room_copy_strips(BLK_ROOM_BITMAP, (uint8_t)(view_left + v0), COMP, slot, k);
+    }
+    else {
+      room_clear_strips(COMP, slot, k);
+    }
+    v0 += k;
+    n -= k;
+  }
+}
+
+/* Decode an object into the composite at view strip screen_x; returns the
+ * offset after its picture (where its mask starts). */
+static uint16_t comp_object(uint16_t src, int8_t screen_x, uint8_t y, uint8_t w, uint8_t h)
+{
+  uint16_t end;
+  room_block = COMP;
+  room_strips = VIEW_STRIPS;
+  room_ring = COMP_RING;
+  room_rot = comp_rot;
+  end = room_decode(HEAP_BLOCK(src), HEAP_OFF(src), screen_x, (uint8_t)(y * 8),
+                    (uint16_t)w * 8, (uint8_t)(h * 8));
+  room_ring = 0;
+  room_block = BLK_ROOM_BITMAP;
+  room_strips = ROOM_MAX_STRIPS;
+  return end;
+}
+
 void gfx_draw_bg(uint8_t lights)
 {
   uint8_t left = (uint8_t)(camera_x - 20);
   uint8_t lit = (uint8_t)((lights || vm_state.variables_lo[VAR_CURRENT_LIGHTS] == 12) && room_strip_count);
   uint8_t hard = (uint8_t)(room_new || lit != bg_lit || ov_n || co_over || !room_strip_count);
+  int16_t d;
   if (room_strip_count > WIN_STRIPS) {
     if (room_new || left < win_left || left > win_left + SCROLL_MAX) {
       int16_t w = (int16_t)left - SCROLL_MAX / 2;  /* the view in the middle */
@@ -496,6 +579,7 @@ void gfx_draw_bg(uint8_t lights)
     win_left = 0;
     hard = 1;
   }
+  d = (int16_t)left - comp_left;
   view_left = left;
   /* (camera_x is below 20 for a moment as some rooms start: the view is
    * then off the window, and the offset stays in range) */
@@ -507,25 +591,39 @@ void gfx_draw_bg(uint8_t lights)
   bg_lit = lit;
   /* With the flashlight (lights 12) the composite keeps the lit room: the
    * window shows it and the rest of the play area is cleared on screen. */
-  if (lit) {
-    room_copy_strips(BLK_ROOM_BITMAP, left, COMP, 0, VIEW_STRIPS);
+  comp_lit = lit;
+  t_n = t_over = 0;
+  if (hard || !comp_valid || d >= VIEW_STRIPS || d <= -VIEW_STRIPS) {
+    comp_rot = (uint8_t)(left % COMP_RING);
+    comp_fill(0, VIEW_STRIPS);
+    t_over = 1;                         /* every object is drawn again */
   }
-  else {
-    room_clear_strips(COMP, 0, VIEW_STRIPS);
+  else if (d) {
+    ++gfx_mask_epoch;                   /* (the view mask moved) */
+    comp_rot = (uint8_t)((comp_rot + COMP_RING + d) % COMP_RING);
+    if (d > 0) {
+      comp_fill((uint8_t)(VIEW_STRIPS - d), (uint8_t)d);
+      touch((uint8_t)(VIEW_STRIPS - d), VIEW_STRIPS, 0, ROOM_ROWS);
+    }
+    else {
+      comp_fill(0, (uint8_t)-d);
+      touch(0, (uint8_t)-d, 0, ROOM_ROWS);
+    }
   }
+  comp_left = left;
+  comp_valid = 1;
   if (room_strip_count) {
     view_mask_copy(left);
   }
   if (hard) {
     comp_changed = 1;
     co_n = 0;
-    ++gfx_stat[0];
+    ++gfx_mask_epoch;
   }
-  else {
-    ++gfx_stat[1];
-  }
+  redraw_hard = hard;
   /* this redraw's objects are compared with the last one's */
   memcpy(po_src, co_src, 2 * TRACK_MAX);
+  memcpy(po_end, co_end, 2 * TRACK_MAX);
   memcpy(po_x, co_x, TRACK_MAX);
   memcpy(po_y, co_y, TRACK_MAX);
   memcpy(po_w, co_w, TRACK_MAX);
@@ -539,19 +637,39 @@ void gfx_draw_bg(uint8_t lights)
 }
 
 /* After a redraw: the last redraw's objects that this one didn't draw the
- * same way have gone or changed, so their places are copied again. */
+ * same way have gone or changed. Their places are filled from the room
+ * again, with this redraw's objects there drawn over them, and copied to
+ * the screens. */
 static void redraw_close(void)
 {
-  uint8_t i, r, nr;
+  uint8_t i, j, r, nr;
   redraw_open = 0;
+  if (redraw_hard) {
+    return;                             /* (all of it was redrawn) */
+  }
   for (i = 0; i < po_n; ++i) {
     if (!po_hit[i]) {
+      int16_t s0 = (int16_t)po_x[i] - view_left, s1 = s0 + po_w[i];
       r = (uint8_t)(po_y[i] * 8);
       nr = (uint8_t)(po_h[i] * 8);
-      if (r < ROOM_ROWS) {
-        if (r + nr > ROOM_ROWS) nr = (uint8_t)(ROOM_ROWS - r);
-        mark_dirty(po_x[i], po_w[i], r, nr);
+      if (s0 < 0) s0 = 0;
+      if (s1 > VIEW_STRIPS) s1 = VIEW_STRIPS;
+      if (r >= ROOM_ROWS || s0 >= s1) {
+        continue;
       }
+      if (r + nr > ROOM_ROWS) nr = (uint8_t)(ROOM_ROWS - r);
+      if (co_over) {
+        room_new = 1;                   /* (can't redraw what's over it) */
+      }
+      comp_fill((uint8_t)s0, (uint8_t)(s1 - s0));
+      for (j = 0; j < co_n; ++j) {      /* whole strips: what's on them */
+        int16_t c0 = (int16_t)co_x[j] - view_left;
+        if (c0 < s1 && c0 + co_w[j] > s0) {
+          comp_object(co_src[j], (int8_t)c0, co_y[j], co_w[j], co_h[j]);
+        }
+      }
+      mark_dirty((uint8_t)(view_left + s0), (uint8_t)(s1 - s0), 0, ROOM_ROWS);
+      ++gfx_mask_epoch;
     }
   }
 }
@@ -564,6 +682,8 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
 #endif
 {
   uint16_t src, end;
+  uint8_t w, h, i, s0, ns, r0, nr, same = 0, prev = 0xFF;
+  uint8_t ax;
   if (local_id >= next_obj_slot || !obj_w[local_id] || !obj_h[local_id]) {
     return;
   }
@@ -571,42 +691,44 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
     return;
   }
   src = obj_src[local_id];
-  room_block = COMP;
-  room_strips = VIEW_STRIPS;
-  end = room_decode(HEAP_BLOCK(src), HEAP_OFF(src), (uint8_t)screen_x, (uint8_t)(y * 8),
-                    (uint16_t)obj_w[local_id] * 8, (uint8_t)(obj_h[local_id] * 8));
-  room_block = BLK_ROOM_BITMAP;
-  room_strips = ROOM_MAX_STRIPS;
+  w = obj_w[local_id];
+  h = obj_h[local_id];
+  ax = (uint8_t)(view_left + screen_x);   /* its room strip */
+  for (i = 0; i < po_n; ++i) {            /* drawn the same way last time? */
+    if (po_src[i] == src && po_x[i] == ax && po_y[i] == (uint8_t)y &&
+        po_w[i] == w && po_h[i] == h && !po_hit[i]) {
+      po_hit[i] = 1;
+      same = 1;
+      prev = i;
+      break;
+    }
+  }
+  if (same && !touched(screen_x, screen_x + w, (uint8_t)(y * 8), (uint8_t)(y * 8 + h * 8))) {
+    end = po_end[prev];                   /* the composite still has it */
+  }
+  else {
+    end = comp_object(src, screen_x, (uint8_t)y, w, h);
+  }
   /* its mask follows the picture: it replaces the room's under the object */
-  view_mask_object(HEAP_BLOCK(src), end, (uint8_t)screen_x, (uint8_t)(y * 8),
-                   obj_w[local_id], (uint8_t)(obj_h[local_id] * 8));
-  {
-    uint8_t s0, ns, r0, nr, i, same = 0;
-    uint8_t ax = (uint8_t)(view_left + screen_x);   /* its room strip */
-    for (i = 0; i < po_n; ++i) {          /* drawn the same way last time? */
-      if (po_src[i] == src && po_x[i] == ax && po_y[i] == (uint8_t)y &&
-          po_w[i] == obj_w[local_id] && po_h[i] == obj_h[local_id] && !po_hit[i]) {
-        po_hit[i] = 1;
-        same = 1;
-        break;
-      }
-    }
-    if (co_n < TRACK_MAX) {
-      co_src[co_n] = src;
-      co_x[co_n] = ax;
-      co_y[co_n] = (uint8_t)y;
-      co_w[co_n] = obj_w[local_id];
-      co_h[co_n] = obj_h[local_id];
-      ++co_n;
-    }
-    else {
-      co_over = 1;                        /* (the next redraw redraws all) */
-    }
-    /* only its rectangle needs copying, unless the screens have it */
-    if (!same && clip_rect((int16_t)screen_x * 8, (int16_t)y * 8, (uint8_t)(obj_w[local_id] * 8),
-                           (uint8_t)(obj_h[local_id] * 8), &s0, &ns, &r0, &nr)) {
-      mark_dirty((uint8_t)(s0 + view_left), ns, r0, nr);
-    }
+  view_mask_object(HEAP_BLOCK(src), end, (uint8_t)screen_x, (uint8_t)(y * 8), w, (uint8_t)(h * 8));
+  if (co_n < TRACK_MAX) {
+    co_src[co_n] = src;
+    co_end[co_n] = end;
+    co_x[co_n] = ax;
+    co_y[co_n] = (uint8_t)y;
+    co_w[co_n] = w;
+    co_h[co_n] = h;
+    ++co_n;
+  }
+  else {
+    co_over = 1;                          /* (the next redraw redraws all) */
+  }
+  /* only its rectangle needs copying, unless the screens have it */
+  if (!same && clip_rect((int16_t)screen_x * 8, (int16_t)y * 8, (uint8_t)(w * 8),
+                         (uint8_t)(h * 8), &s0, &ns, &r0, &nr)) {
+    mark_dirty((uint8_t)(s0 + view_left), ns, r0, nr);
+    touch(s0, (uint8_t)(s0 + ns), r0, (uint8_t)(r0 + nr));
+    ++gfx_mask_epoch;
   }
   ++num_objects_drawn;
 }
@@ -698,6 +820,39 @@ static void show_screen(uint8_t screen_block)
   flip_hoff = (uint8_t)(0x80 | ((screen_block == SCR_A ? scr_xoff_a : scr_xoff_b) >> 1));
   flip_pending = 1;
 }
+/* What an update copies to the screen it draws (view strips, rows): an
+ * actor already there, unchanged, is put again only if it overlaps one. */
+#define DMG_MAX 12
+extern uint8_t dm_s0[DMG_MAX], dm_s1[DMG_MAX], dm_r0[DMG_MAX], dm_r1[DMG_MAX];  /* cursor_asm.asm */
+static uint8_t dm_n, dm_over;
+extern uint8_t act_ver[MAX_DRAWN];     /* a canvas's version (cursor_asm.asm) */
+extern uint8_t shown_ver[2 * MAX_DRAWN];
+
+static void damage(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr)
+{
+  if (dm_n == DMG_MAX) {
+    dm_over = 1;
+    return;
+  }
+  dm_s0[dm_n] = s0; dm_s1[dm_n] = (uint8_t)(s0 + ns);
+  dm_r0[dm_n] = r0; dm_r1[dm_n] = (uint8_t)(r0 + nr);
+  ++dm_n;
+}
+
+static uint8_t damaged(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr)
+{
+  uint8_t i, s1 = (uint8_t)(s0 + ns), r1 = (uint8_t)(r0 + nr);
+  if (dm_over) {
+    return 1;
+  }
+  for (i = 0; i < dm_n; ++i) {
+    if (s0 < dm_s1[i] && s1 > dm_s0[i] && r0 < dm_r1[i] && r1 > dm_r0[i]) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* A changed rectangle (room strips) copied to a screen, where it shows. */
 static void restore_room_rect(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr, uint8_t scr)
 {
@@ -706,7 +861,16 @@ static void restore_room_rect(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr, ui
   if (e > VIEW_STRIPS) e = VIEW_STRIPS;
   if (s < e) {
     comp_restore((uint8_t)s, (uint8_t)(e - s), r0, nr, scr);
+    damage((uint8_t)s, (uint8_t)(e - s), r0, nr);
   }
+}
+
+/* Actor i is on screen b just as it is now (place, size, canvas). */
+static uint8_t actor_kept(uint8_t b, uint8_t i)
+{
+  return i < shown_n[b] && i < act_n && shown_x[b][i] == act_x[i] + (int16_t)view_left * 8 &&
+         shown_y[b][i] == act_y[i] && shown_w[b][i] == act_w[i] && shown_h[b][i] == act_h[i] &&
+         shown_ver[b * MAX_DRAWN + i] == act_ver[i];
 }
 
 /* Move a screen's text rows to its new horizontal offset; rows with no
@@ -751,6 +915,8 @@ void gfx_update_main_screen(void)
   if (d >= VIEW_STRIPS || d <= -VIEW_STRIPS || (ov_n && d)) {
     needs_full[b] = 1;
   }
+  dm_n = 0;
+  dm_over = (uint8_t)(fl_on || needs_full[b]);   /* (a full copy: put them all) */
   if (fl_on) {                          /* darkness, then the lit window */
     screen_clear(0, ROOM_ROWS, scr);
     comp_restore(fl_x, fl_w, fl_y, fl_h, scr);
@@ -758,35 +924,42 @@ void gfx_update_main_screen(void)
     shown_n[b] = 0;
   }
   else if (needs_full[b]) {
-    ++gfx_stat[2];
-    room_block = COMP;
-    room_blit(0, scr, ROOM_SCREEN_ROW, 0);
-    room_block = BLK_ROOM_BITMAP;
+    comp_restore(0, VIEW_STRIPS, 0, ROOM_ROWS, scr);
     needs_full[b] = 0;
     dirty_base[b] = dirty_count;
   }
-  else {
+  if (!dm_over) {
     if (d > 0) {                        /* strips scrolled into view */
       comp_restore((uint8_t)(VIEW_STRIPS - d), (uint8_t)d, 0, ROOM_ROWS, scr);
+      damage((uint8_t)(VIEW_STRIPS - d), (uint8_t)d, 0, ROOM_ROWS);
     }
     else if (d < 0) {
       comp_restore(0, (uint8_t)-d, 0, ROOM_ROWS, scr);
+      damage(0, (uint8_t)-d, 0, ROOM_ROWS);
     }
-    gfx_stat[3] += (uint8_t)(dirty_count - dirty_base[b]);
     for (i = dirty_base[b]; i < dirty_count; ++i) {
       restore_room_rect(dirty_s0[i], dirty_ns[i], dirty_r0[i], dirty_nr[i], scr);
     }
     dirty_base[b] = dirty_count;
     for (i = 0; i < shown_n[b]; ++i) {
-      if (clip_rect(shown_x[b][i] - (int16_t)view_left * 8, shown_y[b][i], shown_w[b][i], shown_h[b][i],
+      if (!actor_kept(b, i) &&
+          clip_rect(shown_x[b][i] - (int16_t)view_left * 8, shown_y[b][i], shown_w[b][i], shown_h[b][i],
                     &s0, &ns, &r0, &nr)) {
         comp_restore(s0, ns, r0, nr, scr);
+        damage(s0, ns, r0, nr);
       }
     }
   }
   buf_view[b] = view_left;
   for (i = 0; i < act_n; ++i) {
+    if (clip_rect(act_x[i], act_y[i], act_w[i], act_h[i], &s0, &ns, &r0, &nr)) {
+      if (actor_kept(b, i) && !damaged(s0, ns, r0, nr)) {
+        continue;                       /* the screen has it: nothing changed */
+      }
+      damage(s0, ns, r0, nr);
+    }
     actor_put(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i], scr);
+    shown_ver[b * MAX_DRAWN + i] = act_ver[i];
     shown_x[b][i] = act_x[i] + (int16_t)view_left * 8;   /* room pixels */
     shown_y[b][i] = act_y[i];
     shown_w[b][i] = act_w[i];
@@ -811,6 +984,7 @@ void gfx_update_main_screen(void)
 
 void gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 {
+  ++gfx_mask_epoch;                    /* (kept actor canvases are stale) */
   if ((dst_palette & 15) == 14) {      /* the room's colours: the GIME's */
     platform_room_colour(dst_idx, src_idx);
     return;
@@ -852,6 +1026,7 @@ void gfx2_update_flashlight(void)
 }
 void gfx_reset_actor_palette(uint8_t palette_idx)
 {
+  ++gfx_mask_epoch;                    /* (kept actor canvases are stale) */
   uint8_t i;
   for (i = 0; i < 16; ++i) {
     actor_remap[palette_idx & 15][i] = i == 1 ? 0 : i;
@@ -877,6 +1052,7 @@ void gfx_get_remap(uint8_t *dst)
 }
 void gfx_set_remap(const uint8_t *src)
 {
+  ++gfx_mask_epoch;                    /* (kept actor canvases are stale) */
   memcpy(actor_remap, src, sizeof actor_remap);
 }
 void gfx_enable_flashlight(void)
@@ -889,6 +1065,22 @@ void gfx_disable_flashlight(void)
   comp_changed = 1;
 }
 void gfx_flashlight_irq_update(uint8_t enable) { (void)enable; }
+
+/* An actor drawn exactly as last frame (same place, size, palette, cels,
+ * view mask and colours) keeps last frame's canvas: its cels are held back
+ * until gfx_apply_actor_masking, which the CoCo build of actor.c always
+ * calls, and drawn only if something differs. */
+#define CEL_MAX 16
+extern uint16_t ak_canvas[MAX_DRAWN];
+extern int16_t  ak_sx[MAX_DRAWN];
+extern uint8_t  ak_sy[MAX_DRAWN], ak_w[MAX_DRAWN], ak_h[MAX_DRAWN], ak_pal[MAX_DRAWN];
+extern uint8_t  ak_epoch[MAX_DRAWN], ak_mask[MAX_DRAWN], ak_ncel[MAX_DRAWN];
+extern uint16_t ak_h1[MAX_DRAWN], ak_h2[MAX_DRAWN];
+extern uint16_t ac_ptr[CEL_MAX];
+extern uint8_t  ac_x[CEL_MAX], ac_y[CEL_MAX], ac_mir[CEL_MAX];
+static uint8_t  ak_n;                  /* actors kept from last frame */
+static uint8_t  ac_n, ac_drawn;        /* cels held, cels already drawn */
+static uint16_t ac_h1, ac_h2;
 
 #ifdef GAME_MM
 uint8_t gfx_prepare_actor_drawing(int16_t pos_x, int8_t pos_y,
@@ -916,30 +1108,87 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, int8_t pos_y,
   act_w[act_n] = width;
   act_h[act_n] = height;
   act_pal[act_n] = palette & 15;
-  canvas_clear(canvas_next, size);
   canvas_next += size;
   ++act_n;
+  ac_n = ac_drawn = 0;
+  ac_h1 = 0;
+  ac_h2 = 0x5A5A;
   return 1;
+}
+
+static void cels_draw(uint8_t i, uint8_t from)
+{
+  uint8_t k;
+  if (from == 0) {
+    canvas_clear(act_canvas[i], (uint16_t)act_w[i] * act_h[i]);
+  }
+  for (k = from; k < ac_n; ++k) {
+    actor_cel(act_canvas[i], act_h[i], ac_x[k], ac_y[k], (const uint8_t *)ac_ptr[k], ac_mir[k],
+              actor_remap[act_pal[i]]);
+  }
+  ac_drawn = ac_n;
 }
 
 void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data, uint8_t mirror)
 {
-  uint8_t i = (uint8_t)(act_n - 1);
-  actor_cel(act_canvas[i], act_h[i], xpos, ypos, (const uint8_t *)cel_data, mirror,
-            actor_remap[act_pal[i]]);
+  const uint8_t *c = (const uint8_t *)cel_data;
+  uint16_t v;
+  if (ac_n == CEL_MAX) {                /* (more than can be held: draw now) */
+    cels_draw((uint8_t)(act_n - 1), ac_drawn);
+    ac_n = ac_drawn = 0;
+    ac_h1 ^= 0xFFFF;                    /* (and never matches) */
+  }
+  ac_ptr[ac_n] = (uint16_t)c;
+  ac_x[ac_n] = xpos;
+  ac_y[ac_n] = ypos;
+  ac_mir[ac_n] = mirror;
+  ++ac_n;
+  v = (uint16_t)c ^ ((uint16_t)xpos << 8 | ypos) ^ ((uint16_t)c[0] << 8 | c[1]) ^ ((uint16_t)c[2] << 4) ^ mirror;
+  ac_h1 = (uint16_t)((ac_h1 << 3 | ac_h1 >> 13) ^ v);
+  ac_h2 = (uint16_t)(ac_h2 + v + (ac_h2 >> 7));
 }
 
 void gfx_apply_actor_masking(int16_t xpos, int8_t ypos, uint8_t masking)
 {
   uint8_t i = (uint8_t)(act_n - 1);
-  (void)xpos; (void)ypos; (void)masking;
-  actor_mask(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i]);
+  (void)xpos; (void)ypos;
+  if (i < ak_n && ac_drawn == 0 && ak_canvas[i] == act_canvas[i] && ak_sx[i] == act_x[i] &&
+      ak_sy[i] == (uint8_t)act_y[i] && ak_w[i] == act_w[i] && ak_h[i] == act_h[i] &&
+      ak_pal[i] == act_pal[i] && ak_epoch[i] == gfx_mask_epoch && ak_mask[i] == masking &&
+      ak_ncel[i] == ac_n && ak_h1[i] == ac_h1 && ak_h2[i] == ac_h2) {
+    return;                             /* last frame's canvas is this one */
+  }
+  cels_draw(i, ac_drawn);
+  ++act_ver[i];                         /* (screens showing it are stale) */
+  if (masking) {
+    actor_mask(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i]);
+  }
+  /* kept for next frame, unless an earlier actor's canvas moved this one */
+  if (i <= ak_n) {
+    ak_canvas[i] = act_canvas[i];
+    ak_sx[i] = act_x[i];
+    ak_sy[i] = (uint8_t)act_y[i];
+    ak_w[i] = act_w[i];
+    ak_h[i] = act_h[i];
+    ak_pal[i] = act_pal[i];
+    ak_epoch[i] = gfx_mask_epoch;
+    ak_mask[i] = masking;
+    ak_ncel[i] = ac_n;
+    ak_h1[i] = ac_h1;
+    ak_h2[i] = ac_h2;
+    if (i == ak_n) {
+      ++ak_n;
+    }
+  }
 }
 
 void gfx_finalize_actor_drawing(void) {}
 
 void gfx_reset_actor_drawing(void)
 {
+  if (act_n < ak_n) {
+    ak_n = act_n;                       /* fewer actors: the rest are gone */
+  }
   act_n = 0;
   canvas_next = 0;
 }
@@ -1034,6 +1283,7 @@ void gfx_get_palette(uint8_t palette, uint8_t col_idx, uint8_t *r, uint8_t *g, u
 }
 void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uint8_t b)
 {
+  ++gfx_mask_epoch;                    /* (kept actor canvases are stale) */
   (void)g; (void)b;
   actor_remap[palette & 15][col_idx & 15] = r;
 }

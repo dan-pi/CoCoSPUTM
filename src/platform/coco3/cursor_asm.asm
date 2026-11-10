@@ -359,6 +359,8 @@ _po_w           EXPORT
 _co_h           EXPORT
 _po_h           EXPORT
 _po_hit         EXPORT
+_co_end         EXPORT
+_po_end         EXPORT
 _co_src         RMB     2*TRACK_MAX
 _po_src         RMB     2*TRACK_MAX
 _co_x           RMB     TRACK_MAX
@@ -370,6 +372,61 @@ _po_w           RMB     TRACK_MAX
 _co_h           RMB     TRACK_MAX
 _po_h           RMB     TRACK_MAX
 _po_hit         RMB     TRACK_MAX
+_co_end         RMB     2*TRACK_MAX
+_po_end         RMB     2*TRACK_MAX
+; actor canvases kept from the last frame (gfx_coco.c): per drawn actor
+DRAWN_MAX       EQU     8
+CEL_MAX         EQU     16
+_ak_canvas      EXPORT
+_ak_sx          EXPORT
+_ak_sy          EXPORT
+_ak_w           EXPORT
+_ak_h           EXPORT
+_ak_pal         EXPORT
+_ak_epoch       EXPORT
+_ak_mask        EXPORT
+_ak_ncel        EXPORT
+_ak_h1          EXPORT
+_ak_h2          EXPORT
+_ac_ptr         EXPORT
+_ac_x           EXPORT
+_ac_y           EXPORT
+_ac_mir         EXPORT
+_ak_canvas      RMB     2*DRAWN_MAX
+_ak_sx          RMB     2*DRAWN_MAX
+_ak_sy          RMB     DRAWN_MAX
+_ak_w           RMB     DRAWN_MAX
+_ak_h           RMB     DRAWN_MAX
+_ak_pal         RMB     DRAWN_MAX
+_ak_epoch       RMB     DRAWN_MAX
+_ak_mask        RMB     DRAWN_MAX
+_ak_ncel        RMB     DRAWN_MAX
+_ak_h1          RMB     2*DRAWN_MAX
+_ak_h2          RMB     2*DRAWN_MAX
+_ac_ptr         RMB     2*CEL_MAX       ; this actor's cels, until it ends
+_ac_x           RMB     CEL_MAX
+_ac_y           RMB     CEL_MAX
+_ac_mir         RMB     CEL_MAX
+_dm_s0          EXPORT
+_dm_s1          EXPORT
+_dm_r0          EXPORT
+_dm_r1          EXPORT
+_act_ver        EXPORT
+_shown_ver      EXPORT
+_dm_s0          RMB     12
+_dm_s1          RMB     12
+_dm_r0          RMB     12
+_dm_r1          RMB     12
+_act_ver        RMB     DRAWN_MAX
+_t_s0           EXPORT
+_t_s1           EXPORT
+_t_r0           EXPORT
+_t_r1           EXPORT
+_t_s0           RMB     6
+_t_s1           RMB     6
+_t_r0           RMB     6
+_t_r1           RMB     6
+_shown_ver      RMB     2*DRAWN_MAX
 ts_n            RMB     1
 ts_cnt          RMB     1
 
