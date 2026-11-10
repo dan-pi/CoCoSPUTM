@@ -49,6 +49,7 @@ uint8_t sound_coco_ready;
 uint8_t sound_coco_wanted;               /* last id asked for (test scripts) */                /* read by the interrupt (engine_coco.c) */
 
 void diskio_motor_used(void);
+void diskio_cache_drop_block(uint8_t block);
 
 void sound_coco_init(void)
 {
@@ -105,7 +106,7 @@ static uint8_t place(uint8_t n)
 static uint8_t provide(uint8_t id)
 {
   gamedisk_entry_t e;
-  uint8_t i, n, at;
+  uint8_t i, i2, n, at;
   for (i = 0; i < LOADED_MAX; ++i) {
     if (l_id[i] == id) {
       return (uint8_t)(BLK_SOUND_AREA + l_blk[i]);
@@ -131,6 +132,9 @@ static uint8_t provide(uint8_t id)
   if (i == LOADED_MAX) {
     i = 0;                               /* (not reached: at most 6 blocks) */
   }
+  for (i2 = 0; i2 < n; ++i2) {           /* the resource cache's pages there go */
+    diskio_cache_drop_block((uint8_t)(BLK_SOUND_AREA + at + i2));
+  }
   if (gamedisk_load(GAMEDISK_SOUND(id), (uint8_t)(BLK_SOUND_AREA + at), 0) != GAMEDISK_OK) {
     diskio_motor_used();
     return 0;
@@ -140,6 +144,29 @@ static uint8_t provide(uint8_t id)
   l_blk[i] = at;
   l_n[i] = n;
   return (uint8_t)(BLK_SOUND_AREA + at);
+}
+
+/* For the resource cache (diskio_coco.c), which uses the sound area's
+ * blocks while sounds don't. */
+uint8_t sound_coco_block_playing(uint8_t block)
+{
+  uint8_t i, b = (uint8_t)(block - BLK_SOUND_AREA);
+  for (i = 0; i < LOADED_MAX; ++i) {
+    if (l_id[i] != SOUND_NONE && protected(i) && l_blk[i] <= b && l_blk[i] + l_n[i] > b) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+void sound_coco_release_block(uint8_t block)
+{
+  uint8_t i, b = (uint8_t)(block - BLK_SOUND_AREA);
+  for (i = 0; i < LOADED_MAX; ++i) {
+    if (l_id[i] != SOUND_NONE && !protected(i) && l_blk[i] <= b && l_blk[i] + l_n[i] > b) {
+      l_id[i] = SOUND_NONE;
+    }
+  }
 }
 
 void sound_play(uint8_t sound_id)

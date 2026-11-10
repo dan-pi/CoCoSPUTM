@@ -85,6 +85,9 @@ uint8_t util_random(void);
 
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 
+/* sprintf without CMOC's printf (util_coco.c): %d and %u only */
+int coco_sprintf(char *dst, const char *fmt, ...);
+#define sprintf coco_sprintf
 #define debug_out(...)
 #define debug_out2(...)
 
