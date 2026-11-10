@@ -15,8 +15,8 @@
    Cartridge receives, the loop, the speaker switching to the DAC for an
    effect and back, and silence when stopped.
 4. FM music: fmmusic.py's note and volume maths, and with a SuperSprite
-   FM+ in the simulated CoCo (built with SUPERSPRITE_VM=1; set the same
-   variable for the test): it is found, its YM2413 gets the FM stream
+   FM+ in the simulated CoCo (built with SUPERSPRITE_VM=1, the default;
+   set SUPERSPRITE_VM=0 for the test of a build without it): it is found, its YM2413 gets the FM stream
    with the pauses the chip needs, and stopping keys everything off.
 
 Run with: make -f Makefile.coco3 test
@@ -343,7 +343,7 @@ def fm_player_checks():
         _segs, exec_addr = sim.loadm(f.read())
     sim.start(exec_addr)
     sim.run_frames(300)
-    if os.environ.get("SUPERSPRITE_VM", "0") != "1":
+    if os.environ.get("SUPERSPRITE_VM", "1") != "1":
         # built without SuperSprite support: a fitted one is left alone
         check(m.read_byte(sym["_sound_music_device"]) != 2, "SuperSprite FM+ ignored (SUPERSPRITE_VM=0)")
         check(not m.fm_log, "nothing written to the YM2413")
