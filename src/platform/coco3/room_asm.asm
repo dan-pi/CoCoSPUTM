@@ -78,6 +78,8 @@ _room_copy_strips       EXPORT
 _room_clear_strips      EXPORT
 _room_block             EXPORT
 _room_strips            EXPORT
+_room_ring              EXPORT
+_room_rot               EXPORT
         IMPORT  _font_data
 
 ; save_map / restore_map: keep slots 1, 2, 4, 5 and 6 (also used by
@@ -223,14 +225,21 @@ rd_pair
         LBEQ    rd_skip
         ; combine into the strip
         STX     src_ptr
-        LDA     strip
+        LDA     strip                   ; a ring of strips: from _room_rot
+        LDB     _room_ring
+        BEQ     rd_nr
+        ADDA    _room_rot
+        CMPA    _room_ring
+        BLO     rd_nr
+        SUBA    _room_ring
+rd_nr   STA     estrip
         LSRA
         LSRA
         LSRA
         LSRA
         ADDA    _room_block
         STA     MMU_SLOT4
-        LDA     strip
+        LDA     estrip
         ANDA    #$0F
         LSLA                            ; *512 = A*2 in the high byte
         CLRB
@@ -875,6 +884,8 @@ cl_out  LBSR    restore_map
         SECTION rwdata
 _room_block     FCB     BLK_ROOM_BITMAP
 _room_strips    FCB     ROOM_STRIPS
+_room_ring      FCB     0               ; 0, or the strips of a ring (the
+_room_rot       FCB     0               ;  composite) and where strip 0 is
 zero_byte       FCB     0
         ENDSECTION
 
@@ -908,4 +919,5 @@ bufA            RMB     ROWS
 bufB            RMB     ROWS
 nib_key         RMB     2               ; fg, bg the table was built for
 cp_end          RMB     2
+estrip          RMB     1
         ENDSECTION

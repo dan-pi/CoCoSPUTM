@@ -628,9 +628,14 @@ void actor_draw(uint8_t local_id)
   }
 
   // step 4: apply background and object maskings to actor canvas
+#ifdef _CMOC_VERSION_
+  // (the CoCo also finishes the actor here: it may reuse last frame's canvas)
+  gfx_apply_actor_masking(min_x, min_y, masking);
+#else
   if (masking) {
     gfx_apply_actor_masking(min_x, min_y, masking);
   }
+#endif
   //debug_out("actor done");
 }
 
