@@ -80,12 +80,14 @@ DEFAULT_LAYOUT = {
 
 
 class Unit:
-    def __init__(self, path, bank, local_ptr=False, low=False, low_bss=False):
+    def __init__(self, path, bank, local_ptr=False, low=False, low_bss=False, bank_bss=False):
         self.path = path
         self.bank = bank            # None for fixed
         self.local_ptr = local_ptr
         self.low = low              # fixed code and constants go to slot 0
         self.low_bss = low_bss      # uninitialised data goes to slot 0
+        self.bank_bss = bank_bss    # ... or into its own bank (RAM, zeroed in
+                                    # the image), read only while it's mapped
         self.text = open(path).read().split("\n")
         self.tag = re.sub(r"\W", "_", os.path.splitext(os.path.basename(path))[0])
         self.functions = set()      # labels of functions defined here
@@ -158,6 +160,8 @@ def build(units, out, layout):
                     line = line.replace(m.group(1), "code_lo", 1)
                 if u.low_bss and section == "bss":
                     line = line.replace(m.group(1), "bss_lo", 1)
+                elif u.bank_bss and u.bank is not None and section == "bss":
+                    line = line.replace(m.group(1), f"code_b{u.bank}", 1)
                 lines.append(line)
                 continue
             m = INSTR_RE.match(line)
@@ -270,15 +274,18 @@ def main():
     ap.add_argument("--local-ptr", nargs="*", default=[])
     ap.add_argument("--low", nargs="*", default=[], help="fixed files whose code goes to slot 0")
     ap.add_argument("--low-bss", nargs="*", default=[], help="files whose bss goes to slot 0")
+    ap.add_argument("--bank-bss", nargs="*", default=[], help="banked files whose bss stays in their bank")
     a = ap.parse_args()
     local = {os.path.basename(p) for p in a.local_ptr}
     low = {os.path.basename(p) for p in a.low}
     low_bss = {os.path.basename(p) for p in a.low_bss}
+    bank_bss = {os.path.basename(p) for p in a.bank_bss}
     units = [Unit(p, None, low=os.path.basename(p) in low, low_bss=os.path.basename(p) in low_bss)
              for p in a.fixed]
     for spec in a.bank:
         n = int(spec[0])
-        units += [Unit(p, n, os.path.basename(p) in local, low_bss=os.path.basename(p) in low_bss)
+        units += [Unit(p, n, os.path.basename(p) in local, low_bss=os.path.basename(p) in low_bss,
+                       bank_bss=os.path.basename(p) in bank_bss)
                   for p in spec[1:]]
     thunks = build(units, a.out, DEFAULT_LAYOUT)
     print(f"{len(units)} files, {len(thunks)} thunks")

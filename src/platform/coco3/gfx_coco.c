@@ -62,12 +62,13 @@
 #define HEAP_BLOCK(p) ((uint8_t)(BLK_HEAP_FIRST + ((uint16_t)(p) >> 13)))
 #define HEAP_OFF(p)   ((uint16_t)(p) & 0x1FFF)
 
-uint8_t num_objects_drawn;
+/* (these two: gfx_low.asm, outside this bank) */
+extern uint8_t num_objects_drawn;
 
 /* ---- actors --------------------------------------------------------------- */
 
 #define MAX_DRAWN 8
-static uint8_t  actor_remap[16][16];
+extern uint8_t  actor_remap[16][16];
 static uint8_t  act_n;                 /* actors drawn since the last reset */
 static uint16_t act_canvas[MAX_DRAWN];
 static int16_t  act_x[MAX_DRAWN];      /* play-area position */
@@ -397,10 +398,14 @@ void gfx_init(void)
 void gfx_start(void)
 {
   uint8_t i;
-  for (i = 0; i < SCREEN_BLOCKS; ++i) {
+  for (i = 0; i < SCREEN_BLOCKS - 1; ++i) {
     mmu_fill_block(SCR_A + i, 0x00);
     mmu_fill_block(SCR_B + i, 0x00);
   }
+  /* the last 8 rows: the rest of those blocks holds the view mask and
+   * resource cache pages (diskio_coco.c) */
+  video_fill_rect(SCR_A, 0, 192, 320, 8, 0);
+  video_fill_rect(SCR_B, 0, 192, 320, 8, 0);
   cur_shown = 0;
   scr_xoff_a = scr_xoff_b = 0;
   room_new = 1;
