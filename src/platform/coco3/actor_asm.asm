@@ -61,6 +61,7 @@ BLK_ROOM_MASK   EQU     $16
 BLK_COMP        EQU     $2A             ; BLK_OBJECT_CACHE: 40 strips
 BLK_VIEW_MASK   EQU     $06             ; screen A's last block, from VM_OFF
 VM_OFF          EQU     $0800
+COMP_RING       EQU     48              ; composite strips: a ring of 3 blocks
 BLK_ACTOR_WORK  EQU     $2D             ; 2 blocks: canvases
 CANVAS          EQU     $2000           ; canvases in slots 1-2
 ROWS            EQU     128
@@ -83,6 +84,7 @@ _view_mask_copy         EXPORT
 _view_mask_object       EXPORT
 _scr_xoff_a             EXPORT
 _scr_xoff_b             EXPORT
+_comp_rot               EXPORT
 scr_open                EXPORT
 scr_open_line           EXPORT
 scr_slide               EXPORT
@@ -621,13 +623,18 @@ cr_strip
         LDA     strip
         CMPA    #VIEW_COLS
         BHS     cr_out
+        ADDA    _comp_rot               ; the composite is a ring
+        CMPA    #COMP_RING
+        BLO     cr_nr
+        SUBA    #COMP_RING
+cr_nr   STA     cr_slot
         LSRA                            ; composite block, offset
         LSRA
         LSRA
         LSRA
         ADDA    #BLK_COMP
         STA     MMU_SLOT1
-        LDA     strip
+        LDA     cr_slot
         ANDA    #$0F
         LSLA
         CLRB
@@ -890,4 +897,6 @@ scr_col         RMB     1               ; scr_open's column
 scr_lo          RMB     1
 _scr_xoff_a     RMB     1               ; each screen's horizontal offset
 _scr_xoff_b     RMB     1
+_comp_rot       RMB     1               ; composite strip of view strip 0
+cr_slot         RMB     1
         ENDSECTION
