@@ -120,11 +120,24 @@ void diskio_motor_used(void)
  * blocks nothing else uses (memmap.h, BLK_CACHE_*); a resource asked for
  * again is copied from there. The oldest entries make way for new ones. */
 
-static const uint8_t cache_blocks[] = {
-  BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2
+/* Where the pages are: whole blocks nobody else uses, the unused ends of
+ * blocks (past screen B and the view mask, the room picture's and mask's
+ * last blocks: those hold the widest room, 960 pixels), then the sound
+ * area. The sound area is the sounds' first: pages in a block holding a
+ * sound that is playing are skipped, a loaded sound that isn't playing is
+ * dropped to make way, and a sound loaded over cached pages drops them
+ * (diskio_cache_drop_block). 82K in all. */
+static const uint8_t seg_blk[] = {
+  BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2,
+  BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_VIEW_MASK, BLK_ROOM_BITMAP + 7, BLK_ROOM_MASK + 1,
+  BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2, BLK_SOUND_AREA + 3,
+  BLK_SOUND_AREA + 4, BLK_SOUND_AREA + 5
 };
-#define CACHE_PAGES  ((uint16_t)sizeof cache_blocks * 32)
-#define CACHE_SLOTS  32
+static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
+#define SEG_N        ((uint8_t)sizeof seg_blk)
+#define SEG_SOUND    8                     /* the first sound area segment */
+#define CACHE_PAGES  (4 * 32 + 24 + 4 + 16 + 4 + 6 * 32)
+#define CACHE_SLOTS  40
 
 static uint16_t c_entry[CACHE_SLOTS];      /* directory entry + 1, 0 = free */
 static uint16_t c_page[CACHE_SLOTS];
@@ -133,17 +146,38 @@ static uint8_t  c_next_slot;
 static uint16_t c_head;                    /* next free page of the ring */
 uint16_t diskio_cache_hits, diskio_cache_misses;
 
+uint8_t sound_coco_block_playing(uint8_t block);   /* sound_coco.c */
+void sound_coco_release_block(uint8_t block);
+
+/* Page p of the cache: its block and offset; its segment in *seg. */
+static uint8_t cache_loc(uint16_t p, uint16_t *off, uint8_t *seg)
+{
+  uint8_t i;
+  for (i = 0; i < SEG_N; ++i) {
+    uint8_t n = (uint8_t)(32 - seg_first[i]);
+    if (p < n) {
+      *off = (uint16_t)(seg_first[i] + p) << 8;
+      *seg = i;
+      return seg_blk[i];
+    }
+    p -= n;
+  }
+  *seg = 0xFF;
+  return 0;
+}
+
 /* Copy `length` bytes between page-aligned places, 256 bytes at a time:
  * the source in slot 4, the destination in slot 5. */
 static void copy_pages(uint8_t from_cache, uint16_t cpage, uint8_t heap_blk, uint16_t heap_off,
                        uint16_t length)
 {
   uint8_t saved[MAP_DS_SAVE_SIZE];
+  uint8_t seg;
   map_save_ds(saved);
   while (length) {
     uint16_t n = length > 256 ? 256 : length;
-    uint8_t cblk = cache_blocks[cpage >> 5];
-    uint16_t coff = (cpage & 31) << 8;
+    uint16_t coff;
+    uint8_t cblk = cache_loc(cpage, &coff, &seg);
     if (from_cache) {
       mmu_map(SLOT_DATA0, cblk);
       mmu_map(SLOT_DATA1, heap_blk);
@@ -176,21 +210,74 @@ static uint8_t cache_find(uint16_t entry)
   return 0xFF;
 }
 
+/* A sound was loaded into this block: what the cache had there is gone. */
+void diskio_cache_drop_block(uint8_t block)
+{
+  uint8_t i, seg;
+  uint16_t off;
+  for (i = 0; i < CACHE_SLOTS; ++i) {
+    if (c_entry[i]) {
+      uint16_t p;
+      for (p = c_page[i]; p < c_page[i] + c_pages[i]; ++p) {
+        if (cache_loc(p, &off, &seg) == block && seg >= SEG_SOUND) {
+          c_entry[i] = 0;
+          break;
+        }
+      }
+    }
+  }
+}
+
+/* The first page from `from` that a run of `pages` can start at, clear of
+ * sound area blocks with a sound playing; CACHE_PAGES if there is none. */
+static uint16_t cache_run(uint16_t from, uint16_t pages)
+{
+  uint16_t start = from, p, off;
+  uint8_t seg, tries = 0;
+  for (;;) {
+    if (start + pages > CACHE_PAGES) {
+      if (++tries > 1) {
+        return CACHE_PAGES;
+      }
+      start = 0;                           /* wrap: a resource stays in one run */
+    }
+    for (p = start; p < start + pages; ++p) {
+      uint8_t blk = cache_loc(p, &off, &seg);
+      if (seg >= SEG_SOUND && sound_coco_block_playing(blk)) {
+        break;
+      }
+    }
+    if (p == start + pages) {
+      return start;
+    }
+    start = (uint16_t)(p + 32 - (off >> 8));  /* on past that block */
+  }
+}
+
 static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint16_t length)
 {
   uint16_t pages = (length + 255) >> 8;
-  uint16_t end;
-  uint8_t i;
+  uint16_t end, p, off;
+  uint8_t i, seg, last = 0xFF;
   if (pages > 255 || pages > CACHE_PAGES) {
     return;
   }
-  if (c_head + pages > CACHE_PAGES) {
-    c_head = 0;                            /* wrap: a resource stays in one run */
+  c_head = cache_run(c_head, pages);
+  if (c_head == CACHE_PAGES) {
+    c_head = 0;
+    return;
   }
   end = c_head + pages;
   for (i = 0; i < CACHE_SLOTS; ++i) {      /* make way */
     if (c_entry[i] && c_page[i] < end && c_page[i] + c_pages[i] > c_head) {
       c_entry[i] = 0;
+    }
+  }
+  for (p = c_head; p < end; ++p) {         /* sounds loaded there go too */
+    uint8_t blk = cache_loc(p, &off, &seg);
+    if (seg >= SEG_SOUND && blk != last) {
+      sound_coco_release_block(blk);
+      last = blk;
     }
   }
   i = c_next_slot;
