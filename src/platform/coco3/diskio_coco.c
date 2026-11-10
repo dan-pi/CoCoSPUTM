@@ -126,7 +126,9 @@ void diskio_motor_used(void)
  * area. The sound area is the sounds' first: pages in a block holding a
  * sound that is playing are skipped, a loaded sound that isn't playing is
  * dropped to make way, and a sound loaded over cached pages drops them
- * (diskio_cache_drop_block). 82K in all. */
+ * (diskio_cache_drop_block). 82K in all on a 512K CoCo 3; with a RAM
+ * expansion (1MB or 2MB: the MMU takes block numbers past $3F), every
+ * block past the first 512K is cache too, up to 1.5MB more. */
 static const uint8_t seg_blk[] = {
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2,
   BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_VIEW_MASK, BLK_ROOM_BITMAP + 7, BLK_ROOM_MASK + 1,
@@ -136,8 +138,14 @@ static const uint8_t seg_blk[] = {
 static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
 #define SEG_N        ((uint8_t)sizeof seg_blk)
 #define SEG_SOUND    8                     /* the first sound area segment */
-#define CACHE_PAGES  (4 * 32 + 24 + 4 + 16 + 4 + 6 * 32)
-#define CACHE_SLOTS  40
+#define BASE_PAGES   (4 * 32 + 24 + 4 + 16 + 4 + 6 * 32)
+#define CACHE_PAGES  c_total
+#define CACHE_SLOTS  64
+#define BLK_XRAM     0x40                  /* the first block past 512K */
+
+static uint16_t c_total = BASE_PAGES;
+uint8_t         x_blocks;                  /* blocks found past 512K (tests: PEEK) */
+static uint8_t  x_checked;
 
 static uint16_t c_entry[CACHE_SLOTS];      /* directory entry + 1, 0 = free */
 static uint16_t c_page[CACHE_SLOTS];
@@ -149,10 +157,49 @@ uint16_t diskio_cache_hits, diskio_cache_misses;
 uint8_t sound_coco_block_playing(uint8_t block);   /* sound_coco.c */
 void sound_coco_release_block(uint8_t block);
 
+/* RAM past 512K: block numbers $40 and up that are memory of their own
+ * (on a 512K machine they are the first 512K again). Each 512K step is
+ * written to through block $40, $80 or $C0 and read back through block
+ * $00: a change there means the step isn't there. Slot 4 only, which no
+ * interrupt handler uses (they keep their slots' block numbers in 6
+ * bits). Run once, before the cache first stores anything. */
+static void detect_xram(void)
+{
+  uint8_t saved = mmu_current(SLOT_DATA0);
+  volatile uint8_t *probe = (volatile uint8_t *)(DATA_WINDOW_ADDR + 0x1FFF);
+  uint8_t b, a0, a1, ab;
+  x_checked = 1;
+  for (b = BLK_XRAM; b != 0; b += BLK_XRAM) {
+    mmu_map(SLOT_DATA0, 0x00);
+    a0 = *probe;
+    mmu_map(SLOT_DATA0, b);
+    ab = *probe;
+    *probe = (uint8_t)(a0 ^ 0xA5);
+    mmu_map(SLOT_DATA0, 0x00);
+    a1 = *probe;
+    if (a1 != a0) {                        /* the same memory: not there */
+      *probe = a0;
+      break;
+    }
+    mmu_map(SLOT_DATA0, b);
+    *probe = ab;
+    x_blocks += BLK_XRAM;
+  }
+  mmu_map(SLOT_DATA0, saved);
+  c_total = (uint16_t)(BASE_PAGES + (uint16_t)x_blocks * 32);
+}
+
+
 /* Page p of the cache: its block and offset; its segment in *seg. */
 static uint8_t cache_loc(uint16_t p, uint16_t *off, uint8_t *seg)
 {
   uint8_t i;
+  if (p >= BASE_PAGES) {                   /* RAM past 512K */
+    p -= BASE_PAGES;
+    *off = (p & 31) << 8;
+    *seg = SEG_N;
+    return (uint8_t)(BLK_XRAM + (p >> 5));
+  }
   for (i = 0; i < SEG_N; ++i) {
     uint8_t n = (uint8_t)(32 - seg_first[i]);
     if (p < n) {
@@ -167,7 +214,8 @@ static uint8_t cache_loc(uint16_t p, uint16_t *off, uint8_t *seg)
 }
 
 /* Copy `length` bytes between page-aligned places, 256 bytes at a time:
- * the source in slot 4, the destination in slot 5. */
+ * the cache page in slot 4 (its block number may be past $3F: see
+ * detect_xram), the heap in slot 5. */
 static void copy_pages(uint8_t from_cache, uint16_t cpage, uint8_t heap_blk, uint16_t heap_off,
                        uint16_t length)
 {
@@ -184,9 +232,9 @@ static void copy_pages(uint8_t from_cache, uint16_t cpage, uint8_t heap_blk, uin
       memcpy((uint8_t *)0xA000 + heap_off, (uint8_t *)0x8000 + coff, n);
     }
     else {
-      mmu_map(SLOT_DATA0, heap_blk);
-      mmu_map(SLOT_DATA1, cblk);
-      memcpy((uint8_t *)0xA000 + coff, (uint8_t *)0x8000 + heap_off, n);
+      mmu_map(SLOT_DATA0, cblk);
+      mmu_map(SLOT_DATA1, heap_blk);
+      memcpy((uint8_t *)0x8000 + coff, (uint8_t *)0xA000 + heap_off, n);
     }
     length -= n;
     ++cpage;
@@ -219,7 +267,7 @@ void diskio_cache_drop_block(uint8_t block)
     if (c_entry[i]) {
       uint16_t p;
       for (p = c_page[i]; p < c_page[i] + c_pages[i]; ++p) {
-        if (cache_loc(p, &off, &seg) == block && seg >= SEG_SOUND) {
+        if (cache_loc(p, &off, &seg) == block && seg >= SEG_SOUND && seg < SEG_N) {
           c_entry[i] = 0;
           break;
         }
@@ -243,7 +291,7 @@ static uint16_t cache_run(uint16_t from, uint16_t pages)
     }
     for (p = start; p < start + pages; ++p) {
       uint8_t blk = cache_loc(p, &off, &seg);
-      if (seg >= SEG_SOUND && sound_coco_block_playing(blk)) {
+      if (seg >= SEG_SOUND && seg < SEG_N && sound_coco_block_playing(blk)) {
         break;
       }
     }
@@ -259,6 +307,9 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
   uint16_t pages = (length + 255) >> 8;
   uint16_t end, p, off;
   uint8_t i, seg, last = 0xFF;
+  if (!x_checked) {
+    detect_xram();
+  }
   if (pages > 255 || pages > CACHE_PAGES) {
     return;
   }
@@ -275,7 +326,7 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
   }
   for (p = c_head; p < end; ++p) {         /* sounds loaded there go too */
     uint8_t blk = cache_loc(p, &off, &seg);
-    if (seg >= SEG_SOUND && blk != last) {
+    if (seg >= SEG_SOUND && seg < SEG_N && blk != last) {
       sound_coco_release_block(blk);
       last = blk;
     }
