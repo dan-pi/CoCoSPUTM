@@ -24,7 +24,7 @@ local mem = manager.machine.devices[":maincpu"].spaces["program"]
 local ports = manager.machine.ioport.ports
 local enter = ports[":row6"].fields["ENTER"]
 local key_a = ports[":row0"].fields["a  A"]
-local drive = manager.machine.images[":ext:fdc:wd17xx:0:525dd"]
+local drive = manager.machine.images[":ext:fdc:wd17xx:0:525dd"] or manager.machine.images[":ext:fdc:wd17xx:0:525qd"]
 local n, ef, af, started, swapped, shown, swaps = 0, 0, 0, nil, 1, 0, 0
 
 local launched = nil                          -- frame LOADM was entered

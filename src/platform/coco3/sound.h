@@ -46,8 +46,14 @@
 #define MUSIC_NONE  0
 #define MUSIC_SSC   1               /* Speech/Sound Cartridge, AY-3-8913 */
 #define MUSIC_FM    2               /* SuperSprite FM+, YM2413 */
+#define MUSIC_SID   3               /* xSID: a SID at XSID_BASE (XSID=1) */
+#ifndef XSID
+#define XSID 0
+#endif
 
 extern uint8_t sound_music_device;  /* what sound_init() found or assumed */
+extern uint8_t sound_music_alt;     /* with an xSID: the other device found,
+                                       for tracks with no SID version */
 
 /* Returns 0 if the bank header is not valid. Builds the volume table, so
  * call it once before playing anything. */

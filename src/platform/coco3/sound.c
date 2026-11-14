@@ -195,6 +195,42 @@ static void fm_init(void)
 
 #endif /* SUPERSPRITE_VM */
 
+#if XSID
+/* xSID: a SID's registers at XSID_BASE. Voice 3 playing noise makes its
+ * oscillator register ($1B) change from read to read; nothing else answers
+ * like that. */
+#define SID ((volatile uint8_t *)XSID_BASE)
+uint8_t sound_music_alt;
+
+static uint8_t sid_detect(void)
+{
+  uint8_t a, b, i, changes = 0;
+  SID[0x0E] = 0xFF;                     /* voice 3: highest frequency, noise */
+  SID[0x0F] = 0xFF;
+  SID[0x12] = 0x80;
+  for (i = 0; i < 32; ++i) {
+  }
+  a = SID[0x1B];
+  for (i = 0; i < 16; ++i) {
+    b = SID[0x1B];
+    if (b != a) {
+      ++changes;
+    }
+    a = b;
+  }
+  SID[0x12] = 0;
+  return changes >= 4;
+}
+
+static void sid_init(void)
+{
+  uint8_t r;
+  for (r = 0; r < 25; ++r) {
+    SID[r] = 0;
+  }
+}
+#endif
+
 uint8_t sound_init(uint8_t bank_block)
 {
   bank = bank_block;
@@ -214,6 +250,13 @@ uint8_t sound_init(uint8_t bank_block)
   else {
     sound_music_device = MUSIC_NONE;    /* music on the DAC where there is a DAC version */
   }
+#if XSID
+  sound_music_alt = sound_music_device;
+  if (sid_detect()) {
+    sid_init();
+    sound_music_device = MUSIC_SID;     /* preferred; the other for the rest */
+  }
+#endif
   current_priority = 0;
   sound_hw_stop();
   build_voltab();
@@ -266,21 +309,28 @@ void sound_play(uint8_t id)
   read_entry(id, e);
   lo = ((uint16_t)e[1] << 8) | e[2];
   if (e[3] == KIND_MUSIC) {
-    /* header: priority, AY stream, FM stream, DAC script (u24 each) */
-    uint8_t h[10];
-    uint8_t i, at = sound_music_device == MUSIC_FM ? 4 : sound_music_device == MUSIC_SSC ? 1 : 7;
+    /* header: priority, AY stream, FM stream, DAC script, SID stream
+     * (u24 each) */
+    uint8_t h[13];
+    uint8_t i, dev = sound_music_device, at;
     uint8_t hi;
     uint16_t slo;
-    for (i = 0; i < 10; ++i) {
+    for (i = 0; i < 13; ++i) {
       uint16_t a = lo + i;
       h[i] = bank_byte(e[0] + (a < lo), a);     /* carry into the top byte */
     }
+#if XSID
+    if (dev == MUSIC_SID && (h[10] | h[11] | h[12]) == 0) {
+      dev = sound_music_alt;        /* no SID version: the other device */
+    }
+#endif
+    at = dev == MUSIC_SID ? 10 : dev == MUSIC_FM ? 4 : dev == MUSIC_SSC ? 1 : 7;
     hi = h[at];
     slo = ((uint16_t)h[at + 1] << 8) | h[at + 2];
     if ((hi | slo) == 0) {
       return;                       /* no version for this machine */
     }
-    if (sound_music_device == MUSIC_NONE) {
+    if (dev == MUSIC_NONE) {
       /* the DAC version plays like an effect, taking the DAC */
       if (sound_state && h[0] < current_priority) {
         return;
@@ -292,7 +342,7 @@ void sound_play(uint8_t id)
     }
     music_hw_stop();
     sound_music_id = id;            /* a new track replaces the old one */
-    sound_music_dev = sound_music_device;
+    sound_music_dev = dev;
     music_hw_start(bank, hi, slo);
     return;
   }

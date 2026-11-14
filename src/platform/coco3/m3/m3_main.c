@@ -137,10 +137,15 @@ int main(void)
    * loads from every disk). Counted in m3_ok / m3_bad as well. */
   for (d = 1; d <= gamedisk_count; ++d) {
     uint16_t n;
+    uint8_t pass;
+    /* those whose home is this disk, then the copies of others on it
+     * (gamedisk_load takes a copy from the disk in the drive) */
+    for (pass = 0; pass < 2; ++pass)
     for (n = GAMEDISK_MAX_ROOMS; n < gamedisk_entries; ++n) {
       uint8_t r;
       gamedisk_entry(n, &e);
-      if (e.disk != d) {
+      if (pass == 0 ? e.disk != d
+                    : (e.disk == d || !(e.copies & (uint8_t)(1 << (d - 1))))) {
         continue;
       }
       r = gamedisk_load(n, BLK_HEAP_FIRST, 0);
