@@ -138,6 +138,8 @@ class Machine:
         # xSID: a SID's 29 registers from sid_base when sid_base is set;
         # voice 3's oscillator ($1B) reads as noise
         self.sid_base = None
+        self.sid_slot = 0                  # Multi-Pak slot ($FF7F bits 0-1)
+        self.sid_off_slot = 0              # SID accesses with another slot picked
         self.sid_log = []                  # (cycle, register, value)
         self.sid_lfsr = 0x7FFFF8
         self.now = 0                       # CPU cycle count, kept by Sim
@@ -168,6 +170,9 @@ class Machine:
             if 0xFFA0 <= addr <= 0xFFA7:
                 return self.mmu[addr - 0xFFA0] | 0xC0   # bits 6-7 undefined
             if self.sid_base is not None and self.sid_base <= addr < self.sid_base + 0x1D:
+                if self.io[0x7F] & 3 != self.sid_slot:
+                    self.sid_off_slot += 1
+                    return 0xFF
                 if addr - self.sid_base == 0x1B:
                     b = ((self.sid_lfsr >> 22) ^ (self.sid_lfsr >> 17)) & 1
                     self.sid_lfsr = ((self.sid_lfsr << 1) | b) & 0x7FFFFF
@@ -214,7 +219,10 @@ class Machine:
                     and not (self.io[0x03] & 0x08)
                 self.dac_log.append((self.now, value, audible))
             elif self.sid_base is not None and self.sid_base <= addr < self.sid_base + 0x19:
-                self.sid_log.append((self.now, addr - self.sid_base, value))
+                if self.io[0x7F] & 3 == self.sid_slot:
+                    self.sid_log.append((self.now, addr - self.sid_base, value))
+                elif addr != 0xFF40:               # ($FF40 off-slot: the floppy's DSKREG)
+                    self.sid_off_slot += 1
             elif addr == 0xFF76 and self.fm_present:
                 self.fm_reg, self.fm_reg_at = value, self.now
             elif addr == 0xFF77 and self.fm_present:
