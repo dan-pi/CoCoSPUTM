@@ -66,6 +66,7 @@ class PlayerSID:
         self.sounds = {k: bytearray(v) + bytes(64) for k, v in sounds.items()}
         self.chan_buffer = [bytearray(b) for b in CHAN_BUFFER]
         self.log = []                      # this tick's (register, value)
+        self.overrun = False               # read past a resource (undefined on a C64)
         self.resID_song = 0
         self.statusBits1A = self.statusBits1B = self.busyChannelBits = 0
         self.SIDReg23 = self.SIDReg23Stuff = self.SIDReg24 = 0
@@ -126,7 +127,12 @@ class PlayerSID:
         return self.sounds[key]
 
     def rd(self, ptr, i=0):
-        return self.mem(ptr[0])[ptr[1] + i]
+        m = self.mem(ptr[0])
+        p = ptr[1] + i
+        if not 0 <= p < len(m):
+            self.overrun = True
+            return 0
+        return m[p]
 
     def rd16(self, ptr, i=0):
         return u16(self.mem(ptr[0]), ptr[1] + i)

@@ -113,11 +113,30 @@ class C64Game:
         return f[off:off + n]
 
 
+BLOB_SOUNDS = 128
+BLOB_PAD = 32           # zeros after each sound: the driver reads a little past some
+
+
+def blob(game):
+    """Every sound for the CoCo's driver (src/platform/coco3/sid_player.c):
+    BLOB_SOUNDS big-endian offsets (0 = none), then each sound as the game
+    loads it, BLOB_PAD zeros after each."""
+    out = bytearray(2 * BLOB_SOUNDS)
+    for i in range(min(len(game.sounds), BLOB_SOUNDS)):
+        s = game.sound(i)
+        if not s:
+            continue
+        out[2 * i:2 * i + 2] = len(out).to_bytes(2, "big")
+        out += s + bytes(BLOB_PAD)
+    return bytes(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("disk1")
     ap.add_argument("disk2")
     ap.add_argument("--list", action="store_true", help="list the sound resources")
+    ap.add_argument("--blob", metavar="FILE", help="write the sound blob for the CoCo's driver")
     a = ap.parse_args()
     g = C64Game(a.disk1, a.disk2)
     total = 0
@@ -128,6 +147,9 @@ def main():
             if a.list:
                 print(f"sound {i:3d}: room {g.sounds[i][0]:2d} +{g.sounds[i][1]:5d}  {len(s):5d} bytes  "
                       + s[2:10].hex())
+    if a.blob:
+        with open(a.blob, "wb") as f:
+            f.write(blob(g))
     print(f"{g.game}: {sum(1 for i in range(len(g.sounds)) if g.sound(i))} sounds, {total} bytes")
 
 
