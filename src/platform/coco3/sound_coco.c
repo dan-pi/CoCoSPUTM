@@ -52,7 +52,19 @@ uint8_t sound_coco_ready;
  * the sound area's first SID_BLOCKS blocks; any sound the C64 data lacks
  * plays as before, from the rest of the area. */
 #define SID_BLOCKS 3
+#if XSID
 static uint8_t sid_on;
+#define SID_HAS(id) (sid_on && psid_has(id))
+#else
+#define sid_on 0
+#define SID_HAS(id) 0
+#define psid_start(id)
+#define psid_stop(id)
+#define psid_playing(id) 0
+#define psid_stop_music()
+#define psid_stop_all()
+#define psid_tick()
+#endif
 uint8_t sound_coco_wanted;               /* last id asked for (test scripts) */                /* read by the interrupt (engine_coco.c) */
 
 void diskio_motor_used(void);
@@ -203,7 +215,7 @@ void sound_play(uint8_t sound_id)
     return;
   }
   sound_coco_wanted = sound_id;
-  if (sid_on && psid_has(sound_id)) {
+  if (SID_HAS(sound_id)) {
     psid_start(sound_id);
     return;
   }
@@ -243,7 +255,7 @@ void sound_play_music(uint8_t sound_id)
 
 void sound_stop(uint8_t sound_id)
 {
-  if (sid_on && psid_has(sound_id)) {
+  if (SID_HAS(sound_id)) {
     psid_stop(sound_id);
     return;
   }
@@ -276,7 +288,7 @@ uint8_t sound_coco_asked;                /* last id a script asked about (tests)
 uint8_t sound_is_playing(uint8_t sound_id)
 {
   sound_coco_asked = sound_id;
-  if (sid_on && psid_has(sound_id)) {
+  if (SID_HAS(sound_id)) {
     return psid_playing(sound_id);
   }
   return (sound_id == effect_id && sound_state && !effect_looped) ||
