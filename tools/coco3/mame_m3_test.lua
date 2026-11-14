@@ -20,7 +20,7 @@ local a_wanted = tonumber(os.getenv("WANTED"), 16)
 local mem = manager.machine.devices[":maincpu"].spaces["program"]
 local ports = manager.machine.ioport.ports
 local enter = ports[":row6"].fields["ENTER"]
-local drive = manager.machine.images[":ext:fdc:wd17xx:0:525dd"]
+local drive = manager.machine.images[":ext:fdc:wd17xx:0:525dd"] or manager.machine.images[":ext:fdc:wd17xx:0:525qd"]  -- (80-track: 525qd)
 local n, ef, started, swapped, last_report = 0, 0, nil, 0, 0
 
 local function press() enter:set_value(1); ef = 4 end

@@ -53,7 +53,8 @@
 ;   extern uint8_t sound_music_on;   1 while a music stream runs
 ;   extern uint8_t sound_music_dev;  where music goes: 1 Speech/Sound
 ;                                    Cartridge, 2 SuperSprite FM+ (only
-;                                    when built with SUPERSPRITE_VM=1; set by
+;                                    when built with SUPERSPRITE_VM=1), 3 xSID
+;                                    (XSID=1: a SID at XSID_BASE); set by
 ;                                    sound.c before music_hw_start)
 ;   extern uint8_t sound_mux;        0 DAC to the speaker, 1 cartridge
 ;   extern uint8_t sound_voltab[];   32 x 64 volume table, filled by sound.c
@@ -80,6 +81,7 @@ SSC_SETTLE      EQU     2               ; ready this many interrupts before a by
 OPLL_REG        EQU     $FF76           ; SuperSprite FM+ YM2413
 OPLL_DATA       EQU     $FF77
 DEV_SSC         EQU     1
+DEV_SID         EQU     3               ; xSID (XSID=1): a SID at XSID_BASE
 DEV_FM          EQU     2
 GIME_INIT0      EQU     $FF90
 GIME_INIT1      EQU     $FF91
@@ -967,6 +969,11 @@ music_off
         LDA     _sound_music_on
         BEQ     mo_out
         CLR     _sound_music_on
+        IFNE    XSID
+        LDA     _sound_music_dev
+        CMPA    #DEV_SID
+        BEQ     mo_sid
+        ENDC
         IFNE    SUPERSPRITE_VM
         LDA     _sound_music_dev
         CMPA    #DEV_FM
@@ -990,6 +997,14 @@ mo_key  CLRB
         INCA
         CMPA    #$29
         BNE     mo_key
+        ENDC
+        IFNE    XSID
+        BRA     mo_mux
+mo_sid  LDX     #XSID_BASE              ; SID: gates off, volume 0
+        CLR     $04,X
+        CLR     $0B,X
+        CLR     $12,X
+        CLR     $18,X
         ENDC
 mo_mux
         LDA     _sound_state
@@ -1082,6 +1097,19 @@ mt_pair BSR     m_get
         BSR     m_get
         TFR     A,B
         PULS    A
+        IFNE    XSID
+        PSHS    A
+        LDA     _sound_music_dev
+        CMPA    #DEV_SID
+        PULS    A
+        BNE     mt_nsid
+        PSHS    X                       ; a SID takes writes at once
+        LDX     #XSID_BASE
+        STB     A,X
+        PULS    X
+        BRA     mt_next
+mt_nsid
+        ENDC
         IFNE    SUPERSPRITE_VM
         PSHS    A
         LDA     _sound_music_dev

@@ -290,14 +290,15 @@ class Stream:
 
 
 class Music:
-    """A music entry: priority and where its AY, FM and DAC versions are."""
+    """A music entry: priority and where its AY, FM, DAC and SID versions
+    are (13 bytes: priority, then a u24 bank address each, 0 for none)."""
     kind = KIND_MUSIC
 
-    def __init__(self, priority, ay, fm, dac=None):
-        self.code = bytearray(10)
+    def __init__(self, priority, ay, fm, dac=None, sid=None):
+        self.code = bytearray(13)
         self.code[0] = priority
-        self.fixups = ([(1, ay)] if ay else []) + ([(4, fm)] if fm else []) + ([(7, dac)] if dac else [])
-        self.parts = ([ay] if ay else []) + ([fm] if fm else []) + ([dac] if dac else [])
+        self.fixups = [(at, v) for at, v in ((1, ay), (4, fm), (7, dac), (10, sid)) if v]
+        self.parts = [v for v in (ay, fm, dac, sid) if v]
 
 
 def dac_music_script(resource, out_rate):
