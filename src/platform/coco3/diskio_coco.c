@@ -130,15 +130,25 @@ void diskio_motor_used(void)
  * expansion (1MB or 2MB: the MMU takes block numbers past $3F), every
  * block past the first 512K is cache too, up to 1.5MB more. */
 static const uint8_t seg_blk[] = {
+#if XSID
+  BLK_NEAR_DATA + 2, BLK_FREE_FIRST,      /* ($3D-$3E: the C64 sound driver) */
+#else
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2,
+#endif
   BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_VIEW_MASK, BLK_ROOM_BITMAP + 7, BLK_ROOM_MASK + 1,
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2, BLK_SOUND_AREA + 3,
   BLK_SOUND_AREA + 4, BLK_SOUND_AREA + 5
 };
+#if XSID
+static const uint8_t seg_first[] = { 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
+#define SEG_SOUND    6                     /* the first sound area segment */
+#define BASE_PAGES   (2 * 32 + 24 + 4 + 16 + 4 + 6 * 32)
+#else
 static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
-#define SEG_N        ((uint8_t)sizeof seg_blk)
 #define SEG_SOUND    8                     /* the first sound area segment */
 #define BASE_PAGES   (4 * 32 + 24 + 4 + 16 + 4 + 6 * 32)
+#endif
+#define SEG_N        ((uint8_t)sizeof seg_blk)
 #define CACHE_PAGES  c_total
 #define CACHE_SLOTS  64
 #define BLK_XRAM     0x40                  /* the first block past 512K */

@@ -38,6 +38,9 @@ typedef struct {
 #define GAMEDISK_SCRIPT(id)  ((uint16_t)GAMEDISK_MAX_ROOMS + gamedisk_costumes + (id))
 #define GAMEDISK_SOUND(id)   ((uint16_t)GAMEDISK_MAX_ROOMS + gamedisk_costumes + \
                               gamedisk_scripts + (id))
+/* The C64 versions' sounds, for an xSID (c64data.py blob): the entry after
+ * the sounds; disk 0 when the set was made without them. */
+#define GAMEDISK_C64_SOUNDS  GAMEDISK_SOUND(gamedisk_sounds)
 
 extern uint8_t gamedisk_game;          /* 'Z' or 'M' */
 extern uint8_t gamedisk_count;         /* disks in the set */

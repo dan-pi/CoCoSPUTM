@@ -25,6 +25,7 @@
 #include "sound.h"
 #include "memmap.h"
 #include "gamedisk.h"
+#include "sid_player.h"
 
 /* sound.h renamed the player's functions to snd_*; the names are the
  * game's again from here on. */
@@ -46,6 +47,12 @@ static uint8_t effect_id = SOUND_NONE;   /* engine ids playing */
 static uint8_t music_id = SOUND_NONE;
 static uint8_t effect_looped;            /* the effect playing loops forever */
 uint8_t sound_coco_ready;
+/* With an xSID (XSID=1, one found): the C64 versions' sounds play on it,
+ * through their own driver (sid_player.c), from the C64 sound blob, kept in
+ * the sound area's first SID_BLOCKS blocks; any sound the C64 data lacks
+ * plays as before, from the rest of the area. */
+#define SID_BLOCKS 3
+static uint8_t sid_on;
 uint8_t sound_coco_wanted;               /* last id asked for (test scripts) */                /* read by the interrupt (engine_coco.c) */
 
 void diskio_motor_used(void);
@@ -58,12 +65,29 @@ void sound_coco_init(void)
     l_id[i] = SOUND_NONE;
   }
   snd_init(BLK_SOUND_AREA);              /* finds the FM+, builds the tables */
+#if XSID
+  if (sound_music_device == MUSIC_SID && gamedisk_entries > GAMEDISK_C64_SOUNDS) {
+    gamedisk_entry_t e;
+    gamedisk_entry(GAMEDISK_C64_SOUNDS, &e);
+    if (e.disk && e.length <= (uint16_t)SID_BLOCKS * 0x2000u &&
+        gamedisk_load(GAMEDISK_C64_SOUNDS, BLK_SOUND_AREA, 0) == GAMEDISK_OK) {
+      psid_blob_block = BLK_SOUND_AREA;
+      psid_init();
+      sid_on = 1;
+      sound_music_device = sound_music_alt;   /* (the rest: as without) */
+    }
+    diskio_motor_used();
+  }
+#endif
   sound_coco_ready = 1;
 }
 
 /* From the 60 Hz interrupt: the player's work for this frame. */
 void sound_coco_tick(void)
 {
+  if (sid_on) {
+    psid_tick();
+  }
   sound_refill();
 }
 
@@ -76,11 +100,11 @@ static uint8_t protected(uint8_t i)
  * unless it is playing; 0xFF if there is none. */
 static uint8_t place(uint8_t n)
 {
-  uint8_t k, i, start;
+  uint8_t k, i, start, lo = sid_on ? SID_BLOCKS : 0;
   for (k = 0; k < BLK_SOUND_COUNT; ++k) {
     uint8_t ok = 1;
     start = (uint8_t)((l_next + k) % BLK_SOUND_COUNT);
-    if (start + n > BLK_SOUND_COUNT) {
+    if (start < lo || start + n > BLK_SOUND_COUNT) {
       continue;
     }
     for (i = 0; i < LOADED_MAX; ++i) {
@@ -151,6 +175,9 @@ static uint8_t provide(uint8_t id)
 uint8_t sound_coco_block_playing(uint8_t block)
 {
   uint8_t i, b = (uint8_t)(block - BLK_SOUND_AREA);
+  if (sid_on && b < SID_BLOCKS) {
+    return 1;                            /* the C64 sounds: always kept */
+  }
   for (i = 0; i < LOADED_MAX; ++i) {
     if (l_id[i] != SOUND_NONE && protected(i) && l_blk[i] <= b && l_blk[i] + l_n[i] > b) {
       return 1;
@@ -176,6 +203,10 @@ void sound_play(uint8_t sound_id)
     return;
   }
   sound_coco_wanted = sound_id;
+  if (sid_on && psid_has(sound_id)) {
+    psid_start(sound_id);
+    return;
+  }
   blk = provide(sound_id);
   if (!blk) {
     return;
@@ -212,6 +243,10 @@ void sound_play_music(uint8_t sound_id)
 
 void sound_stop(uint8_t sound_id)
 {
+  if (sid_on && psid_has(sound_id)) {
+    psid_stop(sound_id);
+    return;
+  }
   if (sound_id == effect_id && sound_state) {
     sound_hw_stop();
     effect_id = SOUND_NONE;
@@ -224,6 +259,9 @@ void sound_stop(uint8_t sound_id)
 
 void sound_stop_music(void)
 {
+  if (sid_on) {
+    psid_stop_music();
+  }
   if (sound_music_on) {
     music_hw_stop();
   }
@@ -238,12 +276,18 @@ uint8_t sound_coco_asked;                /* last id a script asked about (tests)
 uint8_t sound_is_playing(uint8_t sound_id)
 {
   sound_coco_asked = sound_id;
+  if (sid_on && psid_has(sound_id)) {
+    return psid_playing(sound_id);
+  }
   return (sound_id == effect_id && sound_state && !effect_looped) ||
          (sound_id == music_id && sound_music_on);
 }
 
 void sound_reset(void)
 {
+  if (sid_on) {
+    psid_stop_all();
+  }
   sound_hw_stop();
   music_hw_stop();
   effect_id = music_id = SOUND_NONE;

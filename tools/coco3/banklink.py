@@ -132,6 +132,13 @@ class Unit:
         return f"__s_{self.tag}{name}"
 
 
+
+def bank_block(bank):
+    """The first of a bank's two blocks: banks 0-4 from $18 on; bank 5 (the
+    xSID's C64 sound driver, sid_player.c) in $3D-$3E, two of the blocks
+    Disk BASIC leaves, which the resource cache gives up in XSID builds."""
+    return 0x3D if bank == 5 else 0x18 + 2 * bank
+
 def build(units, out, layout):
     os.makedirs(out, exist_ok=True)
     # where every exported function lives
@@ -236,7 +243,7 @@ def build(units, out, layout):
     for t, (bank, target) in sorted(thunks.items()):
         tl.append(f"        IMPORT  {target}")
     for t, (bank, target) in sorted(thunks.items()):
-        block = layout["first_block"] + 2 * bank
+        block = bank_block(bank)
         tl += [f"{t}\tJSR\tfarcall", f"\tFCB\t${block:02X}", f"\tFDB\t{target}"]
     tl.append("        ENDSECTION")
     with open(os.path.join(out, "thunks.asm"), "w") as f:
