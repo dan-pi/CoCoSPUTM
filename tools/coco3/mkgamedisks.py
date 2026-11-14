@@ -48,7 +48,9 @@ the drive and only rooms (and sounds, which are skipped) ask for a swap.
 Entries 0-99 are rooms (entry 0 is the index's object table: one state
 byte per global object); then costumes 0..; then scripts 0..; then, with
 --sounds, sounds 0.. (each a one-sound bank from gamesound.single_bank,
-stored after its room's other resources); then the
+stored after its room's other resources); then one entry for the C64
+version's sounds (c64data.py blob, with --c64: for an xSID; empty
+without); then the
 engine's images (tools/coco3/engineimg.py), which the loader (SPUTM.BIN)
 puts in their memory blocks. They come first on the boot disk.
 
@@ -79,7 +81,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gameconv  # noqa: E402
 import gamesound  # noqa: E402
-import mkdsk  # noqa: E402
+import mkdsk
+import c64data  # noqa: E402
 
 SECTOR = mkdsk.SECTOR_SIZE
 SECTORS = mkdsk.SECTORS
@@ -308,11 +311,14 @@ def entry_number(kind, rid, n_costumes, n_scripts=0):
 
 
 def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), share=True,
-          walk=True):
+          walk=True, c64=None):
     resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds)
     images = engine["images"] if engine else []
-    n_entries = ROOM_ENTRIES + n_costumes + n_scripts + n_sounds + len(images)
-    first_image = ROOM_ENTRIES + n_costumes + n_scripts + n_sounds
+    # the entry after the sounds: the C64 versions' sounds (c64data.py
+    # blob), for an xSID; empty (disk 0) without them
+    c64_entry = ROOM_ENTRIES + n_costumes + n_scripts + n_sounds
+    n_entries = c64_entry + 1 + len(images)
+    first_image = c64_entry + 1
     engine_res = []
     for i, img in enumerate(images):
         with open(img["file"], "rb") as f:
@@ -345,6 +351,8 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
                 shared.add(e)
                 used += -(-len(chunk) // SECTOR)
     data_start = used                 # where data disks' own resources begin
+    if c64:
+        engine_res = engine_res + [(c64_entry, c64)]
     for e, chunk in engine_res:
         placed[e] = (1, used, chunk)
         used += -(-len(chunk) // SECTOR)
@@ -503,6 +511,8 @@ def main():
                     help="with --sounds, store only the music: no sound effects (SOUND_EFFECTS=0)")
     ap.add_argument("--no-fm", action="store_true", help="music without SuperSprite FM+ versions")
     ap.add_argument("--no-ay", action="store_true", help="music without AY-3-8913 versions")
+    ap.add_argument("--c64", nargs=2, metavar=("DISK1", "DISK2"),
+                    help="the C64 version's two .d64 sides: its sounds for an xSID (on the boot disk)")
     args = ap.parse_args()
     mkdsk.TRACKS = args.tracks
     global NO_EFFECTS
@@ -525,8 +535,15 @@ def main():
     if args.first:
         with open(args.first) as f:
             first = [line.split() for line in f if line.strip() and not line.startswith("#")]
+    c64 = None
+    if args.c64:
+        g = c64data.C64Game(*args.c64)
+        if (g.game == "mm") != (game == "mm"):
+            raise SystemExit(f"--c64: those disks are {g.game}, not {game}")
+        c64 = c64data.blob(g)
+        print(f"C64 sounds for an xSID: {len(c64):,} bytes")
     disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds, first,
-                                     args.share, not args.file_order)
+                                     args.share, not args.file_order, c64)
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):

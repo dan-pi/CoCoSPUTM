@@ -36,6 +36,9 @@ SUPERSPRITE_VM ?= 1
 XSID ?= 0
 XSID_BASE ?= 0xFF40
 XSID_SLOT ?= 0
+# The C64 version's two .d64 sides (C64DISKS="DISK1.d64 DISK2.d64"): with
+# XSID=1, its sounds go on the boot disk for the xSID.
+C64DISKS ?=
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
@@ -62,7 +65,7 @@ CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
-.PHONY: all clean m0 m2 m3 m3disks m4 m4disks m5 m5disks m9 test
+.PHONY: all clean m0 m2 m3 m3disks m4 m4disks m5 m5disks m9 sidtest test
 
 all: m0 m2 m3 m4
 
@@ -229,11 +232,13 @@ E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui
 E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
 E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/engine_bank.c $(PLAT)/video_coco.c
 E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/util_coco.c
+# bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1)
+E_BANK5 = $(PLAT)/sid_player.c
 E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
           $(PLAT)/sound_firq.asm
-E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_FIXC)
+E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK5) $(E_FIXC)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 
 m5: $(M5E)/engine.bin
@@ -264,10 +269,11 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/
 	    --bank 0 $(call s_of,$(E_BANK0)) --bank 1 $(call s_of,$(E_BANK1)) \
 	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(PLAT)/cursor_asm.asm \
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm \
+	    $(if $(filter 1,$(XSID)),--bank 5 $(call s_of,$(E_BANK5))) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s \
-	    --bank-bss $(M5E)/s/gfx_coco.s
+	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/sid_player.s
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
 	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \
@@ -307,7 +313,17 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
 	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
-	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay)
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) \
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS))
+
+# ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
+SIDT = $(BUILD)/sidtest
+sidtest: $(SIDT)/SIDTEST.BIN
+
+$(SIDT)/SIDTEST.BIN: $(PLAT)/sidtest/sidtest_main.c $(PLAT)/sid_player.c $(PLAT)/sid_player.h
+	@mkdir -p $(SIDT)
+	$(CMOC) $(subst -DXSID=$(XSID),-DXSID=1,$(CFLAGS)) -i --intdir=$(SIDT) --org=4000 --limit=7800 \
+	    -o $@ $(PLAT)/sidtest/sidtest_main.c $(PLAT)/sid_player.c
 
 # ---- Milestone M9: sound effects ------------------------------------------
 # The demo disks need the sound banks, made from your own game disks:
@@ -337,7 +353,8 @@ $(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes
 	@mkdir -p $(M9G)
 	rm -f $(M9G)/SOUNDS?.DAT
 	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES) \
-	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay)
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) \
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS))
 	touch $@
 
 $(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TOOLS)/mkdsk.py

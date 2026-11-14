@@ -111,7 +111,7 @@ def build(bin_path, map_path):
               ("data", DATA_BLOCK, bytes(data))]
     for b in order:
         used = max(bank_len[b], 1)
-        images.append((f"bank{b}", FIRST_BANK_BLOCK + 2 * b, bytes(banks[b][:used])))
+        images.append((f"bank{b}", 0x3D if b == 5 else FIRST_BANK_BLOCK + 2 * b, bytes(banks[b][:used])))
     return images, entry
 
 
