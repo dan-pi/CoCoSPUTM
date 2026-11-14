@@ -250,16 +250,65 @@ def make_music_bank():
     ay = gs.Stream(bytes([5, 1]) + struct.pack(">H", 4) + body)
     fm_body = bytes([3, 0x30, 0x40, 0x10, 0x20, 0x20, 0x18]) + bytes([0x84]) + bytes([1, 0x20, 0x08]) + bytes([0xFF])
     fm = gs.Stream(bytes([5, 1]) + struct.pack(">H", 4) + fm_body)
-    music = gs.Music(5, ay, fm)
+    sid_body = bytes([3, 0x00, 0x25, 0x01, 0x1C, 0x04, 0x11]) + bytes([0x83]) + bytes([1, 0x04, 0x10]) + bytes([0xFF])
+    sid = gs.Stream(bytes([5, 1]) + struct.pack(">H", 4) + sid_body)
+    music = gs.Music(5, ay, fm, None, sid)
     entries[0] = (sa, 0)
     entries[1] = (music, 1)
-    bank = gs.assemble(entries, [sa, music, ay, fm], [rec], RATE)
+    bank = gs.assemble(entries, [sa, music, ay, fm, sid], [rec], RATE)
     # the bytes the cartridge should get over one pass of the loop, and when
     pass_bytes = bytes([7, 0xFE, 8, 15, 0, 0xAC])
     return bank, pass_bytes
 
 
 FM_PASS = [(0x30, 0x40), (0x10, 0x20), (0x20, 0x18), (0x20, 0x08)]
+SID_PASS = [(0x00, 0x25), (0x01, 0x1C), (0x04, 0x11), (0x04, 0x10)]
+
+
+def sid_player_checks():
+    """Built with XSID=1 (and XSID_BASE): a SID there is found and gets the
+    SID stream; with none, the other device plays."""
+    base_addr = int(os.environ.get("XSID_BASE", "0xFF40"), 16)
+    sym = symbols(os.path.join(BUILD, "SPUTM.map"))
+    bank, _ = make_music_bank()
+    for fitted in (True, False):
+        m = coco3sim.Machine()
+        m.fm_present = True
+        if fitted:
+            m.sid_base = base_addr
+        m.analog["rx"] = m.analog["ry"] = 32.5
+        base = BANK_BLOCK * 0x2000
+        m.ram[base:base + len(bank)] = bank
+        sim = coco3sim.Sim(m)
+        sim.boot_like_disk_basic()
+        with open(os.path.join(BUILD, "SPUTM.BIN"), "rb") as f:
+            _segs, exec_addr = sim.loadm(f.read())
+        sim.start(exec_addr)
+        sim.run_frames(300)
+        dev = m.read_byte(sym["_sound_music_device"])
+        if not fitted:
+            check(dev == 2, "no SID fitted: the SuperSprite FM+ is used")
+            continue
+        check(dev == 3, "xSID found")
+        init = {(r, v) for _t, r, v in m.sid_log}
+        check(all((r, 0) in init for r in range(25)), "SID silenced at start-up")
+        m.sid_log = []
+        m.fm_log = []
+        m.keys_down = {(0, 2)}                  # 'b': music
+        sim.run_frames(2)
+        m.keys_down = set()
+        sim.run_frames(40)
+        got = [(r, v) for _t, r, v in m.sid_log]
+        passes = len(got) // len(SID_PASS)
+        check(passes >= 6 and got[:passes * len(SID_PASS)] == SID_PASS * passes,
+              f"the SID gets the SID stream, looping ({passes} passes)")
+        check(not m.fm_log, "nothing to the YM2413 while the SID plays")
+        m.keys_down = {(6, 2)}                  # BREAK
+        sim.run_frames(2)
+        m.keys_down = set()
+        sim.run_frames(4)
+        tail = {(r, v) for _t, r, v in m.sid_log[-4:]}
+        check(tail == {(0x04, 0), (0x0B, 0), (0x12, 0), (0x18, 0)}, "stopping: gates off, volume 0")
 
 
 def music_player_checks():
@@ -380,6 +429,8 @@ def main():
     music_player_checks()
     fm_converter_checks()
     fm_player_checks()
+    if os.environ.get("XSID", "0") == "1":
+        sid_player_checks()
     print(f"{failures} failure(s)")
     return 1 if failures else 0
 

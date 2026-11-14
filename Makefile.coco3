@@ -30,6 +30,10 @@ BUILD  ?= build/coco3
 # engine and the disk images must agree: rebuild both (clean first).
 DISK_TRACKS ?= 80
 SUPERSPRITE_VM ?= 1
+# xSID (a SID cartridge): XSID=1 builds its music player in, with the SID's
+# registers at XSID_BASE. Off until its address is confirmed.
+XSID ?= 0
+XSID_BASE ?= 0xFF40
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
@@ -46,13 +50,13 @@ SHARE ?= 1
 CHARGEN ?=
 FONT_ASM = $(if $(CHARGEN),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
 SSC_MUSIC ?= 0
-LWASM_DEFS = --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
+LWASM_DEFS = --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
 # switch it to native mode and the assembly uses its instructions; on a
 # 6809 they run as 6809 code. One build serves both.
 
-CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS)
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS)
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
@@ -148,7 +152,7 @@ M3_OBJS = $(M3)/m3_main.o $(M3)/platform.o $(M3)/input.o $(M3)/input_asm.o \
 m3: $(M3)/SPUTM.BIN
 
 $(M3)/SPUTM.BIN: $(M3_OBJS)
-	$(CMOC) --coco -i --intdir=$(M3) --org=4000 --limit=7800 -o $@ $^
+	$(CMOC) --coco -i --intdir=$(M3) --org=4000 --limit=7A00 -o $@ $^
 
 m3disks: $(M3)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
@@ -179,7 +183,7 @@ M4_OBJS = $(M4)/m4_main.o $(M4)/platform.o $(M4)/input.o $(M4)/input_asm.o \
 m4: $(M4)/SPUTM.BIN
 
 $(M4)/SPUTM.BIN: $(M4_OBJS)
-	$(CMOC) --coco -i --intdir=$(M4) --org=4000 --limit=7800 -o $@ $^
+	$(CMOC) --coco -i --intdir=$(M4) --org=4000 --limit=7A00 -o $@ $^
 
 m4disks: $(M4)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
@@ -215,7 +219,7 @@ else
 LOGIC   = src
 GAMEDEF = -DGAME_ZAK
 endif
-ECFLAGS = --coco -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
@@ -322,9 +326,9 @@ M9_DISK_BYTES = 140000
 
 m9: $(M9G)/disks.stamp
 
-# up to $7800: the sound tables are large; Disk BASIC's stack sits near $7F00
+# up to $7A00: the sound tables are large; Disk BASIC's stack sits near $7F00
 $(M9)/SPUTM.BIN: $(M9_OBJS)
-	$(CMOC) --coco -i --intdir=$(M9) --org=4000 --limit=7800 -o $@ $^
+	$(CMOC) --coco -i --intdir=$(M9) --org=4000 --limit=7A00 -o $@ $^
 
 $(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract --keep-sounds"; exit 1; }
@@ -366,7 +370,7 @@ test: m0 m2 m4 $(M9)/SPUTM.BIN
 	$(PYTHON) tests/coco3/test_gameconv.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m2.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_map.py
-	SPUTM_BUILD=$(BUILD) SUPERSPRITE_VM=$(SUPERSPRITE_VM) SSC_MUSIC=$(SSC_MUSIC) $(PYTHON) tests/coco3/test_sound.py
+	SPUTM_BUILD=$(BUILD) XSID=$(XSID) XSID_BASE=$(XSID_BASE) SUPERSPRITE_VM=$(SUPERSPRITE_VM) SSC_MUSIC=$(SSC_MUSIC) $(PYTHON) tests/coco3/test_sound.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_room.py
 
 # ---- Pattern rules ---------------------------------------------------------

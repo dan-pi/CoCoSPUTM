@@ -135,6 +135,11 @@ class Machine:
         self.fm_reg_at = 0
         self.ssg_regs = [0] * 16
         self.ssg_addr = 0
+        # xSID: a SID's 29 registers from sid_base when sid_base is set;
+        # voice 3's oscillator ($1B) reads as noise
+        self.sid_base = None
+        self.sid_log = []                  # (cycle, register, value)
+        self.sid_lfsr = 0x7FFFF8
         self.now = 0                       # CPU cycle count, kept by Sim
 
     # address translation
@@ -162,6 +167,12 @@ class Machine:
                 return 0xFF                        # write-only on a real GIME
             if 0xFFA0 <= addr <= 0xFFA7:
                 return self.mmu[addr - 0xFFA0] | 0xC0   # bits 6-7 undefined
+            if self.sid_base is not None and self.sid_base <= addr < self.sid_base + 0x1D:
+                if addr - self.sid_base == 0x1B:
+                    b = ((self.sid_lfsr >> 22) ^ (self.sid_lfsr >> 17)) & 1
+                    self.sid_lfsr = ((self.sid_lfsr << 1) | b) & 0x7FFFFF
+                    return self.sid_lfsr & 0xFF
+                return 0                           # write-only registers read 0
             if addr == 0xFF00:
                 return self.read_pia0_a()
             if addr in (0xFF20, 0xFF22):
@@ -202,6 +213,8 @@ class Machine:
                 audible = bool(self.io[0x23] & 0x08) and not (self.io[0x01] & 0x08) \
                     and not (self.io[0x03] & 0x08)
                 self.dac_log.append((self.now, value, audible))
+            elif self.sid_base is not None and self.sid_base <= addr < self.sid_base + 0x19:
+                self.sid_log.append((self.now, addr - self.sid_base, value))
             elif addr == 0xFF76 and self.fm_present:
                 self.fm_reg, self.fm_reg_at = value, self.now
             elif addr == 0xFF77 and self.fm_present:
