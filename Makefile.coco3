@@ -30,10 +30,12 @@ BUILD  ?= build/coco3
 # engine and the disk images must agree: rebuild both (clean first).
 DISK_TRACKS ?= 80
 SUPERSPRITE_VM ?= 1
-# xSID (a SID cartridge): XSID=1 builds its music player in, with the SID's
-# registers at XSID_BASE. Off until its address is confirmed.
+# xSID (a SID cartridge in a Multi-Pak): XSID=1 builds its music player
+# in. The SID answers at XSID_BASE ($FF40-$FF58) while the Multi-Pak's
+# $FF7F selects XSID_SLOT (0 = slot 1, as on the xSID demo disk).
 XSID ?= 0
 XSID_BASE ?= 0xFF40
+XSID_SLOT ?= 0
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
@@ -50,13 +52,13 @@ SHARE ?= 1
 CHARGEN ?=
 FONT_ASM = $(if $(CHARGEN),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
 SSC_MUSIC ?= 0
-LWASM_DEFS = --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
+LWASM_DEFS = --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
 # switch it to native mode and the assembly uses its instructions; on a
 # 6809 they run as 6809 code. One build serves both.
 
-CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS)
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS)
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
@@ -219,7 +221,7 @@ else
 LOGIC   = src
 GAMEDEF = -DGAME_ZAK
 endif
-ECFLAGS = --coco -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \

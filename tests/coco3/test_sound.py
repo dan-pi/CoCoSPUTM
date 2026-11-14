@@ -274,6 +274,7 @@ def sid_player_checks():
     for fitted in (True, False):
         m = coco3sim.Machine()
         m.fm_present = True
+        m.io[0x7F] = 0x33                      # Multi-Pak: the floppy's slot 4
         if fitted:
             m.sid_base = base_addr
         m.analog["rx"] = m.analog["ry"] = 32.5
@@ -309,6 +310,8 @@ def sid_player_checks():
         sim.run_frames(4)
         tail = {(r, v) for _t, r, v in m.sid_log[-4:]}
         check(tail == {(0x04, 0), (0x0B, 0), (0x12, 0), (0x18, 0)}, "stopping: gates off, volume 0")
+        check(m.sid_off_slot == 0, "the SID only touched with its Multi-Pak slot picked")
+        check(m.io[0x7F] == 0x33, "the Multi-Pak's slot put back")
 
 
 def music_player_checks():
