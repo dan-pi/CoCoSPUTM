@@ -196,15 +196,32 @@ static void fm_init(void)
 #endif /* SUPERSPRITE_VM */
 
 #if XSID
-/* xSID: a SID's registers at XSID_BASE. Voice 3 playing noise makes its
- * oscillator register ($1B) change from read to read; nothing else answers
- * like that. */
+/* xSID: a SID in a Multi-Pak slot, its registers at $FF40-$FF58 while the
+ * Multi-Pak's $FF7F picks that slot (bits 0-1 = XSID_SLOT: 0 is slot 1, as
+ * the xSID's demo disk has it). Everything else at $FF40-$FF5F, the floppy
+ * controller above all, is in its own slot meanwhile. Voice 3 playing
+ * noise makes its oscillator register ($1B) change from read to read;
+ * nothing else answers like that. */
 #define SID ((volatile uint8_t *)XSID_BASE)
+#define MPAK_SEL (*(volatile uint8_t *)0xFF7F)
 uint8_t sound_music_alt;
+static uint8_t mpak_saved;
+
+static void sid_slot(void)
+{
+  mpak_saved = MPAK_SEL;
+  MPAK_SEL = (uint8_t)((mpak_saved & 0xFC) | XSID_SLOT);
+}
+
+static void sid_unslot(void)
+{
+  MPAK_SEL = mpak_saved;
+}
 
 static uint8_t sid_detect(void)
 {
   uint8_t a, b, i, changes = 0;
+  sid_slot();
   SID[0x0E] = 0xFF;                     /* voice 3: highest frequency, noise */
   SID[0x0F] = 0xFF;
   SID[0x12] = 0x80;
@@ -219,15 +236,18 @@ static uint8_t sid_detect(void)
     a = b;
   }
   SID[0x12] = 0;
+  sid_unslot();
   return changes >= 4;
 }
 
 static void sid_init(void)
 {
   uint8_t r;
+  sid_slot();
   for (r = 0; r < 25; ++r) {
     SID[r] = 0;
   }
+  sid_unslot();
 }
 #endif
 

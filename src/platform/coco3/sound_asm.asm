@@ -82,6 +82,8 @@ OPLL_REG        EQU     $FF76           ; SuperSprite FM+ YM2413
 OPLL_DATA       EQU     $FF77
 DEV_SSC         EQU     1
 DEV_SID         EQU     3               ; xSID (XSID=1): a SID at XSID_BASE
+MPAK_SEL        EQU     $FF7F           ; Multi-Pak: bits 0-1 pick the slot
+                                        ; that answers at $FF40-$FF5F
 DEV_FM          EQU     2
 GIME_INIT0      EQU     $FF90
 GIME_INIT1      EQU     $FF91
@@ -1001,10 +1003,30 @@ mo_key  CLRB
         IFNE    XSID
         BRA     mo_mux
 mo_sid  LDX     #XSID_BASE              ; SID: gates off, volume 0
+        LBSR    sid_slot
         CLR     $04,X
         CLR     $0B,X
         CLR     $12,X
         CLR     $18,X
+        LBSR    sid_unslot
+        BRA     mo_mux
+; sid_slot: point the Multi-Pak's $FF40-$FF5F at the xSID's slot, keeping
+; the other bits (what's selected is put back by sid_unslot: the floppy
+; controller's slot, normally). Keeps A and B.
+sid_slot
+        PSHS    A
+        LDA     MPAK_SEL
+        STA     sid_saved
+        ANDA    #$FC
+        ORA     #XSID_SLOT
+        STA     MPAK_SEL
+        PULS    A,PC
+sid_unslot
+        PSHS    A
+        LDA     sid_saved
+        STA     MPAK_SEL
+        PULS    A,PC
+sid_saved       RMB     1
         ENDC
 mo_mux
         LDA     _sound_state
@@ -1103,9 +1125,11 @@ mt_pair BSR     m_get
         CMPA    #DEV_SID
         PULS    A
         BNE     mt_nsid
-        PSHS    X                       ; a SID takes writes at once
-        LDX     #XSID_BASE
+        PSHS    X                       ; a SID takes writes at once, in
+        LDX     #XSID_BASE              ;  its Multi-Pak slot (XSID_SLOT)
+        LBSR    sid_slot
         STB     A,X
+        LBSR    sid_unslot
         PULS    X
         BRA     mt_next
 mt_nsid
