@@ -92,6 +92,37 @@ def load_adlib_v3(gamedir):
     return out
 
 
+def load_adlib_v4(lec):
+    """{sound number: AdLib block} for a v4 game (.LEC: Monkey Island, the
+    Passport to Adventure sampler): each SO block's AD chunk (size u32 +
+    'AD'), numbered as pcjrsound.load_sounds_v4 numbers the sounds. The
+    chunk is the v3 block with 2 more header bytes, so it is returned from
+    its third byte on (the v3 offsets then hold)."""
+    with open(lec, "rb") as f:
+        d = bytes(b ^ 0x69 for b in f.read())
+    out, n = {}, [0]
+
+    def walk(p, end):
+        while p + 6 <= end:
+            size, tag = struct.unpack_from("<I2s", d, p)
+            if size < 6 or p + size > end:
+                return
+            if tag == b"SO":
+                n[0] += 1
+            if tag == b"AD" and n[0]:
+                out.setdefault(n[0], d[p + 2:p + size])
+            if tag in (b"LE", b"LF", b"SO"):
+                walk(p + 6 + (2 if tag == b"LF" else 0), p + size)
+            p += size
+    walk(0, len(d))
+    return out
+
+
+def load_adlib(path):
+    """A v3 game directory or a v4 .LEC file."""
+    return load_adlib_v4(path) if path.upper().endswith(".LEC") else load_adlib_v3(path)
+
+
 class Patch:
     """One OPL2 instrument from the resource (registers as the chip has them)."""
 
@@ -244,8 +275,10 @@ def note_table():
 NOTES = note_table()
 
 
-def convert(a):
-    """A music block in the CoCo's form, or None."""
+def convert(a, loom=True):
+    """A music block in the CoCo's form, or None. loom: Loom's tempo
+    (125000/ticks us a tick); else the v4 games' (ScummVM: 500000 * 256 /
+    ticks us a quarter at ppqn 480, 266667/ticks us a tick)."""
     m = parse_music(a)
     if not m:
         return None
@@ -255,7 +288,7 @@ def convert(a):
     for ch, k, _dist, _p in rows:
         if 0 <= ch < 16:
             chan[ch] = k << 4
-    step = min(0xFFFF, round(ticks * 256 * 2 / 15))
+    step = min(0xFFFF, round(ticks * 256 * (2 / 15 if loom else 1 / 16)))
     return (struct.pack(">HB", step, 1 if loops else 0) + (user or bytes(8)) +
             bytes(chan) + track)
 
@@ -397,16 +430,18 @@ def make_disk(gamedir, title, out):
     SuperSprite FM+. For the player's own use: it holds the game's data."""
     import subprocess
     import tempfile
-    tracks = []
-    for sid, a in sorted(load_adlib_v3(gamedir).items()):
-        res = convert(a)
-        if not res or len(res) > TRACK_MAX:
+    tracks, seen = [], set()
+    loom = not gamedir.upper().endswith(".LEC")
+    for sid, a in sorted(load_adlib(gamedir).items()):
+        res = convert(a, loom)
+        if not res or len(res) > TRACK_MAX or res in seen:
             continue
         p, n = Player(res), 0
         while not p.done and n < 60 * 600:
             p.frame()
             n += 1
         if n >= 60:
+            seen.add(res)
             tracks.append((sid, n / 60, res))
     if not tracks:
         raise SystemExit("no AdLib tracks found")
@@ -447,7 +482,7 @@ def main():
         return
     if len(sys.argv) != 2:
         raise SystemExit(__doc__.split("\n\n")[-2])
-    for sid, a in sorted(load_adlib_v3(sys.argv[1]).items()):
+    for sid, a in sorted(load_adlib(sys.argv[1]).items()):
         m = parse_music(a)
         if not m:
             continue
