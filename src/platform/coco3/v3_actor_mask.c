@@ -1,13 +1,14 @@
 #include "v3_actor_mask.h"
 #include "map.h"
+#include "v3_fullheight_map.h"
 #ifndef V3_MASK_READ
 #define V3_MASK_READ(at) (((const uint8_t *)0x8000)[at])
 #endif
 #ifndef V3_CANVAS_CLEAR
 #define V3_CANVAS_CLEAR(at) (((uint8_t *)0xa000)[at]=0)
 #endif
-#define V3_VISIBLE_MASK 0x2c
-#define V3_CANVAS_BLOCK 0x2d
+#define V3_VISIBLE_MASK V3_FH_VIEW_MASK
+#define V3_CANVAS_BLOCK V3_FH_ACTOR_FIRST
 
 uint8_t v3_actor_mask(uint16_t canvas_offset, uint8_t width, uint8_t height,
                       int16_t sx, int16_t sy)

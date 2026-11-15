@@ -1,5 +1,6 @@
 #include "v3_object_mask.h"
 #include "map.h"
+#include "v3_fullheight_map.h"
 #include "v3_lfl_room.h"
 #ifndef V3_OBJECT_MASK_GET
 #define V3_OBJECT_MASK_GET(at) (((const uint8_t *)0x8000)[at])
@@ -7,7 +8,7 @@
 #ifndef V3_OBJECT_MASK_PUT
 #define V3_OBJECT_MASK_PUT(at,value) (((uint8_t *)0x8000)[at]=(value))
 #endif
-#define V3_VIEW_MASK_BLOCK 0x2c
+#define V3_VIEW_MASK_BLOCK V3_FH_VIEW_MASK
 uint8_t v3_object_mask_apply(int16_t strip, int16_t y, uint8_t height,
                              const uint8_t *mask, uint8_t combine_or)
 {
