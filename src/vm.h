@@ -208,19 +208,11 @@ enum {
   VERB_STATE_DELETED = 0x80
 };
 
-#ifdef GAME_MM
-enum {
-  RESET_RESTART     = 0x01,
-  RESET_LOADED_GAME = 0x02
-};
-
-#else
 enum {
   VM_FLAGS_RESET_RESTART     = 0x01,
   VM_FLAGS_RESET_LOADED_GAME = 0x02,
   VM_FLAGS_DEBUG_SCRIPTS     = 0x04
 };
-#endif /* GAME_MM */
 
 struct verb {
   uint8_t  id[MAX_VERBS];
@@ -300,7 +292,7 @@ struct vm
 };
 
 extern struct vm        vm_state;
-extern uint8_t          reset_game;
+extern uint8_t          vm_flags;
 extern uint8_t          proc_slot_table_exec;
 extern char             message_buffer[256];
 extern volatile uint8_t script_watchdog;
