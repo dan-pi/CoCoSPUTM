@@ -560,6 +560,24 @@ extern uint8_t t_s0[TOUCH_MAX], t_s1[TOUCH_MAX], t_r0[TOUCH_MAX], t_r1[TOUCH_MAX
 
 static void touch(uint8_t s0, uint8_t s1, uint8_t r0, uint8_t r1)
 {
+  uint8_t i;
+  if (t_over) return;                  /* every object already needs decoding */
+  /* Keep exact coverage; arbitrary bounding boxes would decode objects
+   * in unchanged gaps. No consumption cursor is needed within a redraw. */
+  for (i = 0; i < t_n; ++i) {
+    if (t_s0[i] == s0 && t_s1[i] == s1 &&
+        r0 <= t_r1[i] && r1 >= t_r0[i]) {
+      if (r0 < t_r0[i]) t_r0[i] = r0;
+      if (r1 > t_r1[i]) t_r1[i] = r1;
+      return;
+    }
+    if (t_r0[i] == r0 && t_r1[i] == r1 &&
+        s0 <= t_s1[i] && s1 >= t_s0[i]) {
+      if (s0 < t_s0[i]) t_s0[i] = s0;
+      if (s1 > t_s1[i]) t_s1[i] = s1;
+      return;
+    }
+  }
   if (t_n == TOUCH_MAX) {
     t_over = 1;
     return;
