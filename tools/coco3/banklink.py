@@ -80,9 +80,11 @@ DEFAULT_LAYOUT = {
 
 
 class Unit:
-    def __init__(self, path, bank, local_ptr=False, low=False, low_bss=False, bank_bss=False):
+    def __init__(self, path, bank, local_ptr=False, low=False, low_bss=False, bank_bss=False, low_code=False, bank_rodata=False):
         self.path = path
         self.bank = bank            # None for fixed
+        self.low_code = low_code
+        self.bank_rodata = bank_rodata
         self.local_ptr = local_ptr
         self.low = low              # fixed code and constants go to slot 0
         self.low_bss = low_bss      # uninitialised data goes to slot 0
@@ -136,8 +138,9 @@ class Unit:
 def bank_block(bank):
     """The first of a bank's two blocks: banks 0-4 from $18 on; bank 5 (the
     xSID's C64 sound driver, sid_glue.asm + the generated sid_drv.asm) in $3D-$3E, two of the blocks
-    Disk BASIC leaves, which the resource cache gives up in XSID builds."""
-    return 0x3D if bank == 5 else 0x18 + 2 * bank
+    Disk BASIC leaves, which the resource cache gives up in XSID builds.
+    V3 bank 6 uses $3C-$3D, also reserved from the cache."""
+    return 0x3D if bank == 5 else 0x3C if bank == 6 else 0x18 + 2 * bank
 
 def build(units, out, layout):
     os.makedirs(out, exist_ok=True)
@@ -165,6 +168,10 @@ def build(units, out, layout):
                     line = line.replace(m.group(1), f"code_b{u.bank}", 1)
                 elif u.low and section in ("code", "rodata"):
                     line = line.replace(m.group(1), "code_lo", 1)
+                elif u.low_code and section == "code":
+                    line = line.replace(m.group(1), "code_lo", 1)
+                elif u.bank_rodata and u.bank is not None and section == "rodata":
+                    line = line.replace(m.group(1), f"code_b{u.bank}", 1)
                 if u.low_bss and section == "bss":
                     line = line.replace(m.group(1), "bss_lo", 1)
                 elif u.bank_bss and u.bank is not None and section == "bss":
@@ -282,17 +289,21 @@ def main():
     ap.add_argument("--low", nargs="*", default=[], help="fixed files whose code goes to slot 0")
     ap.add_argument("--low-bss", nargs="*", default=[], help="files whose bss goes to slot 0")
     ap.add_argument("--bank-bss", nargs="*", default=[], help="banked files whose bss stays in their bank")
+    ap.add_argument("--low-code", nargs="*", default=[], help="fixed files whose code, but not constants, goes to slot 0")
+    ap.add_argument("--bank-rodata", nargs="*", default=[], help="bank-private constants; never return/pass their pointers across banks")
     a = ap.parse_args()
     local = {os.path.basename(p) for p in a.local_ptr}
     low = {os.path.basename(p) for p in a.low}
     low_bss = {os.path.basename(p) for p in a.low_bss}
     bank_bss = {os.path.basename(p) for p in a.bank_bss}
-    units = [Unit(p, None, low=os.path.basename(p) in low, low_bss=os.path.basename(p) in low_bss)
+    low_code = {os.path.basename(p) for p in a.low_code}
+    bank_rodata = {os.path.basename(p) for p in a.bank_rodata}
+    units = [Unit(p, None, low=os.path.basename(p) in low, low_bss=os.path.basename(p) in low_bss, low_code=os.path.basename(p) in low_code)
              for p in a.fixed]
     for spec in a.bank:
         n = int(spec[0])
         units += [Unit(p, n, os.path.basename(p) in local, low_bss=os.path.basename(p) in low_bss,
-                       bank_bss=os.path.basename(p) in bank_bss)
+                       bank_bss=os.path.basename(p) in bank_bss, bank_rodata=os.path.basename(p) in bank_rodata)
                   for p in spec[1:]]
     thunks = build(units, a.out, DEFAULT_LAYOUT)
     print(f"{len(units)} files, {len(thunks)} thunks")

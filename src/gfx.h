@@ -23,6 +23,10 @@
 
 #include "costume.h"
 #include <stdint.h>
+#ifdef SCUMM_V3
+void gfx_draw_actor_cel_scaled(uint8_t x, uint8_t y, struct costume_cel *cel,
+    uint8_t mirror, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py);
+#endif
 
 #ifdef GAME_MM
 /* Style IDs are bytes at the platform boundary; enum constants name them. */
@@ -142,4 +146,6 @@ void gfx_update_cursor(uint8_t snail_override);
 
 void gfx_helpscreen(void);
 #endif
+
+
 

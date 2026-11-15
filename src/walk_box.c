@@ -32,6 +32,9 @@
 #pragma clang section data="data_main" rodata="cdata_main" bss="zdata"
 #endif
 
+#ifdef SCUMM_V3
+#include "walk_box_v3.inc"
+#else
 uint8_t          num_walk_boxes;
 struct walk_box *walk_boxes;
 uint8_t         *walk_box_matrix;
@@ -419,3 +422,6 @@ static uint16_t dist(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2)
 
 /** @} */ // walkbox_private
 
+
+
+#endif

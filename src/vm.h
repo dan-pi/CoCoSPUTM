@@ -173,6 +173,10 @@ enum {
 };
 
 struct verb {
+#ifdef SCUMM_V3
+  uint8_t color[MAX_VERBS], hicolor[MAX_VERBS], dimcolor[MAX_VERBS];
+  uint8_t key[MAX_VERBS], center[MAX_VERBS], bkcolor[MAX_VERBS];
+#endif
   uint8_t  id[MAX_VERBS];
   uint8_t  state[MAX_VERBS];
   uint8_t  x[MAX_VERBS];
@@ -331,6 +335,7 @@ uint8_t vm_is_script_running(uint8_t script_id);
 void vm_update_bg(void);
 void vm_update_flashlight(void);
 void vm_update_actors(void);
+void vm_update_verbs(void);
 void vm_update_sentence(void);
 void vm_update_inventory(void);
 struct object_code *vm_get_object_hdr(uint16_t global_object_id);
@@ -398,4 +403,6 @@ static inline void vm_write_var(uint8_t var, uint16_t value)
   vm_state.variables_lo[var] = LSB(value);
   vm_state.variables_hi[var] = MSB(value);
 }
+
+
 
