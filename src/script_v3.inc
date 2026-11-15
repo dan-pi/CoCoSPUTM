@@ -111,12 +111,41 @@ static void walk_to_v3(void)
 /* Old-bundle drawObject uses word operands, but its coordinates are
  * eight-pixel units (unlike putActor's pixels). $00FF keeps both axes.
  * Consume all three operands even when the object is not in this room. */
+extern uint8_t num_objects;       /* (vm.c) */
+
 static void draw_object_v3(void)
 {
   uint16_t obj = resolve_next_param16();
   uint16_t x = resolve_next_param16();
   uint16_t y = resolve_next_param16();
-  uint8_t local_id = vm_get_local_object_id(obj);
+  uint8_t local_id;
+#ifdef GAME_LOOM
+  /* ScummVM: in the early EGA releases the staircase at the right of
+   * room 32 glitches when Bobbin leaves by it, having come in by the other
+   * stairs: drawing 540 (position kept) with 541 set is 541 at state 0 */
+  if (obj == 540 && x == 0xFF && y == 0xFF && VAR_DIRECT8(VAR_SELECTED_ROOM) == 32 &&
+      script_is_room_object_script(active_script_slot) &&
+      (v3_obj_byte(541, V3_OBJ_OWNER_STATE) >> 4) == 1) {
+    obj = 541;
+  }
+#endif
+#ifdef GAME_INDY3
+  /* ScummVM: the first close-up frame of Indy's reaction to the Grail
+   * (room 87, script 200, object 899) is lost behind the second: reset the
+   * frames drawn before it starts */
+  if (obj == 899 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 87 && current_script_is(200) &&
+      v3_read_var(VAR_TIMER_NEXT) != 12) {
+    uint8_t i;
+    for (i = 0; i < num_objects; ++i) {
+      uint16_t o = obj_id[i];
+      if (o) {
+        v3_obj_set_byte(o, V3_OBJ_OWNER_STATE,
+                        (uint8_t)(v3_obj_byte(o, V3_OBJ_OWNER_STATE) & 0x0F));
+      }
+    }
+  }
+#endif
+  local_id = vm_get_local_object_id(obj);
   if (local_id != 0xff) {
     vm_draw_object(local_id, (uint8_t)x, (uint8_t)y);
   }
@@ -474,7 +503,90 @@ static void start_script_v3(void)
 {
   uint8_t script_id = resolve_next_param8();
   read_word_vararg();
+#ifdef GAME_LOOM
+  /* ScummVM: the way the original skipped the code wheel (the "Classic
+   * Adventures" release): room 69's script 201 runs 205 instead */
+  if (script_id == 201 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 69) {
+    script_id = 205;
+  }
+#endif
+#ifdef GAME_INDY3
+  /* ScummVM, Trac#5709 (also in the original): script 106 can give the
+   * 15 IQ points of puzzle 30 where puzzle 29's 10 are due (script 125's
+   * arguments); var 115 != 2 is that case */
+  if (script_id == 125 && current_script_is(106) && v3_read_var(115) != 2 &&
+      v3_args_n >= 2) {
+    v3_args[0] = 29;
+    v3_args[1] = 10;
+  }
+#endif
   script_start(script_id);
+}
+
+#ifdef GAME_LOOM
+/* waitForActor (0x3B) is a no-op in Loom (ScummVM o3_waitForActor: it
+ * isn't even given its operand); Indy 3 waits as before */
+static void wait_for_actor_v3(void)
+{
+}
+
+/* loadRoom (0x72): the cell in Loom's room 29 is shown as Rusty's close-up
+ * (room 68) when Bobbin wears a disguise (costume other than 1); some
+ * releases always show the plain one. ScummVM, script 112 */
+static void current_room_v3(void)
+{
+  uint8_t room_no = resolve_next_param8();
+  if (room_no == 29 && current_script_is(112)) {
+    uint8_t ego = vm_read_var8(1);
+    if (actors.costume[ego] != 1) {
+      room_no = 68;
+    }
+  }
+  vm_set_current_room(room_no);
+}
+#endif
+
+/* v3 roomOps (0x33): two WORD parameters come BEFORE the sub-op byte
+ * (ScummVM paramsBeforeOpcode); sub-ops 8 and 10 read further parameters
+ * whose variable bits are the sub-op's own. Camera values are pixels. */
+static void room_ops_v3(void)
+{
+  uint16_t a = resolve_next_param16();
+  uint16_t b = resolve_next_param16();
+  uint8_t save_op = opcode, save_mask = param_mask;
+  uint8_t sub = read_byte();
+  opcode = sub;
+  param_mask = 0x80;
+  switch (sub & 0x1F) {
+  case 1: {                                   /* scroll min, max */
+    uint16_t lo = a >> 3, hi = b >> 3;
+    uint16_t max_cam = room_width_chars - 20;
+    if (lo < 20) lo = 20;
+    if (hi < 20) hi = 20;
+    if (lo > max_cam) lo = max_cam;
+    if (hi > max_cam) hi = max_cam;
+    vm_write_var(VAR_CAMERA_MIN, lo);
+    vm_write_var(VAR_CAMERA_MAX, hi);
+    break;
+  }
+  case 2:                                     /* colour a into slot b */
+    fwd_gfx_copy_palette(14, U8(a), U8(b));
+    vm_update_bg();
+    break;
+  case 8:                                     /* intensity: 3 bytes */
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    break;
+  case 3:                                     /* screen(top, bottom) */
+    gfx_set_screen(U8(a), U8(b));
+    break;
+  default:        /* 4 shadow, 5/6 shake, 10 fade: no
+                     effect yet (the screen's top is fixed at row 16) */
+    break;
+  }
+  opcode = save_op;
+  param_mask = save_mask;
 }
 
 /* wait (0xAE): sub-op 1 actor, 2 message, 3 camera, 4 sentence. Until the
@@ -613,4 +725,5 @@ static void chain_script_v3(void)
   v3_take_args(active_script_slot);
   pc = NEAR_U8_PTR(RES_MAPPED) + vm_state.proc_pc[active_script_slot];
 }
+
 

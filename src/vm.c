@@ -1408,6 +1408,51 @@ void vm_verb_set_state(uint8_t slot, uint8_t state)
   vm_state.verbs.state[slot] = state;
 }
 
+#ifdef SCUMM_V3
+/* The v3 verbOps' pieces: a verb is found by its id (slot 0xff: none), made
+ * (off, no name, at 0,0), moved (8-pixel cells and rows), named (the text
+ * stays where it is) and switched on (1), off (0) or dim (2). */
+uint8_t vm_verb_find(uint8_t verb_id)
+{
+  for (uint8_t i = 0; i < MAX_VERBS; ++i) {
+    if (vm_state.verbs.id[i] == verb_id) {
+      return i;
+    }
+  }
+  return 0xff;
+}
+
+uint8_t vm_verb_create(uint8_t verb_id)
+{
+  uint8_t slot = vm_verb_find(verb_id);
+  if (slot == 0xff) {
+    slot = vm_verb_find(0xff);
+    if (slot == 0xff) {
+      fatal_error(ERR_UNKNOWN_VERB);
+    }
+    vm_verb_new(slot, verb_id, 0, 0, "");
+  }
+  vm_state.verbs.state[slot] = 0;
+  return slot;
+}
+
+void vm_verb_set_xy(uint8_t slot, uint8_t x, uint8_t y)
+{
+  vm_state.verbs.x[slot] = x;
+  vm_state.verbs.y[slot] = y;
+  vm_update_verbs();
+}
+
+void vm_verb_set_name(uint8_t slot, const char *name)
+{
+  uint8_t id = vm_state.verbs.id[slot], x = vm_state.verbs.x[slot];
+  uint8_t y = vm_state.verbs.y[slot], st = vm_state.verbs.state[slot];
+  vm_verb_delete(slot);
+  vm_verb_new(slot, id, x, y, name);
+  vm_state.verbs.state[slot] = st;
+}
+#endif
+
 char *vm_verb_get_name(uint8_t slot)
 {
   return vm_state.verbs.name[slot];
@@ -2992,7 +3037,11 @@ static uint8_t get_hovered_verb_slot(void)
 #ifdef GAME_MM
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
     uint8_t col = INPUT_CURSOR_X2 >> 2;
-    if (vm_state.verbs.id[i] != 0xff) {
+    if (vm_state.verbs.id[i] != 0xff
+#ifdef SCUMM_V3
+        && vm_state.verbs.state[i] == 1
+#endif
+        ) {
       if (row == vm_state.verbs.y[i] && col >= vm_state.verbs.x[i] && col < vm_state.verbs.x[i] + vm_state.verbs.len[i]) {
 #else
   uint8_t col = INPUT_CURSOR_X2 >> 2;
@@ -3216,5 +3265,6 @@ static uint8_t key_to_inventory(uint8_t key_code)
 }
 
 //-----------------------------------------------------------------------------------------------
+
 
 
