@@ -546,6 +546,7 @@ class Translator:
             out.append(f"* {i!r}")
             out.extend(("        " + x) if not x.startswith("X") else x for x in lines)
             prev_flow = i.mnem not in ("RTS", "RTI", "JMP", "BRA")
+        self.optimize_zak_sid_copy()
 
 
     def emit(self, i, inv, nzsrc, live):
@@ -740,6 +741,80 @@ class Translator:
                 raise SystemExit(f"{i}: carry clobbered")
             lines = self.preserve(lines, bad)
         return lines, inv, new_nz, True
+
+    def optimize_zak_sid_copy(self):
+        """Unroll only the recognised Zak SID-shadow copy; otherwise leave it alone.
+
+        The emitted-code check is intentional: future flag/index translation
+        changes must not silently invalidate this native replacement.
+        """
+        if self.lay is not ZakLayout:
+            return False
+        begin, end = 0x3FEC, 0x4017
+        pattern = [
+            (0x3FEC, "LDX", "imm", 6), (0x3FEE, "LDA", "abx", 0x4353),
+            (0x3FF1, "TAY", "imp", None), (0x3FF2, "LDA", "abx", 0x439F),
+            (0x3FF5, "STA", "aby", 0xD400), (0x3FF8, "LDA", "abx", 0x43A6),
+            (0x3FFB, "STA", "aby", 0xD401), (0x3FFE, "CPX", "imm", 3),
+            (0x4000, "BPL", "rel", 0x4014), (0x4002, "LDA", "abx", 0x438A),
+            (0x4005, "STA", "aby", 0xD404), (0x4008, "LDA", "abx", 0x4368),
+            (0x400B, "STA", "aby", 0xD405), (0x400E, "LDA", "abx", 0x436B),
+            (0x4011, "STA", "aby", 0xD406), (0x4014, "DEX", "imp", None),
+            (0x4015, "BPL", "rel", 0x3FEE),
+        ]
+        actual = [(a, i.mnem, i.mode, i.arg) for a, i in sorted(self.ins.items())
+                  if begin <= a < end and i is not None]
+        if actual != pattern:
+            return False
+        if any(begin < a < end for a in self.roots):
+            return False
+        for a, i in self.ins.items():
+            if i is not None and not begin <= a < end:
+                if i.mnem in ("JSR", "JMP", "BCC", "BCS", "BEQ", "BNE",
+                              "BMI", "BPL", "BVC", "BVS", "BRA"):
+                    if i.arg is not None and begin < i.arg < end:
+                        return False
+        first = next((k for k, line in enumerate(self.out)
+                      if line.startswith("* $3FEC ")), None)
+        last = next((k for k, line in enumerate(self.out)
+                     if line.startswith("* $4017 ")), None)
+        if first is None or last is None:
+            return False
+        if last and self.out[last - 1] == self.lab(end):
+            last -= 1                 # keep an external label after the loop
+        data = self.data
+        expected = ["LDB #$06", "STB sd_rx+1", "LDX sd_rx",
+                    f"LDA {data(0x4353)},X", "STA sd_ry+1",
+                    f"LDA {data(0x439F)},X", "LDX sd_ry", "STA XSID_BASE+0,X",
+                    "LDX sd_rx", f"LDA {data(0x43A6)},X", "LDX sd_ry",
+                    "STA XSID_BASE+1,X", "LDB sd_rx+1", "CMPB #$03", "BPL L4014"]
+        for source, reg in ((0x438A, 4), (0x4368, 5), (0x436B, 6)):
+            expected += ["LDX sd_rx", f"LDA {data(source)},X", "LDX sd_ry",
+                         f"STA XSID_BASE+{reg},X"]
+        expected += ["DEC sd_rx+1", "BPL L3FEE"]
+        instructions = [line.strip() for line in self.out[first:last]
+                        if line.startswith("        ")]
+        if instructions != expected:
+            return False
+        native = ["* native Zak SID-shadow copy (same register-write order)"]
+        for index in range(6, -1, -1):
+            # Keep the live table, rather than baking its values into code.
+            # X remains the virtual Y index, as required by xreg_flow below.
+            native += [f"        LDB {data(0x4353 + index)}",
+                       "        STB sd_ry+1", "        LDX sd_ry"]
+            pairs = [(0x439F, 0), (0x43A6, 1)]
+            if index < 3:
+                pairs += [(0x438A, 4), (0x4368, 5), (0x436B, 6)]
+            for source, reg in pairs:
+                native += [f"        LDA {data(source + index)}",
+                           f"        STA XSID_BASE+{reg},X"]
+        # Match the old loop's exit: A/X and virtual Y already match;
+        # B=0, virtual X=$FF, and CMPB/DEC recreate its final N/Z/V/C.
+        # No instruction in either sequence changes H or the IRQ masks.
+        native += ["        LDB #$00", "        STB sd_rx+1",
+                   "        CMPB #$03", "        DEC sd_rx+1"]
+        self.out[first:last] = native
+        return True
 
     # -- the data --
     def emit_data(self):
