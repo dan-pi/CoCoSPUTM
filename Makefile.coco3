@@ -351,6 +351,18 @@ $(SIDT)/sid_glue.o: $(PLAT)/sid_glue.asm
 	@mkdir -p $(SIDT)
 	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
 
+# pcjrdemo: the PCjr music demo disks' player (tools/coco3/pcjrdemo.py)
+PJD = $(BUILD)/pcjrdemo
+pcjrdemo: $(PJD)/PJPLAY.BIN
+$(PJD)/%.o: $(PLAT)/pcjrdemo/%.asm
+	@mkdir -p $(PJD)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
+$(PJD)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(PJD)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
+$(PJD)/PJPLAY.BIN: $(PJD)/pjplay.o $(PJD)/pcjr_player.o $(PJD)/pcjr_tables.o
+	lwlink --decb --entry=start -o $@ $^
+
 # pcjrtest: pcjr_player.asm on its own (tests/coco3/test_pcjr.py)
 PJT = $(BUILD)/pcjrtest
 pcjrtest: $(PJT)/PCJRTEST.BIN

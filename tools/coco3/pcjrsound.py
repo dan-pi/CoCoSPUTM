@@ -312,6 +312,59 @@ def load_sounds(dosdir):
     return sounds
 
 
+def load_sounds_v3(dosdir):
+    """SCUMM v3 (Indiana Jones and the Last Crusade, Loom; EGA): 00.LFL's
+    objects are 4 bytes each, the tables as v2's; resources as v2's (size
+    u16 + 2: HEADER 4)."""
+    def rd(n):
+        with open(os.path.join(dosdir, f"{n:02d}.LFL"), "rb") as f:
+            return bytes(b ^ 0xFF for b in f.read())
+    d = rd(0)
+    n = struct.unpack_from("<H", d, 2)[0]
+    p = 4 + 4 * n
+    tabs = []
+    for _ in range(4):
+        c = d[p]
+        p += 1
+        rooms = d[p:p + c]
+        p += c
+        tabs.append((rooms, struct.unpack_from(f"<{c}H", d, p)))
+        p += 2 * c
+    files, sounds = {}, {}
+    for sid, (room, off) in enumerate(zip(*tabs[3])):
+        if room in (0, 255) or not os.path.exists(os.path.join(dosdir, f"{room:02d}.LFL")):
+            continue
+        f = files.setdefault(room, rd(room))
+        if off + 22 > len(f):
+            continue
+        size = struct.unpack_from("<H", f, off)[0]
+        if size < 22 or off + size > len(f):
+            continue
+        sounds[sid] = f[off:off + size]
+    return sounds
+
+
+def load_sounds_v4(lec):
+    """SCUMM v4 (The Secret of Monkey Island, EGA): each SO block's WA
+    block (size u32 + 'WA': HEADER 6), numbered in file order from 1."""
+    with open(lec, "rb") as f:
+        d = bytes(b ^ 0x69 for b in f.read())
+    sounds = {}
+
+    def walk(p, end):
+        while p + 6 <= end:
+            size, tag = struct.unpack_from("<I2s", d, p)
+            if size < 6 or p + size > end:
+                return
+            if tag == b"WA":
+                sounds[len(sounds) + 1] = d[p:p + size]
+            if tag in (b"LE", b"LF", b"SO"):
+                walk(p + 6 + (2 if tag == b"LF" else 0), p + size)
+            p += size
+    walk(0, len(d))
+    return sounds
+
+
 def play(sounds, sid):
     """60 Hz ticks of the chip's state while sound sid plays, whether it
     played out, and where it loops (the tick whose whole player state comes
