@@ -15,6 +15,7 @@ Player below is the reference, frame by frame.
 
   python3 rolandsound.py DIR                  (Loom with the upgrade's rooms)
   python3 rolandsound.py FILE.001             (a v5 game's ROL tracks: the CD32 Indy 3)
+  python3 rolandsound.py DISK09.LEC           (Monkey Island's Roland upgrade)
   python3 rolandsound.py --disk DIR|FILE OUT.DSK [TITLE]   (OUT-1.DSK, -2 ...: make mt32demo first)
 
 The disks hold the game's data: for the player's own use, not to share.
@@ -121,9 +122,36 @@ def load_v5_mt32(path):
     return out
 
 
+def load_lec_roland(path):
+    """{track number: track} from a v4 .LEC (Monkey Island's Roland upgrade,
+    DISK09.LEC): its RO sound chunks (size u32, 'RO', C8 00, the track as
+    Loom's), numbered from 1 in file order."""
+    with open(path, "rb") as f:
+        d = bytes(b ^ 0x69 for b in f.read())
+    out = {}
+
+    def walk(p, end):
+        while p + 6 <= end:
+            size, tag = struct.unpack_from("<I2s", d, p)
+            if size < 6 or p + size > end:
+                return
+            if tag == b"RO" and d[p + 6:p + 8] == b"\xc8\x00":
+                out[len(out) + 1] = d[p + 8:p + size]
+            if tag in (b"LE", b"LF", b"SO"):
+                walk(p + 6 + (2 if tag == b"LF" else 0), p + size)
+            p += size
+    walk(0, len(d))
+    return out
+
+
 def load_tracks(path):
-    """Loom with its Roland rooms (a directory), or a v5 resource file."""
-    return load_roland(path) if os.path.isdir(path) else load_v5_mt32(path)
+    """Loom with its Roland rooms (a directory), Monkey Island's Roland
+    upgrade (a .LEC), or a v5 resource file."""
+    if os.path.isdir(path):
+        return load_roland(path)
+    if path.upper().endswith(".LEC"):
+        return load_lec_roland(path)
+    return load_v5_mt32(path)
 
 
 class Player:
@@ -199,8 +227,11 @@ MIN_SECS = 5
 def make_disks(gamedir, title, out):
     """The tracks of MIN_SECS or more, on as many disks as they need
     (OUT-1.DSK, OUT-2.DSK, ...)."""
-    tracks = []
+    tracks, seen = [], set()
     for sid, tr in sorted(load_tracks(gamedir).items()):
+        if tr in seen:                         # (a repeat of a track)
+            continue
+        seen.add(tr)
         p, n = Player(tr), 0
         while not p.done and not p.loops and n < 60 * 900:
             p.frame()
