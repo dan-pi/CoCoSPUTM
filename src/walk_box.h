@@ -44,7 +44,18 @@ extern uint8_t          num_walk_boxes;
 extern struct walk_box *walk_boxes;
 extern uint8_t         *walk_box_matrix;
 
+#ifdef SCUMM_V3
+extern uint8_t          walk_box_classes[256];
+typedef struct { int16_t x, y; } walk_point_v3_t;
+void walkbox_load_v3(uint16_t offset, uint16_t image_offset, uint16_t room_size);
+uint8_t walkbox_correct_pixels(uint8_t actor, int16_t *x, int16_t *y);
+uint8_t walkbox_contains_pixels(uint8_t box, int16_t x, int16_t y);
+uint8_t walkbox_gate_pixels(uint8_t from, uint8_t next, uint8_t final,
+    int16_t x, int16_t y, int16_t dest_x, int16_t dest_y,
+    walk_point_v3_t *p2, walk_point_v3_t *p3);
+#else
 extern uint8_t          walk_box_classes[16];
+#endif
 
 // main functions
 uint8_t walkbox_get_next_box(uint8_t cur_box, uint8_t target_box);
@@ -53,3 +64,4 @@ uint8_t walkbox_get_box_classes(uint8_t box_id);
 uint8_t walkbox_correct_position_to_closest_box(uint8_t actor_id, uint8_t *x, uint8_t *y);
 uint16_t walkbox_get_corrected_box_position(struct walk_box *box, uint8_t *x, uint8_t *y);
 void walkbox_find_closest_box_point(uint8_t box_id, uint8_t *px, uint8_t *py);
+
