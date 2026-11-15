@@ -28,6 +28,8 @@ import os
 import re
 import sys
 
+from check_engine_map import check_map
+
 LOW_BLOCK = 0x39
 FIXED_BLOCK = 0x3B
 DATA_BLOCK = 0x3F
@@ -65,6 +67,7 @@ def section_lengths(map_path):
 
 
 def build(bin_path, map_path):
+    check_map(map_path)                 # includes bss, absent from the binary
     segs, entry = segments(bin_path)
     secs = section_lengths(map_path)
     bank_len = {}
