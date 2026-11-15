@@ -43,6 +43,9 @@
  * which takes most of the CPU while they play; the rest are silent.
  * Effects play either way. Both use $FF7C-$FF7E in their usual
  * setting, so only one can be fitted at a time. */
+#ifndef PCJR_MUSIC
+#define PCJR_MUSIC 1                /* the DOS versions' PCjr sound (pcjr_player.asm) */
+#endif
 #define MUSIC_NONE  0
 #define MUSIC_SSC   1               /* Speech/Sound Cartridge, AY-3-8913 */
 #define MUSIC_FM    2               /* SuperSprite FM+, YM2413 */
