@@ -107,6 +107,7 @@ void input_update(void)
   int16_t y = (int16_t)input_cursor_y;
   uint8_t buttons, button_rows;
   uint8_t col, row, rows, fresh, code;
+  uint8_t col_mask, row_mask;
   uint8_t held_arrows = 0;
   uint8_t key_down_now = 0;
   uint8_t clear_held = 0;
@@ -124,8 +125,10 @@ void input_update(void)
   rows = (uint8_t)(~PIA0_DA) & 0x7F & (uint8_t)~button_rows;
   if (rows || keys_were_down) {
     keys_were_down = 0;
-  for (col = 0; col < 8; ++col) {
-    PIA0_DB = (uint8_t)~(1 << col);
+  /* Advance one-bit masks instead of rebuilding variable shifts in
+   * the scan loops. Column/row order and active-low strobes are unchanged. */
+  for (col = 0, col_mask = 1; col < 8; ++col, col_mask <<= 1) {
+    PIA0_DB = (uint8_t)~col_mask;
     rows = (uint8_t)(~PIA0_DA) & 0x7F & (uint8_t)~button_rows;
     fresh = rows & (uint8_t)~prev_rows[col];
     prev_rows[col] = rows;
@@ -135,8 +138,8 @@ void input_update(void)
     if (rows == 0) {
       continue;              /* the usual case; keeps the scan cheap */
     }
-    for (row = 0; row < 7; ++row) {
-      if (!(rows & (1 << row))) {
+    for (row = 0, row_mask = 1; row < 7; ++row, row_mask <<= 1) {
+      if (!(rows & row_mask)) {
         continue;
       }
       code = key_map[row][col];
@@ -149,7 +152,7 @@ void input_update(void)
         if (code == 0x0d) {
           enter_down = 1;                /* a click as well as a key */
         }
-        if ((fresh & (1 << row)) && code != K_IGNORE && !key_down_now) {
+        if ((fresh & row_mask) && code != K_IGNORE && !key_down_now) {
           key_down_now = (code == K_BREAK) ? input_override_key : code;
         }
       }
