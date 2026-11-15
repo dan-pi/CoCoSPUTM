@@ -31,52 +31,73 @@ the Free Software Foundation, either version 3 of the License, or
 
 import sys
 import os
+import re
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import v3data
 import roomgfx
 
 # The engine's room view is ROOM_ROWS (128) rows, shown at screen rows 16..143.
-# A v3 room is 128 to 200 rows high and sits at the top of the screen (rows
-# 0..), so the engine's 128 rows are picture rows 16..143 and the rest is an
-# EXTRA BAND: the top 16 rows (screen 0..15, under the dialog line) and, for
-# the full-screen rooms of Indy 3, the rows from 144 down (over the verb area).
+# ScummVM (Gdi/initScreens) draws a room's picture from picture row 0 at the
+# top of the "main" screen, for as many rows as the game's roomOps
+# screen(top, bottom) asks, and shows nothing else of it:
+#   Loom   screen(0, 144) always: picture rows 0..143 at screen rows 0..143,
+#          dialog over the top. The engine's 128 rows are picture rows 16..143
+#          and rows 0..15 are the EXTRA BAND, shown under the dialog line.
+#   Indy 3 screen(16, 144) in play: picture rows 0..127 at screen rows 16..143
+#          - exactly the engine's view. Some rooms are taller (136..200 rows)
+#          and are shown in full only when a script switches to a tall screen
+#          (0|8|16, 200 and the like: close-ups and cutscenes, verbs hidden):
+#          the rows from 128 down are then the EXTRA BAND, at screen rows 144..
 # How a room is handled depends on whether it scrolls (wider than 320):
 #   fit   128 rows: as the v2 engine has it
 #   band  does not scroll: the band is a fixed picture, stored apart from the
-#         room's picture; the engine draws it in a second pass after each
-#         redraw and again once dialog text has been cleared
+#         room's picture; the engine draws it in a second pass (Loom after
+#         each redraw and once dialog text has been cleared; Indy 3 only
+#         while a tall screen is active)
 #   crop  scrolls: only the 128 rows are kept (for now: a band that scrolls
 #         with the camera is a later job)
 ROOM_ROWS = 128
-CORE_FIRST = 16                     # first picture row of the engine's 128
 SCREEN_W = 320
+LOOM_CORE_FIRST = 16                # Loom: the picture rows above are the band
 
 
-def room_layout(width, height):
+def game_of(g):
+    """'loom' (every room 144 rows) or 'indy3'."""
+    for rid in range(len(g.index["room"])):
+        hd = g.room_header(rid)
+        if hd and hd["height"] == ROOM_ROWS:
+            return "indy3"
+    return "loom"
+
+
+def room_layout(game, width, height):
     """How a room of this size is handled: a dict with kind (fit, band,
     crop), the picture rows kept in the 128 (core_first, core_rows: fewer
     than 128 when the room ends sooner, the rest left blank), and the band's
     rows (top, bottom: picture row ranges, empty for fit and crop)."""
     scrolls = width > SCREEN_W
+    first = LOOM_CORE_FIRST if game == "loom" else 0
     if height <= ROOM_ROWS:
         return dict(kind="fit", scrolls=scrolls, core_first=0, core_rows=height,
                     top=(0, 0), bottom=(0, 0))
-    core_rows = min(ROOM_ROWS, height - CORE_FIRST)
-    end = CORE_FIRST + core_rows
+    core_rows = min(ROOM_ROWS, height - first)
+    end = first + core_rows
+    top = (0, first)
+    bottom = (end, height) if height > end else (0, 0)
     if scrolls:
-        return dict(kind="crop", scrolls=True, core_first=CORE_FIRST,
+        return dict(kind="crop", scrolls=True, core_first=first,
                     core_rows=core_rows, top=(0, 0), bottom=(0, 0))
-    return dict(kind="band", scrolls=False, core_first=CORE_FIRST,
-                core_rows=core_rows, top=(0, CORE_FIRST), bottom=(end, height))
+    return dict(kind="band", scrolls=False, core_first=first,
+                core_rows=core_rows, top=top, bottom=bottom)
 
 
-def split_picture(rows):
+def split_picture(game, rows):
     """A room's picture [height][width] -> (core, top, bottom): the 128 rows
     the engine draws (padded with colour 0), and the two band pictures (empty
     lists when there is no band)."""
     h, w = len(rows), len(rows[0])
-    lay = room_layout(w, h)
+    lay = room_layout(game, w, h)
     core = rows[lay["core_first"]:lay["core_first"] + lay["core_rows"]]
     core = core + [[0] * w for _ in range(ROOM_ROWS - len(core))]
     t0, t1 = lay["top"]
@@ -84,28 +105,50 @@ def split_picture(rows):
     return core, rows[t0:t1], rows[b0:b1]
 
 
+# roomOps (0x33 and its variable forms) with direct word parameters and
+# sub-op 3: the screen(top, bottom) calls the games make
+_SCREEN = re.compile(rb"[\x33\x73]([\x00-\x40])\x00([\x80-\xc8])\x00\x03")
+
+
+def screen_modes(g):
+    """{room: {(top, bottom), ...}}: the screen(top, bottom) calls found in
+    each room's own scripts (a byte-pattern scan)."""
+    out = {}
+    for rid in range(len(g.index["room"])):
+        r = g.resource("room", rid)
+        if r:
+            m = {(x.group(1)[0], x.group(2)[0]) for x in _SCREEN.finditer(r)}
+            if m:
+                out[rid] = m
+    return out
+
+
 def layout_table(g):
     """[(room, width, height, layout)] for every room that is not 128 rows."""
+    game = game_of(g)
     out = []
     for rid in range(len(g.index["room"])):
         hd = g.room_header(rid)
         if hd and hd["height"] != ROOM_ROWS:
             out.append((rid, hd["width"], hd["height"],
-                        room_layout(hd["width"], hd["height"])))
+                        room_layout(game, hd["width"], hd["height"])))
     return out
 
 
 def print_layout(g):
     tab = layout_table(g)
+    modes = screen_modes(g)
+    print("game:", game_of(g))
     n = {"band": 0, "crop": 0}
-    print("room  size      kind  core rows   top band  bottom band")
+    print("room  size      kind  core rows   top band  bottom band  screen(top,bottom) calls")
     for rid, w, h, lay in tab:
         n[lay["kind"]] += 1
         t0, t1 = lay["top"]
         b0, b1 = lay["bottom"]
         print(f"{rid:4d}  {w:4d}x{h:<4d} {lay['kind']:5s} "
               f"{lay['core_first']:2d}+{lay['core_rows']:<3d}    "
-              f"{(t1 - t0):3d} rows  {(b1 - b0):3d} rows")
+              f"{(t1 - t0):3d} rows  {(b1 - b0):3d} rows   "
+              f"{sorted(modes.get(rid, ()))}")
     print(f"{len(tab)} rooms not 128 rows: {n['band']} band (fixed second pass), "
           f"{n['crop']} crop (scrolling)")
 
