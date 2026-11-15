@@ -259,6 +259,7 @@ E_WB0   = $(LOGIC)/walk_box.c
 override XSID = 0
 # their AdLib (SuperSprite FM+) and Roland MT-32 (MIDI Maestro) music
 E_V3F   = $(PLAT)/objects_v3.c
+E_V3_SCALE = $(PLAT)/actor_scale.c
 # (as overlays, one loaded for the hardware found: DRV_ADLIB.BIN, DRV_MT32.BIN)
 V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
@@ -289,7 +290,7 @@ E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4)
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
 E_BANK5 =
 SID_DRV = $(M5E)/sid_drv.asm
-E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c $(E_V3F)
+E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c $(E_V3F) $(E_V3_SCALE)
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
           $(PLAT)/sound_firq.asm
@@ -558,3 +559,4 @@ v2check:
 	  $(MAKE) -s -f Makefile.coco3 GAME=$$g $(M5)/eng-$$g/engine.bin >/dev/null || exit 1; \
 	  if cmp -s $(M5)/eng-$$g/engine.bin $(V2REF)/$$g.bin; then echo "v2check: $$g unchanged"; \
 	  else echo "v2check: $$g CHANGED"; exit 1; fi; done
+

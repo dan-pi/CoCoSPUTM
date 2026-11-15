@@ -181,7 +181,7 @@ static void actor_ops_v3(void)
       v3_obj_clear_classes(actor_id);
       break;
     case 9:
-      actors.elevation[actor_id] = (uint8_t)((int16_t)resolve_next_param16() / 2);
+      actor->elevation = (int16_t)resolve_next_param16();
       break;
     case 10:
       actor->init_frame = 1;
