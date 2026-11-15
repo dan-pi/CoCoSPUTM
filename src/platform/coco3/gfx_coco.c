@@ -989,12 +989,18 @@ void gfx_update_main_screen(void)
 
 void gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 {
-  ++gfx_mask_epoch;                    /* (kept actor canvases are stale) */
   if ((dst_palette & 15) == 14) {      /* the room's colours: the GIME's */
+    ++gfx_mask_epoch;
     platform_room_colour(dst_idx, src_idx);
     return;
   }
-  actor_remap[dst_palette & 15][dst_idx & 15] = src_idx & 15;
+  dst_palette &= 15;
+  dst_idx &= 15;
+  src_idx &= 15;
+  if (actor_remap[dst_palette][dst_idx] != src_idx) {
+    actor_remap[dst_palette][dst_idx] = src_idx;
+    ++gfx_mask_epoch;                  /* palette changed: canvases stale */
+  }
 }
 void fwd_gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 {
@@ -1031,11 +1037,16 @@ void gfx2_update_flashlight(void)
 }
 void gfx_reset_actor_palette(uint8_t palette_idx)
 {
-  ++gfx_mask_epoch;                    /* (kept actor canvases are stale) */
-  uint8_t i;
+  uint8_t i, changed = 0;
+  palette_idx &= 15;
   for (i = 0; i < 16; ++i) {
-    actor_remap[palette_idx & 15][i] = i == 1 ? 0 : i;
+    uint8_t colour = i == 1 ? 0 : i;
+    if (actor_remap[palette_idx][i] != colour) {
+      actor_remap[palette_idx][i] = colour;
+      changed = 1;
+    }
   }
+  if (changed) ++gfx_mask_epoch;
 }
 void gfx_reset_palettes(void)
 {
@@ -1057,8 +1068,10 @@ void gfx_get_remap(uint8_t *dst)
 }
 void gfx_set_remap(const uint8_t *src)
 {
-  ++gfx_mask_epoch;                    /* (kept actor canvases are stale) */
-  memcpy(actor_remap, src, sizeof actor_remap);
+  if (memcmp(actor_remap, src, sizeof actor_remap) != 0) {
+    ++gfx_mask_epoch;                  /* (kept actor canvases are stale) */
+    memcpy(actor_remap, src, sizeof actor_remap);
+  }
 }
 void gfx_enable_flashlight(void)
 {
@@ -1288,8 +1301,12 @@ void gfx_get_palette(uint8_t palette, uint8_t col_idx, uint8_t *r, uint8_t *g, u
 }
 void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uint8_t b)
 {
-  ++gfx_mask_epoch;                    /* (kept actor canvases are stale) */
   (void)g; (void)b;
-  actor_remap[palette & 15][col_idx & 15] = r;
+  palette &= 15;
+  col_idx &= 15;
+  if (actor_remap[palette][col_idx] != r) {
+    actor_remap[palette][col_idx] = r;
+    ++gfx_mask_epoch;
+  }
 }
 #endif
