@@ -829,7 +829,6 @@ void actor_change_direction(uint8_t local_id, uint8_t dir)
   }
 }
 
-#ifndef GAME_MM
 uint8_t actor_get_walkbox(uint8_t actor_id)
 {
   uint8_t local_id = actors.local_id[actor_id];
@@ -838,7 +837,6 @@ uint8_t actor_get_walkbox(uint8_t actor_id)
   }
   return 0xff;
 }
-#endif
 
 /// @} // actor_public
 
