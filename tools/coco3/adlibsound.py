@@ -244,13 +244,16 @@ def map_instruments(inst, track):
 # convertADResource). The 6809 player (opll_player.asm) does either, from a
 # 32-byte header in front of the game's track, big-endian:
 #   +0  steps per 1/60 s frame x 256 (u16)
-#   +2  flags: 1 loops, 2 native        +3  delays >> this (native)
+#   +2  flags: 1 loops, 2 native, 4 drums (YM2413 rhythm mode: channels 0-5
+#       melodic)                        +3  delays >> this (native)
 #   +4  steps before the first event    +5  the loop's start in the track (u16)
 #   +7  steps before the loop's first event
 #   +8  the YM2413 user instrument (registers 0-7)
 #   +16 per MIDI channel 0-15: its YM2413 instrument << 4 | volume (native:
-#       the instrument's own level; MIDI: 0, the note's velocity), $FF: a
-#       drum (not played yet)
+#       the instrument's own level; MIDI: 0, the note's velocity), $F1-$F5:
+#       a drum (the instrument's rhythm number: bass drum, snare, tom,
+#       cymbal, hi-hat, as Player_AD's; its bit in register $0E set on a
+#       note on, cleared on a note off)
 #   +32 the track: an event, then (delay, event) pairs, to FF 2F. Its tempo
 #       events (FF 51 03) carry the new step instead (u16, then 0).
 # Native timing (Player_AD): 472 calls a second, each adding the speed to a
@@ -264,7 +267,11 @@ def map_instruments(inst, track):
 OPLL_HZ = 3579545 / 72
 HEADER = 32
 PIANO = 3
-DRUM = 0xFF
+DRUM = 0xF0
+DRUM_BITS = (0x00, 0x10, 0x08, 0x04, 0x02, 0x01)   # Player_AD's _mdvdrTable
+# the drums' fixed pitches and volumes (rhythm mode's channels 6-8)
+RHYTHM_SETUP = ((0x16, 0x20), (0x17, 0x50), (0x18, 0xC0), (0x26, 0x05), (0x27, 0x05),
+                (0x28, 0x01), (0x36, 0x02), (0x37, 0x22), (0x38, 0x22), (0x0E, 0x20))
 
 
 def fnum_block(freq):
@@ -324,17 +331,18 @@ def convert(a, game="loom"):
     for ch, k, _dist, p in rows:
         if 0 <= ch < 16:
             vol = min(15, (p.op[1]["ksl_tl"] & 63) >> 2) if native else 0
-            chan[ch] = DRUM if p.perc else (k << 4) | vol
+            chan[ch] = DRUM | p.perc if 1 <= p.perc <= 5 else (k << 4) | vol
+    drums = 4 if any(c >= DRUM for c in chan) else 0
     if native:
         step = _native_step(ticks * (2 if loom else 1), loom)
         track = _patch_tempos(track, lambda v: _native_step(0x73000 // max(1, v >> 8), loom))
         loop_at = struct.unpack_from("<H", a, 9)[0] if loops else 0
-        hdr = struct.pack(">HBBBHB", step, (1 if loops else 0) | 2, 2 if loom else 1, 40,
+        hdr = struct.pack(">HBBBHB", step, (1 if loops else 0) | 2 | drums, 2 if loom else 1, 40,
                           loop_at, 0)
     else:
         step = _midi_step(500000 * 256 / ticks)
         track = _patch_tempos(track, _midi_step)
-        hdr = struct.pack(">HBBBHB", step, 1 if loops else 0, 0, 160, 0, 160)
+        hdr = struct.pack(">HBBBHB", step, (1 if loops else 0) | drums, 0, 160, 0, 160)
     return hdr + (user or bytes(8)) + bytes(chan) + track
 
 
@@ -346,6 +354,9 @@ class Player:
         self.step = struct.unpack_from(">H", res, 0)[0]
         self.loops = res[2] & 1
         self.native = res[2] & 2
+        self.drums = res[2] & 4
+        self.nv = 6 if self.drums else 9      # (rhythm mode takes channels 6-8)
+        self.rhy = 0
         self.shift = res[3]
         self.loop_at = HEADER + struct.unpack_from(">H", res, 5)[0]
         self.loop_lead = res[7]
@@ -359,6 +370,9 @@ class Player:
         for v in range(9):
             self.w(0x20 + v, 0)
             self.w(0x30 + v, 0x0F)
+        if self.drums:
+            for r, v in RHYTHM_SETUP:
+                self.w(r, v)
         self.pos = HEADER
         self.rem = res[4] << 8                # the track starts with an event
         self.done = False
@@ -385,21 +399,23 @@ class Player:
 
     def note_on(self, ch, n, vel):
         c = self.chan[ch]
-        if c == DRUM:
+        if c >= DRUM:
+            self.rhy |= DRUM_BITS[c & 15]
+            self.w(0x0E, 0x20 | self.rhy)
             return
         hit = None
-        for v in range(9):
+        for v in range(self.nv):
             if self.voice[v] == (ch, n):
                 hit = v
                 break
         if hit is None:
-            for v in range(9):
+            for v in range(self.nv):
                 if self.voice[v] is None:
                     hit = v
                     break
         if hit is None:
             hit = self.steal
-            self.steal = (self.steal + 1) % 9
+            self.steal = (self.steal + 1) % self.nv
         if self.voice[hit] is not None:
             self.w(0x20 + hit, 0)                         # restrike
         fb = self.pitch(n)
@@ -409,11 +425,15 @@ class Player:
         self.voice[hit] = (ch, n)
 
     def note_off(self, ch, n):
-        for v in range(9):
+        for v in range(self.nv):
             if self.voice[v] == (ch, n):
                 self.w(0x20 + v, self.pitch(n) >> 8)     # key off; it releases
                 self.voice[v] = None
                 return
+        c = self.chan[ch]
+        if c >= DRUM:                                     # a drum's bit off
+            self.rhy &= ~DRUM_BITS[c & 15] & 0xFF
+            self.w(0x0E, 0x20 | self.rhy)
 
     def event(self):
         """One event at pos; False at the track's end."""
@@ -457,10 +477,13 @@ class Player:
         self.rem -= self.step
         while self.rem <= 0:
             if not self.event():
-                for v in range(9):
+                for v in range(self.nv):
                     if self.voice[v] is not None:
                         self.note_off(*self.voice[v])
                 if not self.loops:
+                    if self.drums:
+                        self.rhy = 0
+                        self.w(0x0E, 0x20)                # the drums off
                     self.done = True
                     return self.out
                 self.pos = self.loop_at
