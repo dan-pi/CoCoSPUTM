@@ -357,6 +357,13 @@ void vm_revert_sentence(void);
 void vm_verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const char* name);
 void vm_verb_delete(uint8_t slot);
 void vm_verb_set_state(uint8_t slot, uint8_t state);
+#ifdef SCUMM_V3
+void vm_update_verbs(void);
+uint8_t vm_verb_find(uint8_t verb_id);
+uint8_t vm_verb_create(uint8_t verb_id);
+void vm_verb_set_xy(uint8_t slot, uint8_t x, uint8_t y);
+void vm_verb_set_name(uint8_t slot, const char *name);
+#endif
 char *vm_verb_get_name(uint8_t slot);
 #ifndef GAME_MM
 void vm_insert_savegames_image(void);
@@ -396,5 +403,6 @@ static inline void vm_write_var(uint8_t var, uint16_t value)
   vm_state.variables_lo[var] = LSB(value);
   vm_state.variables_hi[var] = MSB(value);
 }
+
 
 
