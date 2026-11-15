@@ -33,6 +33,9 @@ is correct.
 
 ## Verification without an emulator
 
+This records the sharing-only refactor at `54da9437`. The later compiler-warning
+cleanup changes generated code and has its own build record in BUILD_PLAN.md.
+
 The baseline and consolidated engines were built with CMOC 0.1.86 and
 LWTOOLS 4.25, for both games with default audio and with the real C64-derived
 xSID drivers. All four resulting `engine.bin` files match their respective
@@ -55,6 +58,6 @@ python3 -m unittest discover -s tests/coco3 -p test_engine_map.py
 
 Use separate build directories for baseline/refactored and flag variants.
 For a future sharing refactor, compare the linked engine binaries as well
-as checking maps. Existing compiler warnings and gameplay validation of
-the earlier camera/dialog/sound changes remain separate work. The V3
+as checking maps. Compiler warnings were addressed in the follow-up cleanup;
+gameplay validation of the earlier camera/dialog/sound changes remains open. The V3
 branch must be reconciled with this common engine before integration.

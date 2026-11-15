@@ -425,7 +425,7 @@ Shared v2 engine: the initial merge brought both games into `src/`, selected by 
 - Text spans, object restoration, palette epochs, actor order/canvases, masks, empty cache slots and exact dirty/damage/composite rectangle merging reduce repeated work. Aggregate FPS remains unmeasured.
 - Guarded Zak SID-shadow copying reduces dynamic 6809 instructions from 143 to 71 while preserving 25 SID writes. Guarded MM state swaps save 140/126 instructions per call; the native 31-step table builder runs only when rebuilding tables. Unknown patterns retain the original translation. These counts are not cycle or FPS measurements.
 - Before Claude’s PCjr/shared-engine changes, both games compiled, linked and packaged with default audio and real xSID drivers using CMOC 0.1.86 and LWTOOLS 4.25. That integration fixed graphics/fixed-data overflows and added mandatory link-map checks. Its memory margins do not describe the newer engine.
-- Seven disk-free optimiser tests and three map-layout tests passed for that integration. Current source needs fresh compile/static checks; no emulator is required for these suites:
+- Seven disk-free optimiser tests and three map-layout tests passed for that integration. The later compiler-warning cleanup also ran these suites; no emulator is required:
 
 ```sh
 python3 -m unittest discover -s tests/coco3 -p 'test*optimizer.py'
@@ -438,8 +438,32 @@ make -f Makefile.coco3 m5 GAME=mm BUILD=build/check-default XSID=0
 
 ## Next priorities
 
-1. Compile and check maps for the current shared engine with default, real xSID and PCjr audio combinations; review compiler warnings and stack headroom.
+1. Increase sound-bank headroom before adding more audio code: real-xSID builds currently leave only 7 bytes free in bank 4. Measure nested-call/interrupt stack headroom separately.
 2. Check game-specific behaviour after the shared camera, dialog, sound and VM changes.
 3. Validate heavy-drawing audio continuity, MMU/slot restoration, drive switching and save/load on real hardware; measure FPS and worst-case tick/frame time.
 4. Continue V3 tooling and opcode work on its separate branch; keep compression and offline AY conversion as backlog items.
 
+
+## Compiler-warning cleanup — 15 November 2026
+
+CMOC 0.1.86 previously reported 65 warnings in the Zak engine and 75 in MM
+(excluding the upstream pragmas filtered by the old recipe). Both now build
+with zero warnings under `-Werror`. Allocator, shared VM, page-loading and
+interrupt-helper declarations match their definitions. Byte-sized interfaces
+have explicit conversions, MM text styles and heap strategies use byte
+parameters, and the mapped costume table has an explicit maximum-size view.
+German text uses literal font codes to avoid CMOC's hex-escape concatenation
+behaviour. The unused MM saved-PC local retains the full 16-bit return type.
+
+Upstream Clang pragmas are excluded from CMOC preprocessing. The engine
+recipes now propagate compiler failure, delete stale assembly/object outputs
+before compiling, and track the CoCo compatibility headers as dependencies.
+A regression test covers stale-output rejection for both compilation rules.
+
+Both games compile, link, pass map checks and package with default audio,
+real xSID drivers, and `SSC_MUSIC=1 SUPERSPRITE_VM=0`: six combinations,
+all warning-free. The integrated PCjr player is included. Eleven static
+tests pass (seven optimisers, three maps and one compile-failure test).
+No emulator, gameplay or listening tests were run. These warning fixes
+change generated code; the earlier sharing-only byte-identical result is
+historical. Real-xSID bank 4 is valid but has just 7 bytes of headroom.
