@@ -33,17 +33,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef GAME_MM
 #ifndef _CMOC_VERSION_
 #pragma clang section bss="zzpage"
 #endif
 
 uint8_t __zpage cel_arrays_cur_actor;
 uint8_t * __attribute__((zpage)) cel_level_animation;
-uint8_t * __attribute__((zpage)) cel_level_cmd_offs;
+uint16_t * __attribute__((zpage)) cel_level_cmd_offs;
 uint8_t * __attribute__((zpage)) cel_level_first_cmd_offs;
 uint8_t * __attribute__((zpage)) cel_level_num_cmd_offs;
-#endif
+static uint16_t cel_stopped[MAX_LOCAL_ACTORS];
+static uint16_t cel_anim_counter[MAX_LOCAL_ACTORS];
 
 #ifndef _CMOC_VERSION_
 #pragma clang section data="data_main" rodata="cdata_main" bss="zdata"
@@ -79,9 +79,7 @@ static uint8_t correct_direction(uint8_t local_id, uint8_t dir);
 #endif
 static uint8_t turn_to_direction(uint8_t local_id, uint8_t target_dir);
 static void turn(uint8_t local_id);
-#ifndef GAME_MM
 static void set_cel_arrays(uint8_t local_id);
-#endif
 
 //-----------------------------------------------------------------------------------------------
 
@@ -101,9 +99,7 @@ void actor_init(void)
       local_actors.global_id[i] = 0xff;
     }
   }
-#ifndef GAME_MM
   cel_arrays_cur_actor = 0xff;
-#endif
 }
 
 /// @} // actor_init
@@ -521,26 +517,6 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
     case 0xfc:
       // stop walk-to animation
       local_actors.target_dir[local_id] = 0xff;   // keep direction as is when stopping
-#ifdef GAME_MM
-      stop_walking(local_id);
-      return;
-  }
-
-  uint8_t * cel_anim           = local_actors.cel_anim[local_id];
-  uint8_t * cel_level_cur_cmd  = local_actors.cel_level_cur_cmd[local_id];
-  uint8_t ** cel_level_cmd_ptr  = local_actors.cel_level_cmd_ptr[local_id];
-  uint8_t * cel_level_last_cmd = local_actors.cel_level_last_cmd[local_id];
-
-  SAVE_DS_AUTO_RESTORE
-  map_ds_resource(local_actors.res_slot[local_id]);
-
-  struct costume_header * costume_hdr = (struct costume_header *)RES_MAPPED;
-  //debug_out("Local actor %d start animation %d", local_id, animation);
-  if (animation >= costume_hdr->num_animations + 1 || !costume_hdr->animation_offsets[animation]) {
-    return;
-  }
-  uint8_t * anim_ptr = NEAR_U8_PTR(RES_MAPPED + costume_hdr->animation_offsets[animation]);
-#else
       // Stop walking will make the actor stop in this cycle already, but will only set
       // the walking state to WALKING_STATE_STOPPING, as it needs to finish turning the
       // character to its target direction in following steps. As we want to stop immediately
@@ -565,62 +541,38 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
   map_ds_resource(local_actors.res_slot[local_id]);
 
   //debug_out("Local actor %d start animation %d", local_id, animation);
-  if (animation >= U8(MAPPED_COSTUME->num_animations + 1) || !MAPPED_COSTUME->animation_offsets[animation]) {
+  if (animation > MAPPED_COSTUME->num_animations || !MAPPED_COSTUME->animation_offsets[animation]) {
     return;
   }
   uint8_t *anim_ptr = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_offsets[animation]);
-#endif
   uint16_t cel_level_mask = *((uint16_t *)anim_ptr);
   anim_ptr += 2;
-#ifdef GAME_MM
-  for (int8_t level = 0; level < CEL_LEVELS; ++level) {
-    if (cel_level_mask & 0x8000) {
-      uint8_t cmd_offset = *anim_ptr++;
-      //debug_out("  cel level: %d", level);
-      //debug_out("    cmd offset: %x", cmd_offset);
-      //debug_out("    prev anim: %x", *cel_anim);
-      if (cmd_offset == 0xff) {
-        *cel_level_cur_cmd  = 0xff;
-        *cel_level_cmd_ptr  = 0;
-        *cel_level_last_cmd = 0;
-      }
-      else {
-        *cel_level_cur_cmd  = 0;
-        *cel_level_cmd_ptr  = NEAR_U8_PTR(RES_MAPPED + costume_hdr->animation_commands_offset + cmd_offset);
-        *cel_level_last_cmd = *anim_ptr++;
-      }
-      *cel_anim = animation;
-      //debug_out("    cur %d last %d cmd_ptr %x", *cel_level_cur_cmd, *cel_level_last_cmd, (uint16_t)*cel_level_cmd_ptr);
-    }
-    cel_level_mask <<= 1;
-    ++cel_anim;
-    ++cel_level_cur_cmd;
-    ++cel_level_cmd_ptr;
-    ++cel_level_last_cmd;
-#else
+  uint8_t *commands = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
+  uint16_t limb_bit = 1;
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     if (cel_level_mask & 0x8000) {
-      uint8_t cmd_offset = *anim_ptr;
-      ++anim_ptr;
-      //debug_out("  cel level: %d", level);
-      //debug_out("    cmd offset: %x", cmd_offset);
-      //debug_out("    prev anim: %x", *cel_level_animation);
-      if (cmd_offset == 0xff) {
-        cel_level_cmd_offs[level]       = 0xff;
+      uint8_t offset = *anim_ptr++;
+      if (offset == 0xff) {
+        cel_level_cmd_offs[level] = 0xffff;
         cel_level_first_cmd_offs[level] = 0;
-        cel_level_num_cmd_offs[level]   = 0;
+        cel_level_num_cmd_offs[level] = 0;
+        cel_level_animation[level] = animation;
       }
       else {
-        cel_level_cmd_offs[level]       = cmd_offset;
-        cel_level_first_cmd_offs[level] = cmd_offset;
-        cel_level_num_cmd_offs[level]   = *anim_ptr;
-        ++anim_ptr;
+        uint8_t extra = *anim_ptr++;
+        uint8_t command = commands[offset];
+        if (command == 0x79) cel_stopped[local_id] |= limb_bit;
+        else if (command == 0x7a) cel_stopped[local_id] &= (uint16_t)~limb_bit;
+        else {
+          cel_level_cmd_offs[level] = offset;
+          cel_level_first_cmd_offs[level] = offset;
+          cel_level_num_cmd_offs[level] = extra;
+          cel_level_animation[level] = animation;
+        }
       }
-      cel_level_animation[level] = animation;
-      //debug_out("    cur %d last %d cmd_ptr %x", *cel_level_cur_cmd, *cel_level_last_cmd, (uint16_t)*cel_level_cmd_ptr);
-    }  
+    }
+    limb_bit <<= 1;
     cel_level_mask <<= 1;
-#endif
   }
 
   vm_update_actors();
@@ -628,97 +580,37 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
 
 void actor_update_animation(uint8_t local_id)
 {
-#ifndef GAME_MM
   uint8_t global_id = local_actors.global_id[local_id];
-  if (actors.costume[global_id] == 0) {
-    return;
-  }
-#endif
-  uint8_t redraw_needed = 0;
-
+  if (!actors.costume[global_id]) return;
   map_ds_resource(local_actors.res_slot[local_id]);
-#ifdef GAME_MM
-  uint8_t * cel_level_cur_cmd  = local_actors.cel_level_cur_cmd[local_id];
-  uint8_t * cel_level_last_cmd = local_actors.cel_level_last_cmd[local_id];
-  for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
-    uint8_t cmd_offset = *cel_level_cur_cmd;
-    if (cmd_offset != 0xff) {
-      while (1) {
-        uint8_t last_cmd_offset = *cel_level_last_cmd;
-        if (cmd_offset == (last_cmd_offset & 0x7f)) {
-          if (!(last_cmd_offset & 0x80)) {
-            //debug_out("  loop to 0");
-            *cel_level_cur_cmd = 0;
-            if (cmd_offset != 0) {
-              redraw_needed = 1;
-            }
-          }
-          break;
-        }
-        else {
-          (*cel_level_cur_cmd)++;
-          //debug_out("  advance to next cmd %d", *cel_level_cur_cmd);
-          redraw_needed = 1;
-          break;
-        }
-      }
-    }
-    ++cel_level_cur_cmd;
-    ++cel_level_last_cmd;
-#else
-  uint8_t *anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
-
+  uint8_t *commands = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
+  uint8_t redraw = 0;
   set_cel_arrays(local_id);
-
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
-    uint8_t cmd_offset = cel_level_cmd_offs[level];
-
-    if (cmd_offset != 0xff) {
-
-      if (anim_cmds[cmd_offset] & 0x80) {
-        //debug_out("anim sound");
-
-        if (actors.sound[local_actors.global_id[local_id]]) {
-          local_actors.sound_count[local_id]++;
+    uint16_t current = cel_level_cmd_offs[level];
+    if (current != 0xffff) {
+      uint8_t old_code = commands[current] & 0x7f;
+      if (commands[current] & 0x80) ++local_actors.sound_count[local_id];
+      uint16_t first = cel_level_first_cmd_offs[level];
+      uint8_t flags = cel_level_num_cmd_offs[level];
+      uint16_t end = first + (flags & 0x7f);
+      uint8_t advances = 0;
+      for (;;) {
+        if (current >= end) {
+          if (!(flags & 0x80)) current = first;
         }
+        else ++current;
+        uint8_t command = commands[current];
+        if (command == 0x7c) ++cel_anim_counter[local_id];
+        else if (command == 0x78) ++local_actors.sound_count[local_id];
+        if ((command != 0x78 && command != 0x7c) || first == end || ++advances == 128)
+          break;
       }
-
-      uint8_t num_cmd_offs    = cel_level_num_cmd_offs[level];
-      uint8_t no_loop = num_cmd_offs & 0x80;
-      num_cmd_offs &= 0x7f;
-      uint8_t last_cmd_offset = cel_level_first_cmd_offs[level] + num_cmd_offs;
-      while (1) {
-        if (cmd_offset == last_cmd_offset) {
-          if (!no_loop) {
-            //debug_out("  loop to 0");
-            uint8_t first_cmd_offset = cel_level_first_cmd_offs[level];
-            cel_level_cmd_offs[level] = first_cmd_offset;
-            if (cmd_offset != first_cmd_offset) {
-              redraw_needed = 1;
-            }
-          }
-        }
-        else {
-          ++cel_level_cmd_offs[level];
-          //debug_out("  advance to next cmd %d", *cel_level_cur_cmd);
-          redraw_needed = 1;
-        }
-        /*uint8_t anim = anim_cmds[cel_level_cmd_offs[level]];
-        if (anim == 0x7c || anim == 0x78) {
-          if (num_cmd_offs != 0) {
-            cmd_offset = cel_level_cmd_offs[level];
-            continue;
-          }
-        }*/
-        break;
-      }
+      cel_level_cmd_offs[level] = current;
+      if ((commands[current] & 0x7f) != old_code) redraw = 1;
     }
-#endif
   }
-  
-  if (redraw_needed) {
-    vm_update_actors();
-  }
+  if (redraw) vm_update_actors();
 }
 
 /**
@@ -825,45 +717,26 @@ void actor_draw(uint8_t local_id)
   int16_t max_y   = 0;
 
   map_ds_resource(local_actors.res_slot[local_id]);
-#ifdef GAME_MM
-  struct costume_header * hdr = (struct costume_header *)RES_MAPPED;
-  uint8_t ** cel_level_cmd_ptr = local_actors.cel_level_cmd_ptr[local_id];
-  uint8_t * cel_level_cur_cmd = local_actors.cel_level_cur_cmd[local_id];
-  uint16_t * cel_level_table_offset = hdr->level_table_offsets;
-
-  // step 1: determine bounding box, relative position and image pointers for all cels
-  uint8_t mirror = actors.dir[global_id] == 0 && !(hdr->disable_mirroring_and_format & 0x80);
-#else
   uint8_t *anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
 
-  uint8_t *cmd_offsets = local_actors.cel_level_cmd_offs[local_id];
+  uint16_t *cmd_offsets = local_actors.cel_level_cmd_offs[local_id];
   uint16_t *cel_level_table_offset = MAPPED_COSTUME->level_table_offsets;
 
+  uint16_t stopped = cel_stopped[local_id];
   // step 1: determine bounding box, relative position and image pointers for all cels
   uint8_t mirror = actors.dir[global_id] == 0 && !(MAPPED_COSTUME->disable_mirroring_and_format & 0x80);
-#endif
   int16_t dx = -72;
   int16_t dy = -100;
 
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     //debug_out("level %d", level);
     
-#ifdef GAME_MM
-    uint8_t cmd_offset = *cel_level_cur_cmd;
-#else
-    uint8_t cmd_offset = cmd_offsets[level];
-#endif
+    uint16_t cmd_offset = cmd_offsets[level];
     cel_data[level] = NULL;
+    uint8_t hidden = U8(stopped & 1);
+    stopped >>= 1;
 
-    if (cmd_offset != 0xff) {
-#ifdef GAME_MM
-      uint8_t *cmd_ptr = *cel_level_cmd_ptr;
-      uint8_t cmd = cmd_ptr[cmd_offset];
-
-      if (cmd < 0x79) {
-        uint16_t * cel_ptrs_for_cur_level = NEAR_U16_PTR(RES_MAPPED + *cel_level_table_offset);
-        struct costume_cel * cur_cel_data = (struct costume_cel *)(RES_MAPPED + cel_ptrs_for_cur_level[cmd]);
-#else
+    if (cmd_offset != 0xffff && !hidden && (anim_cmds[cmd_offset] & 0x7f) != 0x7b) {
       uint8_t cmd = anim_cmds[cmd_offset] & 0x7f;
 
       uint16_t *cel_ptrs_for_cur_level = NEAR_U16_PTR(RES_MAPPED + cel_level_table_offset[level]);
@@ -871,7 +744,6 @@ void actor_draw(uint8_t local_id)
       uint16_t cel_offs = cel_ptrs_for_cur_level[cmd];
 
       struct costume_cel *cur_cel_data = (struct costume_cel*)(RES_MAPPED + cel_offs);
-#endif
       cel_data[level] = cur_cel_data;
 
       // calculate scene x position in pixels for this actor cel image
@@ -903,13 +775,6 @@ void actor_draw(uint8_t local_id)
       dx += cur_cel_data->move_x;
       dy -= cur_cel_data->move_y;
     }
-#ifdef GAME_MM
-
-    }
-    ++cel_level_cmd_ptr;
-    ++cel_level_cur_cmd;
-    ++cel_level_table_offset;
-#endif
   }
 
   uint8_t width  = U8(max_x - min_x);
@@ -917,13 +782,8 @@ void actor_draw(uint8_t local_id)
 
   local_actors.bounding_box_x[local_id]      = U8(min_x >> 3);
   local_actors.bounding_box_y[local_id]      = U8(min_y >> 1);
-#ifdef GAME_MM
-  local_actors.bounding_box_width[local_id]  = (width + 7) >> 3;
-  local_actors.bounding_box_height[local_id] = U8((max_y - min_y + 1) >> 1);
-#else
-  local_actors.bounding_box_width[local_id]  = U8(width + 7) >> 3;         // rounding up to next multiple of 8 pixels
-  local_actors.bounding_box_height[local_id] = U8(height + 1) >> 1; // rounding up to next multiple of 2 pixels
-#endif
+  local_actors.bounding_box_width[local_id]  = U8((U16(width) + 7) >> 3);         // rounding up to next multiple of 8 pixels
+  local_actors.bounding_box_height[local_id] = U8((U16(height) + 1) >> 1); // rounding up to next multiple of 2 pixels
 
   // step 2: allocate an empty canvas for the actor 
   //debug_out("prepare min_x %d, min_y %d, width %d, height %d", min_x, min_y, width, height);
@@ -931,19 +791,14 @@ void actor_draw(uint8_t local_id)
   if (VAR_DIRECT8(VAR_CURRENT_LIGHTS) >= 11) {
 #ifdef GAME_MM
     palette = actors.palette_idx[global_id];
-  }
-  else {
-    palette = 15; // palette 15 is used for actor drawing in dark rooms
-  }
-  if (!gfx_prepare_actor_drawing(min_x, I8(min_y), width, height, palette)) {
 #else
     palette = global_id + 1;
+#endif
   }
   else {
     palette = 15; // palette 15 is used for actor drawing in dark rooms
   }
   if (!gfx_prepare_actor_drawing(local_id, min_x, I8(min_y), width, height, palette)) {
-#endif
     // actor is outside of screen
     return;
   }
@@ -1008,21 +863,12 @@ void actor_change_direction(uint8_t local_id, uint8_t dir)
   uint8_t actor_id = local_actors.global_id[local_id];
   actors.dir[actor_id] = dir;
 
-#ifdef GAME_MM
-  uint8_t * cel_anim = local_actors.cel_anim[local_id];
-  for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
-    if (cel_anim[level] != 0xff) {
-      uint8_t cur_anim = cel_anim[level];
-      if ((cur_anim & 3) != dir) {
-        uint8_t new_anim = (cel_anim[level] & 0xfc) | dir;
-#else
   uint8_t *cel_level_animation = local_actors.cel_level_animation[local_id];
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     uint8_t cur_anim = cel_level_animation[level];
     if (cur_anim != 0xff) {
       if ((cur_anim & 3) != dir) {
         uint8_t new_anim = (cur_anim & 0xfc) | dir;
-#endif
         actor_start_animation(local_id, new_anim);
       }
     }
@@ -1049,7 +895,6 @@ uint8_t actor_get_walkbox(uint8_t actor_id)
   * @{
   */
 
-#ifndef GAME_MM
 /**
  * @brief Updates the cel array pointers in zero page
  * 
@@ -1065,22 +910,17 @@ uint8_t actor_get_walkbox(uint8_t actor_id)
  */
 static void set_cel_arrays(uint8_t local_id)
 {
-  if (cel_arrays_cur_actor == local_id) {
-    return;
-  }
-
-  cel_arrays_cur_actor     = local_id;
-  uint8_t actor_offset     = local_id * CEL_LEVELS;
-  cel_level_animation      = (uint8_t *__attribute__((zpage)))(NEAR_U8_PTR(local_actors.cel_level_animation) + actor_offset);
-  cel_level_cmd_offs       = (uint8_t *__attribute__((zpage)))(NEAR_U8_PTR(local_actors.cel_level_cmd_offs) + actor_offset);
-  cel_level_first_cmd_offs = (uint8_t *__attribute__((zpage)))(NEAR_U8_PTR(local_actors.cel_level_first_cmd_offs) + actor_offset);
-  cel_level_num_cmd_offs   = (uint8_t *__attribute__((zpage)))(NEAR_U8_PTR(local_actors.cel_level_num_cmd_offs) + actor_offset);
+  if (cel_arrays_cur_actor == local_id) return;
+  cel_arrays_cur_actor = local_id;
+  cel_level_animation = local_actors.cel_level_animation[local_id];
+  cel_level_cmd_offs = local_actors.cel_level_cmd_offs[local_id];
+  cel_level_first_cmd_offs = local_actors.cel_level_first_cmd_offs[local_id];
+  cel_level_num_cmd_offs = local_actors.cel_level_num_cmd_offs[local_id];
 }
 
 
 #ifndef _CMOC_VERSION_
 #pragma clang section text="code_main_private" rodata="cdata_main_private" data="code_main_private"
-#endif
 #endif
 
 static uint8_t get_free_local_id(void)
@@ -1414,22 +1254,14 @@ static void reset_animation(uint8_t local_id)
     return;
   }
 
-#ifdef GAME_MM
-  uint8_t * cel_anim          = local_actors.cel_anim[local_id];
-  uint8_t * cel_level_cur_cmd = local_actors.cel_level_cur_cmd[local_id];
-  uint8_t dir = actors.dir[global_id];
-
-  for (uint8_t i = 0; i < 16; ++i) {
-    cel_anim[i]          = 0xff;
-    cel_level_cur_cmd[i] = 0xff;
-#else
   set_cel_arrays(local_id);
+  cel_stopped[local_id] = 0;
+  cel_anim_counter[local_id] = 0;
   uint8_t dir = actors.dir[global_id];
 
   for (uint8_t i = 0; i < CEL_LEVELS; ++i) {
     cel_level_animation[i] = 0xff;
-    cel_level_cmd_offs[i]  = 0xff;
-#endif
+    cel_level_cmd_offs[i]  = 0xffff;
   }
   actor_start_animation(local_id, ANIM_STANDING   + dir);
   actor_start_animation(local_id, ANIM_HEAD       + dir);
