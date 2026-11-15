@@ -69,6 +69,7 @@ MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
 .PHONY: all clean m0 m2 m3 m3disks m4 m4disks m5 m5disks m9 sidtest test
+.DELETE_ON_ERROR:
 
 all: m0 m2 m3 m4
 
@@ -233,8 +234,9 @@ E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
           $(PLAT)/heap_coco.c
 E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
-E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/engine_bank.c $(PLAT)/video_coco.c
-E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/util_coco.c
+E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/video_coco.c
+# Start-up/prompts/allocator need not share the crowded graphics bank.
+E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/util_coco.c $(PLAT)/engine_bank.c
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
 # the C64 version's own 6502 driver, translated from C64DISKS at build time
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
@@ -273,7 +275,7 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(TOOLS)/banklink.py \
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
 	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
@@ -284,12 +286,13 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) \
-	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s \
+	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s \
 	    --bank-bss $(M5E)/s/gfx_coco.s
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
 	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \
 	    --map=../engine.map -L$(CMOC_LIB) -lcmoc-crt-ecb -lcmoc-std-ecb *.o
+	$(PYTHON) $(TOOLS)/check_engine_map.py $(M5E)/engine.map
 
 # The loader and the game disks with the engine on them:
 #   make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata
