@@ -48,6 +48,9 @@
 #include "gime.h"
 #include "cursor.h"
 #include "input.h"
+#ifdef SCUMM_V3
+#include "actor_scale.h"
+#endif
 
 #define SCR_A       BLK_SCREEN_A
 #define SCR_B       BLK_SCREEN_B
@@ -1248,6 +1251,9 @@ extern uint8_t  ac_x[CEL_MAX], ac_y[CEL_MAX], ac_mir[CEL_MAX];
 static uint8_t  ak_n;                  /* actors kept from last frame */
 static uint8_t  ac_n, ac_drawn;        /* cels held, cels already drawn */
 static uint16_t ac_h1, ac_h2;
+#ifdef SCUMM_V3
+static uint8_t ac_scaled;
+#endif
 
 uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, int8_t pos_y,
                                   uint8_t width, uint8_t height, uint8_t palette)
@@ -1271,6 +1277,9 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, int8_t pos_y,
   canvas_next += size;
   ++act_n;
   ac_n = ac_drawn = 0;
+#ifdef SCUMM_V3
+  ac_scaled = 0;
+#endif
   ac_h1 = 0;
   ac_h2 = 0x5A5A;
   return 1;
@@ -1280,6 +1289,9 @@ static void cels_draw(uint8_t i, uint8_t from)
 {
   uint8_t k;
   if (from == 0) {
+#ifdef SCUMM_V3
+    if (!ac_scaled)
+#endif
     canvas_clear(act_canvas[i], (uint16_t)act_w[i] * act_h[i]);
   }
   for (k = from; k < ac_n; ++k) {
@@ -1308,13 +1320,36 @@ void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data
   ac_h2 = (uint16_t)(ac_h2 + v + (ac_h2 >> 7));
 }
 
+#ifdef SCUMM_V3
+void gfx_draw_actor_cel_scaled(uint8_t x, uint8_t y, struct costume_cel *cel,
+    uint8_t mirror, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py)
+{
+  uint8_t i;
+  if (sx == 255 && sy == 255) {
+    gfx_draw_actor_cel(x, y, cel, mirror);
+    return;
+  }
+  i = (uint8_t)(act_n - 1);
+  cels_draw(i, ac_drawn);
+  actor_scaled_cel(act_canvas[i], act_h[i], act_w[i], x, y, (const uint8_t *)cel,
+                   mirror, actor_remap[act_pal[i]], sx, sy, px, py);
+  /* The scaled slow path paints immediately. Do not clear this canvas
+   * or reuse an unscaled cached canvas when finishing the actor. */
+  ac_scaled = 1;
+}
+#endif
+
 void gfx_apply_actor_masking(int16_t xpos, int8_t ypos, uint8_t masking)
 {
   uint8_t i = (uint8_t)(act_n - 1);
   (void)xpos; (void)ypos;
   /* Unmasked pixels depend on cels/palette, not screen position. Masked
    * canvases must still be rebuilt after moving through the room mask. */
-  if (i < ak_n && ac_drawn == 0 && ak_canvas[i] == act_canvas[i] &&
+  if (
+#ifdef SCUMM_V3
+      !ac_scaled &&
+#endif
+      i < ak_n && ac_drawn == 0 && ak_canvas[i] == act_canvas[i] &&
       (!masking || (ak_sx[i] == act_x[i] && ak_sy[i] == (uint8_t)act_y[i])) &&
       ak_w[i] == act_w[i] && ak_h[i] == act_h[i] &&
       ak_pal[i] == act_pal[i] && ak_epoch[i] == gfx_mask_epoch && ak_mask[i] == masking &&
