@@ -44,14 +44,20 @@ LDA/LDX/LDY/STA/STX/STY with immediate, absolute, abs,X, abs,Y and
 abs; PHA/PLA/PHP/PLP; TAX/TAY/TXA/TYA; CLC/SEC; branches including BVC/BVS
 (after BIT); JSR/JMP/RTS. A few BRK show where the walk ran into data.
 
-## The 6809 version (done for Maniac Mansion)
+## The 6809 version (both games)
 
 `tools/coco3/sid6502.py` translates the driver at build time from the
 player's disks (`C64DISKS`), one 6809 sequence per 6502 instruction
 (1,890 reachable), into `sid_drv.asm` for bank 5; `sid_glue.asm` is its C
 interface (`sid_player.h`). The generated file is the game's code and
-stays in `build/`. Without C64 disks (or for Zak, until its driver is
-done) a silent stub is built and the sounds play as without the xSID.
+stays in `build/`. Without C64 disks a silent stub is built and the
+sounds play as without the xSID. Zak's engine is on disk 1 side A, not on
+the two data sides: give it as `C64BOOT=` (`--engine-disk`).
+
+What differs between the games is a layout class in sid6502.py: where the
+driver is, its entry points, pointers, resource tables, channel buffers,
+and `api`, the few 6809 lines for each call the glue makes (how the
+game's engine starts a sound, ticks the driver, asks what's playing).
 
 * 6502 A is A; X and Y are 16-bit words in memory (`LDX sd_rx` then
   `table,X`); B is scratch.
@@ -75,9 +81,16 @@ done) a silent stub is built and the sounds play as without the xSID.
 
 Checked by `tests/coco3/test_sid.py` against the original run in py65
 (`tools/coco3/c64run.py`): every SID write of every sound, in order, and
-"playing", tick by tick (all 64 sounds match). Cost: about 3,500 cycles
-a tick typically for music (the C port took 8,800), peaks of 24,000 when
-the music reads new notes.
+"playing", tick by tick. All 64 of Maniac Mansion's sounds and all 121 of
+Zak's match.
+
+Cost a tick: Maniac Mansion music about 3,300 cycles typically, peaks of
+24,000 when it reads new notes. Zak about 8,000 typically (its driver
+copies all 25 SID registers and runs every channel each tick; 1,200 with
+nothing playing), peaks of 23,000.
+
+Zak's driver has one self-modifying load (`LDA $FFFF,Y` at $3D93, the
+sound's address stored into it): a pointer in the translation (`smc`).
 
 ## Zak McKracken's driver (a different, older version)
 

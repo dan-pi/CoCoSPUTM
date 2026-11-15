@@ -3,11 +3,12 @@
 the original 6502 code, run in py65 (c64run.py).
 
 Runs build/coco3/sidtest/SIDTEST.BIN's psid_* functions in the headless
-harness on Maniac Mansion's own sounds and checks every call's SID writes
-are the original's, in the same order, and that "playing" agrees. The C64
-data isn't in the repository: set SPUTM_C64_MM to the game's two .d64
-sides ("DISK1.d64:DISK2.d64") and build the test program with them
-(make -f Makefile.coco3 sidtest C64DISKS="DISK1.d64 DISK2.d64").
+harness on the game's own sounds and checks every call's SID writes are
+the original's, in the same order, and that "playing" agrees. The C64 data
+isn't in the repository: build the test program from the game's disks
+(make -f Makefile.coco3 sidtest C64DISKS="DISK1.d64 DISK2.d64", for Zak
+also C64BOOT=DISK1A.d64) and set SPUTM_C64_MM ("DISK1.d64:DISK2.d64") or
+SPUTM_C64_ZAK ("DISK2A.d64:DISK2B.d64:DISK1A.d64") to the same disks.
 """
 
 import os
@@ -80,7 +81,7 @@ class SidDriverTest(unittest.TestCase):
     def check_sound(self, g, blob, sid):
         try:
             import c64run
-            ref = c64run.MMDriver(g, [sid])
+            ref = c64run.driver(g, [sid], self.engine_disk)
         except ImportError:
             self.skipTest("needs py65 (pip install py65)")
         ref.init()
@@ -107,10 +108,17 @@ class SidDriverTest(unittest.TestCase):
         return worst
 
     def test_sounds(self):
-        spec = os.environ.get("SPUTM_C64_MM")
+        with open(os.path.join(BUILD, "sid_drv.asm")) as f:
+            title = f.readline()
+        game = "ZAK" if "Zak" in title else "MM" if "Maniac" in title else None
+        if game is None:
+            self.skipTest("the test program was built without C64 disks")
+        spec = os.environ.get(f"SPUTM_C64_{game}")
         if not spec:
-            self.skipTest("set SPUTM_C64_MM")
-        g = c64data.C64Game(*spec.split(":"))
+            self.skipTest(f"built for {game}: set SPUTM_C64_{game}")
+        disks = spec.split(":")
+        g = c64data.C64Game(disks[0], disks[1])
+        self.engine_disk = disks[2] if len(disks) > 2 else None
         sounds = [i for i in range(len(g.sounds)) if g.sound(i)]
         blob = c64data.blob(g)
         ids = os.environ.get("SPUTM_SID_IDS")
@@ -120,7 +128,7 @@ class SidDriverTest(unittest.TestCase):
         for sid in ids:
             with self.subTest(sound=sid):
                 worst = max(worst, self.check_sound(g, blob, sid))
-        print(f"  MM: {len(ids)} sounds match, at most {worst} cycles a tick "
+        print(f"  {game}: {len(ids)} sounds match, at most {worst} cycles a tick "
               f"({worst * 100 / 29830:.0f}% of a frame)")
 
 
