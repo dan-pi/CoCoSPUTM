@@ -155,6 +155,8 @@ PCJR_MUSIC      EQU     1               ; the DOS version's PCjr music (pcjr_pla
 _pcjr_hw_start          EXPORT
 pcjr_begin      IMPORT
 pcjr_tick       IMPORT
+pcjr_silence    IMPORT
+_pj_dev         IMPORT
 q_pair          EXPORT
         ENDC
 _sound_music_on         EXPORT
@@ -987,7 +989,10 @@ _pcjr_hw_start
         BNE     pj_timer
         LBSR    mux_cart
 pj_timer
+        TST     _pj_dev                 ; the AY: through the queue, fed by FIRQ
+        BNE     pj_out                  ; (the GMC is written at once)
         LBSR    timer_start
+pj_out
         ANDCC   #$AF
         PULS    Y,U,PC
         ENDC
@@ -1006,7 +1011,16 @@ music_off
         LDA     _sound_music_on
         BEQ     mo_out
         CLR     _sound_music_on
+        IFNE    PCJR_MUSIC
+        TST     m_pcjr
+        BEQ     mo_npj
         CLR     m_pcjr
+        TST     _pj_dev
+        BEQ     mo_npj
+        LBSR    pcjr_silence            ; the GMC: its voices off
+        BRA     mo_mux
+mo_npj
+        ENDC
         IFNE    XSID
         LDA     _sound_music_dev
         CMPA    #DEV_SID

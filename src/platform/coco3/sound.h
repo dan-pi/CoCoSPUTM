@@ -47,6 +47,7 @@
 #define MUSIC_SSC   1               /* Speech/Sound Cartridge, AY-3-8913 */
 #define MUSIC_FM    2               /* SuperSprite FM+, YM2413 */
 #define MUSIC_SID   3               /* xSID: a SID at XSID_BASE (XSID=1) */
+#define MUSIC_GMC   4               /* Games Master Cartridge: SN76489 (PCjr music) */
 #ifndef XSID
 #define XSID 0
 #endif
@@ -92,6 +93,9 @@ void sound_hw_start(uint8_t bank_block, uint8_t script_hi, uint16_t script_lo);
 void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);
 /* the DOS version's PCjr resource, played on the SSC (pcjr_player.asm) */
 void pcjr_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
+uint8_t gmc_detect(void);           /* the GMC's Multi-Pak slot + 1, or 0 */
+extern uint8_t pj_dev;              /* the PCjr player's output: 0 AY, 1 GMC */
+extern uint8_t gmc_slot;
 void music_hw_stop(void);
 void sound_hw_stop(void);
 void sound_refill(void);
