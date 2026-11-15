@@ -87,7 +87,7 @@ static uint16_t count_lines(void)
   uint16_t n = 0, wait = 0;
   (void)PIA0_DB;
   while (!(PIA0_CB & 0x80)) {
-    if (++wait == 0) {
+    if (++wait == 4000) {            /* (more than a frame) */
       return 0;
     }
   }
@@ -101,8 +101,8 @@ static uint16_t count_lines(void)
     if (PIA0_CB & 0x80) {
       break;
     }
-    if (n > 400) {
-      return 0;
+    if (n > 400 || ++wait == 0) {
+      return 0;                      /* (no HSYNC, or no second VSYNC) */
     }
   }
   (void)PIA0_DB;
@@ -145,8 +145,10 @@ void platform_init(void)
 
   /* 50 or 60 Hz: the lines of a frame, counted twice (the first count may
    * start mid-frame). */
-  (void)count_lines();
   video_lines = count_lines();
+  if (video_lines) {
+    video_lines = count_lines();
+  }
   video_50hz = video_lines > 287;
 
   /* Task 0 = Disk BASIC's map. Writing the slot we are running from with
