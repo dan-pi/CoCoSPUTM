@@ -54,9 +54,10 @@ SOUNDS ?= 1
 # it out: the engine plays nothing on the DAC, and the disks hold no samples.
 DAC_SOUND ?= 0
 # SOUND_EFFECTS: 0 leaves the sound effects off the game disks, so only the
-# music plays (on a cartridge); 1 keeps them. They are DAC samples, so they
-# follow DAC_SOUND.
-SOUND_EFFECTS ?= $(DAC_SOUND)
+# music plays; 1 keeps them: with DAC_SOUND=0 as the DOS version's PCjr
+# effects (PCJRDIR), played on a Games Master Cartridge or the
+# Speech/Sound Cartridge; with DAC_SOUND=1 as the Amiga samples (the DAC).
+SOUND_EFFECTS ?= 1
 # SHARE: 1 copies every costume and script onto every game disk, so only
 # rooms (sounds are skipped) ever ask for another disk; 0 stores them once.
 SHARE ?= 1
@@ -260,11 +261,13 @@ override XSID = 0
 E_V3F   = $(PLAT)/objects_v3.c
 E_V3A   = $(PLAT)/opll_player.asm $(PLAT)/opll_notes.asm $(PLAT)/mt32_player.asm
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
-# (and, for the room in the sound bank they share, these two to bank 0)
-E_SND0  = $(PLAT)/sound_coco.c $(PLAT)/util_coco.c
+# (and, for the room in the sound bank they share, these to banks 0 and 3)
+E_SND0  = $(PLAT)/sound_coco.c $(PLAT)/engine_bank.c
+E_UC3   = $(PLAT)/util_coco.c
 else
 E_SC4   = $(PLAT)/sound_coco.c
 E_UC4   = $(PLAT)/util_coco.c
+E_EB4   = $(PLAT)/engine_bank.c
 endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_WB1   = $(LOGIC)/walk_box.c
@@ -275,9 +278,9 @@ E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_WB1) $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
           $(PLAT)/heap_coco.c
 E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
-E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/video_coco.c
+E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/video_coco.c $(E_UC3)
 # Start-up/prompts/allocator need not share the crowded graphics bank.
-E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(PLAT)/engine_bank.c
+E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
 # the C64 version's own 6502 driver, translated from C64DISKS at build time
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
@@ -371,7 +374,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
 	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
-	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) \
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
 	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
 
 # ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
@@ -457,7 +460,7 @@ $(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes
 	@mkdir -p $(M9G)
 	rm -f $(M9G)/SOUNDS?.DAT
 	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES) \
-	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) \
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
 	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
 	touch $@
 
