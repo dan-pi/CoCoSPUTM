@@ -9,7 +9,8 @@ A room file NN.LFL holds the room resource at offset 0 and the others at
 their index offsets, each starting with a u16 size (then 2 bytes), as v2.
 
   python3 v3data.py GAMEDIR [PNGDIR]      (an inventory; rooms as PNGs)
-  python3 v3data.py GAMEDIR --scripts DIR (each script as descumm -3 reads it)
+  python3 v3data.py GAMEDIR --scripts DIR (each script as descumm -3 reads it:
+                                          global, room and object verb scripts)
 
 A script's code starts 4 bytes in (after the size u16 and 2 bytes);
 --scripts wraps it in the 6-byte header descumm (scummvm-tools) expects.
@@ -226,6 +227,29 @@ def room_objects(g, rid):
     return out
 
 
+def object_verbs(g, rid, ob):
+    """An object's verb scripts (ScummVM getVerbEntrypoint, old bundle: the
+    table 17 bytes into its code block, a verb byte and a u16 offset from
+    the block's start each, ending at 0): {verb: code}. Each runs to the
+    next verb's start, or to the end of the block (its size u16 at +0)."""
+    r = g.resource("room", rid)
+    o = ob["code"]
+    if o + 18 > len(r):
+        return {}
+    end = min(len(r), o + struct.unpack_from("<H", r, o)[0])
+    table, p = [], o + 17
+    while p + 3 <= end and r[p]:
+        table.append((r[p], o + struct.unpack_from("<H", r, p + 1)[0]))
+        p += 3
+    starts = sorted({a for _v, a in table if p <= a < end} | {end})
+    out = {}
+    for verb, at in table:
+        if p <= at < end:
+            stop = next(x for x in starts if x > at)
+            out[verb] = r[at:stop]
+    return out
+
+
 def object_image(g, rid, ob):
     """An object's picture ([height][width]), strips as the room's (a u16
     length, a u16 offset per strip from the image's start), or None."""
@@ -351,6 +375,10 @@ def main():
             for name, code in room_scripts(g, rid).items():
                 with open(os.path.join(sys.argv[3], f"r{rid:02d}{name}.sc"), "wb") as f:
                     f.write(struct.pack("<I", len(code) + 6) + b"SC" + code)
+            for ob in room_objects(g, rid):            # (3.3) the objects' verb scripts
+                for verb, code in object_verbs(g, rid, ob).items():
+                    with open(os.path.join(sys.argv[3], f"r{rid:02d}o{ob['number']:04d}v{verb:03d}.sc"), "wb") as f:
+                        f.write(struct.pack("<I", len(code) + 6) + b"SC" + code)
         for i in range(len(g.index["script"])):
             r = g.resource("script", i)
             if r:
