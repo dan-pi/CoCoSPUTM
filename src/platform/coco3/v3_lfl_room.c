@@ -94,3 +94,26 @@ uint8_t v3_lfl_decode_room_strip(uint8_t block, uint16_t offset, uint16_t len,
   *height=job.height;
   return 1;
 }
+
+uint8_t v3_lfl_object_mask(uint8_t block, uint16_t offset, uint16_t len,
+                           uint16_t image_at, uint16_t width, uint8_t height,
+                           uint16_t strip, uint8_t *scratch, uint16_t capacity,
+                           uint8_t *mask)
+{
+  uint16_t image_size,plane,rel,n;
+  uint8_t i;
+  if (offset>=0x2000 || !width || (width & 7) || !height || height>200 ||
+      strip >= (width >> 3) || !capacity) return 0;
+  if (!lfl_word(block,offset,len,image_at,&image_size) || image_size<2 ||
+      image_size>len-image_at) return 0;
+  plane=image_at+image_size;
+  if (plane > len || (width >> 2) > len-plane) return 0;
+  if (!lfl_word(block,offset,len,plane+strip*2,&rel)) return 0;
+  if (!rel) { for(i=0;i<height;++i) mask[i]=0; return 1; }
+  if (rel < (width >> 2) || rel >= len-plane) return 0;
+  n=len-plane-rel;
+  if(n>(uint16_t)height*2) n=(uint16_t)height*2;
+  if(n>capacity) n=capacity;
+  if(!lfl_read(block,offset,len,plane+rel,scratch,n)) return 0;
+  return v3_native_mask(scratch,n,height,mask) != 0;
+}
