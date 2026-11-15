@@ -1891,6 +1891,13 @@ static void do_sentence(void)
 
   uint16_t sentence_noun1 = resolve_next_param16(); // will be script id in case of a "special verb"
   uint16_t sentence_noun2 = resolve_next_param16();
+#ifdef GAME_LOOM
+  /* ScummVM: in room 38 clicking the open cell door (623) lets Bobbin walk
+   * through the shut one; its wall (609) checks the door */
+  if (sentence_noun1 == 623 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 38) {
+    sentence_noun1 = 609;
+  }
+#endif
 
   uint8_t sub_opcode = read_byte();
   switch (sub_opcode) {
