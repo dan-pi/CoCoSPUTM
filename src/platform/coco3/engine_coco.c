@@ -49,21 +49,34 @@ volatile uint8_t flip_pending;
 uint16_t flip_addr8;
 uint8_t flip_hoff;                    /* its horizontal offset, with HVEN */
 
+/* On a 50 Hz (PAL) CoCo 3 (platform.c video_50hz) every 5th frame counts
+ * twice: 6 ticks in 5 frames, so the game's timers and the music run at
+ * their 60 Hz speed. */
+static uint8_t pal_phase;
+
 static void frame_hook(void)
 {
+  uint8_t ticks = 1;
+  if (video_50hz && ++pal_phase == 5) {
+    pal_phase = 0;
+    ticks = 2;
+  }
   if (flip_pending) {
     GIME_VOFF_HI = (uint8_t)(flip_addr8 >> 8);
     GIME_VOFF_LO = (uint8_t)flip_addr8;
     GIME_HOFF = flip_hoff;
     flip_pending = 0;
   }
-  ++frame_counter;
+  frame_counter += ticks;
   if (jiffy_quarters < 0xF0) {
-    jiffy_quarters += 4;              /* 60 Hz, like the MEGA65 in NTSC */
+    jiffy_quarters += ticks << 2;     /* 60 Hz, like the MEGA65 in NTSC */
   }
   input_update();
   if (sound_coco_ready) {
     sound_coco_tick();                /* the sound bank, through its thunk */
+    if (ticks == 2) {
+      sound_coco_tick();
+    }
   }
   if (script_watchdog < WATCHDOG_TIMEOUT) {
     ++script_watchdog;
