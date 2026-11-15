@@ -1,4 +1,6 @@
-/* SPUTM-CoCo - the C64 games' sound driver on an xSID (sid_player.c)
+/* SPUTM-CoCo - the C64 games' sound driver on an xSID: the game's own 6502
+ * driver translated at build time (tools/coco3/sid6502.py), its calls in
+ * sid_glue.asm
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -12,8 +14,8 @@
 #include <stdint.h>
 
 extern uint8_t psid_blob_block;   /* first block of the C64 sounds, 0 = none */
-extern uint8_t psid_music_timer;
 
+uint8_t psid_driver(void);        /* a driver is built in */
 void psid_init(void);             /* the SID silent, the driver reset */
 uint8_t psid_has(uint8_t id);     /* the C64 data has sound id */
 void psid_start(uint8_t id);

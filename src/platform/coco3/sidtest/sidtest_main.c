@@ -1,6 +1,7 @@
-/* SPUTM-CoCo - test program for sid_player.c: tests/coco3/test_sid.py calls
+/* SPUTM-CoCo - test program for the C64 sound driver (sid_glue.asm and the
+ * generated sid_drv.asm): tests/coco3/test_sid.py calls
  * its functions in the headless harness and compares the SID writes with
- * tools/coco3/sidplayer.py.
+ * the original 6502 driver run in py65 (tools/coco3/c64run.py).
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
