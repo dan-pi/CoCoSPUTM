@@ -67,8 +67,10 @@ pass map checks and package with default audio, real xSID and SSC music with
 FM+ disabled. No emulator or full playthrough was used.
 
 The scheduler, classic costume runtime, walking/direction helpers and core room
-transition paths are now shared. See V2_SCHEDULER.md, V2_COSTUMES.md and
-V2_WALKING_ROOMS.md for changes and focused validation. MM's serialized
+transition paths are now shared. Object drawing, sentence dispatch and V2
+cutscene restoration are also shared. See V2_SCHEDULER.md, V2_COSTUMES.md,
+V2_WALKING_ROOMS.md, V2_OBJECTS.md and V2_SENTENCES.md for changes and focused
+validation. MM's serialized
 scheduler fields remain for save compatibility. Progressive room decoding is
 also retained for both games.
 
