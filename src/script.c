@@ -1692,20 +1692,6 @@ static void put_actor(void)
   actor_place_at(actor_id, x, y);
 }
 
-#ifdef GAME_MM
-static void start_music(void)
-{
-  //debug_msg("Start music");
-  uint8_t music_id = resolve_next_param8();
-  if (use_sid_sounds) {
-    c64_start_sound(music_id);
-  }
-  else {
-    sound_play_music(music_id);
-  }
-}
-
-#else
 static void start_music(void)
 {
   //debug_msg("Start music");
@@ -1717,7 +1703,6 @@ static void start_music(void)
     sound_play(music_id);
   }
 }
-#endif /* GAME_MM */
 
 static void actor_room(void)
 {
@@ -2378,25 +2363,13 @@ static void assign_bit_variable(void)
   }
 }
 
-#ifdef GAME_MM
 static void start_sound(void)
 {
   //debug_scr("start-sound");
   uint8_t sound_id = resolve_next_param8();
-  if (use_sid_sounds) {
-    c64_start_sound(sound_id);
-  }
-  else {
-    sound_play(sound_id);
-  }
-}
-
-#else
-static void start_sound(void)
-{
-  //debug_scr("start-sound");
-  uint8_t sound_id = resolve_next_param8();
+#ifndef GAME_MM
   vm_write_var(VAR_LAST_SOUND, sound_id);
+#endif
 
   if (use_sid_sounds) {
     c64_start_sound(sound_id, C64SOUND_FLAG_SCRIPT);
@@ -2405,7 +2378,6 @@ static void start_sound(void)
     sound_play(sound_id);
   }
 }
-#endif /* GAME_MM */
 
 #ifndef GAME_MM
 static void jump_if_not_class_of(void)
@@ -3128,21 +3100,6 @@ static void wait_for_actor(void)
   }
 }
 
-#ifdef GAME_MM
-static void stop_sound(void)
-{
-  //debug_msg("Stop sound");
-  uint8_t sound_id = resolve_next_param8();
-
-  if (use_sid_sounds) {
-    c64_stop_sound(sound_id);
-  }
-  else {
-    sound_stop(sound_id);
-  }
-}
-
-#else
 static void stop_sound(void)
 {
   //debug_msg("Stop sound");
@@ -3155,7 +3112,6 @@ static void stop_sound(void)
     sound_stop(sound_id);
   }
 }
-#endif /* GAME_MM */
 
 static void actor_elevation(void)
 {
@@ -3855,20 +3811,6 @@ static void actor_box(void)
 }
 #endif /* GAME_MM */
 
-#ifdef GAME_MM
-static void sound_running(void)
-{
-  uint8_t var_idx = read_byte();
-  uint8_t sound_id = resolve_next_param8();
-  if (use_sid_sounds) {
-    vm_write_var(var_idx, c64_sound_is_playing(sound_id));
-  }
-  else {
-    vm_write_var(var_idx, sound_is_playing(sound_id));
-  }
-}
-
-#else
 static void sound_running(void)
 {
   uint8_t var_idx = read_byte();
@@ -3880,7 +3822,6 @@ static void sound_running(void)
     vm_write_var(var_idx, sound_is_playing(sound_id));
   }
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Error handler for unimplemented opcodes.
