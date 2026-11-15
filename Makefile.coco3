@@ -365,6 +365,11 @@ $(PJD)/%.o: $(PLAT)/%.asm
 $(PJD)/PJPLAY.BIN: $(PJD)/pjplay.o $(PJD)/pcjr_player.o $(PJD)/pcjr_tables.o
 	lwlink --decb --entry=start -o $@ $^
 
+# mt32demo: the Roland MT-32 demo disks' player (tools/coco3/rolandsound.py --disk)
+mt32demo: $(PJD)/MTPLAY.BIN
+$(PJD)/MTPLAY.BIN: $(PJD)/mtplay.o $(PJD)/mt32_player.o
+	lwlink --decb --entry=start -o $@ $^
+
 # adlibdemo: the AdLib music demo disks' player (tools/coco3/adlibsound.py --disk)
 adlibdemo: $(PJD)/ADPLAY.BIN
 $(PJD)/ADPLAY.BIN: $(PJD)/adplay.o $(PJD)/opll_player.o $(PJD)/opll_notes.o
