@@ -534,11 +534,7 @@ void gfx_decode_masking_buffer(uint16_t bg_masking_offset, uint16_t width)
   }
 }
 
-#ifdef GAME_MM
-void gfx_set_object_image(uint8_t __huge *src, uint8_t x, uint8_t y, uint8_t width, uint8_t height)
-#else
 void gfx_set_object_image(uint8_t __huge *src, uint8_t width, uint8_t height)
-#endif
 {
   if (next_obj_slot >= MAX_OBJ) {
     return;
@@ -814,12 +810,7 @@ static void redraw_close(void)
   if (pending) restore_object_strips(p0, p1);
 }
 
-#ifdef GAME_MM
-/* Maniac Mansion's engine passes the screen position directly. */
-void gfx_draw_object(uint8_t local_id, int8_t screen_x, int8_t y)
-#else
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
-#endif
 {
   uint16_t src, end;
   uint8_t w, h, i, s0, ns, r0, nr, same = 0, prev = 0xFF;
