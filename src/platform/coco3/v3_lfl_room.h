@@ -23,4 +23,11 @@ uint8_t v3_lfl_strip_step(v3_lfl_strip_job *job, uint16_t budget);
 uint8_t v3_lfl_decode_room_strip(uint8_t block, uint16_t offset, uint16_t len,
                                  uint16_t strip, uint8_t *scratch, uint16_t capacity,
                                  uint8_t *image, uint8_t *mask, uint8_t *height);
+/* Decode plane 1 of an original v3 object image. The caller supplies the
+ * image's offset and dimensions from its object header. A zero mask offset
+ * yields an all-zero strip. Plane presence must be established by caller. */
+uint8_t v3_lfl_object_mask(uint8_t block, uint16_t offset, uint16_t len,
+                           uint16_t image_at, uint16_t width, uint8_t height,
+                           uint16_t strip, uint8_t *scratch, uint16_t capacity,
+                           uint8_t *mask);
 #endif
