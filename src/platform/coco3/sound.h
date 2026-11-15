@@ -48,6 +48,7 @@
 #define MUSIC_FM    2               /* SuperSprite FM+, YM2413 */
 #define MUSIC_SID   3               /* xSID: a SID at XSID_BASE (XSID=1) */
 #define MUSIC_GMC   4               /* Games Master Cartridge: SN76489 (PCjr music) */
+#define MUSIC_MT32  5               /* (SCUMM_V3) Roland MT-32 on the MIDI Maestro */
 #ifndef XSID
 #define XSID 0
 #endif
@@ -94,6 +95,12 @@ void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);
 /* the DOS version's PCjr resource, played on the SSC (pcjr_player.asm) */
 void pcjr_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
 uint8_t gmc_detect(void);           /* the GMC's Multi-Pak slot + 1, or 0 */
+#ifdef SCUMM_V3
+/* the v3 games' AdLib (YM2413) and Roland MT-32 (MIDI Maestro) music */
+void adlib_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
+void mt32_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
+uint8_t midi_detect(void);          /* a MIDI Maestro's ACIA answers (and is set up) */
+#endif
 extern uint8_t pj_dev;              /* the PCjr player's output: 0 AY, 1 GMC */
 extern uint8_t gmc_slot;
 void music_hw_stop(void);
