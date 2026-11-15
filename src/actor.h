@@ -137,11 +137,7 @@ void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir);
 void actor_walk_to_object(uint8_t actor_id, uint16_t object_id);
 void actor_stop_and_turn(uint8_t actor_id, uint8_t dir);
 void actor_next_step(uint8_t local_id);
-#ifdef GAME_MM
-void actor_start_animation(uint8_t actor_id, uint8_t animation);
-#else
 void actor_start_animation(uint8_t local_id, uint8_t animation);
-#endif
 void actor_update_animation(uint8_t local_id);
 void actor_sort_and_draw_all(void);
 void actor_draw(uint8_t local_id);
@@ -159,11 +155,6 @@ uint8_t actor_get_walkbox(uint8_t actor_id);
 #endif
 static inline uint8_t actor_is_in_current_room(uint8_t actor_id)
 {
-#ifdef GAME_MM
-    return actors.local_id[actor_id] != 0xff;
-#else
-  // This will return 0 (false) if local_id is 0xff, otherwise non-zero (true)
-  return actors.local_id[actor_id] + 1;
-#endif
+  return actors.local_id[actor_id] != 0xff;
 }
 
