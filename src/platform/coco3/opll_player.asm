@@ -4,12 +4,14 @@
 ; The SCUMM games' AdLib music is one MIDI-style track. adlibsound.py
 ; (the reference: its Player class does exactly this) puts a 32-byte header
 ; in front, big-endian:
-;   +0  steps per 1/60 s frame, x 256   +2  flags: 1 loops, 2 native
+;   +0  steps per 1/60 s frame, x 256   +2  flags: 1 loops, 2 native,
+;       4 drums (rhythm mode; channels 0-5 for the notes)
 ;   +3  delays >> this (native)         +4  steps before the first event
 ;   +5  the loop's start in the track   +7  steps before the loop's event
 ;   +8  the YM2413 user instrument (registers 0-7)
-;   +16 per MIDI channel 0-15: its YM2413 instrument << 4 | volume, $FF: a
-;       drum (not played yet)
+;   +16 per MIDI channel 0-15: its YM2413 instrument << 4 | volume, or
+;       $F1-$F5 a drum (bass drum, snare, tom, cymbal, hi-hat: its bit in
+;       register $0E set on a note on, cleared on a note off, as Player_AD)
 ;   +32 the track: an event, then (delay, event) pairs, to FF 2F; its tempo
 ;       events (FF 51 03) hold the new step
 ; Native (Loom, Indy 3: ScummVM's Player_AD): the volume is the header's,
@@ -166,6 +168,21 @@ ab_v    TFR     Y,D                     ; every channel keyed off, silent
         CMPY    #NVOICE
         BNE     ab_v
         CLR     ad_steal
+        CLR     ad_rhy                  ; drums: rhythm mode, its pitches set
+        LDD     #NVOICE
+        STD     ad_nv
+        LDA     ad_flags
+        BITA    #4
+        BEQ     ab_nr
+        LDD     #6
+        STD     ad_nv
+        LDX     #rsetup
+ab_rs   LDA     ,X+
+        LDB     ,X+
+        LBSR    fm_write
+        CMPX    #rsetup+20
+        BNE     ab_rs
+ab_nr
         CLR     ad_run
         CLR     ad_done
         LBSR    map_out
@@ -195,7 +212,12 @@ at_ev   LBSR    event
         LDA     ad_flags
         BITA    #1
         BNE     at_loop
-        INC     ad_done
+        BITA    #4
+        BEQ     at_nd
+        CLR     ad_rhy                  ; the drums off
+        LDD     #$0E20
+        LBSR    fm_write
+at_nd   INC     ad_done
         BRA     at_out
 at_loop LDA     ad_bblk                 ; to the loop's start
         STA     ad_blk
@@ -308,8 +330,17 @@ note_on PSHS    X
         LDX     #ad_chan
         LDA     B,X
         LDX     ,S
-        CMPA    #$FF                    ; a drum: not played yet
-        BNE     no_mel
+        CMPA    #$F0                    ; a drum: its bit in register $0E
+        BLO     no_mel
+        ANDA    #$0F
+        LDX     #drum_bits
+        LDA     A,X
+        ORA     ad_rhy
+        STA     ad_rhy
+        ORA     #$20
+        TFR     A,B
+        LDA     #$0E
+        LBSR    fm_write
         PULS    X,PC
 no_mel  LDA     ,X
         STA     t_note
@@ -333,20 +364,20 @@ no_f1   LDA     vc_ch,Y
         CMPA    t_note
         BEQ     no_got
 no_n1   LEAY    1,Y
-        CMPY    #NVOICE
+        CMPY    ad_nv
         BNE     no_f1
         LDY     #0                      ; a free one?
 no_f2   LDA     vc_ch,Y
         CMPA    #$FF
         BEQ     no_got
         LEAY    1,Y
-        CMPY    #NVOICE
+        CMPY    ad_nv
         BNE     no_f2
         LDB     ad_steal                ; the next in turn
         CLRA
         TFR     D,Y
         INCB
-        CMPB    #NVOICE
+        CMPB    ad_nv+1
         BNE     no_st
         CLRB
 no_st   STB     ad_steal
@@ -407,8 +438,26 @@ note_off
         STB     t_ch
         LDA     ,X
         STA     t_note
+        CLR     t_hit
         BSR     off_one
-        PULS    X,PC
+        TST     t_hit
+        BNE     nf_out
+        LDX     #ad_chan                ; none: a drum's bit off
+        LDB     t_ch
+        LDA     B,X
+        CMPA    #$F0
+        BLO     nf_out
+        ANDA    #$0F
+        LDX     #drum_bits
+        LDA     A,X
+        COMA
+        ANDA    ad_rhy
+        STA     ad_rhy
+        ORA     #$20
+        TFR     A,B
+        LDA     #$0E
+        LBSR    fm_write
+nf_out  PULS    X,PC
 
 ; off_one: the channel playing t_ch/t_note, if one, keyed off
 off_one LDY     #0
@@ -419,7 +468,7 @@ oo_lp   LDA     vc_ch,Y
         CMPA    t_note
         BEQ     oo_got
 oo_nx   LEAY    1,Y
-        CMPY    #NVOICE
+        CMPY    ad_nv
         BNE     oo_lp
         RTS
 oo_got  LBSR    pitch
@@ -437,6 +486,8 @@ oo_got  LBSR    pitch
         LBSR    fm_write
         LDA     #$FF
         STA     vc_ch,Y
+        LDA     #1
+        STA     t_hit
         RTS
 
 ; all_off: every note still on let go (in channel order, as the reference)
@@ -452,7 +503,7 @@ ao_lp   LDA     vc_ch,U
         BSR     off_one
         PULS    U
 ao_nx   LEAU    1,U
-        CMPU    #NVOICE
+        CMPU    ad_nv
         BNE     ao_lp
         PULS    X,PC
 
@@ -474,6 +525,12 @@ as_lp   TFR     Y,D
         STA     ad_done
         PULS    Y,PC
 
+; Player_AD's drum bits (its _mdvdrTable: register $0E's on the YM2413 too)
+drum_bits       FCB     $00,$10,$08,$04,$02,$01
+; rhythm mode: the drums' pitches and volumes, then the mode on
+rsetup          FCB     $16,$20,$17,$50,$18,$C0,$26,$05,$27,$05
+                FCB     $28,$01,$36,$02,$37,$22,$38,$22,$0E,$20
+
 ; ---- state ---------------------------------------------------------------------
 sv5             RMB     1
 sv6             RMB     1
@@ -493,6 +550,9 @@ t_ch            RMB     1
 t_note          RMB     1
 t_vol           RMB     1
 t_sh            RMB     1
+t_hit           RMB     1
+ad_nv           RMB     2               ; melodic channels: 9, or 6 with drums
+ad_rhy          RMB     1               ; the drums keyed (register $0E's bits)
 ad_flags        RMB     1
 ad_shift        RMB     1
 ad_loop         RMB     2
