@@ -24,12 +24,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef _CMOC_VERSION_
 #pragma clang section bss="zdata"
+#endif
 char *ui_strings[UI_STR_COUNT];
 
 static char *add_string(const char *str);
 
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_init" data="data_init" rodata="cdata_init" bss="bss_init"
+#endif
 void init_strings_en(void)
 {
   ui_strings[UI_STR_PREP_IN]     = add_string("in");
@@ -45,12 +49,14 @@ void init_strings_en(void)
 
 void init_strings_de(void)
 {
+  // Upstream font: '[' ($5B) is ue, backslash ($5C) is ae.
+  // Use literal glyph codes: CMOC joins adjacent strings before reading hex escapes.
   ui_strings[UI_STR_PREP_IN]     = add_string("mit");
   ui_strings[UI_STR_PREP_WITH]   = add_string("mit");
   ui_strings[UI_STR_PREP_ON]     = add_string("mit");
   ui_strings[UI_STR_PREP_TO]     = add_string("zu");
-  ui_strings[UI_STR_PAUSED]      = add_string("PAUSE - Zum Spielen Leertaste dr\x5b""cken.");
-  ui_strings[UI_STR_SWITCH_DISK] = add_string("Diskette %d einlegen.  Best\x5ctige EINGABE.");
+  ui_strings[UI_STR_PAUSED]      = add_string("PAUSE - Zum Spielen Leertaste dr[cken.");
+  ui_strings[UI_STR_SWITCH_DISK] = add_string("Diskette %d einlegen.  Best\\tige EINGABE.");
   ui_strings[UI_STR_RESTART]     = add_string("Wollen Sie neu starten? (j/n)");
 
   restart_key_yes = 'j';
@@ -73,7 +79,7 @@ void init_strings_es(void)
 
 static char *add_string(const char *str)
 {
-  char *ptr = malloc(strlen(str) + 1);
+  char *ptr = (char *)malloc(strlen(str) + 1);
 #ifndef GAME_MM
   if (!ptr) {
     fatal_error(ERR_OUT_OF_HEAP_MEMORY);

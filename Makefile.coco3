@@ -232,7 +232,7 @@ else
 LOGIC   = src
 GAMEDEF = -DGAME_ZAK
 endif
-ECFLAGS = --coco -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c
 E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
@@ -262,16 +262,18 @@ $(BUILD)/font/font_data.asm: $(TOOLS)/mkfont.py src/charset.c $(CHARGEN)
 # (the CoCo files first: src/ has MEGA65 files of the same names)
 # Every header, so a changed struct or constant rebuilds everything that
 # might use it (a stale object with an old struct layout corrupts memory).
-E_HDRS  = $(wildcard $(PLAT)/*.h src/*.h)
+E_HDRS  = $(wildcard $(PLAT)/*.h $(PLAT)/include/*.h src/*.h)
 
 $(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)
 	@mkdir -p $(dir $@)
-	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $< 2>&1 | grep -v "invalid pragma" || true
+	rm -f $@ $(@:.s=.o)
+	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $<
 	@test -f $@
 
 $(M5E)/s/%.s: $(LOGIC)/%.c Makefile.coco3 $(E_HDRS)
 	@mkdir -p $(dir $@)
-	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $< 2>&1 | grep -v "invalid pragma" || true
+	rm -f $@ $(@:.s=.o)
+	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $<
 	@test -f $@
 
 # (remade every time: C64DISKS may have changed; rewritten only if different)
@@ -467,3 +469,4 @@ clean:
 
 FORCE:
 .PHONY: FORCE
+

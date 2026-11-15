@@ -154,7 +154,9 @@ uint8_t actor_get_walkbox(uint8_t actor_id);
 #endif
 
 // inline main functions
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
+#endif
 static inline uint8_t actor_is_in_current_room(uint8_t actor_id)
 {
 #ifdef GAME_MM

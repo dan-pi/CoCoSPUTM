@@ -62,11 +62,15 @@ struct room_header {
 };
 
 #ifndef GAME_MM
+#ifndef _CMOC_VERSION_
 #pragma clang section bss="zzpage"
+#endif
 uint16_t  bootflags;
 #endif
 
+#ifndef _CMOC_VERSION_
 #pragma clang section bss="zdata"
+#endif
 
 struct vm vm_state;
 uint8_t vm_flags;
@@ -228,7 +232,9 @@ static uint8_t key_to_inventory(uint8_t key_code);
   * @defgroup vm_init VM Init Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_init" rodata="cdata_init" data="data_init" bss="bss_init"
+#endif
 
 /**
   * @brief Initializes the virtual machine
@@ -303,7 +309,9 @@ void vm_init(void)
   * @defgroup vm_public VM Public Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
+#endif
 
 /**
   * @brief Main loop of the virtual machine
@@ -372,14 +380,14 @@ __task void vm_mainloop(void)
 
 #ifdef GAME_MM
     uint8_t elapsed_jiffies = 0;
-    uint8_t jiffy_threshold = VAR_DIRECT(VAR_TIMER_NEXT);
+    uint8_t jiffy_threshold = VAR_DIRECT8(VAR_TIMER_NEXT);
     do {
       elapsed_jiffies += wait_for_jiffy();
     }
     while (jiffy_threshold && elapsed_jiffies < jiffy_threshold);
 #else
     uint8_t elapsed_jiffies;
-    uint8_t jiffy_threshold = VAR_DIRECT(VAR_TIMER_NEXT);
+    uint8_t jiffy_threshold = VAR_DIRECT8(VAR_TIMER_NEXT);
 #ifdef _CMOC_VERSION_
     gfx_cursor_refresh();   // the CoCo's cursor is drawn in software, from here
 #endif
@@ -736,8 +744,8 @@ void vm_change_ui_flags(uint8_t flags)
   }
 
   if (flags & UI_FLAGS_APPLY_INTERFACE) {
-    ui_state = (ui_state & ~(UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS)) |
-                (flags & (UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS));
+    ui_state = U8((ui_state & ~(UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS)) |
+                (flags & (UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS)));
     screen_update_needed |= SCREEN_UPDATE_SENTENCE | SCREEN_UPDATE_VERBS | SCREEN_UPDATE_INVENTORY;
     MAP_CS_GFX
     if (ui_state & UI_FLAGS_ENABLE_SENTENCE) {
@@ -861,7 +869,7 @@ void vm_set_current_room(uint8_t room_no)
     //debug_out("Activating new room %d", room_no);
     // activate new room data - note this will also map room_res_slot to DS
     load_room(VAR_DIRECT8(VAR_REAL_SELECTED_ROOM));
-    camera_x = clamp_camera_x(camera_x);
+    camera_x = clamp_camera_x(U8(camera_x));
     vm_write_var(VAR_CAMERA_X, camera_x);
     actor_new_room();
 #endif
@@ -1333,7 +1341,7 @@ uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object
     // of the object to be in the closest box (seems walk-to positions are often outside of
     // walk boxes, eg. the doorbell in MM). Use the actor id of #1 in that case, as this is
     // then considering all reachable boxes for that actor. 
-    walkbox_correct_position_to_closest_box(actor_or_object_id1, &x2, &y2);
+    walkbox_correct_position_to_closest_box(U8(actor_or_object_id1), &x2, &y2);
   }
 
   // calculate the distance between the two objects
@@ -1391,7 +1399,7 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
   clear_all_other_object_states(local_id);
 #endif
     
-  int8_t screen_x = (int8_t)x - camera_x + 20;
+  int8_t screen_x = I8((int8_t)x - camera_x + 20);
 
   if (screen_x >= 40 || screen_x + width <= 0 || y >= 16) {
     return;
@@ -1662,7 +1670,7 @@ uint8_t vm_load_game(uint8_t slot)
   uint8_t  num_locked_resources;
 
 #ifdef GAME_MM
-  uint8_t      cur_pc           = script_get_current_pc();
+  uint16_t     cur_pc           = script_get_current_pc();
 #endif
   uint8_t      cur_script_id    = vm_state.proc_script_or_object_id[active_script_slot];
   uint8_t      heap_slot        = res_reserve_heap(5);
@@ -1848,7 +1856,7 @@ void vm_handle_error_wrong_disk(uint8_t expected_disk)
   sprintf(error_str, ui_strings[UI_STR_SWITCH_DISK], expected_disk);
 #else
   char error_str[81];
-  uint8_t num_chars = sprintf(error_str, ui_strings[UI_STR_SWITCH_DISK], expected_disk);
+  uint8_t num_chars = U8(sprintf(error_str, ui_strings[UI_STR_SWITCH_DISK], expected_disk));
 #endif
 
   input_key_pressed = 0; // ack the latest key in the queue
@@ -1891,7 +1899,9 @@ void vm_handle_error_wrong_disk(uint8_t expected_disk)
   * @{
   */
 
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
+#endif
 static void set_proc_state(uint8_t slot, uint8_t state)
 {
   vm_state.proc_state[slot] &= ~0x07; // clear state without changing flags
@@ -2143,10 +2153,10 @@ static void redraw_screen(void)
       }
     }
 #ifdef GAME_MM
-    int8_t screen_x = obj_hdr->pos_x - camera_x + 20;
+    int8_t screen_x = I8(obj_hdr->pos_x - camera_x + 20);
 #else
     uint8_t x = obj_hdr->pos_x;
-    int8_t screen_x = x - camera_x + 20;
+    int8_t screen_x = I8(x - camera_x + 20);
 #endif
     if (screen_x >= 40 || screen_x + obj_hdr->width <= 0) {
       continue;
@@ -2169,7 +2179,7 @@ static void handle_input(void)
   uint8_t current_button_pressed = input_button_pressed;
   uint8_t current_key_pressed    = input_key_pressed;
 
-  uint8_t camera_offset = camera_x - 20;
+  uint8_t camera_offset = U8(camera_x - 20);
 
   vm_write_var(VAR_SCENE_CURSOR_X, (INPUT_CURSOR_X2 >> 2) + camera_offset);
   vm_write_var(VAR_SCENE_CURSOR_Y, (input_cursor_y >> 1) - 8);
@@ -2186,7 +2196,7 @@ static void handle_input(void)
       input_key_pressed = 0; // ack the space key
       MAP_CS_GFX
       UNMAP_DS
-      gfx_print_interface_text(0, 18, ui_strings[UI_STR_PAUSED], prev_sentence_highlighted ? TEXT_STYLE_HIGHLIGHTED : TEXT_STYLE_SENTENCE);
+      gfx_print_interface_text(0, 18, ui_strings[UI_STR_PAUSED], U8(prev_sentence_highlighted ? TEXT_STYLE_HIGHLIGHTED : TEXT_STYLE_SENTENCE));
       script_watchdog = WATCHDOG_TIMEOUT;
 
       game_paused = 1;
@@ -2250,7 +2260,7 @@ static void handle_input(void)
       }
       MAP_CS_GFX
       UNMAP_DS
-      gfx_print_dialog(2, ui_strings[UI_STR_RESTART], strlen(ui_strings[UI_STR_RESTART]));
+      gfx_print_dialog(2, ui_strings[UI_STR_RESTART], U8(strlen(ui_strings[UI_STR_RESTART])));
       script_watchdog = WATCHDOG_TIMEOUT;
       
       while (1) {
@@ -2487,10 +2497,10 @@ static void load_room(uint8_t room_no)
   room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
 #ifdef GAME_MM
   room_width = room_hdr->bg_width;
-  room_width_chars = room_width / 8;
+  room_width_chars = U8(room_width / 8);
 #else
   uint16_t room_width_px = room_hdr->bg_width;
-  room_width_chars = room_width_px / 8;
+  room_width_chars = U8(room_width_px / 8);
 #endif
   uint16_t bg_data_offset = room_hdr->bg_data_offset;
   uint16_t bg_masking_offset = room_hdr->bg_attr_offset;
@@ -2577,7 +2587,7 @@ static void override_cutscene(void)
   if (vm_state.cs_override_pc) {
     vm_state.proc_pc[vm_state.cs_proc_slot] = vm_state.cs_override_pc;
     vm_state.cs_override_pc = 0;
-    vm_state.proc_state[vm_state.cs_proc_slot] &= ~PROC_FLAGS_FROZEN;
+    vm_state.proc_state[vm_state.cs_proc_slot] &= U8(~PROC_FLAGS_FROZEN);
     if (vm_state.proc_state[vm_state.cs_proc_slot] == PROC_STATE_WAITING_FOR_TIMER) {
       vm_state.proc_state[vm_state.cs_proc_slot] = PROC_STATE_RUNNING;
     }
@@ -2917,7 +2927,9 @@ static void show_helpscreen(void)
 
 /// @} // vm_private
 
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main_private"
+#endif
 static void reset_game_state(void)
 {
   for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
@@ -3094,7 +3106,7 @@ static void clear_all_other_object_states(uint8_t local_object_id)
         obj_hdr->pos_x == x && 
        (obj_hdr->pos_y_and_parent_state & 0x7f) == y)
     {
-      vm_state.global_game_objects[OBJ_ID(obj_hdr)] &= ~OBJ_STATE;
+      vm_state.global_game_objects[OBJ_ID(obj_hdr)] &= U8(~OBJ_STATE);
       // since actors could potentially be affected, we need to redraw those as well
       vm_update_actors();
       //debug_out("Cleared state of object %d due to identical position and size", OBJ_ID(obj_hdr));
@@ -3113,8 +3125,8 @@ static void update_camera(void)
   uint16_t old_camera_x = camera_x;
   uint16_t max_camera_x = 0xff;
   uint16_t min_camera_x = 0;
-  max_camera_x = clamp_camera_x(max_camera_x);
-  min_camera_x = clamp_camera_x(min_camera_x);
+  max_camera_x = clamp_camera_x(U8(max_camera_x));
+  min_camera_x = clamp_camera_x(U8(min_camera_x));
 
   if (camera_state & CAMERA_STATE_FOLLOW_ACTOR)
   {
@@ -3236,7 +3248,7 @@ static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const 
   vm_state.verbs.x[slot]  = x;
   vm_state.verbs.y[slot]  = y;
 
-  uint8_t len = strlen(name);
+  uint8_t len = U8(strlen(name));
   vm_state.verbs.len[slot] = len;
   ++len; // include null terminator
 #ifdef GAME_MM
@@ -3298,7 +3310,7 @@ static void freeze_non_active_scripts(void)
 static void unfreeze_scripts(void)
 {
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-    vm_state.proc_state[slot] &= ~PROC_FLAGS_FROZEN;
+    vm_state.proc_state[slot] &= U8(~PROC_FLAGS_FROZEN);
   }
 }
 
@@ -3327,7 +3339,7 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
   if (object_or_actor_id < VAR_DIRECT(VAR_NUMBER_OF_ACTORS)) {
     // is an actor
     is_actor = 1;
-    actor_id = object_or_actor_id;
+    actor_id = U8(object_or_actor_id);
   }
   else {
     // is an object
@@ -3354,7 +3366,7 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
   else {
     *x       = obj_hdr->walk_to_x;
     *y       = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
-    *room_id = VAR_DIRECT(VAR_SELECTED_ROOM);
+    *room_id = VAR_DIRECT8(VAR_SELECTED_ROOM);
   }
   return 0;
 }

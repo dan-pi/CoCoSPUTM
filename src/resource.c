@@ -35,7 +35,9 @@
 
 //-----------------------------------------------------------------------------------------------
 
+#ifndef _CMOC_VERSION_
 #pragma clang section rodata="cdata_main" data="data_main" bss="zdata"
+#endif
 
 //-----------------------------------------------------------------------------------------------
 
@@ -66,7 +68,7 @@ static uint16_t find_and_set_flags(uint8_t type, uint8_t id, uint8_t hint, uint8
 static uint16_t find_and_clear_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t flags);
 static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages);
 static uint16_t allocate(uint8_t type, uint8_t id, uint8_t num_pages, uint8_t start_page, uint8_t end_page);
-static uint16_t find_free_block_range(uint8_t num_pages, enum heap_strategy_t strategy, uint8_t start_page, uint8_t end_page);
+static uint16_t find_free_block_range(uint8_t num_pages, uint8_t strategy, uint8_t start_page, uint8_t end_page);
 static void free_resource(uint8_t slot);
 static uint8_t defragment_memory(void);
 static void clear_inactive_blocks(void);
@@ -79,7 +81,9 @@ static void print_heap(void);
   * @defgroup res_init Resource Init Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_init" rodata="cdata_init" data="data_init" bss="bss_init"
+#endif
 
 /**
   * @brief Initializes the resource memory
@@ -103,7 +107,9 @@ void res_init(void)
   * @defgroup res_public Resource Public Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
+#endif
 
 /**
   * @brief Ensure a resource is available in memory
@@ -194,7 +200,7 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
   }
  
   MAP_CS_MAIN_PRIV
-  uint8_t num_pages = (chunk_size + 255) / 256;
+  uint8_t num_pages = U8((chunk_size + 255) / 256);
   uint8_t allocated_page = allocate_optimized(type, id, num_pages);
 #ifdef _CMOC_VERSION_
   MAP_CS_DISKIO
@@ -331,7 +337,7 @@ void res_deactivate_and_unlock_all(void)
   uint8_t i = 0;
   do {
     if ((page_res_type[i] & RES_TYPE_MASK) != RES_TYPE_HEAP) {
-      page_res_type[i] &= ~(RES_ACTIVE_MASK | RES_LOCKED_MASK);
+      page_res_type[i] &= U8(~(RES_ACTIVE_MASK | RES_LOCKED_MASK));
     }
   }
   while (++i != 0);
@@ -537,7 +543,7 @@ uint8_t res_reserve_heap(uint8_t size_blocks)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
   uint8_t free_heap_index = get_free_heap_index();
-  uint8_t slot = allocate(RES_TYPE_HEAP, free_heap_index, size_blocks, 0, 0);
+  uint8_t slot = U8(allocate(RES_TYPE_HEAP, free_heap_index, size_blocks, 0, 0));
   set_flags(slot, RES_ACTIVE_MASK);
   return slot;
 }
@@ -558,7 +564,9 @@ void res_free_heap(uint8_t slot)
   * @{
   */
 
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main_private" rodata="cdata_main_private" data="data_main_private"
+#endif
 
 /**
   * @brief Sets flags for a resource
@@ -783,7 +791,7 @@ static uint16_t allocate(uint8_t type, uint8_t id, uint8_t num_pages, uint8_t st
 
   // At this point, there is no contiguos free block available to allocate
   // Check whether there is enough free memory if freeing locked memory 
-  for (enum heap_strategy_t strategy = HEAP_STRATEGY_ALLOW_UNLOCKED; strategy <= HEAP_STRATEGY_ALLOW_LOCKED; ++strategy) {
+  for (uint8_t strategy = HEAP_STRATEGY_ALLOW_UNLOCKED; strategy <= HEAP_STRATEGY_ALLOW_LOCKED; ++strategy) {
     //debug_out("Trying heap allocation strategy %d", strategy);
     result = find_free_block_range(num_pages, strategy, start_page, end_page);
     if (result != 0xffff) {
@@ -826,7 +834,7 @@ static uint16_t allocate(uint8_t type, uint8_t id, uint8_t num_pages, uint8_t st
   *
   * Code section: code_main_private
   */
-uint16_t find_free_block_range(uint8_t num_pages, enum heap_strategy_t strategy, uint8_t start_page, uint8_t end_page)
+uint16_t find_free_block_range(uint8_t num_pages, uint8_t strategy, uint8_t start_page, uint8_t end_page)
 {
   uint8_t current_start = 0;
   uint8_t best_fit_start = 0;
