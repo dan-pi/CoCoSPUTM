@@ -259,10 +259,13 @@ E_WB0   = $(LOGIC)/walk_box.c
 override XSID = 0
 # their AdLib (SuperSprite FM+) and Roland MT-32 (MIDI Maestro) music
 E_V3F   = $(PLAT)/objects_v3.c
-E_V3A   = $(PLAT)/opll_player.asm $(PLAT)/opll_notes.asm $(PLAT)/mt32_player.asm
+# (as overlays, one loaded for the hardware found: DRV_ADLIB.BIN, DRV_MT32.BIN)
+V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
-# (and, for the room in the sound bank they share, these to banks 0 and 3)
-E_SND0  = $(PLAT)/sound_coco.c $(PLAT)/engine_bank.c
+# (and, for room in the sound bank, these to banks 0 and 3; sound_coco.c
+# stays, the players being overlays)
+E_SC4   = $(PLAT)/sound_coco.c
+E_SND0  = $(PLAT)/engine_bank.c
 E_UC3   = $(PLAT)/util_coco.c
 else
 E_SC4   = $(PLAT)/sound_coco.c
@@ -321,14 +324,14 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm $(E_V3A) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
 	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
 	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
 	    --bank 0 $(call s_of,$(E_BANK0)) --bank 1 $(call s_of,$(E_BANK1)) \
 	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(PLAT)/cursor_asm.asm \
-	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm $(E_V3A) \
+	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) \
@@ -404,6 +407,24 @@ $(PJD)/%.o: $(PLAT)/%.asm
 	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
 $(PJD)/PJPLAY.BIN: $(PJD)/pjplay.o $(PJD)/pcjr_player.o $(PJD)/pcjr_tables.o
 	lwlink --decb --entry=start -o $@ $^
+
+# the v3 sound driver overlays: linked raw at $$9000, their links into the
+# engine (fm_write; the FIRQ's MIDI queue) taken from engine.map
+OVL = $(M5E)/ovl
+v3drivers: $(V3_DRVS)
+$(OVL)/syms.inc: $(M5E)/engine.bin
+	@mkdir -p $(OVL)
+	sed -n 's/^Symbol: \(fm_write\|q_head\|q_tail\|queue\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
+	test $$(wc -l < $@) -eq 4
+$(OVL)/%.o: $(PLAT)/%.asm $(OVL)/syms.inc
+	$(LWASM) $(LWASM_DEFS) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
+$(OVL)/ovl.ld:
+	@mkdir -p $(OVL)
+	printf 'section code load 9000\nsection bss\n' > $@
+$(M5E)/DRV_ADLIB.BIN: $(OVL)/ovl_adlib.o $(OVL)/opll_player.o $(OVL)/opll_notes.o $(OVL)/ovl.ld
+	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
+$(M5E)/DRV_MT32.BIN: $(OVL)/ovl_mt32.o $(OVL)/mt32_player.o $(OVL)/ovl.ld
+	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
 
 # mt32demo: the Roland MT-32 demo disks' player (tools/coco3/rolandsound.py --disk)
 mt32demo: $(PJD)/MTPLAY.BIN

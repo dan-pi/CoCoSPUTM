@@ -168,16 +168,11 @@ _sound_music_on         EXPORT
         IFDEF   SCUMM_V3
 ; the v3 games' AdLib music on the SuperSprite FM+ (opll_player.asm) and
 ; Roland MT-32 music on the MIDI Maestro (mt32_player.asm)
+; (overlays: only the one for the hardware found is loaded, ovl_*.asm)
 _adlib_hw_start         EXPORT
 _mt32_hw_start          EXPORT
 _midi_detect            EXPORT
-adlib_begin     IMPORT
-adlib_tick      IMPORT
-adlib_silence   IMPORT
-midi_init       IMPORT
-midi_begin      IMPORT
-midi_tick       IMPORT
-midi_silence    IMPORT
+_v3_drv_init            EXPORT
         ENDC
 _sound_music_dev        EXPORT
 _sound_mux              IMPORT
@@ -1326,6 +1321,51 @@ _mt32_hw_start
         ANDCC   #$AF
         PULS    Y,U,PC
 
+; ---- the driver overlay (ovl_adlib.asm / ovl_mt32.asm) ----------------------
+; Loaded at $9000 with block $3E in slot 4 (past the v3 object table):
+; each stub maps it there, calls its table, and puts slot 4 back; A, B, X,
+; Y go in, A and CC come back.
+OVL_BLK         EQU     $3E
+OVL_AT          EQU     $9000
+MMU_SLOT4       EQU     $FFA4
+ovl_call
+        PSHS    B,A                     ; S: A B ret(the stub's) ret
+        LDA     MMU_SLOT4
+        ANDA    #$3F
+        PSHS    A                       ; S: slot4 A B ...
+        LDA     #OVL_BLK
+        STA     MMU_SLOT4
+        LDD     1,S
+        JSR     [ovl_to]
+        PSHS    CC,A                    ; S: CC A slot4 A B ...
+        LDA     2,S
+        STA     MMU_SLOT4
+        PULS    CC,A
+        LEAS    3,S
+        RTS
+ovl_to  RMB     2
+_v3_drv_init
+        PSHS    X
+        LDX     #OVL_AT+0
+        BRA     ovl_go
+adlib_begin
+midi_begin
+        PSHS    X
+        LDX     #OVL_AT+3
+        BRA     ovl_go
+adlib_tick
+midi_tick
+        PSHS    X
+        LDX     #OVL_AT+6
+        BRA     ovl_go
+adlib_silence
+midi_silence
+        PSHS    X
+        LDX     #OVL_AT+9
+ovl_go  STX     ovl_to                  ; (X as it came, for the driver)
+        PULS    X
+        BRA     ovl_call
+
 ; v3_music_tick: the AdLib or MT-32 player's tick, C set if one runs (and
 ; the music turned off when it ends); C clear for the other music
 v3_music_tick
@@ -1355,8 +1395,7 @@ _midi_detect
         ANDA    #$03
         CMPA    #$02
         BNE     md_no
-        LBSR    midi_init
-        LDB     #1
+        LDB     #1                      ; (its driver's init once it's loaded)
         RTS
 md_no   CLRB
         RTS

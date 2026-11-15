@@ -317,7 +317,7 @@ uint8_t sound_init(uint8_t bank_block)
   }
 #endif
 #ifdef SCUMM_V3
-  /* the v3 games: MT-32 music first, then AdLib on the FM+, then PCjr */
+  /* the v3 games: MT-32 music first (it wins if both), then AdLib on the FM+, then PCjr */
   sound_midi = midi_detect();
 #if SUPERSPRITE_VM
   sound_fm_here = sound_music_device == MUSIC_FM || fm_detect();

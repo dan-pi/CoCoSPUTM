@@ -259,9 +259,41 @@ static uint8_t provide(uint8_t id)
  * the entry after them: the AdLib set, then the MT-32 set, one entry per
  * sound). Only the version for the hardware found is ever loaded. 1 if it
  * plays; 0 (no such hardware or version) for the sound's other versions. */
+/* The one driver for it (DRV entries after the two sets: AdLib, then
+ * MT-32), loaded the first time into block $3E past the object table, where
+ * sound_asm.asm's stubs call it. An MT-32 wins over an FM+ if both are
+ * there; a driver that won't load leaves its hardware unused. */
+static uint8_t v3_drv;                  /* 0 not yet, 1 loaded, 2 none */
+static void v3_driver(void)
+{
+  uint8_t k;
+  if (v3_drv) {
+    return;
+  }
+  v3_drv = 2;
+#ifndef GAME_LOOM
+  sound_midi = 0;                       /* (only Loom has MT-32 music) */
+#endif
+  if (sound_midi) {
+    sound_fm_here = 0;                  /* (MT-32 first: AdLib never loaded) */
+  }
+  if (!sound_midi && !sound_fm_here) {
+    return;
+  }
+  k = sound_midi ? 1 : 0;
+  if (gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1 + 2 * gamedisk_sounds + k),
+                    0x3E, 0x1000) != GAMEDISK_OK) {
+    sound_midi = sound_fm_here = 0;
+    return;
+  }
+  v3_drv = 1;
+  v3_drv_init();
+}
+
 static uint8_t v3_play(uint8_t id)
 {
   uint8_t set, blk;
+  v3_driver();
   if (sound_midi) {
     set = 1;
   }
