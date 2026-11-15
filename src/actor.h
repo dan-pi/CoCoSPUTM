@@ -33,7 +33,20 @@
 #define ACTOR_NAME_LEN     16
 #define CEL_LEVELS         16
 
+#ifdef SCUMM_V3
+/* Script-configurable v3 properties, retained independently of whether
+ * an actor currently has a local costume slot. Units are game pixels. */
 typedef struct {
+  uint8_t speed_x, speed_y;
+  uint8_t init_frame, walk_frame, stand_frame, talk_start, talk_stop;
+  uint8_t width, scale_x, scale_y, ignore_boxes, anim_speed;
+} actor_v3_t;
+#endif
+
+typedef struct {
+#ifdef SCUMM_V3
+  actor_v3_t v3[NUM_ACTORS];
+#endif
   uint8_t       sound[NUM_ACTORS];
 #ifdef GAME_MM
   uint8_t       palette_idx[NUM_ACTORS];
@@ -112,6 +125,9 @@ extern local_actors_t local_actors;
 
 // init functions
 void actor_init(void);
+#ifdef SCUMM_V3
+void actor_defaults_v3(uint8_t actor_id);
+#endif
 
 // main functions
 void actor_map_palette(uint8_t actor_id, uint8_t dest_idx, uint8_t src_idx);
@@ -143,4 +159,5 @@ static inline uint8_t actor_is_in_current_room(uint8_t actor_id)
 {
   return actors.local_id[actor_id] != 0xff;
 }
+
 

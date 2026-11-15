@@ -130,6 +130,10 @@
   opcode_jump_table[0x7f] = &jump_if_or_if_not_pickupable;
 
   /* v3 overrides of v2 */
+  opcode_jump_table[0x13] = &actor_ops_v3;
+  opcode_jump_table[0x53] = &actor_ops_v3;
+  opcode_jump_table[0x6c] = &actor_width_v3;
+  opcode_jump_table[0x7a] = &verb_ops_v3;
   opcode_jump_table[0x40] = &cut_scene_v3;
   opcode_jump_table[0x58] = &override_v3;
   opcode_jump_table[0x04] = &compare_v3;
