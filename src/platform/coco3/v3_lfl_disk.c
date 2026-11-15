@@ -5,6 +5,15 @@
 #ifndef V3_LFL_SCRATCH_READ
 #define V3_LFL_SCRATCH_READ(at) (((const uint8_t *)0x8000)[at])
 #endif
+uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent)
+{
+  extent->disk=entry[0];
+  extent->first_sector=((uint16_t)entry[1]<<8)|entry[2];
+  extent->length=((uint32_t)entry[3]<<24)|((uint32_t)entry[4]<<16)|
+                 ((uint32_t)entry[5]<<8)|entry[6];
+  if (!extent->disk) return extent->first_sector==0 && extent->length==0;
+  return extent->disk>=2 && extent->first_sector!=0 && extent->length!=0;
+}
 uint8_t v3_lfl_disk_length(void *context, uint8_t file, uint32_t *length)
 {
   v3_lfl_disk *disk=(v3_lfl_disk *)context;
