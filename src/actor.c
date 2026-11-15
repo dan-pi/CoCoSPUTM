@@ -31,6 +31,7 @@
 #include "walk_box.h"
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #pragma clang section bss="zzpage"
 
@@ -580,6 +581,27 @@ void actor_sort_and_draw_all(void)
     }
   }
 
+#ifdef _CMOC_VERSION_
+  /* Keep the original tie ordering. Reuse its result while membership
+   * and depth are unchanged (costume/animation changes don't affect it). */
+  static uint8_t cached_order[MAX_LOCAL_ACTORS];
+  static uint8_t cached_y[MAX_LOCAL_ACTORS];
+  static uint8_t cached_count;
+  uint8_t order_kept = num_local_actors == cached_count;
+  if (order_kept) {
+    for (uint8_t i = 0; i < cached_count; ++i) {
+      uint8_t id = cached_order[i];
+      if (actors.local_id[id] == 0xff || actors.y[id] != cached_y[i]) {
+        order_kept = 0;
+        break;
+      }
+    }
+  }
+  if (order_kept) {
+    memcpy(sorted_actors, cached_order, num_local_actors);
+  }
+  else {
+#endif
   for (uint8_t i = 0; i < num_local_actors; ++i) {
     for (uint8_t j = 0; j < num_local_actors; ++j) {
       uint8_t actor_id_i = sorted_actors[i];
@@ -591,6 +613,14 @@ void actor_sort_and_draw_all(void)
       }
     }
   }
+#ifdef _CMOC_VERSION_
+    for (uint8_t i = 0; i < num_local_actors; ++i) {
+      cached_order[i] = sorted_actors[i];
+      cached_y[i] = actors.y[sorted_actors[i]];
+    }
+    cached_count = num_local_actors;
+  }
+#endif
 
   // iterate over all sorted actors and draw their current cels on all cel levels
   for (uint8_t i = 0; i < num_local_actors; ++i) {
