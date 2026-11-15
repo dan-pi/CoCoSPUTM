@@ -113,12 +113,39 @@ class C64Game:
         return f[off:off + n]
 
 
+def cbm_file(disk, name):
+    """A file from a disk side's CBM DOS directory (side A holds the
+    engine as an ordinary file: MM1 for Maniac Mansion, AA for Zak), with
+    its 2-byte load address."""
+    def sector(t, s):
+        p = (SECTOR_OFFSET[t] + s) * 256
+        return disk[p:p + 256]
+    want = name.encode("ascii")
+    t, s = 18, 1
+    seen = set()
+    while t and (t, s) not in seen:
+        seen.add((t, s))
+        d = sector(t, s)
+        for e in range(8):
+            ent = d[e * 32:e * 32 + 32]
+            if ent[2] & 0x07 == 2 and ent[5:21].rstrip(b"\xa0") == want:
+                out = bytearray()
+                ft, fs = ent[3], ent[4]
+                while ft:
+                    blk = sector(ft, fs)
+                    ft, fs = blk[0], blk[1]
+                    out += blk[2:] if ft else blk[2:fs + 1]
+                return bytes(out)
+        t, s = d[0], d[1]
+    raise SystemExit(f"no file {name} in the disk's directory")
+
+
 BLOB_SOUNDS = 128
 BLOB_PAD = 32           # zeros after each sound: the driver reads a little past some
 
 
 def blob(game):
-    """Every sound for the CoCo's driver (src/platform/coco3/sid_player.c):
+    """Every sound for the CoCo's driver (src/platform/coco3/sid_glue.asm):
     BLOB_SOUNDS big-endian offsets (0 = none), then each sound as the game
     loads it, BLOB_PAD zeros after each."""
     out = bytearray(2 * BLOB_SOUNDS)

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""xSID: the CoCo's C64 sound driver (sid_player.c) against sidplayer.py.
+"""xSID: the C64 sound driver translated to the 6809 (sid6502.py) against
+the original 6502 code, run in py65 (c64run.py).
 
 Runs build/coco3/sidtest/SIDTEST.BIN's psid_* functions in the headless
-harness on the C64 versions' own sounds and checks every tick's SID writes
-match the Python port's. The C64 data isn't in the repository: set
-SPUTM_C64_MM and/or SPUTM_C64_ZAK to the game's two .d64 sides
-("DISK1.d64:DISK2.d64"); a game without one is skipped.
+harness on Maniac Mansion's own sounds and checks every call's SID writes
+are the original's, in the same order, and that "playing" agrees. The C64
+data isn't in the repository: set SPUTM_C64_MM to the game's two .d64
+sides ("DISK1.d64:DISK2.d64") and build the test program with them
+(make -f Makefile.coco3 sidtest C64DISKS="DISK1.d64 DISK2.d64").
 """
 
 import os
@@ -18,7 +20,6 @@ ROOT = os.path.join(HERE, "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "tools", "coco3"))
 import coco3sim  # noqa: E402
 import c64data  # noqa: E402
-import sidplayer  # noqa: E402
 
 BUILD = os.path.join(ROOT, os.environ.get("SPUTM_BUILD", os.path.join("build", "coco3")), "sidtest")
 BLOB_BLOCK = 0x2F
@@ -75,55 +76,52 @@ class Coco:
         return out
 
 
-def games():
-    for game in ("MM", "ZAK"):
-        spec = os.environ.get(f"SPUTM_C64_{game}")
-        if spec:
-            yield game, c64data.C64Game(*spec.split(":"))
-
-
 class SidDriverTest(unittest.TestCase):
-    def check_sound(self, g, sounds, blob, sid):
-        ref = sidplayer.PlayerSID(sounds)
-        ref.log = []
+    def check_sound(self, g, blob, sid):
+        try:
+            import c64run
+            ref = c64run.MMDriver(g, [sid])
+        except ImportError:
+            self.skipTest("needs py65 (pip install py65)")
+        ref.init()
+        ref.take()
         coco = Coco(blob)
         coco.call("_psid_init")
         coco.writes()
-        ref.startSound(sid)
+        ref.start(sid)
         coco.call("_psid_start", sid)
-        self.assertEqual(coco.writes(), ref.log, f"sound {sid}: writes when started")
-        ref.log = []
+        self.assertEqual(coco.writes(), ref.take(), f"sound {sid}: writes when started")
         worst = 0
         for t in range(TICKS):
-            want = ref.tick()
-            if ref.overrun:
-                return worst                   # (the data runs off its end: undefined)
+            ref.tick()
             coco.call("_psid_tick")
             worst = max(worst, coco.cycles)
-            self.assertEqual(coco.writes(), want, f"sound {sid}: tick {t}")
+            self.assertEqual(coco.writes(), ref.take(), f"sound {sid}: tick {t}")
             self.assertEqual(coco.m.io[0x7F], 0x33, "the Multi-Pak's slot put back")
             self.assertEqual(coco.m.sid_off_slot, 0, "SID touched only with its slot picked")
-            if not ref.getSoundStatus(sid):
+            playing = ref.playing(sid)
+            self.assertEqual(bool(coco.call("_psid_playing", sid) & 0xFF), playing,
+                             f"sound {sid}: playing, tick {t}")
+            if not playing:
                 break
         return worst
 
     def test_sounds(self):
-        found = False
-        for name, g in games():
-            found = True
-            sounds = {i: g.sound(i) for i in range(len(g.sounds)) if g.sound(i)}
-            blob = c64data.blob(g)
-            ids = os.environ.get("SPUTM_SID_IDS")
-            # (0 is "no sound", and 3-5 name the driver's own channel buffers)
-            ids = [int(x) for x in ids.split(",")] if ids else sorted(set(sounds) - {0, 3, 4, 5})
-            worst = 0
-            for sid in ids:
-                with self.subTest(game=name, sound=sid):
-                    worst = max(worst, self.check_sound(g, sounds, blob, sid))
-            print(f"  {name}: {len(ids)} sounds match, at most {worst} cycles a tick "
-                  f"({worst * 100 / 29830:.0f}% of a frame)")
-        if not found:
-            self.skipTest("set SPUTM_C64_MM or SPUTM_C64_ZAK")
+        spec = os.environ.get("SPUTM_C64_MM")
+        if not spec:
+            self.skipTest("set SPUTM_C64_MM")
+        g = c64data.C64Game(*spec.split(":"))
+        sounds = [i for i in range(len(g.sounds)) if g.sound(i)]
+        blob = c64data.blob(g)
+        ids = os.environ.get("SPUTM_SID_IDS")
+        # (0 is "no sound", 1-2 the music code, 3-5 the driver's channel buffers)
+        ids = [int(x) for x in ids.split(",")] if ids else sorted(set(sounds) - {0, 1, 2, 3, 4, 5})
+        worst = 0
+        for sid in ids:
+            with self.subTest(sound=sid):
+                worst = max(worst, self.check_sound(g, blob, sid))
+        print(f"  MM: {len(ids)} sounds match, at most {worst} cycles a tick "
+              f"({worst * 100 / 29830:.0f}% of a frame)")
 
 
 if __name__ == "__main__":
