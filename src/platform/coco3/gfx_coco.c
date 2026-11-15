@@ -227,6 +227,39 @@ void gfx_cursor_refresh(void)
 
 /* ---- text ----------------------------------------------------------- */
 
+#ifdef SCUMM_V3
+/* ---- a v3 room's top band ---------------------------------------------
+ * A Loom room is 144 rows; the engine's play area is 128, so picture rows
+ * 0..15 are kept apart (a fixed picture, 320 x 16 for rooms that do not
+ * scroll) and shown under the two dialog rows. It is decoded into room
+ * strips BAND_STRIP0.. (past a 320-pixel room's own 40), rows 0..15 only,
+ * and room_blit draws those 16 rows on both screens. Dialog text goes over
+ * it a cell at a time (a space leaves the band showing). */
+#define BAND_STRIP0 64
+#define BAND_ROWS   16
+static uint8_t band_on;
+/* Indy 3's tall screens (cutscenes, close-ups: screen(16, 192|200)) show the
+ * rest of the picture, rows 128.., over the verb area (screen rows 144..199)
+ * and hide the interface; the rows past 127 are kept as a bottom band in the
+ * same strips 64.. (rows 0..), bband_rows of them. */
+#define BAND_B_ROW  144
+#define BAND_B_MAX  56
+static uint8_t bband_rows;              /* rows of bottom band decoded, 0: none */
+static uint8_t tall_rows;               /* rows of it showing now, 0: normal screen */
+static void redraw_dialog(void);
+
+static void band_blit(uint8_t rows, uint8_t screen_row)
+{
+  /* (room_block is the room's bitmap whenever this is called) */
+  room_blit_rows = rows;
+  room_blit(BAND_STRIP0, SCR_A, screen_row, 0);
+  room_blit(BAND_STRIP0, SCR_B, screen_row, 0);
+  room_blit_rows = ROOM_ROWS;
+}
+#define band_paint()        band_blit(BAND_ROWS, 0)
+#define band_paint_bottom() band_blit(tall_rows, BAND_B_ROW)
+#endif
+
 static void clear_rows(uint8_t first, uint8_t count)
 {
   uint8_t r, c;
@@ -241,12 +274,29 @@ static void clear_rows(uint8_t first, uint8_t count)
       text_chr[KEPT(r)][c] = ' ';
     }
   }
+#ifdef SCUMM_V3
+  if (band_on && first < 2) {
+    redraw_dialog();                    /* the band again under the cleared rows */
+  }
+  if (tall_rows && first + count > 18) {
+    band_paint_bottom();                /* the picture, not the interface */
+  }
+#endif
 }
 
 /* Draw cells x..x+n-1 of a row from the text copy, one run per colour. */
 static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
 {
   uint8_t ky = KEPT(y);
+#ifdef SCUMM_V3
+  if (band_on && y < 2) {
+    redraw_dialog();
+    return;
+  }
+  if (tall_rows && y >= 18) {
+    return;                             /* no interface on a tall screen */
+  }
+#endif
   gfx_cursor_hide();
   while (n) {
     uint8_t colour = text_col[ky][x];
@@ -262,6 +312,80 @@ static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
     n -= k;
   }
 }
+
+#ifdef SCUMM_V3
+/* The band, then the dialog rows' text over it (spaces left out). */
+static void redraw_dialog(void)
+{
+  uint8_t y, x, k, colour;
+  gfx_cursor_hide();
+  band_paint();
+  for (y = 0; y < 2; ++y) {
+    for (x = 0; x < TEXT_COLS;) {
+      if (text_chr[y][x] == ' ') {
+        ++x;
+        continue;
+      }
+      colour = text_col[y][x];
+      k = 0;
+      while (x + k < TEXT_COLS && text_chr[y][x + k] != ' ' && text_col[y][x + k] == colour) {
+        cell[k] = (char)text_chr[y][x + k];
+        ++k;
+      }
+      cell[k] = 0;
+      text_draw(SCR_A, x, y, cell, colour, 0);
+      text_draw(SCR_B, x, y, cell, colour, 0);
+      x += k;
+    }
+  }
+}
+
+/* The rows past 127 of a room that does not scroll: rows of them. */
+static void band_decode(uint8_t __huge *src, uint8_t rows)
+{
+  room_block = BLK_ROOM_BITMAP;
+  room_strips = ROOM_MAX_STRIPS;
+  room_decode(HEAP_BLOCK(src), HEAP_OFF(src), BAND_STRIP0, 0, 320, rows);
+}
+
+void gfx_set_band_bottom(uint8_t __huge *src, uint8_t rows)
+{
+  band_decode(src, rows);
+  bband_rows = rows;
+}
+
+/* The game's screen(top, bottom): a tall one with the picture at row 16
+ * (the others, at 0 or 8, need the picture moved up: not done) shows the
+ * bottom band where the interface was. */
+void gfx_set_screen(uint8_t top, uint8_t bottom)
+{
+  uint8_t y, n = 0;
+  if (top == ROOM_SCREEN_ROW && bottom > BAND_B_ROW && bband_rows) {
+    n = (uint8_t)(bottom - BAND_B_ROW);
+    if (n > BAND_B_MAX) n = BAND_B_MAX;
+    if (n > bband_rows) n = bband_rows;
+  }
+  if (n == tall_rows) return;
+  gfx_cursor_hide();
+  tall_rows = n;
+  if (n) {
+    band_paint_bottom();
+    return;
+  }
+  video_fill_rect(SCR_A, 0, BAND_B_ROW, 320, BAND_B_MAX, 0);   /* back to the interface */
+  video_fill_rect(SCR_B, 0, BAND_B_ROW, 320, BAND_B_MAX, 0);
+  for (y = 18; y < TEXT_ROWS; ++y) {
+    redraw_cells(0, y, TEXT_COLS);
+  }
+}
+
+void gfx_set_band(uint8_t __huge *src)
+{
+  band_decode(src, BAND_ROWS);
+  band_on = 1;
+  redraw_dialog();
+}
+#endif
 
 /* ---- text in the play area ----------------------------------------------
  * Verbs can sit in the play area (the save screen's "Game A".."Game J").
@@ -483,6 +607,16 @@ static void reset_objects(void)
 
 void gfx_clear_bg_image(void)
 {
+#ifdef SCUMM_V3
+  bband_rows = 0;
+  if (tall_rows) {
+    gfx_set_screen(ROOM_SCREEN_ROW, BAND_B_ROW);   /* the interface back */
+  }
+  if (band_on) {
+    band_on = 0;
+    clear_rows(0, 2);                   /* the old room's band */
+  }
+#endif
   room_strip_count = 0;
   room_new = 1;
   reset_objects();
@@ -1488,5 +1622,6 @@ void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uin
   }
 }
 #endif
+
 
 

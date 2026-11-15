@@ -72,17 +72,26 @@ class Room:
         return out
 
 
-def decode_rle(data, pos, width, height):
-    """Columns of `height` colours, `width` of them. Returns (columns, end)."""
+def decode_rle(data, pos, width, height, dither=False):
+    """Columns of `height` colours, `width` of them. Returns (columns, end).
+    dither (the v3 games' pictures, v3gfx.py): $FF is a run alternating two
+    colours: $FF, the colours (high nibble first), a length (0: 256); the
+    phase carries from column to column, and copy runs stop at 126."""
     cols, col = [], []
     left = [0] * height
-    run, colour, keep = 0, 0, False
+    run, colour, keep, pair, phase = 0, 0, False, 0, 0
     while len(cols) < width:
         if run == 0:
             b = data[pos]
             pos += 1
             keep = bool(b & 0x80)
-            if keep:
+            if dither and b == 0xFF:
+                pair = data[pos]
+                run = data[pos + 1] or 256
+                pos += 2
+                phase = 0
+                keep = 2
+            elif keep:
                 run = b & 0x7F
             else:
                 run, colour = b >> 4, b & 15
@@ -90,7 +99,11 @@ def decode_rle(data, pos, width, height):
                 run = data[pos] or 256
                 pos += 1
         run -= 1
-        col.append(left[len(col)] if keep else colour)
+        if keep == 2:
+            col.append(pair & 15 if phase else pair >> 4)
+            phase ^= 1
+        else:
+            col.append(left[len(col)] if keep else colour)
         if len(col) == height:
             cols.append(col)
             left = col
@@ -200,3 +213,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

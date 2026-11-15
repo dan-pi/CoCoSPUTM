@@ -37,7 +37,7 @@
   opcode_jump_table[0x2f] = &jump_if_or_if_not_locked;
   opcode_jump_table[0x30] = &set_box;
   opcode_jump_table[0x31] = &assign_from_bit_variable;
-  opcode_jump_table[0x33] = &update_room;
+  opcode_jump_table[0x33] = &room_ops_v3;
   opcode_jump_table[0x34] = &proximity;
   opcode_jump_table[0x35] = &get_object_at_position;
   opcode_jump_table[0x36] = &walk_to_object;
@@ -78,7 +78,7 @@
   opcode_jump_table[0x70] = &lights;
   opcode_jump_table[0x71] = &actor_costume;
   opcode_jump_table[0x72] = &current_room;
-  opcode_jump_table[0x73] = &update_room;
+  opcode_jump_table[0x73] = &room_ops_v3;
   opcode_jump_table[0x74] = &proximity;
   opcode_jump_table[0x75] = &get_object_at_position;
   opcode_jump_table[0x76] = &walk_to_object;
@@ -126,10 +126,16 @@
   /* v3: startScript with its flag bits (0x2A recursive, 0x4A/0x6A freeze) */
   opcode_jump_table[0x2a] = &start_script_v3;
   opcode_jump_table[0x6a] = &start_script_v3;
+#ifdef GAME_LOOM
+  opcode_jump_table[0x3b] = &wait_for_actor_v3;
+  opcode_jump_table[0x72] = &current_room_v3;
+#endif
+  opcode_jump_table[0x7a] = &verb_ops_v3;
   opcode_jump_table[0x2e] = &delay_or_wait_v3;   /* 0x2E delay, 0xAE wait */
   opcode_jump_table[0x07] = &set_state_v3;
   opcode_jump_table[0x47] = &set_state_v3;
   opcode_jump_table[0x6b] = &debug_v3;
   opcode_jump_table[0x1d] = &if_class_of_is_v3;
   opcode_jump_table[0x5d] = &set_class_v3;
+
 

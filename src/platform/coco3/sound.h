@@ -111,6 +111,7 @@ uint8_t midi_detect(void);          /* a MIDI Maestro's ACIA answers (and is set
 extern uint8_t sound_midi;          /* an MT-32 can be played (MIDI Maestro) */
 extern uint8_t sound_fm_here;       /* AdLib music can be played (SuperSprite FM+) */
 #endif
+extern uint8_t pj_ok;               /* the PCjr player (DRV_PCJR.BIN in v2) is there to use */
 extern uint8_t pj_dev;              /* the PCjr player's output: 0 AY, 1 GMC */
 extern uint8_t gmc_slot;
 void music_hw_stop(void);
@@ -118,3 +119,4 @@ void sound_hw_stop(void);
 void sound_refill(void);
 
 #endif
+

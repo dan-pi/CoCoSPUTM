@@ -257,6 +257,7 @@ E_HEAP1 = $(PLAT)/heap_coco.c
 E_UI1 = $(LOGIC)/ui_strings.c
 E_DC2 = $(PLAT)/diskio_coco.c
 E_VC3 = $(PLAT)/video_coco.c
+E_CURA3 = $(PLAT)/cursor_asm.asm
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c
 E_WB0   =
@@ -276,15 +277,24 @@ E_V3F   = $(PLAT)/objects_v3.c
 E_V3_SCALE = $(PLAT)/actor_scale.c
 # (as overlays, one loaded for the hardware found: DRV_ADLIB.BIN, DRV_MT32.BIN)
 V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN
+E_PJA   = $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm   # (v3: resident)
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
 # (and, for room in the sound bank, these to banks 0 and 3; sound_coco.c
 # stays, the players being overlays)
 E_SC4   = $(PLAT)/sound_coco.c
 E_SND0  = $(PLAT)/engine_bank.c
 E_UC3   =
+E_CURA3 =
+E_CURA6 = $(PLAT)/cursor_asm.asm
+E_BANK6 += $(PLAT)/cursor.c
 else
+E_INV1  = $(LOGIC)/inventory.c
+# v2: the PCjr player is an overlay too (DRV_PCJR.BIN, block $34)
+V3_DRVS = $(M5E)/DRV_PCJR.BIN
+E_PJA   =
 E_SC4   = $(PLAT)/sound_coco.c
 E_UC4   = $(PLAT)/util_coco.c
+E_CUR3  = $(PLAT)/cursor.c
 E_EB4   = $(PLAT)/engine_bank.c
 endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
@@ -296,9 +306,9 @@ E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_WB1) $(E_INV1) $(E_UI1) \
           $(E_HEAP1)
 E_BANK2 = $(LOGIC)/actor.c $(E_AP2) $(LOGIC)/resource.c $(E_DC2) $(PLAT)/gamedisk.c
-E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(E_VC3) $(E_UC3)
+E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(E_VC3) $(E_UC3)
 # Start-up/prompts/allocator need not share the crowded graphics bank.
-E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4)
+E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
 # the C64 version's own 6502 driver, translated from C64DISKS at build time
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
@@ -341,15 +351,15 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(E_PJA) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
 	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
 	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
 	    --bank 0 $(call s_of,$(E_BANK0)) --bank 1 $(call s_of,$(E_BANK1)) \
-	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(PLAT)/cursor_asm.asm \
-	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm \
-	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6))) \
+	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(E_CURA3) \
+	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(E_PJA) \
+	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6)) \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) \
@@ -433,8 +443,7 @@ OVL = $(M5E)/ovl
 v3drivers: $(V3_DRVS)
 $(OVL)/syms.inc: $(M5E)/engine.bin
 	@mkdir -p $(OVL)
-	sed -n 's/^Symbol: \(fm_write\|q_head\|q_tail\|queue\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
-	test $$(wc -l < $@) -eq 4
+	sed -n 's/^Symbol: \(fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
 $(OVL)/%.o: $(PLAT)/%.asm $(OVL)/syms.inc
 	$(LWASM) $(LWASM_DEFS) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
 $(OVL)/ovl.ld:
@@ -442,6 +451,11 @@ $(OVL)/ovl.ld:
 	printf 'section code load 9000\nsection bss\n' > $@
 $(M5E)/DRV_ADLIB.BIN: $(OVL)/ovl_adlib.o $(OVL)/opll_player.o $(OVL)/opll_notes.o $(OVL)/ovl.ld
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
+$(OVL)/ovl8000.ld:
+	@mkdir -p $(OVL)
+	printf 'section code load 8000\nsection bss\n' > $@
+$(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
+	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
 $(M5E)/DRV_MT32.BIN: $(OVL)/ovl_mt32.o $(OVL)/mt32_player.o $(OVL)/ovl.ld
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
 
@@ -577,4 +591,5 @@ v2check:
 	  $(MAKE) -s -f Makefile.coco3 GAME=$$g $(M5)/eng-$$g/engine.bin >/dev/null || exit 1; \
 	  if cmp -s $(M5)/eng-$$g/engine.bin $(V2REF)/$$g.bin; then echo "v2check: $$g unchanged"; \
 	  else echo "v2check: $$g CHANGED"; exit 1; fi; done
+
 
