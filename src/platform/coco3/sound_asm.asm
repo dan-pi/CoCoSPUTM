@@ -1085,6 +1085,7 @@ mo_mux
 mo_out  RTS
 
         IFNE    SUPERSPRITE_VM
+fm_write        EXPORT
 ; fm_write: YM2413 register A = value B. The chip needs 12 of its clocks
 ; (3.4 us) after the register number and 84 (23.5 us, 42 CPU cycles) after
 ; the value. Trashes A.
