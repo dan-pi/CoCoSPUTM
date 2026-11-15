@@ -100,6 +100,7 @@ XFADE = 200                  # samples cross-faded at a loop seam
 DETUNE = 0.05                # channels this close in pitch count as one voice
 
 KIND_NONE, KIND_EFFECT, KIND_MUSIC = 0, 1, 2
+KIND_PCJR_EFFECT = 4    # an effect as the DOS version's PCjr resource (no DAC)
 OP_END, OP_PLAY, OP_RATE, OP_VOL, OP_WAIT, OP_STOP, OP_JUMP, OP_VOICE, OP_MIX = range(9)
 MIX_VOICES = 4
 NO_LOOP = 0xFFFF
@@ -639,6 +640,7 @@ def texture_script(priority, tr, p, gains, out_rate):
 
 WITH_FM = True     # --no-fm leaves the SuperSprite FM versions out (offset 0)
 WITH_AY = True     # --no-ay leaves the AY-3-8913 versions out (offset 0)
+WITH_DAC = True    # --no-dac: effects as their PCjr versions (PcjrEffect), or none
 PCJR = {}          # sound id -> the DOS version's PCjr resource (--pcjr)
 
 
@@ -660,6 +662,11 @@ def convert_effect(resource, rate, dac_music=False, sid=None):
                       Stream(pc) if pc else None),
                 smps, f"{ay_desc}; {fm_desc}; {dac_desc}; {pc_desc}")
     priority = resource[4]
+    if not WITH_DAC:
+        pc = PCJR.get(sid)
+        if not pc:
+            return None, None, f"{name}: no DAC sound, and no PCjr version"
+        return PcjrEffect(priority, Stream(pc)), [], f"{name}: PCjr version {len(pc)} bytes"
     tr = paula.trace(sound, resource, rate)
     pt = periodic_texture(tr)
     if pt and recording_size(tr) > LOOP_MIN + XFADE:
@@ -697,6 +704,20 @@ def layout(scripts, samples):
         smp.offset = pos
         pos += len(smp.data)
     return pos
+
+
+class PcjrEffect:
+    """An effect for a CoCo without DAC sound (WITH_DAC false): priority,
+    then where the DOS version's PCjr resource is (u24), played by
+    pcjr_player.asm on the Games Master Cartridge or the Speech/Sound
+    Cartridge, one sound at a time as ScummVM's Player_V2."""
+    kind = KIND_PCJR_EFFECT
+
+    def __init__(self, priority, pcjr):
+        self.code = bytearray(4)
+        self.code[0] = priority
+        self.fixups = [(1, pcjr)]
+        self.parts = [pcjr]
 
 
 def build(room_dir, rate, ids=None, rooms=None, dac_music=()):

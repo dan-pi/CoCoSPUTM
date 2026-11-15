@@ -155,6 +155,9 @@ PCJR_MUSIC      EQU     1               ; the DOS version's PCjr music (pcjr_pla
         ENDC
         IFNE    PCJR_MUSIC
 _pcjr_hw_start          EXPORT
+_pcjr_fx_start          EXPORT
+_pcjr_fx_stop           EXPORT
+_pcjr_fx_on             EXPORT
 pcjr_begin      IMPORT
 pcjr_tick       IMPORT
 pcjr_silence    IMPORT
@@ -252,13 +255,21 @@ timer_maybe_stop
         LDA     _sound_state
         BNE     tm_out
         LDA     _sound_music_on
-        BEQ     tm_q
+        BEQ     tm_fx
         LDA     _sound_music_dev
         CMPA    #DEV_SSC
         BEQ     tm_out                  ; cartridge music needs the FIRQ
         IFDEF   SCUMM_V3
         CMPA    #DEV_MT32
         BEQ     tm_out                  ; (and MT-32 music, to send its bytes)
+        ENDC
+tm_fx
+        IFNE    PCJR_MUSIC
+        LDA     _pcjr_fx_on             ; (and a PCjr effect on the AY)
+        BEQ     tm_nfx
+        TST     _pj_dev
+        BEQ     tm_out
+tm_nfx
         ENDC
 tm_q    LDA     q_rd
         CMPA    q_wr
@@ -319,7 +330,7 @@ _sound_hw_stop
         PSHS    CC
         ORCC    #$50
         BSR     effect_off
-        BSR     timer_maybe_stop
+        LBSR    timer_maybe_stop
         PULS    CC,PC
 
 ; effect_off: DAC to silence, effect idle, speaker back to the cartridge if
@@ -361,6 +372,9 @@ refill_run
         STA     _sound_state
 refill_music
         LBSR    music_tick
+        IFNE    PCJR_MUSIC
+        LBSR    pcjr_fx_tick            ; a PCjr effect (no DAC sound)
+        ENDC
         PSHS    CC
         ORCC    #$50
         LBSR    timer_maybe_stop
@@ -1348,6 +1362,63 @@ md_no   CLRB
         RTS
         ENDC
 
+
+        IFNE    PCJR_MUSIC
+; ---- pcjr_fx_start(bank_block, res_hi, res_lo) / pcjr_fx_stop ---------------
+; An effect as the DOS version's PCjr resource, for a CoCo without DAC
+; sound (sound.c has decided it may take the chip: pj_dev set). It plays
+; beside music on another device; music on the same chip was stopped.
+; Stack as music_hw_start's.
+_pcjr_fx_start
+        PSHS    Y,U
+        ORCC    #$50
+        TST     m_pcjr                  ; (the player was the music's: it's stopped)
+        BEQ     pf_go
+        LBSR    music_off
+pf_go   LDA     7,S
+        STA     bank_blk
+        LDB     9,S
+        LDX     10,S
+        LBSR    bank_addr               ; A = block, X = offset in block
+        LBSR    pcjr_begin
+        LDA     #1
+        STA     _pcjr_fx_on
+        LBSR    mux_cart
+        TST     _pj_dev                 ; the AY: through the queue, fed by FIRQ
+        BNE     pf_out
+        LBSR    timer_start
+pf_out  ANDCC   #$AF
+        PULS    Y,U,PC
+
+_pcjr_fx_stop
+        PSHS    CC
+        ORCC    #$50
+        LDA     _pcjr_fx_on
+        BEQ     ps_out
+        CLR     _pcjr_fx_on
+        TST     _pj_dev
+        BEQ     ps_ay
+        LBSR    pcjr_silence            ; the GMC: its voices off
+        BRA     ps_out
+ps_ay   LDD     #$0800                  ; the AY: volumes A, B, C to 0
+        LBSR    q_pair
+        LDD     #$0900
+        LBSR    q_pair
+        LDD     #$0A00
+        LBSR    q_pair
+ps_out  PULS    CC,PC
+
+; pcjr_fx_tick: the effect's tick; off when it ends
+pcjr_fx_tick
+        TST     _pcjr_fx_on
+        BEQ     pt_rts
+        LBSR    pcjr_tick               ; Z when it's over
+        BNE     pt_rts
+        LBRA    _pcjr_fx_stop
+pt_rts  RTS
+
+_pcjr_fx_on     RMB     1               ; a PCjr effect is playing
+        ENDC
 
 ; Tables used only by this code and sound.c: in the engine they live in
 ; the sound bank with the code (RAM, filled by sound.c), not in the
