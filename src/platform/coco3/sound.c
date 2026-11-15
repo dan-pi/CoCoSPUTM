@@ -278,6 +278,7 @@ static uint8_t music_priority;          /* the music playing's */
 #ifdef SCUMM_V3
 uint8_t sound_midi;                     /* a MIDI Maestro (for an MT-32) */
 uint8_t sound_fm_here;                  /* a SuperSprite FM+ (for the AdLib music) */
+uint8_t sound_v3_card;                  /* for the scripts (vm.c: variable 48) */
 #endif
 
 uint8_t sound_init(uint8_t bank_block)
@@ -324,6 +325,9 @@ uint8_t sound_init(uint8_t bank_block)
     fm_init();
   }
 #endif
+  /* ScummVM's VAR_SOUNDCARD: 4 Roland, 3 AdLib, 1 PCjr/Tandy, 0 speaker */
+  sound_v3_card = sound_midi ? 4 : sound_fm_here ? 3 :
+                  (sound_gmc || sound_music_device == MUSIC_SSC) ? 1 : 0;
 #endif
   current_priority = 0;
   sound_hw_stop();
