@@ -9,3 +9,8 @@ uint16_t c_page[CACHE_SLOTS];
 uint8_t  c_pages[CACHE_SLOTS];
 uint8_t  c_next_slot;
 uint16_t c_head;                    /* next free page of the ring */
+
+#ifdef SCUMM_V3_NATIVE_LFL
+#include "v3_lfl_disk.h"
+v3_lfl_disk native_lfl_disk;
+#endif
