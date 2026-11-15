@@ -34,7 +34,9 @@
 #include <string.h>
 
 #ifndef GAME_MM
+#ifndef _CMOC_VERSION_
 #pragma clang section bss="zzpage"
+#endif
 
 uint8_t __zpage cel_arrays_cur_actor;
 uint8_t * __attribute__((zpage)) cel_level_animation;
@@ -43,7 +45,9 @@ uint8_t * __attribute__((zpage)) cel_level_first_cmd_offs;
 uint8_t * __attribute__((zpage)) cel_level_num_cmd_offs;
 #endif
 
+#ifndef _CMOC_VERSION_
 #pragma clang section data="data_main" rodata="cdata_main" bss="zdata"
+#endif
 
 actors_t actors;
 local_actors_t local_actors;
@@ -85,7 +89,9 @@ static void set_cel_arrays(uint8_t local_id);
   * @defgroup actor_init Actor Init Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_init" data="data_init" rodata="cdata_init" bss="bss_init"
+#endif
 
 void actor_init(void)
 {
@@ -108,7 +114,9 @@ void actor_init(void)
   * @defgroup actor_public Actor Public Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
+#endif
 
 /**
   * @brief Map a palette from one index to another for the given actor.
@@ -895,7 +903,7 @@ void actor_draw(uint8_t local_id)
 
       // remember position for this cel level
       level_pos_x[level] = cel_x;
-      level_pos_y[level] = cel_y;
+      level_pos_y[level] = U8(cel_y);
 
       // adjust actor global cel offsets (for offsetting subsequent cels)
       dx += cur_cel_data->move_x;
@@ -910,14 +918,14 @@ void actor_draw(uint8_t local_id)
 #endif
   }
 
-  uint8_t width  = max_x - min_x;
-  uint8_t height = max_y - min_y;
+  uint8_t width  = U8(max_x - min_x);
+  uint8_t height = U8(max_y - min_y);
 
-  local_actors.bounding_box_x[local_id]      = min_x >> 3;
-  local_actors.bounding_box_y[local_id]      = min_y >> 1;
+  local_actors.bounding_box_x[local_id]      = U8(min_x >> 3);
+  local_actors.bounding_box_y[local_id]      = U8(min_y >> 1);
 #ifdef GAME_MM
   local_actors.bounding_box_width[local_id]  = (width + 7) >> 3;
-  local_actors.bounding_box_height[local_id] = (max_y - min_y + 1) >> 1;
+  local_actors.bounding_box_height[local_id] = U8((max_y - min_y + 1) >> 1);
 #else
   local_actors.bounding_box_width[local_id]  = U8(width + 7) >> 3;         // rounding up to next multiple of 8 pixels
   local_actors.bounding_box_height[local_id] = U8(height + 1) >> 1; // rounding up to next multiple of 2 pixels
@@ -933,14 +941,14 @@ void actor_draw(uint8_t local_id)
   else {
     palette = 15; // palette 15 is used for actor drawing in dark rooms
   }
-  if (!gfx_prepare_actor_drawing(min_x, min_y, width, height, palette)) {
+  if (!gfx_prepare_actor_drawing(min_x, I8(min_y), width, height, palette)) {
 #else
     palette = global_id + 1;
   }
   else {
     palette = 15; // palette 15 is used for actor drawing in dark rooms
   }
-  if (!gfx_prepare_actor_drawing(local_id, min_x, min_y, width, height, palette)) {
+  if (!gfx_prepare_actor_drawing(local_id, min_x, I8(min_y), width, height, palette)) {
 #endif
     // actor is outside of screen
     return;
@@ -949,8 +957,8 @@ void actor_draw(uint8_t local_id)
   // step 3: draw all cels to the allocated canvas
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     if (cel_data[level] != NULL) {
-      uint8_t x = level_pos_x[level] - min_x;
-      uint8_t y = level_pos_y[level] - min_y;
+      uint8_t x = U8(level_pos_x[level] - min_x);
+      uint8_t y = U8(level_pos_y[level] - min_y);
       gfx_draw_actor_cel(x, y, cel_data[level], mirror);
     }
   }
@@ -958,10 +966,10 @@ void actor_draw(uint8_t local_id)
   // step 4: apply background and object maskings to actor canvas
 #ifdef _CMOC_VERSION_
   // (the CoCo also finishes the actor here: it may reuse last frame's canvas)
-  gfx_apply_actor_masking(min_x, min_y, masking);
+  gfx_apply_actor_masking(min_x, I8(min_y), masking);
 #else
   if (masking) {
-    gfx_apply_actor_masking(min_x, min_y, masking);
+    gfx_apply_actor_masking(min_x, I8(min_y), masking);
   }
 #endif
   //debug_out("actor done");
@@ -1076,7 +1084,9 @@ static void set_cel_arrays(uint8_t local_id)
 }
 
 
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main_private" rodata="cdata_main_private" data="code_main_private"
+#endif
 #endif
 
 static uint8_t get_free_local_id(void)
@@ -1149,7 +1159,7 @@ static void start_walking(uint8_t local_id)
     uint8_t actor_dir = actors.dir[actor_id];
     uint8_t walk_dir  = local_actors.walk_dir[local_id];
     uint8_t walking   = local_actors.walking[local_id];
-    walking &= ~WALKING_STATE_RESTART;
+    walking &= U8(~WALKING_STATE_RESTART);
     if (walking != WALKING_STATE_CONTINUE) {
       actor_start_animation(local_id, ANIM_WALKING + actors.dir[actor_id]);
     }

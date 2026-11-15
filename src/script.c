@@ -188,7 +188,9 @@ static void unimplemented_opcode(void);
 
 //----------------------------------------------------------------------
 
+#ifndef _CMOC_VERSION_
 #pragma clang section bss="zzpage"
+#endif
 
 // private zeropage variables
 uint8_t __attribute__((zpage)) parallel_script_count;
@@ -198,7 +200,9 @@ static uint8_t * __attribute__((zpage)) pc;
 
 //----------------------------------------------------------------------
 
+#ifndef _CMOC_VERSION_
 #pragma clang section bss="zdata"
+#endif
 
 // private variables
 static void (*opcode_jump_table[128])(void);
@@ -218,7 +222,9 @@ static uint8_t backup_break_script;
   * @defgroup script_init Script Init Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_init" rodata="cdata_init" data="data_init" bss="zdata"
+#endif
 
 /**
   * @brief Initializes the script module.
@@ -406,7 +412,9 @@ void script_init(void)
   * @defgroup script_public Script Public Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_script" rodata="cdata_script" data="data_script" bss="zdata"
+#endif
 
 void script_schedule_init_script(void)
 {
@@ -684,7 +692,9 @@ uint8_t script_is_room_object_script(uint8_t slot)
   return (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) == 0;
 }
 
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code"
+#endif
 
 /**
   * @brief Executes the function for the given opcode.
@@ -708,7 +718,9 @@ void exec_opcode(uint8_t opcode)
   opcode_jump_table[opcode & 0x7f]();
 }
 
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_script"
+#endif
 
 /**
   * @brief Runs the next script cycle of the currently active script slot.
@@ -855,8 +867,12 @@ static void run_script_first_time(uint8_t slot)
   }
 }
 
+#ifndef _CMOC_VERSION_
 #pragma clang diagnostic push
+#endif
+#ifndef _CMOC_VERSION_
 #pragma clang diagnostic ignored "-Wreturn-type"
+#endif
 /**
   * @brief Finds a free script slot
   *
@@ -884,7 +900,9 @@ static uint8_t find_free_script_slot(void)
 
   fatal_error(ERR_OUT_OF_SCRIPT_SLOTS);
 }
+#ifndef _CMOC_VERSION_
 #pragma clang diagnostic pop
+#endif
 
 #ifdef GAME_MM
 static void reset_script_slot(uint8_t slot, uint8_t type, uint16_t script_or_object_id, uint8_t parent, uint8_t res_slot, uint16_t offset)
@@ -1165,7 +1183,7 @@ static void jump_if_or_if_not_class_set(uint8_t class)
 static void say_line_with_actor(uint8_t actor_id)
 {
   // check if old message buffer ended with 0x02 (continuation of message)
-  uint8_t len = strlen(message_buffer);
+  uint8_t len = U8(strlen(message_buffer));
   char *msg_ptr;
   if (len > 0 && message_buffer[len - 1] == 0x02) {
     msg_ptr = message_buffer + len - 1;
@@ -1314,7 +1332,7 @@ static void assign_array(void)
   uint8_t array_size = read_byte();
   //debug_scr("assign array at VAR[%d] (size=%d)", var_idx, array_size);
   do {
-    uint16_t value = (opcode & 0x80) ? read_word() : read_byte();
+    uint16_t value = (opcode & 0x80) ? read_word() : U16(read_byte());
     vm_write_var(var_idx, value);
     ++var_idx;
   } 
@@ -1426,7 +1444,7 @@ static void state_of(void)
   uint16_t obj_id = resolve_next_param16();
   if (opcode & 0x40) {
     //debug_scr("state-of %d is OFF", obj_id);
-    vm_state.global_game_objects[obj_id] &= ~OBJ_STATE;
+    vm_state.global_game_objects[obj_id] &= U8(~OBJ_STATE);
   }
   else {
     //debug_scr("state-of %d is ON", obj_id);
@@ -1773,15 +1791,15 @@ static void assign_bit_variable(void)
   //debug_scr("assign-bit-variable");
   uint16_t bit_var_hi = read_word();   // (two statements: the order of the reads
   bit_var_hi += resolve_next_param8(); //  matters, and C leaves it to the compiler)
-  uint8_t bit_var_lo = bit_var_hi & 0x0f;
+  uint8_t bit_var_lo = U8(bit_var_hi & 0x0f);
   bit_var_hi >>= 4;
   if (resolve_next_param8()) {
     //debug_scr("set bit variable %x.%x", bit_var_hi, bit_var_lo);
-    vm_write_var(bit_var_hi, vm_read_var(bit_var_hi) | (1 << bit_var_lo));
+    vm_write_var(U8(bit_var_hi), vm_read_var(U8(bit_var_hi)) | (1 << bit_var_lo));
   }
   else {
     //debug_scr("clear bit variable %x.%x", bit_var_hi, bit_var_lo);
-    vm_write_var(bit_var_hi, vm_read_var(bit_var_hi) & ~(1 << bit_var_lo));
+    vm_write_var(U8(bit_var_hi), vm_read_var(U8(bit_var_hi)) & ~(1 << bit_var_lo));
   }
 }
 
@@ -2125,15 +2143,15 @@ static void assign_from_bit_variable(void)
   uint8_t var_idx = read_byte();
   uint16_t bit_var_hi = read_word();   // (two statements: the order of the reads
   bit_var_hi += resolve_next_param8(); //  matters, and C leaves it to the compiler)
-  uint8_t bit_var_lo = bit_var_hi & 0x0f;
+  uint8_t bit_var_lo = U8(bit_var_hi & 0x0f);
   bit_var_hi >>= 4;
   //debug_scr("VAR[%d] = bit-variable %x.%x", var_idx, bit_var_hi, bit_var_lo);
-  vm_write_var(var_idx, (vm_read_var(bit_var_hi) >> bit_var_lo) & 1);
+  vm_write_var(var_idx, (vm_read_var(U8(bit_var_hi)) >> bit_var_lo) & 1);
 }
 
 static void camera_at(void)
 {
-  uint16_t new_camera_x = resolve_next_param8();
+  uint8_t new_camera_x = resolve_next_param8();
   //debug_scr("camera-at %d", new_camera_x);
   vm_set_camera_to(new_camera_x);
 }
@@ -2151,8 +2169,8 @@ static void update_room(void)
       //debug_out("room width %u var1 %u var2 %u", room_width_chars, var1, var2);
       var1 = max(var1, U8(20));
       var2 = max(var2, U8(20));
-      var1 = min(var1, max_cam);
-      var2 = min(var2, max_cam);
+      var1 = U8(min(U16(var1), max_cam));
+      var2 = U8(min(U16(var2), max_cam));
       vm_write_var(VAR_CAMERA_MIN, var1);
       vm_write_var(VAR_CAMERA_MAX, var2);
       break;
@@ -2778,7 +2796,7 @@ static void cursor(void)
   if (param & 0xff) {
     vm_write_var(VAR_CURSOR_STATE, param & 0xff);
   }
-  vm_change_ui_flags(param >> 8);
+  vm_change_ui_flags(U8(param >> 8));
   //debug_scr("cursor cursor-state %x ui-flags %x", param & 0xff, param >> 8);
 }
 
@@ -2799,8 +2817,8 @@ static void closest_actor(void)
   uint8_t var_idx = read_byte();
   uint16_t actor_or_object_id = resolve_next_param16();
 
-  uint8_t cur_actor        = VAR_DIRECT(VAR_ACTOR_RANGE_MAX);
-  uint8_t min_actor        = VAR_DIRECT(VAR_ACTOR_RANGE_MIN);
+  uint8_t cur_actor        = VAR_DIRECT8(VAR_ACTOR_RANGE_MAX);
+  uint8_t min_actor        = VAR_DIRECT8(VAR_ACTOR_RANGE_MIN);
   uint8_t closest_actor    = 0xff;
   uint8_t closest_distance = 0xff;
 
