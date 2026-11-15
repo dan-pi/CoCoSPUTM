@@ -138,6 +138,7 @@ static void set_or_clear_pickupable(void);
 static void jump_if_smaller(void);
 static void cut_scene(void);
 static void start_script(void);
+static uint8_t current_script_is(uint8_t script_id);
 static void actor_x(void);
 static void jump_if_smaller_or_equal(void);
 static void increment_or_decrement(void);
@@ -1580,7 +1581,17 @@ static void assign_variable(void)
 {
   //debug_scr("assign-variable");
   uint8_t var_idx = read_byte();
-  vm_write_var(var_idx, resolve_next_param16());
+  uint16_t value = resolve_next_param16();
+#ifdef GAME_MM
+  // As the manual says (ScummVM restores it): a click on the sentence line
+  // does the sentence. The input script (4) clears variable 34 for it, where
+  // Zak's sets it.
+  if (var_idx == 34 && value == 0 && current_script_is(SCRIPT_ID_INPUT_EVENT) &&
+      VAR_DIRECT8(VAR_INPUT_EVENT) == INPUT_EVENT_SENTENCE_CLICK) {
+    value = 1;
+  }
+#endif
+  vm_write_var(var_idx, value);
 }
 
 #ifndef GAME_MM
@@ -1870,6 +1881,16 @@ static void put_actor_in_room(void)
   uint8_t actor_id = resolve_next_param8();
   uint8_t room_id = resolve_next_param8();
   actor_put_in_room(actor_id, room_id);
+#ifndef GAME_MM
+  // ScummVM bug #2285: after the blue crystal's cutscene (object 344 locked)
+  // the Caponian (actor 7) is put in his disguise (variable 245 = $18), but
+  // not into the space ship (room 10), the phone company's back room (16),
+  // or from the space ship.
+  if (actor_id == 7 && (vm_state.global_game_objects[344] & OBJ_CLASS_LOCKED) &&
+      room_id != 10 && room_id != 16 && VAR_DIRECT8(VAR_SELECTED_ROOM) != 10) {
+    vm_write_var(245, 0x18);
+  }
+#endif
   //debug_scr("put-actor %d in-room %d", actor_id, room_id);
 }
 
@@ -2221,6 +2242,13 @@ static void cut_scene(void)
   *
   * Code section: code_script
   */
+/// Is the running script global script id? (ScummVM's currentScriptSlotIs)
+static uint8_t current_script_is(uint8_t script_id)
+{
+  return vm_state.proc_type[active_script_slot] == PROC_TYPE_GLOBAL &&
+         vm_state.proc_script_or_object_id[active_script_slot] == script_id;
+}
+
 static void start_script(void)
 {
   //debug_msg("Start script");
@@ -2235,6 +2263,18 @@ static void start_script(void)
     }
   }
 
+#endif
+#ifdef GAME_MM
+  // ScummVM bug #2524: the door bell (script 87 sends Ted to the door) must
+  // not take Ted away while he captures (88) or locks up (89) a kid.
+  if (script_id == 87 && (vm_is_script_running(88) || vm_is_script_running(89))) {
+    return;
+  }
+  // ScummVM bug #4556: once the lab has been stormed (variable 120), the
+  // Purple Tentacle cutscene (155) would leave him in the lab for good.
+  if (script_id == 155 && VAR_DIRECT8(120) == 1) {
+    return;
+  }
 #endif
   script_start(script_id);
 }
@@ -2549,6 +2589,15 @@ static void stop_script(void)
 {
   uint8_t script_id = resolve_next_param8();
   //debug_scr("stop-script %d", script_id);
+#ifdef GAME_MM
+  // ScummVM bug #4112: entering the lab (room 4; its entry script 163 stops
+  // 143) while Dr. Fred has the power off for the Zom-B-Matic would leave it
+  // off for good: the power (object 157) goes back on.
+  if (script_id == 143 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 4 &&
+      vm_is_script_running(143) && current_script_is(163)) {
+    vm_state.global_game_objects[157] &= (uint8_t)~OBJ_STATE;
+  }
+#endif
   if (script_id == 0) {
     script_stop_slot(active_script_slot);
   }
