@@ -16,6 +16,8 @@ phase carrying from column to column; copy runs therefore stop at 126.
 room_asm.asm decodes it when built for SCUMM_V3. The height is the call's
 (144 rows for a v3 room), not the format's.
 
+    v3gfx.py GAMEDIR --layout     the rooms that are not 128 rows high, whether
+                                  each scrolls, and how each is handled (below)
     v3gfx.py GAMEDIR              every room's and object's picture: size in
                                   the original and as converted, and a check
                                   that decoding the conversion gives the
@@ -33,6 +35,79 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import v3data
 import roomgfx
+
+# The engine's room view is ROOM_ROWS (128) rows, shown at screen rows 16..143.
+# A v3 room is 128 to 200 rows high and sits at the top of the screen (rows
+# 0..), so the engine's 128 rows are picture rows 16..143 and the rest is an
+# EXTRA BAND: the top 16 rows (screen 0..15, under the dialog line) and, for
+# the full-screen rooms of Indy 3, the rows from 144 down (over the verb area).
+# How a room is handled depends on whether it scrolls (wider than 320):
+#   fit   128 rows: as the v2 engine has it
+#   band  does not scroll: the band is a fixed picture, stored apart from the
+#         room's picture; the engine draws it in a second pass after each
+#         redraw and again once dialog text has been cleared
+#   crop  scrolls: only the 128 rows are kept (for now: a band that scrolls
+#         with the camera is a later job)
+ROOM_ROWS = 128
+CORE_FIRST = 16                     # first picture row of the engine's 128
+SCREEN_W = 320
+
+
+def room_layout(width, height):
+    """How a room of this size is handled: a dict with kind (fit, band,
+    crop), the picture rows kept in the 128 (core_first, core_rows: fewer
+    than 128 when the room ends sooner, the rest left blank), and the band's
+    rows (top, bottom: picture row ranges, empty for fit and crop)."""
+    scrolls = width > SCREEN_W
+    if height <= ROOM_ROWS:
+        return dict(kind="fit", scrolls=scrolls, core_first=0, core_rows=height,
+                    top=(0, 0), bottom=(0, 0))
+    core_rows = min(ROOM_ROWS, height - CORE_FIRST)
+    end = CORE_FIRST + core_rows
+    if scrolls:
+        return dict(kind="crop", scrolls=True, core_first=CORE_FIRST,
+                    core_rows=core_rows, top=(0, 0), bottom=(0, 0))
+    return dict(kind="band", scrolls=False, core_first=CORE_FIRST,
+                core_rows=core_rows, top=(0, CORE_FIRST), bottom=(end, height))
+
+
+def split_picture(rows):
+    """A room's picture [height][width] -> (core, top, bottom): the 128 rows
+    the engine draws (padded with colour 0), and the two band pictures (empty
+    lists when there is no band)."""
+    h, w = len(rows), len(rows[0])
+    lay = room_layout(w, h)
+    core = rows[lay["core_first"]:lay["core_first"] + lay["core_rows"]]
+    core = core + [[0] * w for _ in range(ROOM_ROWS - len(core))]
+    t0, t1 = lay["top"]
+    b0, b1 = lay["bottom"]
+    return core, rows[t0:t1], rows[b0:b1]
+
+
+def layout_table(g):
+    """[(room, width, height, layout)] for every room that is not 128 rows."""
+    out = []
+    for rid in range(len(g.index["room"])):
+        hd = g.room_header(rid)
+        if hd and hd["height"] != ROOM_ROWS:
+            out.append((rid, hd["width"], hd["height"],
+                        room_layout(hd["width"], hd["height"])))
+    return out
+
+
+def print_layout(g):
+    tab = layout_table(g)
+    n = {"band": 0, "crop": 0}
+    print("room  size      kind  core rows   top band  bottom band")
+    for rid, w, h, lay in tab:
+        n[lay["kind"]] += 1
+        t0, t1 = lay["top"]
+        b0, b1 = lay["bottom"]
+        print(f"{rid:4d}  {w:4d}x{h:<4d} {lay['kind']:5s} "
+              f"{lay['core_first']:2d}+{lay['core_rows']:<3d}    "
+              f"{(t1 - t0):3d} rows  {(b1 - b0):3d} rows")
+    print(f"{len(tab)} rooms not 128 rows: {n['band']} band (fixed second pass), "
+          f"{n['crop']} crop (scrolling)")
 
 
 def to_columns(rows):
@@ -99,6 +174,9 @@ def check(rows, data):
 
 def main():
     g = v3data.V3Game(sys.argv[1])
+    if "--layout" in sys.argv[2:]:
+        print_layout(g)
+        return
     tot_orig = tot_new = n_pics = bad = 0
     rooms = [i for i in range(len(g.index["room"])) if g.room_header(i)]
     for rid in rooms:
