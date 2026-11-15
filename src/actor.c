@@ -72,11 +72,7 @@ static void add_local_actor(uint8_t actor_id);
 static void remove_local_actor(uint8_t actor_id);
 static void reset_animation(uint8_t local_id);
 static void update_walk_direction(uint8_t local_id);
-#ifdef GAME_MM
-static uint8_t turn_to_target_direction(uint8_t local_id);
-#else
 static uint8_t correct_direction(uint8_t local_id, uint8_t dir);
-#endif
 static uint8_t turn_to_direction(uint8_t local_id, uint8_t target_dir);
 static void turn(uint8_t local_id);
 static void set_cel_arrays(uint8_t local_id);
@@ -180,33 +176,6 @@ void actor_put_in_room(uint8_t actor_id, uint8_t room_no)
   }
 }
 
-#ifdef GAME_MM
-void actor_room_changed(void)
-{
-  SAVE_DS_AUTO_RESTORE
-
-  uint8_t new_room = VAR_DIRECT8(VAR_SELECTED_ROOM);
-  for (uint8_t local_id = 0; local_id < MAX_LOCAL_ACTORS; ++local_id) {
-    uint8_t global_id = local_actors.global_id[local_id];
-    if (global_id != 0xff && actors.room[global_id] != new_room) {
-      remove_local_actor(global_id);
-    }
-  }
-  
-  vm_update_actors();
-
-  if (new_room == 0) {
-    return;
-  }
-
-  uint8_t num_actors = VAR_DIRECT8(VAR_NUMBER_OF_ACTORS);
-  for (uint8_t actor_id = 0; actor_id < num_actors; ++actor_id) {
-    if (actors.room[actor_id] == new_room && actors.local_id[actor_id] == 0xff) {
-      add_local_actor(actor_id);
-    }
-  }
-}
-#else
 void actor_remove_all(void)
 {
   SAVE_CS_AUTO_RESTORE
@@ -245,7 +214,6 @@ void actor_new_room(void)
     }
   }
 }
-#endif
 
 void actor_change_costume(uint8_t actor_id, uint8_t costume_id)
 {
@@ -355,10 +323,8 @@ void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
 
 void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
 {
-#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
-#endif
   if (!actor_is_in_current_room(actor_id)) {
     actors.x[actor_id] = x;
     actors.y[actor_id] = y;
@@ -375,13 +341,11 @@ void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
   local_actors.target_dir[local_id]  = target_dir;
   
   if (is_walk_to_done(actor_id, local_id)) {
-#ifndef GAME_MM
     if (local_actors.walking[local_id] == WALKING_STATE_STOPPED && 
         (target_dir == 0xff || actors.dir[actor_id] == target_dir))
     {
       return;
     }
-#endif
     local_actors.walking[local_id] = WALKING_STATE_CONTINUE;
     stop_walking(local_id);
   }
@@ -414,19 +378,14 @@ void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
 
 void actor_stop_and_turn(uint8_t actor_id, uint8_t dir)
 {
-#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV  // needed for private stop_walking() function
-#endif
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id == 0xff) {
     actors.dir[actor_id] = dir;
     return;
   }
 
-#ifdef GAME_MM
-  actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
-#else
   uint8_t walk_state = local_actors.walking[local_id];
   if (walk_state != WALKING_STATE_STOPPING && 
       walk_state != WALKING_STATE_FINISHED && 
@@ -434,7 +393,6 @@ void actor_stop_and_turn(uint8_t actor_id, uint8_t dir)
   {
     stop_walking(local_id);
   }
-#endif
 
   uint8_t cur_box                    = local_actors.cur_box[local_id];
   local_actors.walk_to_box[local_id] = cur_box;
@@ -451,10 +409,8 @@ void actor_next_step(uint8_t local_id)
     return;
   }
 
-#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
-#endif
   uint8_t actor_id = local_actors.global_id[local_id];
   vm_update_actors();
 
@@ -487,11 +443,9 @@ void actor_next_step(uint8_t local_id)
     turn_to_direction(local_id, local_actors.walk_dir[local_id]);
     return;
   }
-#ifndef GAME_MM
   // make sure we reset the walking state if no turning is happening, otherwise a stale walking state of a turn might trigger a 
   // restart of anmiation at the next box boundary (when start_walking is triggered again)
   local_actors.walking[local_id] = WALKING_STATE_CONTINUE;
-#endif
 
   do_step(actor_id, local_id);
 }
@@ -956,14 +910,8 @@ static void deactivate_costume(uint8_t actor_id)
 static void start_walking(uint8_t local_id)
 {
   uint8_t actor_id    = local_actors.global_id[local_id];
-#ifdef GAME_MM
-  uint8_t walk_to_box = local_actors.walk_to_box[local_id];
-
-  for (;;) {
-#else
   for (;;) {
     uint8_t walk_to_box = local_actors.walk_to_box[local_id];
-#endif
     if (local_actors.cur_box[local_id] == walk_to_box) {
       local_actors.next_x[local_id]   = local_actors.walk_to_x[local_id];
       local_actors.next_y[local_id]   = local_actors.walk_to_y[local_id];
@@ -980,12 +928,6 @@ static void start_walking(uint8_t local_id)
 
   if (is_walk_to_done(actor_id, local_id)) {
     stop_walking(local_id);
-#ifdef GAME_MM
-    if (local_id == 0xff) {
-      local_actors.walking[local_id]  = WALKING_STATE_STOPPED;
-      local_actors.walk_dir[local_id] = actors.dir[actor_id];
-    }
-#endif
     return;
   }
   else {
@@ -1064,9 +1006,7 @@ static void stop_walking(uint8_t local_id)
     local_actors.walking[local_id] = WALKING_STATE_STOPPING;
     actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
     uint8_t cur_box = local_actors.cur_box[local_id];
-#ifndef GAME_MM
     local_actors.target_dir[local_id]  = correct_direction(local_id, local_actors.target_dir[local_id]);
-#endif
     local_actors.walk_to_box[local_id] = cur_box;
     local_actors.next_box[local_id]    = cur_box;
     local_actors.walk_to_x[local_id]   = actors.x[actor_id];
@@ -1078,25 +1018,14 @@ static void stop_walking(uint8_t local_id)
   if (local_actors.walking[local_id] == WALKING_STATE_FINISHED) {
     //debug_out(" stopped");
     local_actors.walking[local_id] = WALKING_STATE_STOPPED;
-#ifdef GAME_MM
-    actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
-#endif
     return;
   }
 
   if (target_dir != 0xff) {
     local_actors.walk_dir[local_id] = target_dir;
   }
-#ifdef GAME_MM
-  update_walk_direction(local_id);
-  if (actors.dir[actor_id] != local_actors.walk_dir[local_id]) {
-    //debug_out(" turning to %d", target_dir);
-    
-    if (!turn_to_target_direction(local_id)) {
-#else
   if (actors.dir[actor_id] != local_actors.walk_dir[local_id]) {
     if (!turn_to_direction(local_id, local_actors.walk_dir[local_id])) {
-#endif
       local_actors.walking[local_id] = WALKING_STATE_STOPPING;
     }
     else {
@@ -1175,11 +1104,8 @@ static void calculate_next_box_point(uint8_t local_id)
   * the step size and direction for walking to the next position. The function also calculates the
   * direction the actor should face to walk to the target position.
   *
-  * The line steps are calculated using a typical Bresenham algorithm with x_accum and y_accum
-  * variables to accumulate the step size for each axis. Analysing the original game behavior, the
-  * actors always reach the axis with the smaller diff one step before the end of the walk. To
-  * MM starts the accumulators at the full difference; Zak starts at half the difference.
-  * Keep each game's existing stepping convention.
+  * V2 initializes both accumulators with the full axis delta, matching
+  * Actor_v3::calcMovementFactor with the V2 unit walking speeds.
   *
   * @param local_id The local id of the actor.
   */
@@ -1196,17 +1122,11 @@ static void calculate_step(uint8_t local_id)
   uint8_t abs_x_diff = abs8(x_diff);
   uint8_t abs_y_diff = abs8(y_diff);
 
-#ifdef GAME_MM
   local_actors.x_accum[local_id]     = abs_x_diff;
   local_actors.x_inc[local_id]       = abs_x_diff;
   local_actors.y_accum[local_id]     = abs_y_diff;
   local_actors.y_inc[local_id]       = abs_y_diff;
-#else
-  local_actors.x_inc[local_id]       = abs_x_diff;
-  local_actors.x_accum[local_id]     = abs_x_diff / 2;
-  local_actors.y_inc[local_id]       = abs_y_diff;
-  local_actors.y_accum[local_id]     = abs_y_diff / 2;
-#endif
+
   local_actors.walk_step_x[local_id] = x_diff < 0 ? -1 : 1;
   local_actors.walk_step_y[local_id] = y_diff < 0 ? -1 : 1;
 
@@ -1227,9 +1147,7 @@ static void add_local_actor(uint8_t actor_id)
   uint8_t local_id                   = get_free_local_id();
   actors.local_id[actor_id]          = local_id;
   local_actors.global_id[local_id]   = actor_id;
-#ifndef GAME_MM
   local_actors.walking[local_id]     = WALKING_STATE_STOPPED;
-#endif
 
   activate_costume(actor_id);
   
@@ -1281,83 +1199,35 @@ static void reset_animation(uint8_t local_id)
   */
 static void update_walk_direction(uint8_t local_id)
 {
-#ifdef GAME_MM
-  uint8_t target_dir = local_actors.walk_dir[local_id];
-  uint8_t walk_box_direction = walkbox_get_box_classes(local_actors.cur_box[local_id]) & 0x07;
-  
-  switch (walk_box_direction) {
-    case 5:
-      target_dir = FACING_BACK;
-      break;
-    default:
-      if (!local_actors.walking[local_id]) {
-        uint8_t actor_id = local_actors.global_id[local_id];
-        target_dir = actors.dir[actor_id];
-      }
-  }
-
-  local_actors.walk_dir[local_id] = target_dir;
-#else
   local_actors.walk_dir[local_id] = correct_direction(local_id, local_actors.walk_dir[local_id]);
-#endif
 }
 
-#ifdef GAME_MM
-static uint8_t turn_to_target_direction(uint8_t local_id)
-{
-  update_walk_direction(local_id);
-  return turn_to_direction(local_id, local_actors.walk_dir[local_id]);
-}
-#else
 static uint8_t correct_direction(uint8_t local_id, uint8_t dir)
 {
-  uint8_t walk_box_direction = walkbox_get_box_classes(local_actors.cur_box[local_id]) & 0x07;
-
-  switch (walk_box_direction) {
-    case 0:
-      if (!local_actors.walking[local_id]) {
-        // If we are standing in a normal box the walk_dir shall be set to the actor's dir
-        uint8_t actor_id = local_actors.global_id[local_id];
-        return actors.dir[actor_id];
-      }
-      break;
-    case 1:
-      // Enforce facing left/right only
-      if (local_actors.walking[local_id]) {
-        return local_actors.walk_step_x[local_id] < 0 ? FACING_LEFT : FACING_RIGHT;
-      }
-      else {
-        uint8_t actor_id = local_actors.global_id[local_id];
-        return actors.dir[actor_id] == FACING_RIGHT ? FACING_RIGHT : FACING_LEFT;
-      }
-      break;
-    case 2:
-      // Enforce facing back/front only
-      if (local_actors.walking[local_id]) {
-        return local_actors.walk_step_y[local_id] < 0 ? FACING_BACK : FACING_FRONT;
-      }
-      else {
-        uint8_t actor_id = local_actors.global_id[local_id];
-        return actors.dir[actor_id] == FACING_FRONT ? FACING_FRONT : FACING_BACK;
-      }
-      break;
-    case 3:
-      return FACING_LEFT;
-      break;
-    case 4:
-      return FACING_RIGHT;
-      break;
-    case 5:
-      return FACING_BACK;
-      break;
-    case 6:
-      return FACING_FRONT;
-      break;
+  /* V2 uses the same direction tables for both games. */
+  static const uint8_t quadrant_map[32] = {
+    4,1,2,0,1,2,3,0, 6,1,3,0,1,2,3,0,
+    7,0,3,0,1,2,3,0, 5,0,2,0,1,2,3,0
+  };
+  static const uint8_t moving_map[32] = {
+    0,1,3,2,3,0,2,0, 0,1,3,2,1,3,1,2,
+    0,1,3,2,1,0,2,2, 0,1,3,2,3,3,1,1
+  };
+  static const uint8_t standing_map[32] = {
+    0,0,2,0,1,3,2,0, 1,1,2,0,1,3,2,0,
+    2,1,2,0,1,3,2,0, 3,0,3,0,1,3,2,0
+  };
+  if (dir == 0xff) return dir;
+  uint8_t flags = walkbox_get_box_classes(local_actors.cur_box[local_id]) & 7;
+  uint8_t state = local_actors.walking[local_id] & U8(~WALKING_STATE_RESTART);
+  if (state == WALKING_STATE_TURNING || state == WALKING_STATE_CONTINUE) {
+    uint8_t quadrant = local_actors.walk_step_x[local_id] < 0 ?
+      (local_actors.walk_step_y[local_id] < 0 ? 3 : 2) :
+      (local_actors.walk_step_y[local_id] < 0 ? 0 : 1);
+    return moving_map[dir * 8 + quadrant_map[quadrant * 8 + flags]];
   }
-
-  return dir;
+  return standing_map[dir * 8 + flags];
 }
-#endif
 
 /**
   * @brief Turn the actor to face the target direction.
