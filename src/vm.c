@@ -2384,12 +2384,6 @@ static uint8_t clamp_camera_x(uint8_t x)
 
 static void update_actors(void)
 {
-#ifdef GAME_MM
-  for (uint8_t i = 0; i < MAX_LOCAL_ACTORS; ++i)
-  {
-    if (local_actors.global_id[i] != 0xff) {
-      actor_next_step(i);
-#else
   uint8_t played_sound = 0;
 
   for (uint8_t i = 0; i < MAX_LOCAL_ACTORS; ++i)
@@ -2409,7 +2403,6 @@ static void update_actors(void)
         played_sound = 1;
       } 
       local_actors.sound_count[i] = 0;
-#endif
     }
   }
 }
