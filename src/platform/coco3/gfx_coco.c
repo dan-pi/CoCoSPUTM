@@ -510,14 +510,28 @@ void gfx_decode_bg_image(uint8_t __huge *src, uint16_t width)
   room_strips = ROOM_MAX_STRIPS;
   room_strip_count = (uint8_t)(width / 8);
   room_new = 1;
-  room_decode(HEAP_BLOCK(src), HEAP_OFF(src), 0, 0, width, ROOM_ROWS);
+  uint8_t frame = jiffies;
+  room_decode_begin(HEAP_BLOCK(src), HEAP_OFF(src), 0, 0, width, ROOM_ROWS);
+  while (room_decode_step(4)) {        /* one 8-pixel strip per slice */
+    if (jiffies != frame) {
+      frame = jiffies;
+      gfx_cursor_refresh();
+    }
+  }
   reset_objects();
 }
 
 void gfx_decode_masking_buffer(uint16_t bg_masking_offset, uint16_t width)
 {
   uint16_t at = (uint16_t)res_get_huge_ptr(room_res_slot) + bg_masking_offset;
-  room_decode_mask(HEAP_BLOCK(at), HEAP_OFF(at), (uint8_t)(width / 8));
+  uint8_t frame = jiffies;
+  room_decode_mask_begin(HEAP_BLOCK(at), HEAP_OFF(at), (uint8_t)(width / 8));
+  while (room_decode_mask_step(2)) {    /* at most 254 mask bytes per slice */
+    if (jiffies != frame) {
+      frame = jiffies;
+      gfx_cursor_refresh();
+    }
+  }
 }
 
 #ifdef GAME_MM

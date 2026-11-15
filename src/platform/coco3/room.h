@@ -27,6 +27,18 @@
 uint16_t room_decode(uint8_t src_block, uint16_t src_off, int8_t first_strip,
                      uint8_t row0, uint16_t width, uint8_t height);
 
+/* Cooperative background decoding. begin has the same arguments as
+ * room_decode; step consumes up to pairs two-pixel columns and returns
+ * nonzero while more remain. A zero budget means one unit. MMU mappings
+ * and interrupt masks are restored at every API boundary. Only one job
+ * may be active: do not call room/actor/text helpers between steps.
+ * Cursor refresh and IRQ audio/input are safe between steps. */
+void room_decode_begin(uint8_t src_block, uint16_t src_off, int8_t first_strip,
+                       uint8_t row0, uint16_t width, uint8_t height);
+uint8_t room_decode_step(uint8_t pairs);
+void room_decode_mask_begin(uint8_t src_block, uint16_t src_off, uint8_t columns);
+uint8_t room_decode_mask_step(uint8_t runs);
+
 /* Decode a room's mask (columns of 8 pixels). */
 void room_decode_mask(uint8_t src_block, uint16_t src_off, uint8_t columns);
 
@@ -55,3 +67,4 @@ extern uint8_t room_block;
 extern uint8_t room_strips;
 
 #endif
+
