@@ -19,6 +19,7 @@
  */
 
 #include "input.h"
+#include "platform.h"
 #include "gime.h"
 
 uint16_t input_cursor_x;
@@ -41,6 +42,7 @@ uint8_t  input_analog_y;
 #define K_BREAK  0x84
 #define K_CLEAR  0x85
 #define K_IGNORE 0x86
+#define K_ALT    0x87             /* RGB / composite palette */
 
 /* The CoCo 3 keyboard matrix, [row][column], translated to the codes
  * MEGASPUTM's engine expects (see input.h). */
@@ -51,7 +53,7 @@ static const uint8_t key_map[7][8] = {
   /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
   /* row 4 */ { 0x1f, 1, 2, 3, 4, 5, K_IGNORE, K_IGNORE },
   /* row 5 */ { 8, K_IGNORE, K_IGNORE, K_IGNORE, '<', K_IGNORE, '>', K_IGNORE },
-  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_IGNORE, K_IGNORE, 1, 2, K_IGNORE }
+  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, K_IGNORE, 1, 2, K_IGNORE }
 };
 
 #define ARROW_SPEED     2   /* pixels per frame, as the MEGA65 joystick port */
@@ -148,6 +150,11 @@ void input_update(void)
       else if (code == K_LEFT)  held_arrows |= 4;
       else if (code == K_RIGHT) held_arrows |= 8;
       else if (code == K_CLEAR) clear_held = 1;
+      else if (code == K_ALT) {
+        if (fresh & row_mask) {
+          platform_toggle_composite();   /* (the game doesn't see it) */
+        }
+      }
       else {
         if (code == 0x0d) {
           enter_down = 1;                /* a click as well as a key */
