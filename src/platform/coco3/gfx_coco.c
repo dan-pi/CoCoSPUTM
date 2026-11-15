@@ -645,9 +645,24 @@ void gfx_draw_bg(uint8_t lights)
  * same way have gone or changed. Their places are filled from the room
  * again, with this redraw's objects there drawn over them, and copied to
  * the screens. */
+/* Restore one full-height strip span and redraw its objects in order. */
+static void restore_object_strips(uint8_t s0, uint8_t s1)
+{
+  uint8_t j;
+  comp_fill(s0, (uint8_t)(s1 - s0));
+  for (j = 0; j < co_n; ++j) {
+    int16_t c0 = (int16_t)co_x[j] - view_left;
+    if (c0 < s1 && c0 + co_w[j] > s0) {
+      comp_object(co_src[j], (int8_t)c0, co_y[j], co_w[j], co_h[j]);
+    }
+  }
+  mark_dirty((uint8_t)(view_left + s0), (uint8_t)(s1 - s0), 0, ROOM_ROWS);
+  ++gfx_mask_epoch;
+}
+
 static void redraw_close(void)
 {
-  uint8_t i, j, r, nr;
+  uint8_t i, j, pending = 0, p0 = 0, p1 = 0;
   redraw_open = 0;
   if (redraw_hard) {
     return;                             /* (all of it was redrawn) */
@@ -655,28 +670,42 @@ static void redraw_close(void)
   for (i = 0; i < po_n; ++i) {
     if (!po_hit[i]) {
       int16_t s0 = (int16_t)po_x[i] - view_left, s1 = s0 + po_w[i];
-      r = (uint8_t)(po_y[i] * 8);
-      nr = (uint8_t)(po_h[i] * 8);
+      uint8_t r = (uint8_t)(po_y[i] * 8);
+      uint8_t merge;
       if (s0 < 0) s0 = 0;
       if (s1 > VIEW_STRIPS) s1 = VIEW_STRIPS;
       if (r >= ROOM_ROWS || s0 >= s1) {
         continue;
       }
-      if (r + nr > ROOM_ROWS) nr = (uint8_t)(ROOM_ROWS - r);
       if (co_over) {
         room_new = 1;                   /* (can't redraw what's over it) */
       }
-      comp_fill((uint8_t)s0, (uint8_t)(s1 - s0));
-      for (j = 0; j < co_n; ++j) {      /* whole strips: what's on them */
-        int16_t c0 = (int16_t)co_x[j] - view_left;
-        if (c0 < s1 && c0 + co_w[j] > s0) {
-          comp_object(co_src[j], (int8_t)c0, co_y[j], co_w[j], co_h[j]);
+      /* A decode writes the whole object, including outside the span.
+       * Merge only consecutive overlapping spans with identical object
+       * sets, so the last ordered redraw is exactly the same as before. */
+      merge = (uint8_t)(pending && s0 < p1 && s1 > p0);
+      if (merge) {
+        for (j = 0; j < co_n; ++j) {
+          int16_t c0 = (int16_t)co_x[j] - view_left, c1 = c0 + co_w[j];
+          if ((c0 < s1 && c1 > s0) != (c0 < p1 && c1 > p0)) {
+            merge = 0;
+            break;
+          }
         }
       }
-      mark_dirty((uint8_t)(view_left + s0), (uint8_t)(s1 - s0), 0, ROOM_ROWS);
-      ++gfx_mask_epoch;
+      if (merge) {
+        if (s0 < p0) p0 = (uint8_t)s0;
+        if (s1 > p1) p1 = (uint8_t)s1;
+      }
+      else {
+        if (pending) restore_object_strips(p0, p1);
+        p0 = (uint8_t)s0;
+        p1 = (uint8_t)s1;
+        pending = 1;
+      }
     }
   }
+  if (pending) restore_object_strips(p0, p1);
 }
 
 #ifdef GAME_MM
