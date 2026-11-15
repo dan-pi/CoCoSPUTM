@@ -74,7 +74,7 @@ void diskio_load_game_objects(void)
   }
   motor_ticks = 0;
   gamedisk_entry(0, &e);
-  n = e.length < NUM_GAME_OBJECTS ? e.length : NUM_GAME_OBJECTS;
+  n = e.length < NUM_GAME_OBJECTS ? e.length : (uint16_t)NUM_GAME_OBJECTS;
   mmu_map(SLOT_DATA0, BLK_SCRATCH);
   src = (uint8_t *)DATA_WINDOW_ADDR;
   for (i = 0; i < n; ++i) {
@@ -236,7 +236,7 @@ static void copy_pages(uint8_t from_cache, uint16_t cpage, uint8_t heap_blk, uin
   uint8_t seg;
   map_save_ds(saved);
   while (length) {
-    uint16_t n = length > 256 ? 256 : length;
+    uint16_t n = length > 256u ? 256u : length;
     uint16_t coff;
     uint8_t cblk = cache_loc(cpage, &coff, &seg);
     asm {
@@ -611,3 +611,4 @@ void diskio_close_for_writing(const char *filename, uint8_t file_type)
                                   : "Could not save the game. Press a key");
   }
 }
+

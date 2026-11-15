@@ -28,7 +28,9 @@
 
 //----------------------------------------------------------------------------------------------
 
+#ifndef _CMOC_VERSION_
 #pragma clang section data="data_main" rodata="cdata_main" bss="zdata"
+#endif
 
 uint8_t          num_walk_boxes;
 struct walk_box *walk_boxes;
@@ -49,7 +51,9 @@ static uint16_t dist(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2);
   * @defgroup walkbox_public Walk Box Public Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
+#endif
 
 uint8_t walkbox_get_next_box(uint8_t cur_box, uint8_t target_box)
 {
@@ -285,7 +289,9 @@ return_closest:
   * @defgroup walkbox_private Walk Box Private Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main_private"
+#endif
 
 static uint8_t binary_search_xy(uint8_t x1, uint8_t x2, uint8_t y1, uint8_t y2, uint8_t yc)
 {
@@ -374,7 +380,8 @@ static void find_closest_point_on_line(uint8_t x1, uint8_t y1, uint8_t x2, uint8
   }
 
   // Calculate the projection factor t in 8-bit fixed point (0x00 means 0.0, 0xff means close to 1.0)
-  int16_t t = (dot << 8) / I32(len_sq);
+  // Under the <128 delta contract, the quotient fits signed 16 bits.
+  int16_t t = I16((dot << 8) / I32(len_sq));
   if (t < 0) t = 0;
   else if (t > 0xff) t = 0xff;
 
@@ -383,8 +390,8 @@ static void find_closest_point_on_line(uint8_t x1, uint8_t y1, uint8_t x2, uint8
   // Use i16_div_by_256 (not >>8) to truncate toward zero rather than toward -infinity for negative dx
   int16_t dxt = hw_mul16(U16(dx), U8(t));
   int16_t dyt = hw_mul16(U16(dy), U8(t));
-  *px = x1 + i16_div_by_256(dxt);
-  *py = y1 + i16_div_by_256(dyt);
+  *px = U8(x1 + i16_div_by_256(dxt));
+  *py = U8(y1 + i16_div_by_256(dyt));
 
   // Ensure the point is clamped within the segment
   uint8_t x_min = x1 < x2 ? x1 : x2;
@@ -411,3 +418,4 @@ static uint16_t dist(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2)
 }
 
 /** @} */ // walkbox_private
+

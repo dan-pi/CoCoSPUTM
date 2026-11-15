@@ -25,6 +25,7 @@
 #include "inventory.h"
 #include "script.h"
 #include "actor.h"
+#include <stdlib.h>
 
 void gfx_cursor_hide(void);
 void irq_wait_vsync(void);
@@ -158,3 +159,4 @@ void engine_start(void)
   engine_stage = 8;
   vm_mainloop();
 }
+
