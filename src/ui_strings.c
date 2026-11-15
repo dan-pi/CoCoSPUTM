@@ -69,24 +69,17 @@ void init_strings_es(void)
 
   restart_key_yes = 's';
 }
-#endif /* GAME_MM */
+#endif
 
-#ifdef GAME_MM
 static char *add_string(const char *str)
 {
   char *ptr = malloc(strlen(str) + 1);
-  strcpy(ptr, str);
-  return ptr;
-}
-
-#else
-static char *add_string(const char *str)
-{
-  char *ptr = malloc(strlen(str) + 1);
+#ifndef GAME_MM
   if (!ptr) {
     fatal_error(ERR_OUT_OF_HEAP_MEMORY);
   }
+#endif
   strcpy(ptr, str);
   return ptr;
 }
-#endif /* GAME_MM */
+

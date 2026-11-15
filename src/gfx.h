@@ -70,7 +70,6 @@ void gfx_clear_sentence(void);
 void gfx_clear_verbs(void);
 void gfx_clear_inventory(void);
 void gfx_helpscreen(void);
-
 #else
 enum text_color {
   TEXT_STYLE_NORMAL = 0x02,
@@ -81,12 +80,10 @@ enum text_color {
 };
 
 extern uint8_t num_objects_drawn;
-#endif /* GAME_MM */
+#endif
 
 
-#ifdef GAME_MM
-
-#else
+#ifndef GAME_MM
 // code_init functions
 void gfx_init(void);
 
@@ -131,4 +128,5 @@ void gfx_clear_inventory(void);
 void gfx_update_cursor(uint8_t snail_override);
 
 void gfx_helpscreen(void);
-#endif /* GAME_MM */
+#endif
+

@@ -417,7 +417,7 @@ Loom demo instructions against v2 (tools/coco3/V3_OPCODES.md): 97 opcode bytes, 
 | Same job, v2 has its own handler | 29 | v3 variants decoding v5-style operands: putActor and friends, walking, actorOps, cutscenes, camera, verbOps, drawObject, arithmetic and comparisons, resourceRoutines, roomOps |
 | Another instruction at the opcode in v2 | 19 bytes, ~15 instructions | new entries: move (segafix, 160 uses), startScript (79), wait (54), setClass (50), setState, stringOps, cursorCommand, freezeScripts, chainScript, startObject, stopObjectScript, and, getActorWidth, oldRoomEffect |
 Object verb scripts not counted yet; they may add a few instructions. Next: the v3 handler variants, then the new entries.
-Shared v2 engine: completed on `coco3-m0`. Both games now build from `src/`, selected by `GAME_MM` / `GAME_ZAK`; `src/mm/` has been merged. Subsequent commits unify camera, walk boxes, dialogs, restart/load flags and sound interfaces. The initial merge commit reports byte-identical builds; subsequent behavioural changes require gameplay regression checks. V3 remains separate and should be rebased/reconciled with this shared engine before integration.
+Shared v2 engine: the initial merge brought both games into `src/`, selected by `GAME_MM` / `GAME_ZAK`, but retained duplicate function bodies. The follow-up consolidation gives the 73 previously duplicated functions one definition each, shares actor/VM structures and common declarations, and removes approximately 2,800 lines of duplication. Game-specific operations remain conditional inside the shared functions. Subsequent commits unify camera, walk boxes, dialogs, restart/load flags and sound interfaces. The initial merge commit reports byte-identical builds; subsequent behavioural changes require gameplay regression checks. V3 remains separate and should be rebased/reconciled with this shared engine before integration. See [engine sharing notes](tools/coco3/ENGINE_SHARING.md) for retained compatibility differences and verification.
 
 ## Recent optimisation and validation record
 
@@ -442,3 +442,4 @@ make -f Makefile.coco3 m5 GAME=mm BUILD=build/check-default XSID=0
 2. Check game-specific behaviour after the shared camera, dialog, sound and VM changes.
 3. Validate heavy-drawing audio continuity, MMU/slot restoration, drive switching and save/load on real hardware; measure FPS and worst-case tick/frame time.
 4. Continue V3 tooling and opcode work on its separate branch; keep compression and offline AY conversion as backlog items.
+
