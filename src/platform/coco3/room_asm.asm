@@ -21,7 +21,8 @@
 ;   void room_blit(uint8_t camera, uint8_t screen_block, uint8_t screen_row,
 ;                  uint8_t show_mask);
 ;       copy 40 strips from strip `camera` to the screen, 128 rows from
-;       pixel row screen_row
+;       pixel row screen_row (SCUMM_V3: room_blit_rows rows, 128 unless the
+;       caller sets it, which a v3 room's top band does: 16)
 ;   void text_draw(uint8_t screen_block, uint8_t col, uint8_t row,
 ;                  const char *s, uint8_t fg, uint8_t bg);
 ;       8x8 text on the 40x25 character grid; stops at a NUL or column 40
@@ -83,6 +84,9 @@ _room_strip_sum         EXPORT
 _room_copy_strips       EXPORT
 _room_clear_strips      EXPORT
 _room_block             EXPORT
+        IFDEF   SCUMM_V3
+_room_blit_rows         EXPORT
+        ENDC
 _room_strips            EXPORT
 _room_ring              EXPORT
 _room_rot               EXPORT
@@ -656,7 +660,13 @@ bl_loop
         TFR     D,U
         TST     _cpu_is_6309            ; 6309 code on a 6309
         LBEQ    cpu9_3
+        IFDEF   SCUMM_V3
+        CLRA                            ; rows to draw (a v3 band: 16)
+        LDB     _room_blit_rows
+        TFR     D,Y
+        ELSE
         LDY     #ROWS                   ; (Q is D:W, so the count is in Y)
+        ENDC
 bl_row_h  LDQ     ,U
         STQ     ,X
         LEAU    4,U
@@ -668,7 +678,11 @@ bl_hk   LEAY    -1,Y
         BNE     bl_row_h
         LBRA    cpuend_3
 cpu9_3
+        IFDEF   SCUMM_V3
+        LDB     _room_blit_rows
+        ELSE
         LDB     #ROWS
+        ENDC
 bl_row  LDY     ,U++
         STY     ,X
         LDY     ,U++
@@ -1026,6 +1040,9 @@ cl_out  LBSR    restore_map
 
         SECTION rwdata
 _room_block     FCB     BLK_ROOM_BITMAP
+        IFDEF   SCUMM_V3
+_room_blit_rows FCB     ROWS            ; room_blit's row count (a band: 16)
+        ENDC
 _room_strips    FCB     ROOM_STRIPS
 _room_ring      FCB     0               ; 0, or the strips of a ring (the
 _room_rot       FCB     0               ;  composite) and where strip 0 is

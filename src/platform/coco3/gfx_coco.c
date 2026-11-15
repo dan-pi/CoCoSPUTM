@@ -224,6 +224,29 @@ void gfx_cursor_refresh(void)
 
 /* ---- text ----------------------------------------------------------- */
 
+#ifdef SCUMM_V3
+/* ---- a v3 room's top band ---------------------------------------------
+ * A Loom room is 144 rows; the engine's play area is 128, so picture rows
+ * 0..15 are kept apart (a fixed picture, 320 x 16 for rooms that do not
+ * scroll) and shown under the two dialog rows. It is decoded into room
+ * strips BAND_STRIP0.. (past a 320-pixel room's own 40), rows 0..15 only,
+ * and room_blit draws those 16 rows on both screens. Dialog text goes over
+ * it a cell at a time (a space leaves the band showing). */
+#define BAND_STRIP0 64
+#define BAND_ROWS   16
+static uint8_t band_on;
+static void redraw_dialog(void);
+
+static void band_paint(void)
+{
+  /* (room_block is the room's bitmap whenever the dialog is redrawn) */
+  room_blit_rows = BAND_ROWS;
+  room_blit(BAND_STRIP0, SCR_A, 0, 0);
+  room_blit(BAND_STRIP0, SCR_B, 0, 0);
+  room_blit_rows = ROOM_ROWS;
+}
+#endif
+
 static void clear_rows(uint8_t first, uint8_t count)
 {
   uint8_t r, c;
@@ -238,12 +261,23 @@ static void clear_rows(uint8_t first, uint8_t count)
       text_chr[KEPT(r)][c] = ' ';
     }
   }
+#ifdef SCUMM_V3
+  if (band_on && first < 2) {
+    redraw_dialog();                    /* the band again under the cleared rows */
+  }
+#endif
 }
 
 /* Draw cells x..x+n-1 of a row from the text copy, one run per colour. */
 static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
 {
   uint8_t ky = KEPT(y);
+#ifdef SCUMM_V3
+  if (band_on && y < 2) {
+    redraw_dialog();
+    return;
+  }
+#endif
   gfx_cursor_hide();
   while (n) {
     uint8_t colour = text_col[ky][x];
@@ -259,6 +293,43 @@ static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
     n -= k;
   }
 }
+
+#ifdef SCUMM_V3
+/* The band, then the dialog rows' text over it (spaces left out). */
+static void redraw_dialog(void)
+{
+  uint8_t y, x, k, colour;
+  gfx_cursor_hide();
+  band_paint();
+  for (y = 0; y < 2; ++y) {
+    for (x = 0; x < TEXT_COLS;) {
+      if (text_chr[y][x] == ' ') {
+        ++x;
+        continue;
+      }
+      colour = text_col[y][x];
+      k = 0;
+      while (x + k < TEXT_COLS && text_chr[y][x + k] != ' ' && text_col[y][x + k] == colour) {
+        cell[k] = (char)text_chr[y][x + k];
+        ++k;
+      }
+      cell[k] = 0;
+      text_draw(SCR_A, x, y, cell, colour, 0);
+      text_draw(SCR_B, x, y, cell, colour, 0);
+      x += k;
+    }
+  }
+}
+
+void gfx_set_band(uint8_t __huge *src)
+{
+  room_block = BLK_ROOM_BITMAP;
+  room_strips = ROOM_MAX_STRIPS;
+  room_decode(HEAP_BLOCK(src), HEAP_OFF(src), BAND_STRIP0, 0, 320, BAND_ROWS);
+  band_on = 1;
+  redraw_dialog();
+}
+#endif
 
 /* ---- text in the play area ----------------------------------------------
  * Verbs can sit in the play area (the save screen's "Game A".."Game J").
@@ -477,6 +548,12 @@ static void reset_objects(void)
 
 void gfx_clear_bg_image(void)
 {
+#ifdef SCUMM_V3
+  if (band_on) {
+    band_on = 0;
+    clear_rows(0, 2);                   /* the old room's band */
+  }
+#endif
   room_strip_count = 0;
   room_new = 1;
   reset_objects();
