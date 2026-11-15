@@ -295,11 +295,14 @@ uint8_t vm_save_game(uint8_t slot);
 uint8_t vm_load_game(uint8_t slot);
 void vm_handle_error_wrong_disk(uint8_t expected_disk);
 
+/// Direct read of a variable's low 8 bits / all 16 bits (no call: CMOC
+/// does not inline). For a fixed variable number, as in Zak's engine.
+#define VAR_DIRECT8(var) (vm_state.variables_lo[var])
+#define VAR_DIRECT(var) (make16(vm_state.variables_lo[var], vm_state.variables_hi[var]))
+
 static inline uint16_t vm_read_var(uint8_t var)
 {
-  volatile uint16_t value;
-  value = make16(vm_state.variables_lo[var], vm_state.variables_hi[var]);
-  return value;
+  return VAR_DIRECT(var);
 }
 
 static inline uint8_t vm_read_var8(uint8_t var)

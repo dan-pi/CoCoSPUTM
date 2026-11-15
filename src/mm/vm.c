@@ -306,7 +306,7 @@ __task void vm_mainloop(void)
     script_watchdog = 0;
 
     uint8_t elapsed_jiffies = 0;
-    uint8_t jiffy_threshold = vm_read_var(VAR_TIMER_NEXT);
+    uint8_t jiffy_threshold = VAR_DIRECT(VAR_TIMER_NEXT);
     do {
       elapsed_jiffies += wait_for_jiffy();
     }
@@ -387,15 +387,15 @@ __task void vm_mainloop(void)
       sound_handle_play_triggers();
     }
 
-    if (last_selected_actor != vm_read_var8(VAR_SELECTED_ACTOR)) {
+    if (last_selected_actor != VAR_DIRECT8(VAR_SELECTED_ACTOR)) {
       if (last_selected_actor != 0xff) { // makes sure inventory pos is kept when loading a savegame
         inventory_pos = 0;
       }
-      last_selected_actor = vm_read_var8(VAR_SELECTED_ACTOR);
+      last_selected_actor = VAR_DIRECT8(VAR_SELECTED_ACTOR);
     }
 
 
-    uint8_t flashlight_on = vm_read_var8(VAR_CURRENT_LIGHTS) == 12;
+    uint8_t flashlight_on = VAR_DIRECT8(VAR_CURRENT_LIGHTS) == 12;
     //debug_out("Flashlight on: %d", flashlight_on);
 
     if (screen_update_needed) {
@@ -535,7 +535,7 @@ void vm_change_ui_flags(uint8_t flags)
   }
 
   //debug_out("UI state enable-cursor: %d", ui_state & UI_FLAGS_ENABLE_CURSOR);
-  //debug_out("cursor state: %d", vm_read_var8(VAR_CURSOR_STATE));
+  //debug_out("cursor state: %d", VAR_DIRECT8(VAR_CURSOR_STATE));
 }
 
 /**
@@ -549,7 +549,7 @@ void vm_change_ui_flags(uint8_t flags)
   */
 void vm_set_current_room(uint8_t room_no)
 {
-  if (room_no == vm_read_var8(VAR_SELECTED_ROOM)) {
+  if (room_no == VAR_DIRECT8(VAR_SELECTED_ROOM)) {
     return;
   }
 
@@ -563,7 +563,7 @@ void vm_set_current_room(uint8_t room_no)
   }
 
   // exit and free old room
-  //debug_out("Deactivating old room %d", vm_read_var8(VAR_SELECTED_ROOM));
+  //debug_out("Deactivating old room %d", VAR_DIRECT8(VAR_SELECTED_ROOM));
   stop_all_dialog();
   vm_revert_sentence();
 
@@ -572,7 +572,7 @@ void vm_set_current_room(uint8_t room_no)
   gfx_fade_out();
   UNMAP_CS
 
-  if (vm_read_var(VAR_SELECTED_ROOM) != 0) {
+  if (VAR_DIRECT(VAR_SELECTED_ROOM) != 0) {
     map_ds_resource(room_res_slot);
     room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
     uint16_t exit_script_offset = room_hdr->exit_script_offset;
@@ -689,8 +689,8 @@ void vm_set_script_wait_timer(int32_t negative_ticks)
   */
 void vm_cut_scene_begin(void)
 {
-  vm_state.cs_room = vm_read_var8(VAR_SELECTED_ROOM);
-  vm_state.cs_cursor_state = vm_read_var8(VAR_CURSOR_STATE);
+  vm_state.cs_room = VAR_DIRECT8(VAR_SELECTED_ROOM);
+  vm_state.cs_cursor_state = VAR_DIRECT8(VAR_CURSOR_STATE);
   vm_state.cs_proc_slot = 0xff;
   vm_state.cs_override_pc = 0;
   vm_state.cs_camera_state = camera_state;
@@ -711,9 +711,9 @@ void vm_cut_scene_end(void)
   vm_write_var(VAR_OVERRIDE_HIT, 0);
   camera_state = vm_state.cs_camera_state;
   if (camera_state & CAMERA_STATE_FOLLOW_ACTOR) {
-    vm_set_camera_follow_actor(vm_read_var8(VAR_SELECTED_ACTOR));
+    vm_set_camera_follow_actor(VAR_DIRECT8(VAR_SELECTED_ACTOR));
   }
-  else if (vm_state.cs_room != 0 && vm_read_var8(VAR_SELECTED_ROOM) != vm_state.cs_room) {
+  else if (vm_state.cs_room != 0 && VAR_DIRECT8(VAR_SELECTED_ROOM) != vm_state.cs_room) {
     vm_set_current_room(vm_state.cs_room);
   }
   vm_write_var(VAR_CURSOR_STATE, vm_state.cs_cursor_state);
@@ -721,7 +721,7 @@ void vm_cut_scene_end(void)
   vm_state.cs_proc_slot = 0xff;
   vm_state.cs_override_pc = 0;
 
-  //debug_out("  cursor state %d, ui state %d", vm_read_var8(VAR_CURSOR_STATE), ui_state);
+  //debug_out("  cursor state %d, ui state %d", VAR_DIRECT8(VAR_CURSOR_STATE), ui_state);
 }
 
 void vm_begin_override(void)
@@ -751,7 +751,7 @@ void vm_begin_override(void)
 void vm_say_line(uint8_t actor_id)
 {
   // check if there is already a message going on
-  if (vm_read_var(VAR_MESSAGE_GOING)) {
+  if (VAR_DIRECT(VAR_MESSAGE_GOING)) {
     stop_current_actor_talking();
   }
 
@@ -1035,7 +1035,7 @@ void vm_set_camera_follow_actor(uint8_t actor_id)
 {
   //debug_out("set-camera-follow-actor %d", actor_id);
   uint8_t room_of_actor = actors.room[actor_id];
-  if (room_of_actor != vm_read_var8(VAR_SELECTED_ROOM)) {
+  if (room_of_actor != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
     vm_set_current_room(room_of_actor);
     vm_set_camera_to(actors.x[actor_id]);
   }
@@ -1080,8 +1080,8 @@ void vm_print_sentence(void)
   sentence_length = 0;
 
   //debug_out("Printing sentence");
-  uint8_t verb_slot = get_verb_slot_by_id(vm_read_var8(VAR_SENTENCE_VERB));
-  //debug_out("  Verb id %d slot %d", vm_read_var8(VAR_SENTENCE_VERB), verb_slot);
+  uint8_t verb_slot = get_verb_slot_by_id(VAR_DIRECT8(VAR_SENTENCE_VERB));
+  //debug_out("  Verb id %d slot %d", VAR_DIRECT8(VAR_SENTENCE_VERB), verb_slot);
   if (verb_slot != 0xff) {
     UNMAP_DS
     add_string_to_sentence(vm_state.verbs.name[verb_slot], 0);
@@ -1096,7 +1096,7 @@ void vm_print_sentence(void)
     }
   }
   
-  uint8_t preposition = vm_read_var8(VAR_SENTENCE_PREPOSITION);
+  uint8_t preposition = VAR_DIRECT8(VAR_SENTENCE_PREPOSITION);
   if (preposition) {
     UNMAP_DS
     const char *preposition_name = get_preposition_name(preposition);
@@ -1128,7 +1128,7 @@ void vm_print_sentence(void)
 void vm_revert_sentence(void)
 {
   //debug_out("revert-sentence");
-  vm_write_var(VAR_SENTENCE_VERB, vm_read_var(VAR_DEFAULT_VERB));
+  vm_write_var(VAR_SENTENCE_VERB, VAR_DIRECT(VAR_DEFAULT_VERB));
   vm_write_var(VAR_SENTENCE_NOUN1, 0);
   vm_write_var(VAR_SENTENCE_NOUN2, 0);
   vm_write_var(VAR_SENTENCE_PREPOSITION, 0);
@@ -1357,7 +1357,7 @@ uint8_t vm_load_game(uint8_t slot)
   res_free_heap(heap_slot);
 
 
-  load_room(vm_read_var8(VAR_SELECTED_ROOM));
+  load_room(VAR_DIRECT8(VAR_SELECTED_ROOM));
 
   UNMAP_CS
   script_break();
@@ -1467,7 +1467,7 @@ static void process_dialog(uint8_t jiffies_elapsed)
       ++timer_chars;
     }
 
-    vm_write_var(VAR_MSGLEN, vm_read_var8(VAR_MSGLEN) + print_message_num_chars);
+    vm_write_var(VAR_MSGLEN, VAR_DIRECT8(VAR_MSGLEN) + print_message_num_chars);
 
     print_message_ptr = message_ptr;
     vm_update_dialog();
@@ -1613,7 +1613,7 @@ static void redraw_screen(void)
   MAP_CS_GFX
 
   // draw background
-  gfx_draw_bg(vm_read_var8(VAR_CURRENT_LIGHTS) == 11);
+  gfx_draw_bg(VAR_DIRECT8(VAR_CURRENT_LIGHTS) == 11);
 
   // draw all visible room objects
   for (int8_t i = num_objects - 1; i >= 0; --i)
@@ -1654,7 +1654,7 @@ static void handle_input(void)
 
   // keyboard handling
   if (current_key_pressed) {
-    if (current_key_pressed == vm_read_var8(VAR_OVERRIDE_KEY)) {
+    if (current_key_pressed == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
       override_cutscene();
     }
     else if (current_key_pressed == 0x20) {
@@ -2633,7 +2633,7 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
 {
   uint8_t is_actor = 0;
   uint8_t actor_id = 0xff;
-  if (object_or_actor_id < vm_read_var(VAR_NUMBER_OF_ACTORS)) {
+  if (object_or_actor_id < VAR_DIRECT(VAR_NUMBER_OF_ACTORS)) {
     // is an actor
     is_actor = 1;
     actor_id = object_or_actor_id;
@@ -2663,7 +2663,7 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
   else {
     *x       = obj_hdr->walk_to_x;
     *y       = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
-    *room_id = vm_read_var(VAR_SELECTED_ROOM);
+    *room_id = VAR_DIRECT(VAR_SELECTED_ROOM);
   }
   return 0;
 }
