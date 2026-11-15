@@ -72,6 +72,10 @@ ROOM_STRIPS     EQU     120             ; 960 pixels: the blocks reserved
         IMPORT  scr_col
 
 _room_decode            EXPORT
+_room_decode_begin      EXPORT
+_room_decode_step       EXPORT
+_room_decode_mask_begin EXPORT
+_room_decode_mask_step  EXPORT
 _room_decode_mask       EXPORT
 _room_blit              EXPORT
 _text_draw              EXPORT
@@ -89,21 +93,17 @@ _room_rot               EXPORT
 map_save_all            EXPORT
 map_restore_all         EXPORT
 map_save_all
+; Preserve expansion-bank bits too: callers may have cache pages mapped.
 save_map
         LDA     MMU_SLOT1
-        ANDA    #$3F
         STA     sv1
         LDA     MMU_SLOT1+1
-        ANDA    #$3F
         STA     sv2
         LDA     MMU_SLOT4
-        ANDA    #$3F
         STA     sv4
         LDA     MMU_SLOT5
-        ANDA    #$3F
         STA     sv5
         LDA     MMU_SLOT6
-        ANDA    #$3F
         STA     sv6
         RTS
 map_restore_all
@@ -180,6 +180,14 @@ src_tell
 _room_decode
         PSHS    Y,U
         PSHS    CC
+        CLR     progressive             ; legacy/object call: finish in one go
+        BRA     rd_start
+_room_decode_begin
+        PSHS    Y,U
+        PSHS    CC
+        LDA     #1
+        STA     progressive
+rd_start
         LBSR     save_map
         LDA     8,S
         STA     src_base
@@ -199,6 +207,11 @@ rd_vis  STB     visible
         LSRA                            ; columns / 2 = pairs
         RORB
         STD     pairs
+        TST     height
+        BNE     rd_size
+        CLR     pairs
+        CLR     pairs+1
+rd_size
         CLR     pair_in
         CLR     run
         CLR     keep
@@ -211,6 +224,37 @@ rd_clr  CLR     ,X+
         LDX     9,S
         LDA     src_base
         LBSR     src_open
+        TST     progressive
+        BEQ     rd_ready
+        STX     resume_x
+        LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+rd_ready
+        LDD     pairs
+        LBEQ    rd_done
+        BRA     rd_pair
+
+; One step consumes at most quota pairs (two full pixel columns each).
+; All decoder state, including the previous column and unfinished run,
+; stays live. No room/actor/text decoder may run until this job finishes.
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 quota (0 means 1).
+_room_decode_step
+        PSHS    Y,U
+        PSHS    CC
+        LBSR    save_map
+        LDD     pairs
+        LBEQ    rd_step_done
+        LDA     8,S
+        BNE     rd_quota
+        INCA
+rd_quota
+        STA     quota
+        LDA     src_blk
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDX     resume_x
 rd_pair
         LDU     #bufA                   ; left column: bufB
         LDY     #bufB
@@ -316,8 +360,23 @@ rd_same STA     pair_in
         LDD     pairs
         SUBD    #1
         STD     pairs
+        BEQ     rd_done
+        TST     progressive
+        LBEQ    rd_pair
+        DEC     quota
         LBNE    rd_pair
-        LBSR    src_tell
+        STX     resume_x
+        LDD     #1                      ; more work remains
+        BRA     rd_step_return
+rd_done
+        TST     progressive
+        BNE     rd_step_done
+        LBSR    src_tell                ; legacy return: source end offset
+        BRA     rd_step_return
+rd_step_done
+        CLRA
+        CLRB                            ; progressive return: job complete
+rd_step_return
         PSHS    D
         LBSR    restore_map
         PULS    D
@@ -421,6 +480,14 @@ dc_next TST     left
 _room_decode_mask
         PSHS    Y,U
         PSHS    CC
+        CLR     progressive
+        BRA     dm_start
+_room_decode_mask_begin
+        PSHS    Y,U
+        PSHS    CC
+        LDA     #1
+        STA     progressive
+dm_start
         LBSR    save_map
         LDA     8,S
         STA     src_base
@@ -436,6 +503,39 @@ _room_decode_mask
         LDX     9,S
         LDA     src_base
         LBSR    src_open
+        TST     progressive
+        BEQ     dm_ready
+        STX     resume_x
+        STU     resume_u
+        LBSR    restore_map
+        PULS    CC
+        PULS    Y,U,PC
+dm_ready
+        LDD     mleft
+        LBEQ    dm_done
+        BRA     dm_loop
+
+; A mask run emits at most 127 bytes. Only yield after its literal/repeat
+; bytes are consumed, so no mask-run state needs reconstructing on resume.
+_room_decode_mask_step
+        PSHS    Y,U
+        PSHS    CC
+        LBSR    save_map
+        LDD     mleft
+        LBEQ    rd_step_done
+        LDA     8,S
+        BNE     dm_quota
+        INCA
+dm_quota
+        STA     quota
+        LDA     src_blk
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDA     mblk
+        STA     MMU_SLOT4
+        LDX     resume_x
+        LDU     resume_u
 dm_loop
         LBSR    getb
         TFR     A,B
@@ -451,16 +551,23 @@ dm_rep  LDA     colour
         BEQ     dm_done
         DEC     n
         BNE     dm_rep
-        BRA     dm_loop
+        BRA     dm_next
 dm_lit  LBSR    getb
         LBSR     dm_put
         BEQ     dm_done
         DEC     n
         BNE     dm_lit
-dm_next BRA     dm_loop
-dm_done LBSR    restore_map
-        PULS    CC
-        PULS    Y,U,PC
+dm_next
+        TST     progressive
+        BEQ     dm_loop
+        DEC     quota
+        BNE     dm_loop
+        STX     resume_x
+        STU     resume_u
+        LDD     #1
+        LBRA    rd_step_return
+dm_done
+        LBRA    rd_step_done
 ; dm_put: store A, Z set when the mask is complete
 dm_put
         STA     ,U+
@@ -885,6 +992,10 @@ zero_byte       FCB     0
         ENDSECTION
 
         SECTION bss
+progressive     RMB     1
+quota           RMB     1
+resume_x        RMB     2
+resume_u        RMB     2
 sv1             RMB     1
 sv2             RMB     1
 sv4             RMB     1
@@ -916,4 +1027,5 @@ nib_key         RMB     2               ; fg, bg the table was built for
 cp_end          RMB     2
 estrip          RMB     1
         ENDSECTION
+
 
