@@ -20,17 +20,17 @@ uint8_t v3_native_image_step(v3_image_job *j, uint16_t budget)
     if (!j->count) {
       uint8_t op;
       if (j->pos >= j->len) return 0;
-      op=j->src[j->pos++] ^ 0xff;
+      op=j->src[j->pos++];
       j->mode=(op & 0x80) ? ((op & 0x40) ? 2 : 1) : 0;
       j->count=j->mode ? (op & 0x3f) : (op >> 4);
       j->color=op & 15; j->phase=0;
       if (j->mode == 2) {
         if (j->pos >= j->len) return 0;
-        j->pair=j->src[j->pos++] ^ 0xff;
+        j->pair=j->src[j->pos++];
       }
       if (!j->count) {
         if (j->pos >= j->len) return 0;
-        j->count=j->src[j->pos++] ^ 0xff;
+        j->count=j->src[j->pos++];
         if (!j->count) return 0;
       }
     }
@@ -65,17 +65,17 @@ uint16_t v3_native_mask(const uint8_t *src, uint16_t len, uint8_t height, uint8_
   while (y < height) {
     uint8_t op, count, value = 0;
     if (pos >= len) return 0;
-    op = src[pos++] ^ 0xff;
+    op = src[pos++];
     count = op & 0x7f;
     if (!count) return 0;
     if (op & 0x80) {
       if (pos >= len) return 0;
-      value = src[pos++] ^ 0xff;
+      value = src[pos++];
     }
     while (count && y < height) {
       if (!(op & 0x80)) {
         if (pos >= len) return 0;
-        value = src[pos++] ^ 0xff;
+        value = src[pos++];
       }
       out[y++] = value;
       --count;
@@ -86,7 +86,7 @@ uint16_t v3_native_mask(const uint8_t *src, uint16_t len, uint8_t height, uint8_
 
 static uint16_t v3_le_word(const uint8_t *p)
 {
-  return (uint16_t)(p[0] ^ 0xff) | ((uint16_t)(p[1] ^ 0xff) << 8);
+  return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
 }
 
 uint8_t v3_native_room_strip(const uint8_t *room, uint16_t len, uint16_t strip,

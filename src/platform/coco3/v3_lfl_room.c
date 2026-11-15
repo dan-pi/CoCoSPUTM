@@ -19,7 +19,7 @@ static uint8_t lfl_word(uint8_t block, uint16_t offset, uint16_t len,
 {
   uint8_t b[2];
   if (!lfl_read(block, offset, len, at, b, 2)) return 0;
-  *word = (uint16_t)(b[0] ^ 0xff) | ((uint16_t)(b[1] ^ 0xff) << 8);
+  *word = (uint16_t)b[0] | ((uint16_t)b[1] << 8);
   return 1;
 }
 
