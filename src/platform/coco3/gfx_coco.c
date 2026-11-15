@@ -303,16 +303,37 @@ void gfx_clear_dialog(void)
 
 void gfx_print_dialog(uint8_t color, const char *text, uint8_t num_chars)
 {
-  uint8_t i, start = 0, row = 0;
-  gfx_clear_dialog();
+  uint8_t i, n, start = 0, row = 0;
+  char lines[2][TEXT_COLS];
+  memset(lines, ' ', sizeof lines);
+  /* Build the final two rows before touching either screen. Preserve the
+   * existing wrap/newline rules, including overwrites of the second row. */
   for (i = 0; i < num_chars; ++i) {
     if (text[i] == 1 || (i - start == TEXT_COLS && row == 0)) {
-      put_text(0, row, text + start, (uint8_t)(i - start), color);
+      n = (uint8_t)(i - start);
+      if (n > TEXT_COLS) n = TEXT_COLS;
+      memcpy(lines[row], text + start, n);
       row = 1;
       start = text[i] == 1 ? (uint8_t)(i + 1) : i;
     }
   }
-  put_text(0, row, text + start, (uint8_t)(num_chars - start), color);
+  n = (uint8_t)(num_chars - start);
+  if (n > TEXT_COLS) n = TEXT_COLS;
+  memcpy(lines[row], text + start, n);
+  for (row = 0; row < 2; ++row) {
+    for (i = 0; i < TEXT_COLS && lines[row][i] == ' '; ++i) {
+    }
+    if (i < TEXT_COLS) {
+      put_text(0, row, lines[row], TEXT_COLS, color);
+    }
+    else {
+      /* Empty rows must be cleared across the virtual screen, not just
+       * its visible window, so later scrolling cannot expose old text. */
+      for (i = 0; i < TEXT_COLS && text_chr[row][i] == ' '; ++i) {
+      }
+      if (i < TEXT_COLS) clear_rows(row, 1);
+    }
+  }
 }
 
 #ifdef GAME_MM
