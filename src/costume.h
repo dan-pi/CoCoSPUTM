@@ -34,6 +34,20 @@ enum {
   ANIM_TALKING    = 20
 };
 
+#ifdef GAME_MM
+//-----------------------------------------------------------------------------------------------
+struct costume_header {
+    uint16_t chunk_size;
+    uint16_t unused1;
+    uint8_t  num_animations;
+    uint8_t  disable_mirroring_and_format;
+    uint8_t  color;
+    uint16_t animation_commands_offset;
+    uint16_t level_table_offsets[16];
+    uint16_t animation_offsets[];
+};
+
+#else
 //-----------------------------------------------------------------------------------------------
 struct costume_header {
     uint16_t chunk_size;
@@ -47,6 +61,7 @@ struct costume_header {
      // will not exceed that value. 
      uint16_t animation_offsets[128];
 };
+#endif /* GAME_MM */
 
 struct costume_cel{
   uint16_t width;
@@ -57,4 +72,6 @@ struct costume_cel{
   int16_t move_y;
 };
 
+#ifndef GAME_MM
 #define MAPPED_COSTUME ((struct costume_header *)RES_MAPPED)
+#endif /* GAME_MM */

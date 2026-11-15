@@ -34,7 +34,14 @@ enum {
 
 extern char *ui_strings[];
 
+#ifdef GAME_MM
+// code_init functions
+void init_strings_en(void);
+void init_strings_de(void);
+
+#else
 // code_init functions
 void init_strings_en(void);
 void init_strings_de(void);
 void init_strings_es(void);
+#endif /* GAME_MM */

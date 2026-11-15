@@ -61,7 +61,7 @@ Run `make -f Makefile.coco3 clean` after changing it. `make test` runs the 6809 
 
 ### The engine (M5)
 
-MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: `src/` for Zak, `src/mm/` (from upstream's Maniac Mansion branch) for Maniac Mansion. `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and four 16K banks that take turns at $2000-$5FFF; `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Sound is not connected yet.
+MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: one set in `src/` for both games, `GAME_MM` switching the parts that differ (Maniac Mansion's came from upstream's 1.x-mm branch; `tools/coco3/mergegame.py` made the merge). `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and four 16K banks that take turns at $2000-$5FFF; `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Sound is not connected yet.
 
     make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
 
@@ -106,7 +106,6 @@ To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the de
 
 - `src/platform/coco3/` - CoCo 3 platform layer (GIME, MMU, vsync timer, video) and the module link script
 - `src/platform/coco3/m0/`, `m2/`, `m3/`, `m4/`, `m9/` - milestone test programs
-- `src/mm/` - Maniac Mansion's engine files (upstream 1.x-mm), used with `GAME=mm`
 - `tools/coco3/` - disk image builder, map-to-symbols converter, headless CoCo 3 test harness
 - `tests/coco3/` - automated checks run by `make -f Makefile.coco3 test`
 
