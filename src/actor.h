@@ -40,6 +40,7 @@ typedef struct {
   uint8_t speed_x, speed_y;
   uint8_t init_frame, walk_frame, stand_frame, talk_start, talk_stop;
   uint8_t width, scale_x, scale_y, ignore_boxes, anim_speed;
+  int16_t x, y, dest_x, dest_y;             /* logical v3 pixel positions */
 } actor_v3_t;
 #endif
 
@@ -128,6 +129,10 @@ void actor_init(void);
 #ifdef SCUMM_V3
 void actor_defaults_v3(uint8_t actor_id);
 void actor_start_frame_v3(uint8_t local_id, uint8_t frame);
+void actor_ignore_boxes_v3(uint8_t actor_id);
+void actor_place_pixels_v3(uint8_t actor_id, int16_t x, int16_t y);
+void actor_walk_pixels_v3(uint8_t actor_id, int16_t x, int16_t y, uint8_t dir);
+void actor_speed_v3(uint8_t actor_id, uint8_t x, uint8_t y);
 #endif
 
 // main functions
