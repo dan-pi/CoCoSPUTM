@@ -41,6 +41,9 @@
 #pragma clang section bss="zzpage"
 #endif
 
+#ifdef SCUMM_V3
+#include "actor_private_v3.h"
+#else
 uint8_t __zpage cel_arrays_cur_actor;
 uint8_t * __attribute__((zpage)) cel_level_animation;
 uint16_t * __attribute__((zpage)) cel_level_cmd_offs;
@@ -49,6 +52,8 @@ uint8_t * __attribute__((zpage)) cel_level_num_cmd_offs;
 static uint16_t cel_stopped[MAX_LOCAL_ACTORS];
 static uint16_t cel_anim_counter[MAX_LOCAL_ACTORS];
 
+#endif
+
 #ifndef _CMOC_VERSION_
 #pragma clang section data="data_main" rodata="cdata_main" bss="zdata"
 #endif
@@ -56,6 +61,7 @@ static uint16_t cel_anim_counter[MAX_LOCAL_ACTORS];
 actors_t actors;
 local_actors_t local_actors;
 
+#ifndef SCUMM_V3
 static uint16_t            level_pos_x[CEL_LEVELS];
 #ifdef SCUMM_V3
 static int16_t             level_pos_y[CEL_LEVELS];
@@ -64,6 +70,8 @@ static uint8_t             level_phase_x[CEL_LEVELS], level_phase_y[CEL_LEVELS];
 static uint8_t             level_pos_y[CEL_LEVELS];
 #endif
 static struct costume_cel *cel_data[CEL_LEVELS];
+
+#endif
 
 // private functions
 static uint8_t get_free_local_id(void);
@@ -91,13 +99,6 @@ static void set_cel_arrays(uint8_t local_id);
 static void decode_animation_v3(uint8_t local_id, uint16_t animation);
 static uint8_t actor_position_box_v3(uint8_t actor_id, uint8_t *x, uint8_t *y);
 static uint8_t actor_box_mask_v3(uint8_t actor_id, uint8_t box);
-typedef struct {
-  int16_t next_x, next_y, dx, dy;
-  uint16_t step_x, threshold, xfrac, yfrac, xadd, yadd;
-  int16_t second_x, second_y;
-  uint8_t exact_next, has_second, gate_box;
-} walk_v3_t;
-static walk_v3_t walk_v3[MAX_LOCAL_ACTORS];
 static void calculate_step_v3(uint8_t local_id);
 static void do_step_v3(uint8_t actor_id, uint8_t local_id);
 static uint8_t choose_leg_v3(uint8_t local_id);
@@ -744,7 +745,7 @@ static void decode_animation_v3(uint8_t local_id, uint16_t animation)
         cel_level_cmd_offs[level] = 0xffff;
         cel_level_first_cmd_offs[level] = 0;
         cel_level_num_cmd_offs[level] = 0;
-        cel_level_animation[level] = animation;
+        cel_level_animation[level] = (uint8_t)animation;
       }
       else {
         uint8_t extra = *anim_ptr++;
@@ -755,7 +756,7 @@ static void decode_animation_v3(uint8_t local_id, uint16_t animation)
           cel_level_cmd_offs[level] = offset;
           cel_level_first_cmd_offs[level] = offset;
           cel_level_num_cmd_offs[level] = extra;
-          cel_level_animation[level] = animation;
+          cel_level_animation[level] = (uint8_t)animation;
         }
       }
     }
@@ -823,6 +824,7 @@ void actor_sort_and_draw_all(void)
 #ifdef _CMOC_VERSION_
   /* Keep the original tie ordering. Reuse its result while membership
    * and depth are unchanged (costume/animation changes don't affect it). */
+#ifndef SCUMM_V3
   static uint8_t cached_order[MAX_LOCAL_ACTORS];
 #ifdef SCUMM_V3
   static int16_t cached_y[MAX_LOCAL_ACTORS];
@@ -830,6 +832,7 @@ void actor_sort_and_draw_all(void)
   static uint8_t cached_y[MAX_LOCAL_ACTORS];
 #endif
   static uint8_t cached_count;
+#endif
   uint8_t order_kept = num_local_actors == cached_count;
   if (order_kept) {
     for (uint8_t i = 0; i < cached_count; ++i) {

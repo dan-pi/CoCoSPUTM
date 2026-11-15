@@ -4,12 +4,13 @@
  * Included by walk_box.c only for SCUMM_V3; v2 retains its original code. */
 #include "actor.h"
 #include "resource.h"
+#include "memory.h"
 #include <string.h>
 
 uint8_t num_walk_boxes;
 struct walk_box *walk_boxes;
 uint8_t *walk_box_matrix;
-uint8_t walk_box_classes[256];
+extern uint8_t walk_box_classes[256];
 static const uint8_t *v3_matrix_end;
 
 typedef struct { walk_point_v3_t p[4]; } v3_box_t;
@@ -323,3 +324,8 @@ void walkbox_find_closest_box_point(uint8_t id, uint8_t *x, uint8_t *y)
   *x = (uint8_t)(q.x >> 3); *y = (uint8_t)(q.y >> 1);
 }
 
+
+void walkbox_set_classes_v3(uint8_t box, uint8_t flags)
+{
+  if (box < num_walk_boxes) walk_box_classes[box] = flags;
+}
