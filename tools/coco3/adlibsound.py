@@ -21,6 +21,8 @@ matched to the nearest fixed instrument; the one used most that matches
 worst takes the user slot.
 
   python3 adlibsound.py DIR        (a v3 game or demo: 00.LFL ...)
+  python3 adlibsound.py --tables src/platform/coco3/opll_notes.asm
+  python3 adlibsound.py --disk DIR TITLE OUT.DSK   (make adlibdemo first)
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -204,7 +206,245 @@ def map_instruments(inst, track):
     return [tuple(b) for b in best], None
 
 
+# ---- the CoCo's form, and its reference player ---------------------------
+#
+# A track for the 6809 player (opll_player.asm), all values big-endian:
+#   +0  ticks per frame x 256 (u16)      +2  1: loops
+#   +3  the user instrument (8 bytes, YM2413 registers 0-7)
+#   +11 16 bytes: per MIDI channel, its YM2413 instrument << 4 (0 = user)
+#   +27 the original MIDI track: an event, then (delay, event) pairs
+# Frames are 1/60 s. The track's tick is 125000/ticks us (ScummVM's tempo
+# for Loom: 500000 * ppqn / 4 / ticks per quarter, ppqn 480), so a frame
+# is ticks * 2/15 of them.
+
+OPLL_HZ = 3579545 / 72
+HEADER = 27
+PIANO = 3
+LEAD = 160          # ScummVM's lead-in before the first event (ppqn / 3)
+
+
+def fnum_block(freq):
+    """(F-number, block) for a frequency in Hz."""
+    for block in range(8):
+        f = int(round(freq * (1 << (19 - block)) / OPLL_HZ))
+        if f < 512:
+            return max(1, f), block
+    return 511, 7
+
+
+def note_table():
+    """128 u16s, block << 9 | F-number, one per MIDI note."""
+    out = []
+    for n in range(128):
+        f, b = fnum_block(440.0 * 2 ** ((n - 69) / 12))
+        out.append((b << 9) | f)
+    return out
+
+
+NOTES = note_table()
+
+
+def convert(a):
+    """A music block in the CoCo's form, or None."""
+    m = parse_music(a)
+    if not m:
+        return None
+    ticks, loops, inst, track = m
+    rows, user = map_instruments(inst, track)
+    chan = [PIANO << 4] * 16
+    for ch, k, _dist, _p in rows:
+        if 0 <= ch < 16:
+            chan[ch] = k << 4
+    step = min(0xFFFF, round(ticks * 256 * 2 / 15))
+    return (struct.pack(">HB", step, 1 if loops else 0) + (user or bytes(8)) +
+            bytes(chan) + track)
+
+
+class Player:
+    """What the 6809 player does, frame by frame: register writes out."""
+
+    def __init__(self, res):
+        self.r = res
+        self.step = struct.unpack_from(">H", res, 0)[0]
+        self.loops = res[2]
+        self.chan = res[11:27]
+        self.voice = [None] * 9          # (midi channel, note) or None
+        self.steal = 0
+        self.run = 0
+        self.out = []
+        for k in range(8):
+            self.w(k, res[3 + k])
+        for v in range(9):
+            self.w(0x20 + v, 0)
+            self.w(0x30 + v, 0x0F)
+        self.pos = HEADER
+        self.rem = LEAD << 8                  # the track starts with an event
+        self.done = False
+
+    def w(self, reg, val):
+        self.out.append((reg, val & 0xFF))
+
+    def vlq(self):
+        v = 0
+        while True:
+            b = self.r[self.pos]
+            self.pos += 1
+            v = ((v << 7) | (b & 0x7F)) & 0xFFFF
+            if not b & 0x80:
+                return v
+
+    def note_on(self, ch, n, vel):
+        hit = None
+        for v in range(9):
+            if self.voice[v] == (ch, n):
+                hit = v
+                break
+        if hit is None:
+            for v in range(9):
+                if self.voice[v] is None:
+                    hit = v
+                    break
+        if hit is None:
+            hit = self.steal
+            self.steal = (self.steal + 1) % 9
+        if self.voice[hit] is not None:
+            self.w(0x20 + hit, 0)                         # restrike
+        fb = NOTES[n]
+        self.w(0x30 + hit, self.chan[ch] | (15 - (vel >> 3)))
+        self.w(0x10 + hit, fb)
+        self.w(0x20 + hit, 0x10 | (fb >> 8))
+        self.voice[hit] = (ch, n)
+
+    def note_off(self, ch, n):
+        for v in range(9):
+            if self.voice[v] == (ch, n):
+                self.w(0x20 + v, NOTES[n] >> 8)          # key off; it releases
+                self.voice[v] = None
+                return
+
+    def event(self):
+        """One event at pos; False at the track's end."""
+        r = self.r
+        st = r[self.pos]
+        if st & 0x80:
+            self.pos += 1
+            if st < 0xF0:
+                self.run = st
+        else:
+            st = self.run
+        hi = st & 0xF0
+        if st == 0xFF:
+            t = r[self.pos]
+            self.pos += 1
+            ln = self.vlq()
+            self.pos += ln
+            return t != 0x2F
+        if st in (0xF0, 0xF7):
+            ln = self.vlq()
+            self.pos += ln
+        elif hi == 0x90 and r[self.pos + 1]:
+            self.note_on(st & 15, r[self.pos], r[self.pos + 1])
+            self.pos += 2
+        elif hi in (0x80, 0x90):
+            self.note_off(st & 15, r[self.pos])
+            self.pos += 2
+        elif hi in (0xC0, 0xD0):
+            self.pos += 1
+        else:
+            self.pos += 2
+        return True
+
+    def frame(self):
+        """One frame's writes; [] once the track has ended (and not looped)."""
+        self.out = []
+        if self.done:
+            return self.out
+        self.rem -= self.step
+        while self.rem <= 0:
+            if not self.event():
+                for v in range(9):
+                    if self.voice[v] is not None:
+                        self.note_off(*self.voice[v])
+                if not self.loops:
+                    self.done = True
+                    return self.out
+                self.pos = HEADER
+                self.rem += LEAD << 8
+                continue
+            self.rem += self.vlq() << 8
+        return self.out
+
+
+def write_tables(path):
+    """opll_notes.asm: the note table the 6809 player looks up."""
+    with open(path, "w") as f:
+        f.write("; SPUTM-CoCo - MIDI note -> YM2413 block << 1 | F-number bit 8, F-number\n"
+                "; (made by tools/coco3/adlibsound.py --tables; YM2413 at 3.579545 MHz)\n\n"
+                "        SECTION code\n\nadlib_notes     EXPORT\nadlib_notes\n")
+        for k in range(0, 128, 8):
+            f.write("        FDB     " + ",".join(f"${v:04X}" for v in NOTES[k:k + 8]) + "\n")
+        f.write("\n        ENDSECTION\n")
+
+
+TRACK_AT = 0x2800
+TRACK_MAX = 0x8000 - TRACK_AT           # (CLEAR 200,&H1FFF: BASIC below)
+PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                      "build", "coco3", "pcjrdemo", "ADPLAY.BIN")
+
+
+def make_disk(gamedir, title, out):
+    """A Disk BASIC disk that plays the game's AdLib tracks (RUN"PLAY") on a
+    SuperSprite FM+. For the player's own use: it holds the game's data."""
+    import subprocess
+    import tempfile
+    tracks = []
+    for sid, a in sorted(load_adlib_v3(gamedir).items()):
+        res = convert(a)
+        if not res or len(res) > TRACK_MAX:
+            continue
+        p, n = Player(res), 0
+        while not p.done and n < 60 * 600:
+            p.frame()
+            n += 1
+        if n >= 60:
+            tracks.append((sid, n / 60, res))
+    if not tracks:
+        raise SystemExit("no AdLib tracks found")
+    with tempfile.TemporaryDirectory() as tmp:
+        files = [f"ADPLAY.BIN={PLAYER}"]
+        lines = ["10 PCLEAR 1:CLEAR 200,&H1FFF:LOADM\"ADPLAY\"",
+                 f"20 CLS:PRINT \"{title.upper()[:32]}\":PRINT \"ADLIB MUSIC (SUPERSPRITE FM+)\":PRINT"]
+        n = 30
+        for k, (sid, secs, res) in enumerate(tracks, 1):
+            path = os.path.join(tmp, f"T{k}.BIN")
+            with open(path, "wb") as f:
+                f.write(bytes([0, len(res) >> 8, len(res) & 0xFF, TRACK_AT >> 8, TRACK_AT & 0xFF]) +
+                        res + bytes([0xFF, 0, 0, TRACK_AT >> 8, TRACK_AT & 0xFF]))
+            files.append(f"T{k}.BIN={path}")
+            length = "LOOPS" if res[2] else f"{secs:.0f}S"
+            lines.append(f"{n} PRINT \"{k:2d} SOUND {sid:3d} {length}\"")
+            n += 10
+        lines += [f"{n} PRINT:INPUT \"TRACK (0 QUITS)\";T",
+                  f"{n + 10} IF T<1 OR T>{len(tracks)} THEN END",
+                  f"{n + 20} PRINT \"PLAYING - ANY KEY STOPS\"",
+                  f"{n + 30} LOADM \"T\"+MID$(STR$(T),2):EXEC &H2000:GOTO 20"]
+        bas = os.path.join(tmp, "PLAY.BAS")
+        with open(bas, "w") as f:
+            f.write("\r".join(lines) + "\r")
+        files.append(f"PLAY.BAS={bas}")
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                     "mkdsk.py"), "dsk", out] + files, check=True)
+    for k, (sid, secs, res) in enumerate(tracks, 1):
+        print(f"  T{k}: sound {sid}, {secs:.0f} s, {len(res)} bytes")
+
+
 def main():
+    if len(sys.argv) == 5 and sys.argv[1] == "--disk":
+        make_disk(*sys.argv[2:])
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--tables":
+        write_tables(sys.argv[2])
+        return
     if len(sys.argv) != 2:
         raise SystemExit(__doc__.split("\n\n")[-2])
     for sid, a in sorted(load_adlib_v3(sys.argv[1]).items()):

@@ -365,6 +365,11 @@ $(PJD)/%.o: $(PLAT)/%.asm
 $(PJD)/PJPLAY.BIN: $(PJD)/pjplay.o $(PJD)/pcjr_player.o $(PJD)/pcjr_tables.o
 	lwlink --decb --entry=start -o $@ $^
 
+# adlibdemo: the AdLib music demo disks' player (tools/coco3/adlibsound.py --disk)
+adlibdemo: $(PJD)/ADPLAY.BIN
+$(PJD)/ADPLAY.BIN: $(PJD)/adplay.o $(PJD)/opll_player.o $(PJD)/opll_notes.o
+	lwlink --decb --entry=start -o $@ $^
+
 # pcjrtest: pcjr_player.asm on its own (tests/coco3/test_pcjr.py)
 PJT = $(BUILD)/pcjrtest
 pcjrtest: $(PJT)/PCJRTEST.BIN
