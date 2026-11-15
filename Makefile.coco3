@@ -225,7 +225,8 @@ $(M4)/%.o: $(PLAT)/m4/%.c
 # is built in $(M5)/eng-GAME.
 #   GAME=zak, GAME=mm      SCUMM v2 (Zak McKracken, Maniac Mansion)
 #   GAME=loom, GAME=indy3  SCUMM v3 (SCUMM_V3: script_v3.inc, script_ops_v3.h)
-#   GAME=monkey            SCUMM v4 (SCUMM_V4 as well; to come)
+#   GAME=monkey            SCUMM v4 (SCUMM_V4 as well): parked until the v3
+#                          games are done (Loom and Indy 3 first)
 # The v3/v4 games build on Maniac Mansion's form of the engine for now
 # (GAME_MM). v2check (after v2ref) shows a change left the v2 engines alone.
 
