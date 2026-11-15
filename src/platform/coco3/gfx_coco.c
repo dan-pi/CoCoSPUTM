@@ -586,6 +586,7 @@ void gfx_draw_bg(uint8_t lights)
   uint8_t lit = (uint8_t)((lights || vm_state.variables_lo[VAR_CURRENT_LIGHTS] == 12) && room_strip_count);
   uint8_t hard = (uint8_t)(room_new || lit != bg_lit || ov_n || co_over || !room_strip_count);
   int16_t d;
+  uint8_t reset_mask;
   if (room_strip_count > WIN_STRIPS) {
     if (room_new || left < win_left || left > win_left + SCROLL_MAX) {
       int16_t w = (int16_t)left - SCROLL_MAX / 2;  /* the view in the middle */
@@ -637,9 +638,14 @@ void gfx_draw_bg(uint8_t lights)
       touch(0, (uint8_t)-d, 0, ROOM_ROWS);
     }
   }
+  /* With no previous objects and an unchanged view, the base room mask
+   * (and its column summaries) is already correct. New objects below can
+   * apply their masks directly. A previous object requires a fresh base
+   * so its old mask is removed even when it disappears this redraw. */
+  reset_mask = (uint8_t)(hard || !comp_valid || d || co_n);
   comp_left = left;
   comp_valid = 1;
-  if (room_strip_count) {
+  if (room_strip_count && reset_mask) {
     view_mask_copy(left);
   }
   if (hard) {
