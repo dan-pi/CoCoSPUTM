@@ -38,11 +38,15 @@
 #include "v3_lfl_banked.h"
 #include "v3_lfl_disk.h"
 #include "v3_lfl_index_load.h"
+#include "v3_lfl_locate.h"
+#include "v3_lfl_index.h"
 #include "objects_v3.h"
 #ifndef SCUMM_V3_LFL_DISK
 #error SCUMM_V3_NATIVE_LFL requires SCUMM_V3_LFL_DISK
 #endif
 extern v3_lfl_disk native_lfl_disk;
+extern v3_lfl_location native_pending;
+extern uint16_t native_tables_size;
 #endif
 
 void engine_prompt(const char *msg);
@@ -79,6 +83,7 @@ static uint8_t native_load_index(void)
                          0, v3_lfl_index_sink, scratch, sizeof scratch,
                          V3_NUM_OBJECTS, 0x800, &objects, &tables)) return 0;
   if (objects != V3_NUM_OBJECTS) return 0;
+  native_tables_size=tables;
   for(i=0;i<NUM_GAME_OBJECTS;++i) {
     uint8_t owner_state=v3_obj_byte(i,V3_OBJ_OWNER_STATE);
     uint8_t value=owner_state & 0x0f;
@@ -133,6 +138,31 @@ void diskio_load_game_objects(void)
 
 uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
 {
+#ifdef SCUMM_V3_NATIVE_LFL
+  uint8_t kind, file, saved, found;
+  uint16_t offset;
+  switch(type) {
+    case RES_TYPE_ROOM: kind=V3_LFL_ROOM; break;
+    case RES_TYPE_COSTUME: kind=V3_LFL_COSTUME; break;
+    case RES_TYPE_SCRIPT: kind=V3_LFL_SCRIPT; break;
+    default: return 0;
+  }
+  saved=MAP_MMU(SLOT_DATA0);
+  MAP_MMU(SLOT_DATA0)=BLK_DISK_DIR;
+  found=v3_lfl_tables_find((const uint8_t *)0x9700,native_tables_size,kind,id,&file,&offset);
+  MAP_MMU(SLOT_DATA0)=saved;
+  if (!found || !v3_lfl_locate_offset(file,offset,&native_lfl_disk,
+                                       v3_lfl_disk_read,v3_lfl_disk_length,&native_pending)) {
+    fatal_error(ERR_RESOURCE_NOT_FOUND);
+    return 0;
+  }
+  /* resource.c's uint8 page count cannot represent 256 pages. */
+  if (native_pending.length > 0xff00u) {
+    fatal_error(ERR_RESOURCE_NOT_FOUND);
+    return 0;
+  }
+  return native_pending.length;
+#else
   gamedisk_entry_t e;
   switch (type) {
     case RES_TYPE_ROOM:
@@ -152,6 +182,7 @@ uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
     fatal_error(ERR_RESOURCE_NOT_FOUND);
   }
   return e.length;
+#endif
 }
 
 /* A sound was just read (sound_coco.c): the motor goes off later as after
@@ -476,6 +507,35 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
 
 void diskio_continue_resource_loading_page(uint8_t page)
 {
+#ifdef SCUMM_V3_NATIVE_LFL
+  uint8_t scratch[64], saved, block;
+  uint16_t done=0, n, i, dest;
+  if ((uint32_t)page*256 + native_pending.length > 0x10000UL) {
+    fatal_error(ERR_READ_TRACK_FAILED);
+    return;
+  }
+  while(done<native_pending.length) {
+    n=native_pending.length-done;
+    if(n>sizeof scratch)n=sizeof scratch;
+    if(!v3_lfl_disk_read(&native_lfl_disk,native_pending.file,
+                         (uint32_t)native_pending.offset+done,scratch,n)) {
+      fatal_error(ERR_READ_TRACK_FAILED);
+      return;
+    }
+    dest=(uint16_t)page*256+done;
+    block=BLK_HEAP_FIRST+(uint8_t)(dest >> 13);
+    dest &= 0x1fff;
+    saved=MAP_MMU(SLOT_DATA0);
+    MAP_MMU(SLOT_DATA0)=block;
+    for(i=0;i<n;++i) {
+      ((uint8_t *)0x8000)[dest++]=scratch[i];
+      if(dest==0x2000 && i+1<n) {dest=0; MAP_MMU(SLOT_DATA0)=++block;}
+    }
+    MAP_MMU(SLOT_DATA0)=saved;
+    done+=n;
+  }
+  motor_ticks=0;
+#else
   uint8_t heap_blk = (uint8_t)(BLK_HEAP_FIRST + (page >> 5));
   uint16_t heap_off = (uint16_t)(page & 0x1F) << 8;
   uint8_t r, i = cache_find(pending_entry);
@@ -496,14 +556,8 @@ void diskio_continue_resource_loading_page(uint8_t page)
     fatal_error(ERR_READ_TRACK_FAILED);
   }
   gamedisk_entry(pending_entry, &e);
-#ifdef SCUMM_V3_NATIVE_LFL
-  /* Native-LFL disk entries must contain original XOR-encoded resource bytes.
-   * Verify the disk checksum first; cache decoded bytes to avoid double XOR. */
-  if (!v3_lfl_xor_inplace(heap_blk, heap_off, e.length)) {
-    fatal_error(ERR_READ_TRACK_FAILED);
-  }
-#endif
   cache_put(pending_entry, heap_blk, heap_off, e.length);
+#endif
 }
 
 void diskio_continue_resource_loading(uint8_t __huge *target_ptr)

@@ -9,6 +9,10 @@ typedef uint8_t (*v3_lfl_read_fn)(void *context, uint8_t file, uint32_t at,
                                    uint8_t *dst, uint16_t count);
 typedef uint8_t (*v3_lfl_length_fn)(void *context, uint8_t file, uint32_t *length);
 typedef struct { uint8_t file; uint16_t offset, length; } v3_lfl_location;
+/* Validate an already resolved file/offset against resource boundaries. */
+uint8_t v3_lfl_locate_offset(uint8_t file, uint16_t target, void *context,
+                             v3_lfl_read_fn read, v3_lfl_length_fn length,
+                             v3_lfl_location *result);
 /* Validates that the requested offset starts a real sequential resource,
  * rather than a stray index offset. No resource data is copied. */
 uint8_t v3_lfl_locate(const uint8_t *index, uint16_t index_len,
