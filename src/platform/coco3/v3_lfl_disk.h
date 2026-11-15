@@ -2,11 +2,14 @@
 #define SPUTM_V3_LFL_DISK_H
 #include <stdint.h>
 /* Prototype directory entry for one intact LFL in contiguous raw sectors.
- * Sector is in the existing gamedisk raw-sector numbering. The directory
- * and callbacks need always-visible memory. This is not a Disk BASIC FAT
+ * Sector is in the existing gamedisk raw-sector numbering. The directory lives in a physical block; callbacks must remain callable in their code bank. This is not a Disk BASIC FAT
  * reader; a disk builder must place the unchanged files and provide entries. */
 typedef struct { uint8_t disk; uint16_t first_sector; uint32_t length; } v3_lfl_extent;
-typedef struct { const uint8_t *directory; uint16_t count; } v3_lfl_disk;
+typedef struct { uint8_t directory_block; uint16_t directory_offset, count; } v3_lfl_disk;
+/* Load boot directory entry 0 into the unused upper part of block $38.
+ * Requires gamedisk_open first; existing entry table must fit below $1000.
+ * This initialises only LFL extents, not the 00.LFL game index. */
+uint8_t v3_lfl_disk_open(v3_lfl_disk *disk);
 /* Parse one seven-byte big-endian on-disk directory entry. A zero disk
  * is an unused slot. The caller owns and retains the destination table. */
 uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent);
