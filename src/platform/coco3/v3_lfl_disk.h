@@ -6,7 +6,7 @@
  * and callbacks need always-visible memory. This is not a Disk BASIC FAT
  * reader; a disk builder must place the unchanged files and provide entries. */
 typedef struct { uint8_t disk; uint16_t first_sector; uint32_t length; } v3_lfl_extent;
-typedef struct { const v3_lfl_extent *entries; uint16_t count; } v3_lfl_disk;
+typedef struct { const uint8_t *directory; uint16_t count; } v3_lfl_disk;
 /* Parse one seven-byte big-endian on-disk directory entry. A zero disk
  * is an unused slot. The caller owns and retains the destination table. */
 uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent);
