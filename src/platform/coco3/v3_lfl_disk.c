@@ -17,19 +17,20 @@ uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent)
 uint8_t v3_lfl_disk_length(void *context, uint8_t file, uint32_t *length)
 {
   v3_lfl_disk *disk=(v3_lfl_disk *)context;
-  if(file>=disk->count || !disk->entries[file].disk) return 0;
-  *length=disk->entries[file].length;
+  v3_lfl_extent entry;
+  if(file>=disk->count || !v3_lfl_extent_decode(disk->directory+(uint16_t)file*7,&entry) || !entry.disk) return 0;
+  *length=entry.length;
   return 1;
 }
 uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
                           uint8_t *dst, uint16_t count)
 {
   v3_lfl_disk *disk=(v3_lfl_disk *)context;
-  const v3_lfl_extent *entry;
+  v3_lfl_extent value;
+  const v3_lfl_extent *entry=&value;
   uint8_t saved;
   uint32_t sector;
-  if(file>=disk->count || !disk->entries[file].disk) return 0;
-  entry=&disk->entries[file];
+  if(file>=disk->count || !v3_lfl_extent_decode(disk->directory+(uint16_t)file*7,&value) || !value.disk) return 0;
   if(at>entry->length || (uint32_t)count>entry->length-at) return 0;
   if(!count) return 1;
   /* No wrap in first sector plus the final requested sector. */
