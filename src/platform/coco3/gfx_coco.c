@@ -675,15 +675,18 @@ void gfx_draw_bg(uint8_t lights)
     ++gfx_mask_epoch;
   }
   redraw_hard = hard;
-  /* this redraw's objects are compared with the last one's */
-  memcpy(po_src, co_src, 2 * TRACK_MAX);
-  memcpy(po_end, co_end, 2 * TRACK_MAX);
-  memcpy(po_x, co_x, TRACK_MAX);
-  memcpy(po_y, co_y, TRACK_MAX);
-  memcpy(po_w, co_w, TRACK_MAX);
-  memcpy(po_h, co_h, TRACK_MAX);
-  memset(po_hit, 0, TRACK_MAX);
+  /* Only po_n entries are read by object matching/restoration. Keep
+   * inactive slots untouched and avoid all seven calls for an empty list. */
   po_n = co_n;
+  if (po_n) {
+    memcpy(po_src, co_src, 2 * po_n);
+    memcpy(po_end, co_end, 2 * po_n);
+    memcpy(po_x, co_x, po_n);
+    memcpy(po_y, co_y, po_n);
+    memcpy(po_w, co_w, po_n);
+    memcpy(po_h, co_h, po_n);
+    memset(po_hit, 0, po_n);
+  }
   co_n = 0;
   co_over = 0;
   redraw_open = 1;
