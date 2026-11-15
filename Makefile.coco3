@@ -220,22 +220,41 @@ $(M4)/%.o: $(PLAT)/m4/%.c
 # that take turns at $2000-$5FFF (see banklink.py for how calls between
 # banks work).
 
-# GAME=mm builds Maniac Mansion's engine: the same logic files, with GAME_MM
-# switching the parts that differ; each game's engine is built in $(M5)/eng-GAME.
+# One engine for every game, as ScummVM's: GAME picks the game and its SCUMM
+# version, and build flags switch the parts that differ; each game's engine
+# is built in $(M5)/eng-GAME.
+#   GAME=zak, GAME=mm      SCUMM v2 (Zak McKracken, Maniac Mansion)
+#   GAME=loom, GAME=indy3  SCUMM v3 (SCUMM_V3: script_v3.inc, script_ops_v3.h)
+#   GAME=monkey            SCUMM v4 (SCUMM_V4 as well; to come)
+# The v3/v4 games build on Maniac Mansion's form of the engine for now
+# (GAME_MM). v2check (after v2ref) shows a change left the v2 engines alone.
 
 M5      = $(BUILD)/m5
 M5E     = $(M5)/eng-$(GAME)
+LOGIC   = src
 ifeq ($(GAME),mm)
-LOGIC   = src
 GAMEDEF = -DGAME_MM
+else ifeq ($(GAME),loom)
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_LOOM
+else ifeq ($(GAME),indy3)
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_INDY3
+else ifeq ($(GAME),monkey)
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY
 else
-LOGIC   = src
 GAMEDEF = -DGAME_ZAK
+endif
+# (the v3 games: the v3 interpreter's data, kept in its bank with script.c;
+#  for the room, walk_box.c goes to bank 0)
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
+E_V3    = $(LOGIC)/script_v3_data.c
+E_WB0   = $(LOGIC)/walk_box.c
+else
+E_WB1   = $(LOGIC)/walk_box.c
 endif
 ECFLAGS = --coco -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
-E_BANK0 = $(LOGIC)/vm.c
-E_BANK1 = $(LOGIC)/script.c $(LOGIC)/walk_box.c $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
+E_BANK0 = $(LOGIC)/vm.c $(E_WB0)
+E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_WB1) $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
           $(PLAT)/heap_coco.c
 E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
 E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/video_coco.c
@@ -293,7 +312,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s \
-	    --bank-bss $(M5E)/s/gfx_coco.s
+	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
 	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \
@@ -480,3 +499,20 @@ clean:
 FORCE:
 .PHONY: FORCE
 
+
+# v2ref / v2check: keep the v2 engines (Zak, Maniac Mansion) as they were.
+# v2ref saves this build's two engines; v2check builds them again and
+# compares, byte for byte (run it after a change meant for v3/v4 only).
+V2REF = $(BUILD)/v2ref
+.PHONY: v2ref v2check
+v2ref:
+	@mkdir -p $(V2REF)
+	@for g in zak mm; do rm -f $(M5)/eng-$$g/engine.bin; \
+	  $(MAKE) -s -f Makefile.coco3 GAME=$$g $(M5)/eng-$$g/engine.bin >/dev/null || exit 1; \
+	  cp $(M5)/eng-$$g/engine.bin $(V2REF)/$$g.bin; done
+	@echo "v2ref: zak and mm engines saved in $(V2REF)"
+v2check:
+	@for g in zak mm; do rm -f $(M5)/eng-$$g/engine.bin; \
+	  $(MAKE) -s -f Makefile.coco3 GAME=$$g $(M5)/eng-$$g/engine.bin >/dev/null || exit 1; \
+	  if cmp -s $(M5)/eng-$$g/engine.bin $(V2REF)/$$g.bin; then echo "v2check: $$g unchanged"; \
+	  else echo "v2check: $$g CHANGED"; exit 1; fi; done

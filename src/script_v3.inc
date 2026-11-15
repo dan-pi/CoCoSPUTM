@@ -1,0 +1,207 @@
+/* SPUTM-CoCo - the SCUMM v3 parts of the script interpreter (Loom, Indiana
+ * Jones and the Last Crusade; ScummVM's ScummEngine_v3 / v3old as the
+ * reference): 16-bit variable references (bit, local, indexed, global),
+ * script arguments, positions in pixels, and the v3 handlers that
+ * script_ops_v3.h puts in the opcode table. Included by script.c, in its
+ * scope, when SCUMM_V3 is set (GAME=loom, indy3, monkey).
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+static varref_t read_varref(void)
+{
+  varref_t ref = read_word();
+  if (ref & 0x2000) {                             /* indexed */
+    uint16_t a = read_word();
+    if (a & 0x2000) {
+      ref += v3_read_var(a & ~0x2000);
+    }
+    else {
+      ref += a & 0x0FFF;
+    }
+    ref &= ~0x2000;
+  }
+  return ref;
+}
+
+static uint16_t v3_read_var(varref_t ref)
+{
+  if (ref & 0x8000) {
+    ref &= 0x7FFF;
+    return (v3_bitvars[ref >> 3] >> (ref & 7)) & 1;
+  }
+  if (ref & 0x4000) {
+    return v3_locals[active_script_slot][ref & 0x0F];
+  }
+  return vm_read_var((uint8_t)ref);
+}
+
+static void v3_write_var(varref_t ref, uint16_t value)
+{
+  if (ref & 0x8000) {
+    uint8_t bit = (uint8_t)(1 << (ref & 7));
+    ref = (ref & 0x7FFF) >> 3;
+    if (value) {
+      v3_bitvars[ref] |= bit;
+    }
+    else {
+      v3_bitvars[ref] &= (uint8_t)~bit;
+    }
+    return;
+  }
+  if (ref & 0x4000) {
+    v3_locals[active_script_slot][ref & 0x0F] = value;
+    return;
+  }
+  vm_write_var((uint8_t)ref, value);
+}
+
+/* A slot's locals: the arguments read last (getWordVararg), the rest 0;
+ * the arguments are used once. */
+static void v3_take_args(uint8_t slot)
+{
+  uint8_t i;
+  for (i = 0; i < 16; ++i) {
+    v3_locals[slot][i] = i < v3_args_n ? v3_args[i] : (uint16_t)0;
+  }
+  v3_args_n = 0;
+}
+
+/* ScummVM's getWordVararg: until $FF, a flag byte (bit 7: a variable)
+ * and a word. */
+static void read_word_vararg(void)
+{
+  uint8_t op, save_op = opcode, save_mask = param_mask;
+  v3_args_n = 0;
+  while ((op = read_byte()) != 0xFF) {
+    uint16_t v;
+    opcode = op;
+    param_mask = 0x80;
+    v = resolve_next_param16();
+    if (v3_args_n < 16) {
+      v3_args[v3_args_n++] = v;
+    }
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
+/* v3 positions are pixels (16 bits); the engine's are v2's units: x / 8,
+ * y / 2 (as ScummVM scales v2's). */
+static void put_actor_v3(void)
+{
+  uint8_t actor_id = resolve_next_param8();
+  uint16_t x = resolve_next_param16();
+  uint16_t y = resolve_next_param16();
+  actor_place_at(actor_id, (uint8_t)(x >> 3), (uint8_t)(y >> 1));
+}
+
+static void walk_to_v3(void)
+{
+  uint8_t actor_id = resolve_next_param8();
+  uint16_t x = resolve_next_param16();
+  uint16_t y = resolve_next_param16();
+  actor_walk_to(actor_id, (uint8_t)(x >> 3), (uint8_t)(y >> 1), 0xff);
+}
+
+static void camera_at_v3(void)
+{
+  vm_camera_at((uint8_t)(resolve_next_param16() >> 3));
+}
+
+static void camera_pan_to_v3(void)
+{
+  vm_camera_pan_to((uint8_t)(resolve_next_param16() >> 3));
+}
+
+static void actor_x_v3(void)
+{
+  varref_t var_idx = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  WRITE_VAR(var_idx, (uint16_t)actors.x[actor_id] << 3);
+}
+
+static void actor_y_v3(void)
+{
+  varref_t var_idx = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  WRITE_VAR(var_idx, (uint16_t)actors.y[actor_id] << 1);
+}
+
+/* startScript: the script, then its arguments (its locals). (Opcode bits
+ * 5-6, freeze and recursive, not yet.) */
+static void start_script_v3(void)
+{
+  uint8_t script_id = resolve_next_param8();
+  read_word_vararg();
+  script_start(script_id);
+}
+
+/* wait (0xAE): sub-op 1 actor, 2 message, 3 camera, 4 sentence. Until the
+ * condition clears the opcode reruns next cycle. (Camera and sentence waits
+ * pass for now.) */
+static void wait_v3(void)
+{
+  uint8_t *at = pc - 1;
+  uint8_t sub = read_byte();
+  opcode = sub;
+  switch (sub & 0x1f) {
+  case 1: {
+    uint8_t local_id = actors.local_id[resolve_next_param8()];
+    uint8_t ws;
+    if (local_id == 0xff) return;
+    ws = local_actors.walking[local_id];
+    if (ws == WALKING_STATE_FINISHED || ws == WALKING_STATE_STOPPED) return;
+    break;
+  }
+  case 2:
+    if (!vm_read_var8(VAR_MESSAGE_GOING)) return;
+    break;
+  default:
+    return;
+  }
+  pc = at;
+  break_script = 1;
+}
+
+/* setState (0x07/0x87): a state value; the engine keeps one state bit. */
+static void set_state_v3(void)
+{
+  uint16_t obj_id = resolve_next_param16();
+  if (resolve_next_param8())
+    vm_state.global_game_objects[obj_id] |= OBJ_STATE;
+  else
+    vm_state.global_game_objects[obj_id] &= (uint8_t)~OBJ_STATE;
+  if (vm_get_local_object_id(obj_id) != 0xff) {
+    vm_update_bg();
+    vm_update_actors();
+  }
+}
+
+/* debug (0x6B): a value, ignored. */
+static void debug_v3(void)
+{
+  resolve_next_param16();
+}
+
+static void chain_script_v3(void)
+{
+  uint8_t script_id = resolve_next_param8();
+  uint8_t new_page;
+  read_word_vararg();
+  if (script_is_room_object_script(active_script_slot)) {
+    fatal_error(ERR_CHAINING_ROOM_SCRIPT);
+  }
+  res_deactivate_slot(proc_res_slot[active_script_slot]);
+  new_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
+  res_activate_slot(new_page);
+  map_ds_resource(new_page);
+  proc_res_slot[active_script_slot]                     = new_page;
+  vm_state.proc_pc[active_script_slot]                  = 4;
+  vm_state.proc_script_or_object_id[active_script_slot] = script_id;
+  vm_state.proc_object_id_msb[active_script_slot]       = 0;
+  v3_take_args(active_script_slot);
+  pc = NEAR_U8_PTR(RES_MAPPED) + vm_state.proc_pc[active_script_slot];
+}
