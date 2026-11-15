@@ -547,6 +547,7 @@ class Translator:
             out.extend(("        " + x) if not x.startswith("X") else x for x in lines)
             prev_flow = i.mnem not in ("RTS", "RTI", "JMP", "BRA")
         self.optimize_zak_sid_copy()
+        self.optimize_mm_state_swaps()
 
 
     def emit(self, i, inv, nzsrc, live):
@@ -814,6 +815,86 @@ class Translator:
         native += ["        LDB #$00", "        STB sd_rx+1",
                    "        CMPB #$03", "        DEC sd_rx+1"]
         self.out[first:last] = native
+        return True
+
+    def optimize_mm_state_swaps(self):
+        """Use native X/Y and B for MM's recognised RAM-only swap routine.
+
+        Retain the original conditional prefix; reject unknown variants,
+        entry points or flag-preserving translations instead of guessing.
+        """
+        if self.lay is not MMLayout:
+            return False
+        begin, first, end = 0x51A5, 0x51A9, 0x52CF
+        expected = [(begin, "CPX", "imm", 3),
+                    (begin + 2, "BPL", "rel", first + 28)]
+        pairs = []
+        for k in range(21):
+            a = first + 14 * k
+            left, right = self.ins.get(a), self.ins.get(a + 4)
+            if left is None or right is None:
+                return False
+            if not all(i.arg is not None and self.lay.core[0] <= i.arg < self.lay.core[1]
+                       for i in (left, right)):
+                return False
+            pairs.append((a, left.arg, right.arg))
+            expected += [(a, "LDA", "abx", left.arg), (a + 3, "PHA", "imp", None),
+                         (a + 4, "LDA", "aby", right.arg), (a + 7, "STA", "abx", left.arg),
+                         (a + 10, "PLA", "imp", None), (a + 11, "STA", "aby", right.arg)]
+        expected.append((end, "RTS", "imp", None))
+        actual = [(a, i.mnem, i.mode, i.arg) for a, i in sorted(self.ins.items())
+                  if begin <= a <= end and i is not None]
+        if actual != expected or any(begin < a <= end for a in self.roots):
+            return False
+        for a, i in self.ins.items():
+            if i is not None and not begin <= a <= end:
+                if i.mnem in ("JSR", "JMP", "BCC", "BCS", "BEQ", "BNE",
+                              "BMI", "BPL", "BVC", "BVS", "BRA"):
+                    if i.arg is not None and begin < i.arg <= end:
+                        return False
+
+        def comment_at(address):
+            return next((k for k, line in enumerate(self.out)
+                         if line.startswith(f"* ${address:04X} ")), None)
+
+        def before_label(k, address):
+            return k - 1 if k and self.out[k - 1] == self.lab(address) else k
+
+        head, tail = comment_at(begin), comment_at(end)
+        if head is None or tail is None:
+            return False
+        first_line = comment_at(first)
+        if first_line is None:
+            return False
+        prefix = [re.sub(r"\bX\d+\b", "X", line.strip())
+                  for line in self.out[head:first_line] if not line.startswith("*")]
+        if prefix != ["LDB sd_rx+1", "CMPB #$03", "BCS X", "ORCC #$01", "BRA X",
+                      "X ANDCC #$FE", "X", "BPL L51C5"]:
+            return False
+        if self.out[tail + 1:tail + 2] != ["        RTS"]:
+            return False
+        replacements = []
+        for a, left, right in pairs:
+            lo, hi = comment_at(a), comment_at(a + 14)
+            if lo is None or hi is None:
+                return False
+            hi = before_label(hi, a + 14)
+            l, r = self.data(left), self.data(right)
+            code = [line.strip() for line in self.out[lo:hi] if line.startswith("        ")]
+            if code != ["LDX sd_rx", f"LDA {l},X", "PSHS A", "LDX sd_ry", f"LDA {r},X",
+                        "LDX sd_rx", f"STA {l},X", "PULS A", "TSTA", "LDX sd_ry", f"STA {r},X"]:
+                return False
+            replacements.append((lo, hi, [f"        LDA {l},X", f"        LDB {r},Y",
+                                          f"        STB {l},X", f"        STA {r},Y"]))
+        # Insert from the end so all validated source offsets remain valid.
+        # The original B held virtual X; final A supplied N/Z and V=0.
+        # PULS Y does not change flags; C/H and interrupt masks are retained.
+        self.out[before_label(tail, end):before_label(tail, end)] = [
+            "        LDX sd_ry", "        LDB sd_rx+1", "        TSTA", "        PULS Y"]
+        for lo, hi, native in reversed(replacements):
+            self.out[lo:hi] = native
+        self.out[head:head] = ["* native MM state swaps (original RAM access order)",
+                              "        PSHS Y", "        LDX sd_rx", "        LDY sd_ry"]
         return True
 
     # -- the data --
