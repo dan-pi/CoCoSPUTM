@@ -250,11 +250,25 @@ GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY
 else
 GAMEDEF = -DGAME_ZAK
 endif
-# (the v3 games: the v3 interpreter's data, kept in its bank with script.c;
-#  for the room, walk_box.c goes to bank 0)
+# v3 interpreter state stays in bank 1 with script.c. Navigation and
+# auxiliary routines use bank 6 ($3C-$3D), reserved from the resource cache.
+E_INV1 = $(LOGIC)/inventory.c
+E_HEAP1 = $(PLAT)/heap_coco.c
+E_UI1 = $(LOGIC)/ui_strings.c
+E_DC2 = $(PLAT)/diskio_coco.c
+E_VC3 = $(PLAT)/video_coco.c
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c
-E_WB0   = $(LOGIC)/walk_box.c
+E_WB0   =
+E_INV1 =
+E_HEAP1 =
+E_UI1 =
+E_DC2 =
+E_UC0 = $(PLAT)/util_coco.c
+E_VC0 = $(PLAT)/video_coco.c
+E_VC3 =
+E_AP2 = $(PLAT)/actor_private_v3.c
+E_BANK6 = $(PLAT)/actor_scale_layout.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c $(LOGIC)/inventory.c $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c
 # (the xSID is for the v2 games only)
 override XSID = 0
 # their AdLib (SuperSprite FM+) and Roland MT-32 (MIDI Maestro) music
@@ -267,7 +281,7 @@ LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
 # stays, the players being overlays)
 E_SC4   = $(PLAT)/sound_coco.c
 E_SND0  = $(PLAT)/engine_bank.c
-E_UC3   = $(PLAT)/util_coco.c
+E_UC3   =
 else
 E_SC4   = $(PLAT)/sound_coco.c
 E_UC4   = $(PLAT)/util_coco.c
@@ -278,11 +292,11 @@ E_WB1   = $(LOGIC)/walk_box.c
 endif
 ECFLAGS = --coco -DDAC_SOUND=$(DAC_SOUND) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
-E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0)
-E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_WB1) $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
-          $(PLAT)/heap_coco.c
-E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
-E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/video_coco.c $(E_UC3)
+E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
+E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_WB1) $(E_INV1) $(E_UI1) \
+          $(E_HEAP1)
+E_BANK2 = $(LOGIC)/actor.c $(E_AP2) $(LOGIC)/resource.c $(E_DC2) $(PLAT)/gamedisk.c
+E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(E_VC3) $(E_UC3)
 # Start-up/prompts/allocator need not share the crowded graphics bank.
 E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
@@ -294,7 +308,7 @@ E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_c
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
           $(PLAT)/sound_firq.asm
-E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_FIXC)
+E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 
 m5: $(M5E)/engine.bin
@@ -335,11 +349,13 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/
 	    --bank 0 $(call s_of,$(E_BANK0)) --bank 1 $(call s_of,$(E_BANK1)) \
 	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(PLAT)/cursor_asm.asm \
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm \
+	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6))) \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s)
+	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) \
+	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
 	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \

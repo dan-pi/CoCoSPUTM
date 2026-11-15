@@ -8,6 +8,7 @@ typedef struct {
   uint16_t width, height;
   uint8_t phase_x, phase_y;
 } actor_scale_layout_t;
+uint16_t actor_scale_count(uint8_t phase, int8_t step, uint16_t n, uint8_t scale);
 void actor_scale_layout(int16_t x, int16_t y, uint16_t width, uint16_t height,
     uint8_t mirror, uint8_t sx, uint8_t sy, actor_scale_layout_t *out);
 void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
