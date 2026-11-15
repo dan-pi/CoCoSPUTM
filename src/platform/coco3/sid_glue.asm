@@ -41,24 +41,17 @@ _psid_music_playing EXPORT
 _psid_tick      EXPORT
 _psid_driver    EXPORT
 
-sd_tick         IMPORT
-sd_reset_sid    IMPORT
-sd_reset_player IMPORT
-sd_init_sound   IMPORT
-sd_stop_sound   IMPORT
+sd_init         IMPORT
+sd_start        IMPORT
+sd_stop         IMPORT
 sd_stop_music   IMPORT
-sd_init_music   IMPORT
+sd_stop_all     IMPORT
+sd_tick         IMPORT
+sd_playing      IMPORT
+sd_music_on     IMPORT
 sd_setup        IMPORT
 sd_res_hi       IMPORT
 sd_res_lo       IMPORT
-sd_queue        IMPORT
-sd_chanmap      IMPORT
-sd_music_on     IMPORT
-sd_song         IMPORT
-sd_fe71         IMPORT
-sd_fea1         IMPORT
-sd_fea2         IMPORT
-sd_fea3         IMPORT
 sd_present      IMPORT
 
 _psid_blob_block FCB    0               ; first block of the blob, 0 = none
@@ -104,7 +97,8 @@ leave   LDX     #MMU_SLOT4
         RTS
 
 ; the driver's calls, A = argument; U and Y are the C code's (the
-; translated driver uses A, B, X and the stack only)
+; translated driver uses A, B, X and the stack only). The calls are
+; generated for the game (sid6502.py: its layout's api).
 call    PSHS    A,X                     ; (X: the routine)
         LBSR    enter
         PULS    A,X
@@ -139,22 +133,8 @@ pi_next LEAX    1,X
         INCB
         CMPB    #NSOUNDS
         BLO     pi_res
-        JSR     sd_setup                ; ids 1-5: the driver's own
-        LDA     #1
-        STA     sd_fea3                 ; the music code's id
-        LDA     sd_res_hi+1
-        STA     sd_fea1
-        LDA     sd_res_lo+1
-        STA     sd_fea2
-        LDX     #XSID_BASE
-        LDA     #8
-        STA     4,X
-        STA     11,X
-        STA     18,X
-        CLR     4,X
-        CLR     11,X
-        CLR     18,X
-        JSR     sd_reset_sid
+        JSR     sd_setup                ; the driver's own ids (code, buffers)
+        JSR     sd_init                 ; (the game's: SID silent, driver reset)
         LBSR    leave
         PULS    Y,U,PC
 
@@ -177,48 +157,24 @@ ph_out  RTS
 ph_no   CLRB
         RTS
 
-; void psid_start(uint8_t id): music (header byte 4 = 7) through
-; initMusic, an effect through stopSound + initSound (and the queue
-; flag the engine's main loop sets)
+; void psid_start(uint8_t id): as the game's engine starts a sound (music
+; or an effect: sd_start, generated for the game)
 _psid_start
         LDB     3,S
         CMPB    #NSOUNDS
         BHS     ps_out
-        PSHS    B                       ; the id
-        LBSR    enter
-        LDB     ,S
         LDX     #sd_res_hi
-        LDA     B,X
-        BEQ     ps_none
-        LDX     #sd_res_lo
-        LDB     B,X
-        TFR     D,X
-        LDA     4,X
-        CMPA    #7
-        BNE     ps_fx
-        LDA     #1                      ; music: the code resource's address
-        STA     sd_fea3
-        LDA     sd_res_hi+1
-        STA     sd_fea1
-        LDA     sd_res_lo+1
-        STA     sd_fea2
-        LDA     ,S
-        JSR     sd_init_music
-        BRA     ps_none
-ps_fx   LDA     ,S
-        JSR     sd_stop_sound
-        LDA     ,S
-        JSR     sd_init_sound
-        LDA     #1
-        STA     sd_fe71
-ps_none LBSR    leave
-        LEAS    1,S
+        TST     B,X
+        BEQ     ps_out                  ; (no such sound)
+        TFR     B,A
+        LDX     #sd_start
+        LBRA    call
 ps_out  RTS
 
 ; void psid_stop(uint8_t id)
 _psid_stop
         LDA     3,S
-        LDX     #sd_stop_sound
+        LDX     #sd_stop
         LBRA    call
 
 ; void psid_stop_music(void)
@@ -228,50 +184,21 @@ _psid_stop_music
 
 ; void psid_stop_all(void)
 _psid_stop_all
-        LDX     #sd_reset_player
+        LDX     #sd_stop_all
         LBRA    call
 
 ; void psid_tick(void): one 60 Hz tick (the IRQ's)
 _psid_tick
-        LBSR    enter
-        LDX     #sd_res_hi
-        LDB     sd_fea3
-        LDA     B,X
-        STA     sd_fea1
-        LDX     #sd_res_lo
-        LDA     B,X
-        STA     sd_fea2
-        JSR     sd_tick
-        LBRA    leave
+        LDX     #sd_tick
+        LBRA    call
 
-; uint8_t psid_playing(uint8_t id): the music as that song, or the id in a
-; channel's queue or playing on one of the first four
+; uint8_t psid_playing(uint8_t id): the sound playing (or about to)
 _psid_playing
         LDA     3,S
-        CMPA    sd_song
-        BNE     pp_ch
-        TST     sd_music_on
-        BNE     pp_yes
-pp_ch   LDB     #3
-pp_lp   LDX     #sd_queue
-        CMPA    B,X
-        BEQ     pp_yes
-        LDX     #sd_chanmap
-        CMPA    B,X
-        BEQ     pp_yes
-        DECB
-        BPL     pp_lp
-        CLRB
-        RTS
-pp_yes  LDB     #1
-        RTS
+        JMP     sd_playing              ; (reads the driver's state only)
 
 ; uint8_t psid_music_playing(void)
 _psid_music_playing
-        CLRB
-        TST     sd_music_on
-        BEQ     pm_out
-        INCB
-pm_out  RTS
+        JMP     sd_music_on
 
         ENDSECTION
