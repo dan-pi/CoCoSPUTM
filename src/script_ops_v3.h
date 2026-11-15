@@ -1,4 +1,6 @@
-/* The v3 (Loom, Indiana Jones and the Last Crusade) opcode table: for now
+/* (The table has 128 entries: script.c runs opcode & 0x7F, so 0x80-0xFF
+ *  share their entry with 0x00-0x7F, and a handler reads bit 7 itself.)
+ * The v3 (Loom, Indiana Jones and the Last Crusade) opcode table: for now
  * v2's, to be changed opcode by opcode (ScummVM's ScummEngine_v3 / v3old
  * handlers as the reference). Included by script.c when SCUMM_V3 is set. */
 
@@ -140,10 +142,9 @@
   /* v3: startScript with its flag bits (0x2A recursive, 0x4A/0x6A freeze) */
   opcode_jump_table[0x2a] = &start_script_v3;
   opcode_jump_table[0x6a] = &start_script_v3;
-  opcode_jump_table[0xae] = &wait_v3;
+  opcode_jump_table[0x2e] = &delay_or_wait_v3;   /* 0x2E delay, 0xAE wait */
   opcode_jump_table[0x07] = &set_state_v3;
-  opcode_jump_table[0x87] = &set_state_v3;
   opcode_jump_table[0x47] = &set_state_v3;
-  opcode_jump_table[0xc7] = &set_state_v3;
   opcode_jump_table[0x6b] = &debug_v3;
-  opcode_jump_table[0xeb] = &debug_v3;
+  opcode_jump_table[0x1d] = &if_class_of_is_v3;
+  opcode_jump_table[0x5d] = &set_class_v3;

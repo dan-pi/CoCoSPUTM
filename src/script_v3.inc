@@ -5,6 +5,8 @@
  * script_ops_v3.h puts in the opcode table. Included by script.c, in its
  * scope, when SCUMM_V3 is set (GAME=loom, indy3, monkey).
  *
+ * (objects_v3.c holds the object table: classes, owner, state.)
+ *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
@@ -166,14 +168,84 @@ static void wait_v3(void)
   break_script = 1;
 }
 
-/* setState (0x07/0x87): a state value; the engine keeps one state bit. */
+/* 0x2E delay (v3: the ticks as they are, ScummVM o5_delay), 0xAE wait */
+static void delay_or_wait_v3(void)
+{
+  if (opcode & 0x80) {
+    wait_v3();
+    return;
+  }
+  {
+    uint32_t d = (uint32_t)pc[0] | ((uint32_t)pc[1] << 8) | ((uint32_t)pc[2] << 16);
+    pc += 3;
+    vm_set_script_wait_timer(-1 - (int32_t)d);   /* (as v2's 0xFFFFFF - ticks) */
+  }
+}
+
+/* v3 class lists (ScummVM o5_setClass / o5_ifClassOfIs): an object, then
+ * classes (variable or word each, by its own opcode's bit 7) to $FF */
+static uint8_t class_list_next(uint16_t *cls)
+{
+  uint8_t op = read_byte();
+  if (op == 0xFF) {
+    return 0;
+  }
+  opcode = op;
+  param_mask = 0x80;
+  *cls = resolve_next_param16();
+  return 1;
+}
+
+/* setClass (0x5D/0xDD): each class set (bit 7) or cleared; 0 clears all */
+static void set_class_v3(void)
+{
+  uint8_t save_op = opcode, save_mask = param_mask;
+  uint16_t obj = resolve_next_param16(), cls;
+  while (class_list_next(&cls)) {
+    if (cls == 0) {
+      v3_obj_clear_classes(obj);
+    }
+    else {
+      v3_obj_put_class(obj, (uint8_t)cls, (uint8_t)(cls & 0x80));
+    }
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
+/* ifClassOfIs (0x1D/0x9D): on unless each class is as asked (bit 7: set) */
+static void if_class_of_is_v3(void)
+{
+  uint8_t save_op = opcode, save_mask = param_mask, cond = 1, b;
+  uint16_t obj = resolve_next_param16(), cls;
+  int16_t offset;
+  while (class_list_next(&cls)) {
+    b = v3_obj_class(obj, (uint8_t)cls);
+    if (((cls & 0x80) && !b) || (!(cls & 0x80) && b)) {
+      cond = 0;
+    }
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+  offset = read_word();
+  if (!cond) {
+    pc += offset;
+  }
+}
+
+/* setState (0x07/0x87): a state value, kept in the v3 object table. */
 static void set_state_v3(void)
 {
   uint16_t obj_id = resolve_next_param16();
-  if (resolve_next_param8())
-    vm_state.global_game_objects[obj_id] |= OBJ_STATE;
-  else
-    vm_state.global_game_objects[obj_id] &= (uint8_t)~OBJ_STATE;
+  uint8_t state = resolve_next_param8();
+  uint8_t b = v3_obj_byte(obj_id, V3_OBJ_OWNER_STATE);   /* the v3 state: high 4 bits */
+  v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE, (uint8_t)((b & 0x0F) | (state << 4)));
+  if (obj_id < sizeof(vm_state.global_game_objects)) {   /* (the engine's drawing: */
+    if (state)                                           /*  its state bit, for now) */
+      vm_state.global_game_objects[obj_id] |= OBJ_STATE;
+    else
+      vm_state.global_game_objects[obj_id] &= (uint8_t)~OBJ_STATE;
+  }
   if (vm_get_local_object_id(obj_id) != 0xff) {
     vm_update_bg();
     vm_update_actors();
