@@ -227,6 +227,7 @@ struct vm
   uint8_t num_actor_palettes;
 
 #ifdef GAME_MM
+  /* Retained serialized legacy MM fields; the runtime scheduler scans slots. */
   uint8_t  num_active_proc_slots;
   uint8_t  proc_slot_table[NUM_SCRIPT_SLOTS];
 #endif
@@ -276,7 +277,6 @@ struct vm
 
 extern struct vm        vm_state;
 extern uint8_t          vm_flags;
-extern uint8_t          proc_slot_table_exec;
 extern char             message_buffer[256];
 #ifndef GAME_MM
 extern char            *print_message_ptr;
@@ -285,12 +285,9 @@ extern uint8_t          room_width_chars;
 extern volatile uint8_t script_watchdog;
 extern uint8_t          ui_state;
 extern uint16_t         camera_x;
-extern int8_t           proc_slot_table_idx;
-extern uint8_t          proc_table_cleanup_needed;
 extern uint8_t          active_script_slot;
 extern uint8_t          proc_res_slot[NUM_SCRIPT_SLOTS];
 #ifdef GAME_MM
-extern uint8_t          proc_exec_count[NUM_SCRIPT_SLOTS];
 #endif
 extern uint8_t          lang;
 extern uint8_t          restart_key_yes;

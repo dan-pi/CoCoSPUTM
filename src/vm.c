@@ -77,7 +77,6 @@ uint8_t vm_flags;
 #ifdef GAME_MM
 uint8_t game_paused;
 uint8_t proc_res_slot[NUM_SCRIPT_SLOTS];
-uint8_t proc_exec_count[NUM_SCRIPT_SLOTS];
 #else
 uint8_t proc_res_slot[NUM_SCRIPT_SLOTS];
 #endif
@@ -98,11 +97,6 @@ uint16_t camera_target;
 uint8_t camera_state;
 uint8_t camera_follow_actor_id;
 
-#ifdef GAME_MM
-int8_t   proc_slot_table_idx;
-uint8_t  proc_slot_table_exec;
-uint8_t  proc_table_cleanup_needed;
-#endif
 uint8_t  active_script_slot;
 uint16_t message_timer;
 
@@ -209,9 +203,6 @@ static void select_inventory(uint8_t inventory_ui_slot);
 static void show_helpscreen(void);
 
 // Private functions (code_main_private)
-#ifdef GAME_MM
-static void cleanup_slot_table();
-#endif
 static void read_walk_boxes(void);
 static void clear_all_other_object_states(uint8_t local_object_id);
 static void update_camera(void);
@@ -423,54 +414,12 @@ __task void vm_mainloop(void)
     
     UNMAP_CS
 
-#ifdef GAME_MM
-    proc_table_cleanup_needed = 0;
-    proc_slot_table_idx = -1;
-#else
-#ifdef DEBUG_SCRIPTS
-    if (vm_flags & VM_FLAGS_DEBUG_SCRIPTS) {
-      debug_msg("--- NEW CYCLE ---");
-    }
-#endif
     active_script_slot = 0xff;
-#endif
     handle_input();
 
     update_script_timers(elapsed_jiffies);
 
-    //debug_out("New cycle, %d scripts active", vm_state.num_active_proc_slots);
-#ifdef GAME_MM
-    memset(proc_exec_count, 0, NUM_SCRIPT_SLOTS);
-    proc_slot_table_exec = 0;
-    for (proc_slot_table_idx = 0; 
-         proc_slot_table_idx < vm_state.num_active_proc_slots;
-         ++proc_slot_table_idx)
-    {
-      // skip slots that have already been executed this cycle
-      if (proc_slot_table_exec > proc_slot_table_idx) {
-        continue;
-      }
-      active_script_slot = vm_state.proc_slot_table[proc_slot_table_idx];
-      if (active_script_slot != 0xff && vm_state.proc_state[active_script_slot] == PROC_STATE_RUNNING) {
-        script_execute_slot(active_script_slot);
-#else
-
-   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-      // Only execute scripts in state running which are not frozen
-      uint8_t state_and_flags = vm_state.proc_state[slot];
-      if ((state_and_flags & 0x07) == PROC_STATE_RUNNING &&
-          (state_and_flags & PROC_FLAGS_FROZEN) == 0)
-      {
-        script_execute_slot(slot);
-#endif
-      }
-      if (vm_flags & VM_FLAGS_RESET_LOADED_GAME) {
-        break;
-      }
-#ifdef GAME_MM
-      ++proc_slot_table_exec;
-#endif
-    }
+    script_run_cycle();
 
     if (vm_flags & VM_FLAGS_RESET_LOADED_GAME) {
       wait_for_jiffy(); // this resets the elapsed jiffies timer
@@ -478,26 +427,7 @@ __task void vm_mainloop(void)
       continue; // restart game loop if new game was loaded
     }
 
-#ifdef GAME_MM
-    if (proc_table_cleanup_needed) {
-      MAP_CS_MAIN_PRIV
-      cleanup_slot_table();
-      UNMAP_CS
-      //script_print_slot_table();
-    }
-    active_script_slot = 0xff;
-
-    // executes the sentence script if any sentences are in the queue
-    proc_slot_table_idx = -1;
     execute_sentence_stack();
-#else
-    execute_sentence_stack();
-
-    // Reset any PROC_FLAGS_REUSED_LAST_CYCLE in the list for the next scheduler iteration
-    for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
-      vm_state.proc_state[i] &= ~PROC_FLAGS_REUSED_LAST_CYCLE;
-    }
-#endif
 
     process_dialog(elapsed_jiffies);
     update_actors();
@@ -1069,15 +999,8 @@ void vm_say_line(uint8_t actor_id)
 
 uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id)
 {
-#ifdef GAME_MM
-  for (uint8_t table_idx = 0; table_idx < vm_state.num_active_proc_slots; ++table_idx)
-  {
-    uint8_t slot = vm_state.proc_slot_table[table_idx];
-    if (slot != 0xff &&
-#else
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-    if (vm_state.proc_state[slot] != PROC_STATE_FREE &&
-#endif
+    if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
         vm_state.proc_type[slot] == PROC_TYPE_GLOBAL &&
         vm_state.proc_script_or_object_id[slot] == script_id)
     {
@@ -1600,6 +1523,8 @@ uint8_t vm_save_game(uint8_t slot)
   diskio_write((uint8_t __huge *)savegame_magic, sizeof(savegame_magic));
   diskio_write((uint8_t __huge *)&version, 1);
 
+  script_prepare_save();
+
   // write global vm state
   diskio_write((uint8_t __huge *)&vm_state, sizeof(vm_state));
 
@@ -1696,6 +1621,7 @@ uint8_t vm_load_game(uint8_t slot)
 
   // read data from disk
   diskio_read((uint8_t *)&vm_state, sizeof(vm_state));
+  script_restore_context();
 
   // read inventory objects
   map_ds_resource(heap_slot);
@@ -1727,75 +1653,27 @@ uint8_t vm_load_game(uint8_t slot)
 
   diskio_close_for_reading();
 
-#ifdef GAME_MM
-#ifdef _CMOC_VERSION_
-  map_ds_resource(heap_slot);
-  gfx_set_remap(pal_ptr);        // the CoCo's actor palettes: remap tables
-#else
-  // restore palettes
-  memcpy((void *)0xd100, pal_ptr, 0x300);
-
-  // actor-in-the-dark palette (only needed to fix older broken savegames that don't have it)
-  for (uint8_t i = 0xf0; i != 0; ++i) {
-    uint8_t src_index = (i == 0xfc) ? 0 : 8;
-    PALETTE.red[i]   = PALETTE.red[src_index];
-    PALETTE.green[i] = PALETTE.green[src_index];
-    PALETTE.blue[i]  = PALETTE.blue[src_index];
-  }
-#endif
-
-  // ensure active scripts are in memory and update their res_slot
-  for (uint8_t i = 0; i < vm_state.num_active_proc_slots; ++i) {
-    uint8_t slot = vm_state.proc_slot_table[i];
-    if (slot != 0xff) {
-      if (vm_state.proc_script_or_object_id[slot] == cur_script_id) {
-        // found the slot where the active script is running
-        active_script_slot = slot;
-      }
-      uint8_t script_id = vm_state.proc_script_or_object_id[slot];
-#else
-  // restore palettes
 #ifdef _CMOC_VERSION_
   map_ds_resource(heap_slot);
   gfx_set_remap(pal_ptr);
 #else
   memcpy((void *)0xd100, pal_ptr, 0x300);
 #endif
-
   load_room(VAR_DIRECT8(VAR_SELECTED_ROOM));
-  map_ds_resource(heap_slot); // load_room is mapping the room data to DS, so we need to restore it
-
-  // ensure active scripts are in memory and update their res_slot
+  map_ds_resource(heap_slot);
   for (uint8_t proc_slot = 0; proc_slot < NUM_SCRIPT_SLOTS; ++proc_slot) {
-    if (vm_state.proc_state[proc_slot] == PROC_STATE_FREE) {
-      continue;
-    }
-    uint8_t proc_type = vm_state.proc_type[proc_slot];
-    if (proc_type & PROC_TYPE_INVENTORY) {
-      // We are not fixing any script offsets of inventory scripts in the process list, but there should be no
-      // such script running at the moment of saving, anyway. Should never happen...
-      fatal_error(ERR_UNEXPECTED_INVENTORY_SCRIPT_IN_SAVEGAME);
-    }
-    
-    if (proc_type == PROC_TYPE_GLOBAL) {
-      uint8_t script_id = vm_state.proc_script_or_object_id[proc_slot];
-      if (script_id == cur_script_id) {
-        // found the slot where the active script is running
-        active_script_slot = proc_slot;
-      }
-#endif
-      uint8_t script_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
-      res_activate_slot(script_page);
-#ifdef GAME_MM
-      proc_res_slot[slot] = script_page;
-#else
-      proc_res_slot[proc_slot] = script_page;
+    if ((vm_state.proc_state[proc_slot] & 7) == PROC_STATE_FREE) continue;
+    uint8_t type = vm_state.proc_type[proc_slot];
+    if (type & PROC_TYPE_INVENTORY) fatal_error(ERR_NOT_IMPLEMENTED);
+    if (type == PROC_TYPE_GLOBAL) {
+      uint8_t id = vm_state.proc_script_or_object_id[proc_slot];
+      if (id == cur_script_id) active_script_slot = proc_slot;
+      uint8_t page = res_provide(RES_TYPE_SCRIPT, id, 0);
+      res_activate_slot(page);
+      proc_res_slot[proc_slot] = page;
     }
     else {
-      // We also need to fix any room scripts, as their res_slots were pointing to the slot holding the room data
-      // when saving. This has now changed, of course.
       proc_res_slot[proc_slot] = room_res_slot;
-#endif
     }
   }
 
@@ -1808,11 +1686,6 @@ uint8_t vm_load_game(uint8_t slot)
   }
   
   res_free_heap(heap_slot);
-#ifdef GAME_MM
-
-
-  load_room(VAR_DIRECT8(VAR_SELECTED_ROOM));
-#endif
 
   UNMAP_CS
   script_break();
@@ -2965,36 +2838,7 @@ static void reset_game_state(void)
 #endif
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Removes all orphan entries from slot table
-  *
-  * All slots with value 0xff are removed from the table, moving all other entries to the
-  * beginning of the table. The number of active slots is updated accordingly.
-  *
-  * Code section: code_main_private
-  */
-static void cleanup_slot_table()
-{
-  uint8_t write_ptr = 0;
 
-  for (uint8_t read_ptr = 0; read_ptr < vm_state.num_active_proc_slots; ++read_ptr) {
-    uint8_t slot = vm_state.proc_slot_table[read_ptr];
-    if (slot != 0xff) {
-      if (vm_state.proc_parent[slot] != 0xff) {
-        // in theory, all slots in the table should be without any parent
-        fatal_error(ERR_SLOT_WITH_PARENT_IN_SLOT_TABLE);
-      }
-      if (write_ptr != read_ptr) {
-        vm_state.proc_slot_table[write_ptr] = slot;
-      }
-      ++write_ptr;
-    }
-  }
-
-  vm_state.num_active_proc_slots = write_ptr;
-}
-#endif
 
 static void read_walk_boxes(void)
 {
@@ -3253,17 +3097,9 @@ static void verb_delete(uint8_t slot)
 static void freeze_non_active_scripts(void)
 {
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-#ifdef GAME_MM
-    if (slot != active_script_slot && vm_state.proc_state[slot] != PROC_STATE_FREE) {
-#else
-    // Mark script slot as frozen (paused during cutscenes) if
-    // - the slot is not executing the currently active script
-    // - the slot has an active script (not a free slot)
-    // - the script in the slot does not have the background flag set
-    if (slot != active_script_slot && 
-        vm_get_proc_state(slot) != PROC_STATE_FREE && 
+    if (slot != active_script_slot &&
+        (vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
         !(vm_state.proc_type[slot] & PROC_TYPE_BACKGROUND)) {
-#endif
       vm_state.proc_state[slot] |= PROC_FLAGS_FROZEN;
     }
   }
