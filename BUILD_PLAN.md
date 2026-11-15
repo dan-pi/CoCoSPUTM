@@ -467,3 +467,13 @@ tests pass (seven optimisers, three maps and one compile-failure test).
 No emulator, gameplay or listening tests were run. These warning fixes
 change generated code; the earlier sharing-only byte-identical result is
 historical. Real-xSID bank 4 is valid but has just 7 bytes of headroom.
+
+## Equivalent compatibility branch consolidation
+
+Shared class tests, inventory-first object lookup, script-running queries,
+actor-presence checks and equivalent UI/variable/declaration paths replace
+fork-specific copies. Scheduler policy, resource formats and saved state
+remain distinct where needed. Six warning-free build/package combinations
+and fifteen static/native-host tests pass without an emulator. Linked code
+is 54 bytes smaller for Zak and 35 for MM; the xSID sound bank still has only
+7 bytes free. See the engine sharing notes for test boundaries.

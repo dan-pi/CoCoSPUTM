@@ -61,3 +61,33 @@ For a future sharing refactor, compare the linked engine binaries as well
 as checking maps. Compiler warnings were addressed in the follow-up cleanup;
 gameplay validation of the earlier camera/dialog/sound changes remains open. The V3
 branch must be reconciled with this common engine before integration.
+
+## Equivalent compatibility branches
+
+The follow-up shares the locked/pickupable class-test helper, inventory-first
+object-header lookup, script-running predicate, actor-presence predicate,
+stop/turn animation dispatch, fixed sentence-variable reads and inventory
+highlight style selection. Redundant game-specific declarations and variable
+macros are removed as well.
+
+Actor presence returns a canonical boolean; all current callers use it as a
+condition. Script-running queries retain each game's existing search policy:
+MM searches its ordered slot table, while Zak searches occupied slots. This
+change does not merge schedulers, alter opcode entries, timer expiration,
+walking arithmetic, costume data or serialized save fields.
+
+`test_shared_compat.py` compiles the actual helper bodies as native host C for
+both games. It checks all class bytes, both jump senses and signed-offset
+extremes; operand-read order; all byte-valued actor local IDs; inventory/room
+lookup priority; and script matches across slots, states, types and table
+membership. These tests use stubs at resource/mapping boundaries and do not
+validate MMU behaviour or full gameplay.
+
+All six default/xSID/SSC build combinations remain warning-free with map
+checks and packaged images. Relative to the warning-cleanup baseline, linked
+code totals shrink by 54 bytes for Zak and 35 for MM using CMOC 0.1.86 and
+LWTOOLS 4.25. Bank 4 is unchanged, including its 7-byte xSID margin.
+
+```sh
+python3 -m unittest discover -s tests/coco3 -p test_shared_compat.py
+```

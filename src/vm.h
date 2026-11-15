@@ -117,11 +117,7 @@ enum {
   VAR_DEFAULT_VERB = 38,
   VAR_CURRENT_KEY = 39,
   VAR_OVERRIDE_KEY = 40,
-#ifdef GAME_MM
-  VAR_ACTOR_TALKING = 41,   // (ScummVM v2: VAR_TALK_ACTOR; 0: nobody)
-#else
-  VAR_ACTOR_TALKING = 41
-#endif
+  VAR_ACTOR_TALKING = 41   // ScummVM v2: VAR_TALK_ACTOR; 0: nobody
 };
 
 enum {
@@ -323,10 +319,8 @@ struct sentence_stack_t {
 extern struct sentence_stack_t sentence_stack;
 
 void vm_init(void);
-#ifdef GAME_MM
 __task void vm_mainloop(void);
-#else
-void vm_mainloop(void);
+#ifndef GAME_MM
 void vm_print_slots(void);
 #endif
 uint8_t vm_get_proc_state(uint8_t slot);
@@ -350,9 +344,7 @@ void vm_update_flashlight(void);
 void vm_update_actors(void);
 void vm_update_sentence(void);
 void vm_update_inventory(void);
-#ifndef GAME_MM
 struct object_code *vm_get_object_hdr(uint16_t global_object_id);
-#endif
 struct object_code *vm_get_room_object_hdr(uint16_t global_object_id);
 uint16_t vm_get_object_at(uint8_t x, uint8_t y);
 uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y);
@@ -381,13 +373,8 @@ uint8_t vm_load_game(uint8_t slot);
 void vm_handle_error_wrong_disk(uint8_t expected_disk);
 
 /// Direct read of variable value (only lower 8 bits of variable are read)
-#ifdef GAME_MM
-/// does not inline). For a fixed variable number, as in Zak's engine.
-#define VAR_DIRECT8(var) (vm_state.variables_lo[var])
-#else
 #define VAR_DIRECT8(var) (vm_state.variables_lo[var])
 /// Direct read of variable value (full 16 bits of variable are read)
-#endif
 #define VAR_DIRECT(var) (make16(vm_state.variables_lo[var], vm_state.variables_hi[var]))
 
 static inline uint16_t vm_read_var(uint8_t var)
@@ -402,14 +389,12 @@ static inline uint16_t vm_read_var(uint8_t var)
 
 static inline uint8_t vm_read_var8(uint8_t var)
 {
-#ifdef GAME_MM
-  return vm_state.variables_lo[var];
-#else
+#ifndef GAME_MM
   if (var >= 14 && var <= 16) { // vars 14-16 are special and do automatic indirection
     var = VAR_DIRECT8(var);
   }
-  return VAR_DIRECT8(var);
 #endif
+  return VAR_DIRECT8(var);
 }
 
 static inline void vm_write_var(uint8_t var, uint16_t value)
