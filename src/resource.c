@@ -19,6 +19,19 @@
  *
  */
 
+#ifdef GAME_MM
+#include "resource.h"
+#include "diskio.h"
+#include "dma.h"
+#include "error.h"
+#include "map.h"
+#include "memory.h"
+#include "sound_mod.h"
+#include "vm.h"
+#include <stdint.h>
+#include <string.h>
+
+#else
 #include "resource.h"
 #include "diskio.h"
 #include "dma.h"
@@ -30,6 +43,7 @@
 #include "vm.h"
 #include <stdint.h>
 #include <string.h>
+#endif /* GAME_MM */
 
 //#define HEAP_DEBUG_OUT 1
 
@@ -39,7 +53,9 @@
 
 //-----------------------------------------------------------------------------------------------
 
+#ifndef GAME_MM
 #define SMALL_RES_THRESHOLD 6
+#endif /* GAME_MM */
 
 enum heap_strategy_t {
   HEAP_STRATEGY_FREE_ONLY,
@@ -49,8 +65,15 @@ enum heap_strategy_t {
 
 //-----------------------------------------------------------------------------------------------
 
+#ifdef GAME_MM
 uint8_t page_res_type[256];
 uint8_t page_res_index[256];
+uint8_t music_res_loaded = 0;
+
+#else
+uint8_t page_res_type[256];
+uint8_t page_res_index[256];
+#endif /* GAME_MM */
 
 //-----------------------------------------------------------------------------------------------
 
@@ -102,6 +125,117 @@ void res_init(void)
   */
 #pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
 
+#ifdef GAME_MM
+/**
+  * @brief Ensure a resource is available in memory
+  *
+  * This function ensures that a resource is available in memory. If the resource
+  * is not already in memory, it will be loaded from disk. The function returns
+  * the page of the resource in the resource memory. Use map_ds_resource() to
+  * map the resource memory to the data segment.
+  * 
+  * The resource is identified by a type and an id. The type is a combination of
+  * the resource type and flags. The resource type is the lower 3 bits of the type
+  * (see res_type_flags_t) and the flags are the upper 5 bits (see res_type_flags_t). 
+  * The id is a number that identifies the resource within its type.
+  *
+  * @param type_and_flags Resource type to provide
+  * @param id Resource ID to provide
+  * @param hint The position in the page list to start searching for the resource
+  * @return Page of the resource in the resource memory
+  *
+  * Code section: code_main
+  */
+uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
+{
+  SAVE_CS_AUTO_RESTORE
+  
+  if (type == RES_TYPE_SOUND) {
+    if (use_sid_sounds) {
+      if (id < 6) {
+        return 0;
+      }
+    }
+    else {
+      // we don't load sounds 6 and 63 as those are never used
+      if (id == 6 || id == 63) {
+        return 0;
+      }
+      MAP_CS_SOUND
+      if (sound_is_music_id(id)) {
+        res_provide_music(id);
+        return 0;
+      }
+    }
+  }
+
+  uint8_t i = hint;
+  do {
+    if(page_res_index[i] == id && (page_res_type[i] & RES_TYPE_MASK) == type) {
+      return i;
+    }
+    i++;
+  }
+  while(i != hint);
+
+  MAP_CS_DISKIO
+  uint16_t chunk_size = diskio_start_resource_loading(type, id);
+  //debug_out("Loading resource type %d id %d, size %d", type, id, chunk_size);
+
+  if (chunk_size == 0) {
+    return 0;
+  }
+ 
+  MAP_CS_MAIN_PRIV
+  uint8_t num_pages = (chunk_size + 255) / 256;
+  uint8_t allocated_page = allocate_optimized(type, id, num_pages);
+#ifdef _CMOC_VERSION_
+  MAP_CS_DISKIO
+  diskio_continue_resource_loading_page(allocated_page);
+#else
+  __auto_type dest = HUGE_U8_PTR(RESOURCE_BASE + (uint16_t)allocated_page * 256);
+  
+  MAP_CS_DISKIO
+  diskio_continue_resource_loading(dest);
+#endif
+
+  if (type == RES_TYPE_SCRIPT && id == 167) {
+#ifdef _CMOC_VERSION_
+    uint8_t saved_ds[MAP_DS_SAVE_SIZE];
+    uint8_t *dest;
+    map_save_ds(saved_ds);
+    dest = map_ds_resource(allocated_page);
+#endif
+    if (dest[0x129] == 0xa8 && dest[0x12a] == 67) {
+      dest[0x129] = 0x6e;
+      dest[0x12a] = 0x18;
+    }
+#ifdef _CMOC_VERSION_
+    map_restore_ds(saved_ds);
+#endif
+  }
+
+#ifdef HEAP_DEBUG_OUT  
+  MAP_CS_MAIN_PRIV
+  print_heap();
+#endif
+
+  return allocated_page;
+}
+
+void res_provide_music(uint8_t id)
+{
+  if (music_res_loaded == id) {
+    return;
+  }
+  SAVE_CS_AUTO_RESTORE
+  MAP_CS_DISKIO
+  uint16_t chunk_size = diskio_start_resource_loading(RES_TYPE_SOUND, id);
+  diskio_continue_resource_loading(HUGE_U8_PTR(MUSIC_DATA));
+  music_res_loaded = id;
+}
+
+#else
 /**
   * @brief Ensure a resource is available in memory
   *
@@ -263,6 +397,7 @@ void res_load_sound(uint8_t id, uint8_t __huge *dest)
   }
 }
 #endif
+#endif /* GAME_MM */
 
 /**
   * @brief Deactivates all resources in memory
@@ -642,6 +777,54 @@ uint16_t find_and_clear_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t fl
   return slot;
 }
 
+#ifdef GAME_MM
+/**
+  * @brief Allocates memory for the specified resource using an optimized strategy
+  *
+  * This function allocates memory for the specified resource trying to avoid fragmentation.
+  * Small resources (less than 6 pages) are allocated in the first 32 pages while larger resources
+  * are allocated past the first 32 pages. If no memory can be allocated in the respective range, the
+  * function will try to allocate in the complete memory.
+  *
+  * If no memory can be allocated, the function will call fatal_error().
+  *
+  * @param type Type and flags of the resource
+  * @param id ID of the resource
+  * @param num_pages Contiguous pages to allocate
+  * @return Index of the first page of the allocated memory or 0xffff if no memory could be allocated
+  *
+  * Code section: code_main_private
+  */
+static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
+{
+  uint16_t allocated_page;
+  uint8_t  start_page, end_page;
+
+  if (num_pages < 6) {
+    // try to allocate small resources in the first 32 pages
+    // to avoid fragmentation
+    start_page = 0;
+    end_page = 32;
+  }
+  else {
+    // larger resources should first try to be allocated past the first
+    // 32 pages to avoid fragmentation
+    start_page = 32;
+    end_page = 0; // =256
+  }
+  allocated_page = allocate(type, id, num_pages, start_page, end_page);
+  if (allocated_page == 0xffff) {
+    // if allocation failed, try again with complete memory
+    allocated_page = allocate(type, id, num_pages, 0, 0);
+    if (allocated_page == 0xffff) {
+      fatal_error(ERR_OUT_OF_RESOURCE_MEMORY);
+    }
+  }
+
+  return (uint8_t)allocated_page;
+}
+
+#else
 /**
   * @brief Allocates memory for the specified resource using an optimized strategy
   *
@@ -687,6 +870,7 @@ static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
 
   return (uint8_t)allocated_page;
 }
+#endif /* GAME_MM */
 
 /**
   * @brief Allocates memory for the specified resource

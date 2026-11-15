@@ -220,14 +220,14 @@ $(M4)/%.o: $(PLAT)/m4/%.c
 # that take turns at $2000-$5FFF (see banklink.py for how calls between
 # banks work).
 
-# GAME=mm builds Maniac Mansion's engine, whose logic files are in src/mm
-# (see src/mm/README.md); each game's engine is built in $(M5)/eng-GAME.
+# GAME=mm builds Maniac Mansion's engine: the same logic files, with GAME_MM
+# switching the parts that differ; each game's engine is built in $(M5)/eng-GAME.
 
 M5      = $(BUILD)/m5
 M5E     = $(M5)/eng-$(GAME)
 ifeq ($(GAME),mm)
-LOGIC   = src/mm
-GAMEDEF = -DGAME_MM -Isrc/mm
+LOGIC   = src
+GAMEDEF = -DGAME_MM
 else
 LOGIC   = src
 GAMEDEF = -DGAME_ZAK
@@ -262,7 +262,7 @@ $(BUILD)/font/font_data.asm: $(TOOLS)/mkfont.py src/charset.c $(CHARGEN)
 # (the CoCo files first: src/ has MEGA65 files of the same names)
 # Every header, so a changed struct or constant rebuilds everything that
 # might use it (a stale object with an old struct layout corrupts memory).
-E_HDRS  = $(wildcard $(PLAT)/*.h src/*.h src/mm/*.h)
+E_HDRS  = $(wildcard $(PLAT)/*.h src/*.h)
 
 $(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)
 	@mkdir -p $(dir $@)
