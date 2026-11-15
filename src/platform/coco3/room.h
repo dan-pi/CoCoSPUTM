@@ -63,6 +63,9 @@ void room_clear_strips(uint8_t block, uint8_t strip, uint8_t count);
  * first block; BLK_ROOM_BITMAP to start with) and how many strips it has.
  * room_decode stores nothing outside strips 0..room_strips-1, so
  * first_strip may be negative (an object off the left edge). */
+#ifdef SCUMM_V3
+extern uint8_t room_blit_rows;   /* rows room_blit draws (ROOM_ROWS; 16 for a band) */
+#endif
 extern uint8_t room_block;
 extern uint8_t room_strips;
 

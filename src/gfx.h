@@ -54,6 +54,12 @@ void gfx_decode_masking_buffer(uint16_t bg_masking_offset, uint16_t width);
 void gfx_set_object_image(uint8_t __huge *src, uint8_t width, uint8_t height);
 void gfx_clear_dialog(void);
 void gfx_print_dialog(uint8_t color, const char *text, uint8_t num_chars);
+#ifdef SCUMM_V3
+/* A fixed room's top band (picture rows 0..15 of a 144-row v3 room, v3gfx.py
+ * split_picture): decoded from src and shown under the dialog rows. A room
+ * change (gfx_clear_bg_image) removes it. */
+void gfx_set_band(uint8_t __huge *src);
+#endif
 void gfx_draw_bg(uint8_t lights);
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x);
 void gfx_enable_flashlight(void);
