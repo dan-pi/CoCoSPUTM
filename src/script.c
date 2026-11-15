@@ -1126,15 +1126,6 @@ static void draw_object(void)
   uint8_t x = resolve_next_param8();
   uint8_t y = resolve_next_param8();
 
-#ifdef GAME_MM
-  if (x != 255 || y != 255) {
-    //debug_scr("draw-object %d at %d, %d", obj_id, x, y);
-    fatal_error(ERR_NOT_IMPLEMENTED);
-  }
-
-  //debug_scr("draw-object %d", obj_id);
-  vm_state.global_game_objects[obj_id] |= OBJ_STATE;
-#endif
   uint8_t local_object_id = vm_get_local_object_id(obj_id);
   if (local_object_id != 0xff) {
     vm_draw_object(local_object_id, x, y);
