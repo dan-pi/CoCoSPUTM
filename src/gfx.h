@@ -59,6 +59,10 @@ void gfx_print_dialog(uint8_t color, const char *text, uint8_t num_chars);
  * split_picture): decoded from src and shown under the dialog rows. A room
  * change (gfx_clear_bg_image) removes it. */
 void gfx_set_band(uint8_t __huge *src);
+/* Rows 128.. of a fixed room (its bottom band, `rows` of them), shown over
+ * the interface while the game's screen(16, bottom) is a tall one. */
+void gfx_set_band_bottom(uint8_t __huge *src, uint8_t rows);
+void gfx_set_screen(uint8_t top, uint8_t bottom);
 #endif
 void gfx_draw_bg(uint8_t lights);
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x);
