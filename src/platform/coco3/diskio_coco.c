@@ -47,8 +47,16 @@ void engine_prompt(const char *msg);
 #define SAVE_MAX        ((SLOT_SECTORS - 1) * 256u)
 #define DATA_BLOCK_ADDR 0xE000u
 
+#ifdef SCUMM_V3
+extern uint16_t pending_entry;
+#else
 static uint16_t pending_entry;
+#endif
+#ifdef SCUMM_V3
+extern uint8_t  motor_ticks;
+#else
 static uint8_t  motor_ticks;
+#endif
 
 void diskio_init(void)
 {
@@ -133,7 +141,7 @@ static const uint8_t seg_blk[] = {
 #if XSID
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST,      /* ($3D-$3E: the C64 sound driver) */
 #elif defined(SCUMM_V3)
-  BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1,  /* ($3E: the v3 objects) */
+  BLK_NEAR_DATA + 2,              /* $3C-$3D code; $3E objects/driver */
 #else
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2,
 #endif
@@ -148,6 +156,10 @@ static const uint8_t seg_blk[] = {
 static const uint8_t seg_first[] = { 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
 #define SEG_SOUND    6                     /* the first sound area segment */
 #define BASE_PAGES   (2 * 32 + 24 + 4 + 16 + 4 + BLK_SOUND_COUNT * 32)
+#elif defined(SCUMM_V3)
+static const uint8_t seg_first[] = { 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
+#define SEG_SOUND 5
+#define BASE_PAGES (32 + 24 + 4 + 16 + 4 + 6 * 32)
 #else
 static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
 #define SEG_SOUND    8                     /* the first sound area segment */
@@ -160,13 +172,37 @@ static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
 
 static uint16_t c_total = BASE_PAGES;
 uint8_t         x_blocks;                  /* blocks found past 512K (tests: PEEK) */
+#ifdef SCUMM_V3
+extern uint8_t  x_checked;
+#else
 static uint8_t  x_checked;
+#endif
 
+#ifdef SCUMM_V3
+extern uint16_t c_entry[CACHE_SLOTS];      /* directory entry + 1, 0 = free */
+#else
 static uint16_t c_entry[CACHE_SLOTS];      /* directory entry + 1, 0 = free */
+#endif
+#ifdef SCUMM_V3
+extern uint16_t c_page[CACHE_SLOTS];
+#else
 static uint16_t c_page[CACHE_SLOTS];
+#endif
+#ifdef SCUMM_V3
+extern uint8_t  c_pages[CACHE_SLOTS];
+#else
 static uint8_t  c_pages[CACHE_SLOTS];
+#endif
+#ifdef SCUMM_V3
+extern uint8_t  c_next_slot;
+#else
 static uint8_t  c_next_slot;
+#endif
+#ifdef SCUMM_V3
+extern uint16_t c_head;                    /* next free page of the ring */
+#else
 static uint16_t c_head;                    /* next free page of the ring */
+#endif
 uint16_t diskio_cache_hits, diskio_cache_misses;
 
 uint8_t sound_coco_block_playing(uint8_t block);   /* sound_coco.c */
@@ -430,9 +466,19 @@ static uint8_t  s_slot;
 static uint8_t  s_error;
 uint8_t         diskio_save_slot;   /* set by vm_save_game before it writes */
 
+#ifdef SCUMM_V3
+#define SAVE_BUFFER_BLOCK BLK_ENGINE_LOW
+#else
+#define SAVE_BUFFER_BLOCK BLK_ENGINE_DATA
+#endif
+
 static uint16_t sbuf_offset(void)
 {
+#ifdef SCUMM_V3
+  return (uint16_t)sbuf;     /* this buffer is in low BSS, physical $39 */
+#else
   return (uint16_t)sbuf - DATA_BLOCK_ADDR;
+#endif
 }
 
 /* raw sector index on the save disk -> track, side, sector */
@@ -450,7 +496,7 @@ static uint8_t save_io(uint16_t index, uint8_t block, uint16_t offset, uint8_t w
 
 static uint8_t read_sbuf(uint16_t index)
 {
-  return save_io(index, BLK_ENGINE_DATA, sbuf_offset(), 0);
+  return save_io(index, SAVE_BUFFER_BLOCK, sbuf_offset(), 0);
 }
 
 static uint8_t is_save_disk(void)
@@ -559,7 +605,7 @@ void diskio_close_for_reading(void)
 
 static void write_sbuf(uint16_t index)
 {
-  if (!s_error && save_io(index, BLK_ENGINE_DATA, sbuf_offset(), 1)) {
+  if (!s_error && save_io(index, SAVE_BUFFER_BLOCK, sbuf_offset(), 1)) {
     s_error = 1;
   }
 }
@@ -616,4 +662,5 @@ void diskio_close_for_writing(const char *filename, uint8_t file_type)
                                   : "Could not save the game. Press a key");
   }
 }
+
 

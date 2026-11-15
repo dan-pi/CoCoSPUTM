@@ -23,3 +23,5 @@ uint16_t v3_cutscene_pc[5];
 uint8_t  v3_cutscene_slot[5];
 uint8_t  v3_cutscene_depth;
 
+
+void (*opcode_jump_table[128])(void);

@@ -102,24 +102,40 @@ static char read_encoded_string_null_terminated(char *dest);
 static void jump_if_or_if_not_class_set(uint8_t class);
 
 static void stop_or_break(void);
+#ifndef SCUMM_V3
 static void put_actor(void);
+#endif
 static void start_music(void);
 static void actor_room(void);
+#ifndef SCUMM_V3
 static void jump_if_greater(void);
+#endif
+#ifndef SCUMM_V3
 static void draw_object(void);
+#endif
 static void assign_array(void);
 static void jump_if_equal(void);
 static void face_towards(void);
+#ifndef SCUMM_V3
 static void assign_variable_indirect(void);
+#endif
 static void set_preposition(void);
+#ifndef SCUMM_V3
 static void state_of(void);
+#endif
 static void resource_cmd(void);
 static void walk_to_actor(void);
 static void put_actor_at_object(void);
 static void owner_of(void);
+#ifndef SCUMM_V3
 static void do_animation(void);
+#endif
+#ifndef SCUMM_V3
 static void camera_pan_to(void);
+#endif
+#ifndef SCUMM_V3
 static void actor_ops(void);
+#endif
 static void say_line(void);
 static void find_actor(void);
 static void random_number(void);
@@ -129,16 +145,24 @@ static void do_sentence(void);
 static void assign_variable(void);
 static void assign_bit_variable(void);
 static void start_sound(void);
+#ifndef SCUMM_V3
 static void jump_if_not_class_of(void);
+#endif
+#ifndef SCUMM_V3
 static void walk_to(void);
+#endif
 static void savegame_operation(void);
+#ifndef SCUMM_V3
 static void actor_y(void);
+#endif
 static void come_out_door(void);
 static void jump_if_or_if_not_equal_zero(void);
 static void set_owner_of(void);
 static void sleep_for_variable(void);
 static void blank_else_draw_sentence(void);
+#ifndef SCUMM_V3
 static void put_actor_in_room(void);
+#endif
 static void subtract(void);
 static void wait_for_actor(void);
 static void stop_sound(void);
@@ -146,51 +170,77 @@ static void actor_elevation(void);
 static void jump_if_or_if_not_untouchable(void);
 static void jump_if_or_if_not_pickupable(void);
 static void add(void);
+#ifndef SCUMM_V3
 static void sleep_for_or_wait_for_message(void);
+#endif
 static void jump_if_or_if_not_locked(void);
 static void set_box(void);
 static void assign_from_bit_variable(void);
+#ifndef SCUMM_V3
 static void camera_at(void);
+#endif
 static void update_room(void);
 static void proximity(void);
 static void get_object_at_position(void);
 static void walk_to_object(void);
 static void set_or_clear_pickupable(void);
+#ifndef SCUMM_V3
 static void jump_if_smaller(void);
+#endif
+#ifndef SCUMM_V3
 static void cut_scene(void);
+#endif
+#ifndef SCUMM_V3
 static void start_script(void);
+#endif
 static uint8_t current_script_is(uint8_t script_id);
+#ifndef SCUMM_V3
 static void actor_x(void);
+#endif
+#ifndef SCUMM_V3
 static void jump_if_smaller_or_equal(void);
+#endif
 static void increment_or_decrement(void);
 static void jump_if_not_equal(void);
+#ifndef SCUMM_V3
 static void chain_script(void);
+#endif
 static void wait_for_sentence_else_psuedo_room(void);
 static void jump_if_object_active_or_not_active(void);
 static void pick_up_object(void);
 static void camera_follows_actor(void);
 static void new_name_of(void);
 static void actor_moving(void);
+#ifndef SCUMM_V3
 static void begin_override_or_say_line_selected_actor(void);
+#endif
 static void begin_override(void);
 static void cursor(void);
 static void stop_script(void);
 static void closest_actor(void);
 static void lock_or_unlock(void);
 static void script_running(void);
+#ifndef SCUMM_V3
 static void preposition(void);
+#endif
 static void no_operation(void);
 static void lights(void);
 static void actor_costume(void);
 static void current_room(void);
+#ifndef SCUMM_V3
 static void jump_if_greater_or_equal(void);
+#endif
+#ifndef SCUMM_V3
 static void verb(void);
+#endif
 #ifdef GAME_MM
 static void sound_running(void);
 #else
 static void actor_box(void);
 static void sound_running(void);
+#ifndef SCUMM_V3
 static void add_or_sub_var_indirect(void);
+#endif
 #endif
 static void unimplemented_opcode(void);
 
@@ -213,7 +263,11 @@ static uint8_t * __attribute__((zpage)) pc;
 #endif
 
 // private variables
+#ifdef SCUMM_V3
+extern void (*opcode_jump_table[128])(void);
+#else
 static void (*opcode_jump_table[128])(void);
+#endif
 static uint8_t break_script = 0;
 static uint8_t backup_opcode;
 static uint8_t backup_param_mask;
@@ -942,6 +996,7 @@ static void stop_or_break(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void put_actor(void)
 {
   uint8_t actor_id = resolve_next_param8();
@@ -950,6 +1005,7 @@ static void put_actor(void)
   //debug_scr("put-actor at %d, %d", x, y);
   actor_place_at(actor_id, x, y);
 }
+#endif
 
 static void start_music(void)
 {
@@ -986,6 +1042,7 @@ static void actor_room(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void jump_if_greater(void)
 {
   varref_t var_idx = read_varref();
@@ -996,7 +1053,9 @@ static void jump_if_greater(void)
     pc += offset;
   }
 }
+#endif
 
+#ifndef SCUMM_V3
 static void draw_object(void)
 {
   //debug_msg("Show object");
@@ -1009,6 +1068,7 @@ static void draw_object(void)
     vm_draw_object(local_object_id, x, y);
   }
 }
+#endif
 
 static void assign_array(void)
 {
@@ -1089,6 +1149,7 @@ static void face_towards(void)
   }
 }
 
+#ifndef SCUMM_V3
 static void assign_variable_indirect(void)
 {
   varref_t var_idx = read_varref();
@@ -1096,6 +1157,7 @@ static void assign_variable_indirect(void)
   uint16_t value = resolve_next_param16();
   WRITE_VAR(var_idx, value);
 }
+#endif
 
 static void set_preposition(void)
 {
@@ -1121,6 +1183,7 @@ static void set_preposition(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void state_of(void)
 {
   uint16_t obj_id = resolve_next_param16();
@@ -1137,6 +1200,7 @@ static void state_of(void)
     vm_update_actors();
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x0c: Resource cmd
@@ -1287,6 +1351,7 @@ static void owner_of(void)
   WRITE_VAR(var_idx, vm_state.global_game_objects[obj_id] & 0x0f);
 }
 
+#ifndef SCUMM_V3
 static void do_animation(void)
 {
   uint8_t actor_id = resolve_next_param8();
@@ -1306,13 +1371,16 @@ static void do_animation(void)
     }
   }
 }
+#endif
 
+#ifndef SCUMM_V3
 static void camera_pan_to(void)
 {
   uint8_t x = resolve_next_param8();
   //debug_scr("camera-pan-to %d", x);
   vm_camera_pan_to(x);
 }
+#endif
 
 /**
   * @brief Opcode 0x13: Actor ops
@@ -1324,6 +1392,7 @@ static void camera_pan_to(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void actor_ops(void)
 {
   //debug_msg("Actor ops");
@@ -1353,6 +1422,7 @@ static void actor_ops(void)
       break;
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x14: say-line (or print-line)
@@ -1509,6 +1579,7 @@ static void start_sound(void)
   }
 }
 
+#ifndef SCUMM_V3
 static void jump_if_not_class_of(void)
 {
   uint16_t obj_id = resolve_next_param16();
@@ -1521,7 +1592,9 @@ static void jump_if_not_class_of(void)
     pc += offset;
   }
 }
+#endif
 
+#ifndef SCUMM_V3
 static void walk_to(void)
 {
   uint8_t actor_id = resolve_next_param8();
@@ -1529,6 +1602,7 @@ static void walk_to(void)
   uint8_t y = resolve_next_param8();
   actor_walk_to(actor_id, x, y, 0xff);
 }
+#endif
 
 static void savegame_operation(void)
 {
@@ -1590,12 +1664,14 @@ static void savegame_operation(void)
   WRITE_VAR(var_idx, result);
 }
 
+#ifndef SCUMM_V3
 static void actor_y(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   WRITE_VAR(var_idx, actors.y[actor_id]);
 }
+#endif
 
 static void come_out_door(void)
 {
@@ -1699,6 +1775,7 @@ static void set_owner_of(void)
   vm_update_inventory();
 }
 
+#ifndef SCUMM_V3
 static void add_or_sub_var_indirect(void)
 {
   uint8_t var_idx = read_byte();
@@ -1708,6 +1785,7 @@ static void add_or_sub_var_indirect(void)
   value = (opcode & 0x40) ? value - diff : value + diff;
   vm_write_var(var_idx, value);
 }
+#endif
 
 /**
   * @brief Opcode 0x2B: sleep-for using value from a variable
@@ -1743,6 +1821,7 @@ static void blank_else_draw_sentence(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void put_actor_in_room(void)
 {
   uint8_t actor_id = resolve_next_param8();
@@ -1760,6 +1839,7 @@ static void put_actor_in_room(void)
 #endif
   //debug_scr("put-actor %d in-room %d", actor_id, room_id);
 }
+#endif
 
 /**
   * @brief Opcode 0x2E/0xAE: sleep-for or wait-for-message
@@ -1776,6 +1856,7 @@ static void put_actor_in_room(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void sleep_for_or_wait_for_message(void)
 {
   if (!(opcode & 0x80)) {
@@ -1791,6 +1872,7 @@ static void sleep_for_or_wait_for_message(void)
     }
   }
 }
+#endif
 
 static void jump_if_or_if_not_locked(void)
 {
@@ -1802,7 +1884,11 @@ static void set_box(void)
   uint8_t box_id = resolve_next_param8();
   uint8_t class  = read_byte();
   //debug_out("set-box %d to %d", box_id, class);
+#ifdef SCUMM_V3
+  walkbox_set_classes_v3(box_id, class);
+#else
   walk_box_classes[box_id] = class;
+#endif
 }
 
 /**
@@ -1827,12 +1913,14 @@ static void assign_from_bit_variable(void)
   WRITE_VAR(var_idx, (vm_read_var(U8(bit_var_hi)) >> bit_var_lo) & 1);
 }
 
+#ifndef SCUMM_V3
 static void camera_at(void)
 {
   uint8_t new_camera_x = resolve_next_param8();
   //debug_scr("camera-at %d", new_camera_x);
   vm_set_camera_to(new_camera_x);
 }
+#endif
 
 static void update_room(void)
 {
@@ -2000,6 +2088,7 @@ static void set_or_clear_pickupable(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void jump_if_smaller(void)
 {
   //debug_msg("Jump if smaller");
@@ -2010,6 +2099,7 @@ static void jump_if_smaller(void)
     pc += offset;
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x3A: Subtract
@@ -2091,6 +2181,7 @@ static void jump_if_or_if_not_pickupable(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void cut_scene(void)
 {
   //debug_msg("cut-scene");
@@ -2103,6 +2194,7 @@ static void cut_scene(void)
     vm_cut_scene_end();
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x42: Start script
@@ -2121,6 +2213,7 @@ static uint8_t current_script_is(uint8_t script_id)
          vm_state.proc_script_or_object_id[active_script_slot] == script_id;
 }
 
+#ifndef SCUMM_V3
 static void start_script(void)
 {
   //debug_msg("Start script");
@@ -2150,7 +2243,9 @@ static void start_script(void)
 #endif
   script_start(script_id);
 }
+#endif
 
+#ifndef SCUMM_V3
 static void actor_x(void)
 {
   varref_t var_idx = read_varref();
@@ -2158,6 +2253,7 @@ static void actor_x(void)
   //debug_scr("VAR[%d] = actor-x %d", var_idx, actor_id);
   WRITE_VAR(var_idx, actors.x[actor_id]);
 }
+#endif
 
 /**
   * @brief Opcode 0x44: Jump if smaller or equal
@@ -2174,6 +2270,7 @@ static void actor_x(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void jump_if_smaller_or_equal(void)
 {
   //debug_msg("Jump if smaller or equal");
@@ -2184,6 +2281,7 @@ static void jump_if_smaller_or_equal(void)
     pc += offset;
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x46: Increment or decrement
@@ -2249,6 +2347,7 @@ static void jump_if_not_equal(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 void chain_script(void)
 {
   uint8_t next = resolve_next_param8();
@@ -2258,6 +2357,7 @@ void chain_script(void)
   script_start(next);
   break_script = 1;
 }
+#endif
 
 /**
   * @brief Opcode 0x4C: wait-for-sentence or pseudo-room
@@ -2385,6 +2485,7 @@ static void actor_moving(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 void begin_override_or_say_line_selected_actor(void)
 {
   if (!(opcode & 0x80)) {
@@ -2394,6 +2495,7 @@ void begin_override_or_say_line_selected_actor(void)
     say_line_with_actor(VAR_DIRECT8(VAR_SELECTED_ACTOR));
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x58: Begin override
@@ -2530,6 +2632,7 @@ static void script_running(void)
   }
 }
 
+#ifndef SCUMM_V3
 static void preposition(void)
 {
   varref_t var_idx = read_varref();
@@ -2544,6 +2647,7 @@ static void preposition(void)
 
   WRITE_VAR(var_idx, preposition);
 }
+#endif
 
 static void no_operation(void)
 {
@@ -2613,6 +2717,7 @@ static void current_room(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void jump_if_greater_or_equal(void)
 {
   //debug_msg("Jump if greater or equal");
@@ -2623,7 +2728,9 @@ static void jump_if_greater_or_equal(void)
     pc += offset;
   }
 }
+#endif
 
+#ifndef SCUMM_V3
 static void verb(void)
 {
   uint8_t verb_id = read_byte();
@@ -2649,6 +2756,7 @@ static void verb(void)
   read_null_terminated_string(name);
   vm_verb_new(slot, verb_id, x, y, name);
 }
+#endif
 
 static void actor_box(void)
 {
@@ -2679,5 +2787,6 @@ static void unimplemented_opcode(void)
   debug_out("Unimplemented opcode: %x at %x", opcode, (uint16_t)(pc - 1));
   fatal_error(ERR_UNKNOWN_OPCODE);
 }
+
 
 

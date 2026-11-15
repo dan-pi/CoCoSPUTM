@@ -91,6 +91,7 @@
                                /*   blocks, reused once the loader is done   */
 #define BLK_FREE_COUNT   3
 #ifdef SCUMM_V3
+#define BLK_V3_CODE      0x3C  /* bank 6: navigation/auxiliaries; no cache in $3C-$3D */
 #define BLK_V3_OBJECTS   0x3E  /* (v3 builds) the object table (objects_v3.c), */
 #endif                         /*   out of the resource cache (no xSID there) */
 #define BLK_ENGINE_DATA  0x3F  /* slot 7                                     */
@@ -122,3 +123,4 @@
 #define SCREEN_BYTES_PER_ROW 256  /* 160 shown, from the horizontal offset */
 
 #endif
+

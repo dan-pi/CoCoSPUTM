@@ -528,3 +528,4 @@ uint8_t sound_is_playing(uint8_t id)
   return (sound_state != 0 && sound_current_id == id) ||
          (sound_music_on != 0 && sound_music_id == id);
 }
+
