@@ -138,6 +138,28 @@ extern uint8_t  po_hit[TRACK_MAX];
 /* s0 is a room strip. */
 static void mark_dirty(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr)
 {
+  uint8_t i, s1 = (uint8_t)(s0 + ns), r1 = (uint8_t)(r0 + nr);
+  /* Mutate only entries neither screen has consumed. Merge along one
+   * axis with the other extent identical: no extra pixels are included. */
+  i = dirty_base[0] > dirty_base[1] ? dirty_base[0] : dirty_base[1];
+  for (; i < dirty_count; ++i) {
+    uint8_t e_s1 = (uint8_t)(dirty_s0[i] + dirty_ns[i]);
+    uint8_t e_r1 = (uint8_t)(dirty_r0[i] + dirty_nr[i]);
+    if (dirty_s0[i] == s0 && dirty_ns[i] == ns &&
+        r0 <= e_r1 && r1 >= dirty_r0[i]) {
+      if (r0 < dirty_r0[i]) dirty_r0[i] = r0;
+      if (r1 < e_r1) r1 = e_r1;
+      dirty_nr[i] = (uint8_t)(r1 - dirty_r0[i]);
+      return;
+    }
+    if (dirty_r0[i] == r0 && dirty_nr[i] == nr &&
+        s0 <= e_s1 && s1 >= dirty_s0[i]) {
+      if (s0 < dirty_s0[i]) dirty_s0[i] = s0;
+      if (s1 < e_s1) s1 = e_s1;
+      dirty_ns[i] = (uint8_t)(s1 - dirty_s0[i]);
+      return;
+    }
+  }
   if (dirty_count >= DIRTY_MAX) {
     comp_changed = 1;                  /* too many: redraw all */
     return;
