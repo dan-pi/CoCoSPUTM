@@ -14,7 +14,8 @@ the MIDI Maestro's 6850 ACIA ($FF6E/$FF6F, 31250 baud), with running status;
 Player below is the reference, frame by frame.
 
   python3 rolandsound.py DIR                  (Loom with the upgrade's rooms)
-  python3 rolandsound.py --disk DIR OUT.DSK   (OUT-1.DSK, -2 ...: make mt32demo first)
+  python3 rolandsound.py FILE.001             (a v5 game's ROL tracks: the CD32 Indy 3)
+  python3 rolandsound.py --disk DIR|FILE OUT.DSK [TITLE]   (OUT-1.DSK, -2 ...: make mt32demo first)
 
 The disks hold the game's data: for the player's own use, not to share.
 
@@ -45,6 +46,84 @@ def load_roland(gamedir):
         if len(r) > 8 and r[4:6] == b"\xc8\x00":
             out[sid] = r[6:]
     return out
+
+
+def midi_to_ro(smf):
+    """A standard MIDI file (one track) in MidiParser_RO's form: its events
+    as they are, the time between them as F0/F1 delays (240 a second, as the
+    RO tracks run); meta events and iMuse's own SysEx ($7D) left out."""
+    fmt, ntr, div = struct.unpack_from(">HHH", smf, smf.index(b"MThd") + 8)
+    t = smf.index(b"MTrk")
+    tr = smf[t + 8:t + 8 + struct.unpack_from(">I", smf, t + 4)[0]]
+    out, i, run, tempo, now, sent = bytearray(), 0, 0, 500000, 0.0, 0
+
+    def vlq():
+        nonlocal i
+        v = 0
+        while True:
+            b = tr[i]
+            i += 1
+            v = (v << 7) | (b & 0x7F)
+            if b < 0x80:
+                return v
+    while i < len(tr):
+        now += vlq() * tempo / div / 1e6
+        st = tr[i]
+        if st & 0x80:
+            i += 1
+        else:
+            st = run
+        if st == 0xFF:
+            ty = tr[i]
+            i += 1
+            n = vlq()
+            if ty == 0x51:
+                tempo = int.from_bytes(tr[i:i + 3], "big")
+            i += n
+            if ty == 0x2F:
+                break
+            continue
+        if st in (0xF0, 0xF7):
+            n = vlq()
+            i += n
+            continue
+        run = st
+        n = 1 if st & 0xF0 in (0xC0, 0xD0) else 2
+        due = round(now * 240)
+        while due - sent > 0:
+            d = min(due - sent, 511)
+            out += bytes([0xF1, d - 256]) if d >= 256 else bytes([0xF0, d])
+            sent += d
+        out += bytes([st]) + tr[i:i + n]
+        i += n
+    return bytes(out) + b"\x00"
+
+
+def load_v5_mt32(path):
+    """{track number: RO-form track} from a SCUMM v5 resource file (as the
+    Amiga CD32 Indy 3's monkey2.001): each SOUN's ROL block, an MT-32
+    standard MIDI file, numbered from 1 in file order."""
+    with open(path, "rb") as f:
+        d = f.read()
+    out = {}
+
+    def walk(p, end):
+        while p + 8 <= end:
+            tag, size = d[p:p + 4], struct.unpack_from(">I", d, p + 4)[0]
+            if size < 8 or p + size > end:
+                return
+            if tag in (b"LECF", b"LFLF", b"SOUN", b"SOU "):
+                walk(p + 8, p + size)
+            elif tag == b"ROL " and b"MThd" in d[p:p + size]:
+                out[len(out) + 1] = midi_to_ro(d[p + 8:p + size])
+            p += size
+    walk(0, len(d))
+    return out
+
+
+def load_tracks(path):
+    """Loom with its Roland rooms (a directory), or a v5 resource file."""
+    return load_roland(path) if os.path.isdir(path) else load_v5_mt32(path)
 
 
 class Player:
@@ -121,7 +200,7 @@ def make_disks(gamedir, title, out):
     """The tracks of MIN_SECS or more, on as many disks as they need
     (OUT-1.DSK, OUT-2.DSK, ...)."""
     tracks = []
-    for sid, tr in sorted(load_roland(gamedir).items()):
+    for sid, tr in sorted(load_tracks(gamedir).items()):
         p, n = Player(tr), 0
         while not p.done and not p.loops and n < 60 * 900:
             p.frame()
@@ -189,12 +268,12 @@ def make_disk(tracks, title, out):
 
 
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "--disk":
-        make_disks(sys.argv[2], "Loom", sys.argv[3])
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "--disk":
+        make_disks(sys.argv[2], sys.argv[4] if len(sys.argv) == 5 else "Loom", sys.argv[3])
         return
     if len(sys.argv) != 2:
         raise SystemExit(__doc__.split("\n\n")[-3])
-    for sid, tr in sorted(load_roland(sys.argv[1]).items()):
+    for sid, tr in sorted(load_tracks(sys.argv[1]).items()):
         p, n, tot, peak = Player(tr), 0, 0, 0
         while not p.done and not p.loops and n < 60 * 900:
             f = p.frame()
