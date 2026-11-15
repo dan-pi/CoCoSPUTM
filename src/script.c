@@ -593,12 +593,12 @@ void script_execute_object_script(uint8_t verb, uint16_t global_object_id, uint8
   uint8_t match = type & (PROC_TYPE_BACKGROUND | PROC_TYPE_REGULAR_VERB);
   script_slot = find_matching_running_script(mask, match, global_object_id);
   if (script_slot != 0xff) {
-    if (script_slot == active_script_slot) {
-      return;
-    }
+    /* V2 restarts a matching object invocation in its physical slot. */
     script_stop_slot(script_slot);
   }
-  script_slot = find_free_script_slot();
+  else {
+    script_slot = find_free_script_slot();
+  }
   reset_script_slot(script_slot, type, global_object_id, res_slot, script_offset);
 
   run_script_first_time(script_slot);
@@ -2002,12 +2002,6 @@ static void do_sentence(void)
     script_stop(SCRIPT_ID_SENTENCE);
     return;
   }
-#ifdef GAME_MM
-  else if (sentence_verb == 0xfa) {
-    //debug_scr("  unimplemented sentence verb 0xfa, needed only in Zak?");
-    fatal_error(ERR_UNKNOWN_VERB);
-  }
-#endif
 
   uint16_t sentence_noun1 = resolve_next_param16(); // will be script id in case of a "special verb"
   uint16_t sentence_noun2 = resolve_next_param16();
@@ -2033,14 +2027,6 @@ static void do_sentence(void)
       // execute a sentence directly
       //debug_msg("  execute a sentence directly");
 
-#ifdef GAME_MM
-    uint8_t background;
-    if (sentence_verb == 0xfd) {
-      background = 1;
-    }
-    else {
-      background = 0;
-#else
       uint8_t background = 0;
       if (sentence_verb == 0xfa) {
         background = 1;
@@ -2049,14 +2035,14 @@ static void do_sentence(void)
       else if (sentence_verb == 0xfe) {
         // search for a non-global script (object or inventory) with given id
         uint8_t mask = PROC_TYPE_GLOBAL;
-        uint8_t slot = find_matching_running_script(mask, 0, sentence_noun1);
-        if (slot != 0xff) {
-          script_stop_slot(slot);
+        uint8_t slot;
+        if (sentence_noun1) {
+          while ((slot = find_matching_running_script(mask, 0, sentence_noun1)) != 0xff)
+            script_stop_slot(slot);
         }
         break;
       }
       else if (sentence_verb != 0xfd) {
-#endif
         vm_write_var(VAR_CURRENT_VERB, sentence_verb);
         vm_write_var(VAR_CURRENT_NOUN1, sentence_noun1);
         vm_write_var(VAR_CURRENT_NOUN2, sentence_noun2);
