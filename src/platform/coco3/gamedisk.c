@@ -257,6 +257,22 @@ static void want_disk(uint8_t n)
   }
 }
 
+#ifdef SCUMM_V3_LFL_DISK
+uint8_t gamedisk_lfl_sector(uint8_t disk, uint16_t sector, uint8_t block, uint16_t offset)
+{
+  uint16_t total;
+  if (!disk || disk > gamedisk_count || block >= 0x40 || offset > 0x1f00) return 0;
+  if (disk == 1) {
+    if (raw_start >= TRACKS) return 0;
+    total = (uint16_t)TRACKS*SECTORS + (uint16_t)(TRACKS-raw_start)*SECTORS;
+    if (raw_start <= DIR_TRACK && DIR_TRACK < TRACKS) total -= SECTORS;
+  } else total = (uint16_t)TRACKS*2*SECTORS;
+  if (sector >= total) return 0;
+  want_disk(disk);
+  return raw_read_many(disk == 1,sector,1,block,offset) == 0;
+}
+#endif
+
 uint16_t gamedisk_last;                /* last entry loaded (test scripts) */
 
 uint8_t gamedisk_load(uint16_t n, uint8_t block, uint16_t offset)
