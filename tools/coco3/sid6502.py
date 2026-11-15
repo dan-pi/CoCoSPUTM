@@ -10,6 +10,7 @@ ticks. It is generated at build time; the driver itself is not in the
 repository.
 
   python3 sid6502.py DISK1.d64 DISK2.d64 OUT.asm    (SID writes: XSID_BASE+n)
+  python3 sid6502.py ZAK2A.d64 ZAK2B.d64 OUT.asm --engine-disk ZAK1A.d64
   python3 sid6502.py --stub OUT.asm          (no C64 disks: a silent driver)
 
 How the 6502 maps onto the 6809:
@@ -48,6 +49,7 @@ the Free Software Foundation, either version 3 of the License, or
 """
 
 import argparse
+import re
 import os
 import sys
 
@@ -90,13 +92,31 @@ DEFS = {"ADC": ALL, "SBC": ALL, "AND": {N, Z}, "ORA": {N, Z}, "EOR": {N, Z}, "AS
 
 # ---- the game's layout -----------------------------------------------------
 
-class MMLayout:
+class Layout:
+    """What differs between the games' drivers. api: the calls the glue
+    makes (sid_glue.asm), as 6809 lines; {D:addr} is a 6502 data address,
+    {L:addr} a 6502 routine."""
+    vectors = []
+    code_vectors = 0
+    vec_lo = vec_hi = None
+    trampoline = None
+    patched_jsr = {}
+    reloc_mark = None
+    stubs = set()
+    res_entries = {}
+    smc = {}                         # instruction -> pointer: its operand is stored to
+    code_res = (1,)
+    entries = {}
+
+
+class MMLayout(Layout):
     """Maniac Mansion: MM1 at $0400, the code resource disassembled at R."""
+    name = "Maniac Mansion"
+    engine_file = "MM1"
     R = 0x7DE2                       # (any address: where the resource is decoded)
     core = (0x4700, 0x5500)          # the driver: code, variables, tables
-    entries = {"sd_tick": 0x481B, "sd_reset_sid": 0x48D8, "sd_reset_player": 0x48F7,
-               "sd_init_sound": 0x4D0A, "sd_stop_sound": 0x5093, "sd_stop_music": 0x4CAA}
-    res_entries = {"sd_init_music": 0x0004}
+    roots = [0x481B, 0x48D8, 0x48F7, 0x4D0A, 0x5093, 0x4CAA]
+    res_entries = {"init_music": 0x0004}
     stubs = {0x4C76}                  # relocation: done here
     vectors = [0x00CC, 0x014D, 0x03B9, 0x044B, 0x03F4, 0x014F, 0x04D2, 0x04FD, 0x055E]
     code_vectors = 7                 # vectors 0-6 are routines, 7-8 tables
@@ -106,20 +126,85 @@ class MMLayout:
     reloc_mark = (0x547C, 0x547D)    # the address relocated for (lo, hi)
     zp_pairs = [(0xBA, 0xBB), (0xBC, 0xBD), (0xBF, 0xC0), (0xC1, 0xC2), (0xD4, 0xD5), (0xD6, 0xD7)]
     externals = {0xFE71: "sd_fe71", 0xFEA1: "sd_fea1", 0xFEA2: "sd_fea2", 0xFEA3: "sd_fea3"}
-    tables = {0x78E7: "sd_res_hi", 0x792D: "sd_res_lo", 0x7973: "sd_res_lock"}   # 70 ids each
+    tables = (0x78E7, 0x792D, 0x7973)   # resource address high, low; lock count
+    n_sounds = 70
+    code_res = (1, 2)
     chan_buffers = [0x53CD, 0x53FA, 0x5427]
-    # state the glue reads
-    state = {"sd_queue": 0x4772, "sd_chanmap": 0x479C, "sd_music_on": 0x4816,
-             "sd_song": 0x546D}
+    # how the engine calls it: $65EA music, $664D effects, the IRQ's $1836
+    api = {
+        "init": ["LDA #1", "STA sd_fea3",                 # the music code's id
+                 "LDA sd_res_hi+1", "STA sd_fea1", "LDA sd_res_lo+1", "STA sd_fea2",
+                 "LDX #XSID_BASE", "LDA #8", "STA 4,X", "STA 11,X", "STA 18,X",
+                 "CLR 4,X", "CLR 11,X", "CLR 18,X",       # (the generators synchronised)
+                 "JMP {L:48D8}"],                         # resetSID
+        "start": ["PSHS A", "LDX #sd_res_hi", "LDB A,X", "LDX #sd_res_lo", "LDA A,X",
+                  "EXG A,B", "TFR D,X", "LDA 4,X", "CMPA #7", "BNE @fx",
+                  "LDA #1", "STA sd_fea3", "LDA sd_res_hi+1", "STA sd_fea1",
+                  "LDA sd_res_lo+1", "STA sd_fea2", "PULS A", "JMP {L:init_music}",
+                  "@fx LDA ,S", "JSR {L:5093}", "PULS A", "JSR {L:4D0A}",
+                  "LDA #1", "STA sd_fe71", "RTS"],
+        "stop": ["JMP {L:5093}"],
+        "stop_music": ["JMP {L:4CAA}"],
+        "stop_all": ["JMP {L:48F7}"],
+        "tick": ["LDX #sd_res_hi", "LDB sd_fea3", "LDA B,X", "STA sd_fea1",
+                 "LDX #sd_res_lo", "LDA B,X", "STA sd_fea2", "JMP {L:481B}"],
+        # the song playing, or the id queued or on one of the first 4 channels
+        "playing": ["CMPA {D:546D}", "BNE @ch", "TST {D:4816}", "BNE @yes",
+                    "@ch LDB #3", "@lp LDX #{D:4772}", "CMPA B,X", "BEQ @yes",
+                    "LDX #{D:479C}", "CMPA B,X", "BEQ @yes", "DECB", "BPL @lp",
+                    "CLRB", "RTS", "@yes LDB #1", "RTS"],
+        "music_on": ["CLRB", "TST {D:4816}", "BEQ @no", "INCB", "@no RTS"],
+    }
+
+
+class ZakLayout(Layout):
+    """Zak McKracken: AA at $0400; the music code resource is built for a
+    fixed address, $C300 (its length word), so R is where it really is."""
+    name = "Zak McKracken"
+    engine_file = "AA"
+    R = 0xC300
+    core = (0x3C80, 0x4600)
+    roots = [0x3FE0, 0x4081, 0x3E52, 0x3FCE, 0x4332]
+    res_entries = {"start_music": 0x0004}
+    zp_pairs = [(0xA7, 0xA8), (0xA9, 0xAA), (0xAC, 0xAD), (0xAE, 0xAF)]
+    smc = {0x3D93: "sd_smc0"}         # LDA $FFFF,Y with the sound's address stored in
+    externals = {0xFC31: "sd_fc31", 0xFC32: "sd_fc32", 0xFE7F: "sd_fe7f"}
+    tables = (0x7441, 0x74C0, 0x753F)
+    n_sounds = 127
+    chan_buffers = [0x4406, 0x4433, 0x4460]
+    # the engine: $57BC startSound (stop, queue; $FC31 bit 7 meanwhile),
+    # $57A5 startMusic ($C304); $FC32 set by its main loop each frame
+    api = {
+        "init": ["JMP {L:4081}"],
+        "start": ["PSHS A", "LDX #sd_res_hi", "LDB A,X", "LDX #sd_res_lo", "LDA A,X",
+                  "EXG A,B", "TFR D,X", "LDA 4,X", "CMPA #7", "BNE @fx",
+                  "PULS A", "JMP {L:start_music}",
+                  "@fx LDA sd_fc31", "ORA #$80", "STA sd_fc31",
+                  "LDA ,S", "JSR {L:3E52}", "PULS A", "JSR {L:3FCE}",
+                  "LDA sd_fc31", "ANDA #$7F", "STA sd_fc31", "LDA #1", "STA sd_fc32", "RTS"],
+        "stop": ["JMP {L:3E52}"],
+        "stop_music": ["JMP {L:4332}"],
+        "stop_all": ["JMP {L:4081}"],
+        "tick": ["JMP {L:3FE0}"],
+        # a sound playing or queued holds a lock on it (bit 7: the engine's)
+        "playing": ["LDX #sd_res_lock", "LDB A,X", "ANDB #$7F", "BEQ @no", "LDB #1",
+                    "@no RTS"],
+        "music_on": ["CLRB", "TST {D:43E8}", "BEQ @no", "INCB", "@no RTS"],
+    }
+
+
+LAYOUTS = {"mm": MMLayout, "zak": ZakLayout}
 
 
 # ---- the translator ----------------------------------------------------------
 
 class Translator:
+    smc_addrs = set()
     def __init__(self, core_img, res_img, lay):
         self.core_img = core_img     # 64K bytearray: the engine at its address
         self.res = res_img           # the code resource, its length word first
         self.lay = lay
+        Translator.smc_addrs = set(lay.smc)
         self.ops = opcode_table()
         self.ins = {}
         self.labels = set()          # addresses needing a label (branch/jump/call targets)
@@ -160,7 +245,7 @@ class Translator:
 
     def walk(self):
         lay = self.lay
-        roots = list(lay.entries.values()) + [lay.R + o for o in lay.res_entries.values()]
+        roots = list(lay.roots) + [lay.R + o for o in lay.res_entries.values()]
         roots += [lay.R + o for o in lay.vectors[:lay.code_vectors]]
         roots += [lay.R + o for o in lay.patched_jsr.values()]
         self.roots = set(roots)
@@ -279,7 +364,9 @@ class Translator:
         the instruction changes); s before it."""
         if i is None:
             return None
-        if i.mode in ("abx", "zpx"):
+        if i.addr in Translator.smc_addrs:
+            s = None
+        elif i.mode in ("abx", "zpx"):
             s = "rx"
         elif i.mode in ("aby", "zpy"):
             s = "ry"
@@ -351,9 +438,14 @@ class Translator:
     def data(self, a):
         """The 6809 expression for 6502 data address a (a base for indexing)."""
         lay = self.lay
-        if a == lay.trampoline + 1:
+        for at, name in lay.smc.items():
+            if a == at + 1:
+                return f"{name}+1"
+            if a == at + 2:
+                return name
+        if lay.trampoline is not None and a == lay.trampoline + 1:
             return "sd_tramp+1"
-        if a == lay.trampoline + 2:
+        if lay.trampoline is not None and a == lay.trampoline + 2:
             return "sd_tramp"
         if a < 0x100:
             return self.zp(a)
@@ -364,8 +456,8 @@ class Translator:
             return f"sd_m+${a - lay.core[0]:04X}"
         if a in lay.externals:
             return lay.externals[a]
-        for t, name in lay.tables.items():
-            if t <= a < t + 70:
+        for t, name in zip(lay.tables, ("sd_res_hi", "sd_res_lo", "sd_res_lock")):
+            if t <= a < t + lay.n_sounds:
                 return f"{name}+{a - t}"
         if 0xD400 <= a <= 0xD418:
             return f"XSID_BASE+{a - 0xD400}"
@@ -378,6 +470,11 @@ class Translator:
             return [], f"#${i.arg:02X}"
         if m in ("abs", "zpg"):
             return [], self.data(i.arg)
+        if i.addr in self.lay.smc and m in ("abx", "aby"):
+            # (an operand the code stores: a pointer, high byte first)
+            self.xreg = None
+            r = "rx" if m == "abx" else "ry"
+            return [f"LDX {self.lay.smc[i.addr]}", f"LDB sd_{r}+1", "ABX"], ",X"
         if m in ("abx", "zpx", "aby", "zpy"):
             # (the 6809's X still holds the index from before: not reloaded)
             r = "rx" if m in ("abx", "zpx") else "ry"
@@ -449,11 +546,7 @@ class Translator:
             out.append(f"* {i!r}")
             out.extend(("        " + x) if not x.startswith("X") else x for x in lines)
             prev_flow = i.mnem not in ("RTS", "RTI", "JMP", "BRA")
-        # entry labels
-        for name, a in lay.entries.items():
-            out.append(f"{name} EQU {self.lab(a)}")
-        for name, o in lay.res_entries.items():
-            out.append(f"{name} EQU {self.lab(lay.R + o)}")
+
 
     def emit(self, i, inv, nzsrc, live):
         """6809 lines for one 6502 instruction. Returns (lines, inverted carry
@@ -653,7 +746,8 @@ class Translator:
         lay = self.lay
         out = self.out
         lo = min(self.core_data) & ~0xF
-        hi = max(max(self.core_data) + 0x40, max(b + 45 for b in lay.chan_buffers), lay.vec_hi + 9)
+        hi = max(max(self.core_data) + 0x40, max(b + 45 for b in lay.chan_buffers),
+                 (lay.vec_hi or 0) + 9)
         hi = min(hi, lay.core[1])
         out.append("* the driver's variables and tables (from the C64 engine)")
         out.append(f"sd_m EQU sd_md-${lo - lay.core[0]:04X}")
@@ -668,13 +762,12 @@ class Translator:
         out.append("sd_rx FDB 0")
         out.append("sd_ry FDB 0")
         out.append(f"sd_zp RMB {2 * len(lay.zp_pairs)}")
+        for name in lay.smc.values():
+            out.append(f"{name} FDB 0")
         for name in lay.externals.values():
             out.append(f"{name} FCB 0")
-        for name in lay.tables.values():
+        for name in ("sd_res_hi", "sd_res_lo", "sd_res_lock"):
             out.append(f"{name} RMB 128")
-        # state for the glue
-        for name, a in lay.state.items():
-            out.append(f"{name} EQU {self.data(a)}")
         # sd_setup: the tables that held addresses on the C64
         out.append("* sd_setup: vectors (translated routines / the resource's tables),")
         out.append("* the relocation mark, the resource table for 1-5")
@@ -685,10 +778,11 @@ class Translator:
             out.append(f"        STB {self.data(lay.vec_lo + k)}")
             out.append(f"        STA {self.data(lay.vec_hi + k)}")
         out.append("        LDD #sd_r1")
-        out.append(f"        STB {self.data(lay.reloc_mark[0])}")
-        out.append(f"        STA {self.data(lay.reloc_mark[1])}")
-        hi_t, lo_t = [n for n in lay.tables.values()][:2]
-        for rid in (1, 2):
+        if lay.reloc_mark:
+            out.append(f"        STB {self.data(lay.reloc_mark[0])}")
+            out.append(f"        STA {self.data(lay.reloc_mark[1])}")
+        hi_t, lo_t = "sd_res_hi", "sd_res_lo"
+        for rid in lay.code_res:
             out.append(f"        STA {hi_t}+{rid}")
             out.append(f"        STB {lo_t}+{rid}")
         for k, b in enumerate(lay.chan_buffers):
@@ -696,6 +790,15 @@ class Translator:
             out.append(f"        STA {hi_t}+{3 + k}")
             out.append(f"        STB {lo_t}+{3 + k}")
         out.append("        RTS")
+        # the calls the glue makes
+        for name, lines in lay.api.items():
+            out.append(f"sd_{name}")
+            for ln in lines:
+                ln = re.sub(r"\{D:([0-9A-F]{4})\}", lambda m: self.data(int(m.group(1), 16)), ln)
+                ln = re.sub(r"\{L:([0-9A-F]{4})\}", lambda m: self.lab(int(m.group(1), 16)), ln)
+                ln = re.sub(r"\{L:(\w+)\}", lambda m: self.lab(lay.R + lay.res_entries[m.group(1)]), ln)
+                ln = ln.replace("@", f"sd_{name}_")
+                out.append(ln if ln.startswith("sd_") else "        " + ln)
 
     def fcb(self, data):
         for k in range(0, len(data), 16):
@@ -705,73 +808,44 @@ class Translator:
         hdr = [f"* {title}", "* generated by tools/coco3/sid6502.py from the C64 disks: not to be",
                "* shared (it is the game's code)", "        PRAGMA autobranchlength",
                "        SECTION code"]
-        exports = list(self.lay.entries) + list(self.lay.res_entries) + list(self.lay.state) + \
-            ["sd_setup", "sd_fe71", "sd_fea1", "sd_fea2", "sd_fea3", "sd_res_hi", "sd_res_lo",
-             "sd_res_lock", "sd_r1", "sd_present"]
+        exports = API + ["sd_setup", "sd_res_hi", "sd_res_lo", "sd_res_lock", "sd_present"]
         hdr += [f"{e} EXPORT" for e in exports]
         return "\n".join(hdr + self.out + ["        ENDSECTION", ""])
 
 
-def load_mm(d1, d2):
+API = ["sd_init", "sd_start", "sd_stop", "sd_stop_music", "sd_stop_all", "sd_tick",
+       "sd_playing", "sd_music_on"]
+
+
+def load(d1, d2, engine_disk=None):
+    """The game, its layout, the engine at its address, the code resource.
+    The engine is a CBM file on disk 1 (Maniac Mansion) or on the boot
+    disk's side (Zak: engine_disk)."""
     import c64data
     g = c64data.C64Game(d1, d2)
-    if g.game != "mm":
-        raise SystemExit("only Maniac Mansion's driver is translated so far")
-    prg = c64data.cbm_file(g.disks[1], "MM1")
+    lay = LAYOUTS[g.game]
+    if engine_disk:
+        prg = c64data.cbm_file(open(engine_disk, "rb").read(), lay.engine_file)
+    else:
+        try:
+            prg = c64data.cbm_file(g.disks[1], lay.engine_file)
+        except (SystemExit, IndexError):
+            raise SystemExit(f"{lay.engine_file} isn't on {d1}: give the side with it "
+                             "(--engine-disk, C64BOOT=)")
     if prg[:2] != b"\x00\x04":
-        raise SystemExit("MM1 doesn't load at $0400")
+        raise SystemExit(f"{lay.engine_file} doesn't load at $0400")
     img = bytearray(0x10000)
     img[0x400:0x400 + len(prg) - 2] = prg[2:]
-    return img, bytes(g.sound(1))
+    return lay, img, bytes(g.sound(1))
 
 
-STUB = """* the C64 sound driver: none (no C64 disks given to the build)
-        SECTION code
-sd_tick EXPORT
-sd_reset_sid EXPORT
-sd_reset_player EXPORT
-sd_init_sound EXPORT
-sd_stop_sound EXPORT
-sd_stop_music EXPORT
-sd_init_music EXPORT
-sd_setup EXPORT
-sd_res_hi EXPORT
-sd_res_lo EXPORT
-sd_res_lock EXPORT
-sd_queue EXPORT
-sd_chanmap EXPORT
-sd_music_on EXPORT
-sd_song EXPORT
-sd_fe71 EXPORT
-sd_fea1 EXPORT
-sd_fea2 EXPORT
-sd_fea3 EXPORT
-sd_r1 EXPORT
-sd_present EXPORT
-sd_present FCB 0
-sd_tick
-sd_reset_sid
-sd_reset_player
-sd_init_sound
-sd_stop_sound
-sd_stop_music
-sd_init_music
-sd_setup
-        RTS
-sd_r1
-sd_fe71
-sd_fea1
-sd_fea2
-sd_fea3
-sd_music_on
-sd_song FCB 0
-sd_queue
-sd_chanmap FCB $FF,$FF,$FF,$FF
-sd_res_hi RMB 128
-sd_res_lo RMB 128
-sd_res_lock RMB 128
-        ENDSECTION
-"""
+STUB = "\n".join(
+    ["* the C64 sound driver: none (no C64 disks given to the build)", "        SECTION code"] +
+    [f"{n} EXPORT" for n in API + ["sd_setup", "sd_res_hi", "sd_res_lo", "sd_res_lock",
+                                    "sd_present"]] +
+    ["sd_present FCB 0"] + API + ["sd_setup", "        CLRB", "        RTS",
+                                  "sd_res_hi RMB 128", "sd_res_lo RMB 128", "sd_res_lock RMB 128",
+                                  "        ENDSECTION", ""])
 
 
 def write_if_changed(path, text):
@@ -789,26 +863,21 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("files", nargs="+", help="DISK1.d64 DISK2.d64 OUT.asm, or OUT.asm with --stub")
     ap.add_argument("--stub", action="store_true")
+    ap.add_argument("--engine-disk", help="the side holding the engine file (Zak: disk 1 side A)")
     a = ap.parse_args()
     if a.stub:
         write_if_changed(a.files[-1], STUB)
         return
     if len(a.files) != 3:
         ap.error("DISK1.d64 DISK2.d64 OUT.asm")
-    import c64data
-    if c64data.C64Game(a.files[0], a.files[1]).game != "mm":
-        print(f"{a.files[2]}: Zak McKracken's driver isn't translated yet: a silent stub "
-              "(its sounds play as without the xSID)", file=sys.stderr)
-        write_if_changed(a.files[2], STUB)
-        return
-    img, res = load_mm(a.files[0], a.files[1])
-    t = Translator(img, res, MMLayout)
+    lay, img, res = load(a.files[0], a.files[1], a.engine_disk)
+    t = Translator(img, res, lay)
     t.walk()
     t.liveness()
     t.xreg_flow()
     t.translate()
     t.emit_data()
-    write_if_changed(a.files[2], t.text("Maniac Mansion's C64 sound driver, for the 6809"))
+    write_if_changed(a.files[2], t.text(f"{lay.name}'s C64 sound driver, for the 6809"))
     n = sum(1 for i in t.ins.values() if i is not None)
     print(f"{a.files[2]}: {n} instructions", file=sys.stderr)
 

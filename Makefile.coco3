@@ -39,6 +39,9 @@ XSID_SLOT ?= 0
 # The C64 version's two .d64 sides (C64DISKS="DISK1.d64 DISK2.d64"): with
 # XSID=1, its sounds go on the boot disk for the xSID.
 C64DISKS ?=
+# Zak's engine (with its sound driver) is on disk 1 side A, not on the two
+# data sides: C64BOOT=ZAK1A.d64 (Maniac Mansion's is on its disk 1).
+C64BOOT ?=
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
@@ -268,7 +271,7 @@ $(M5E)/s/%.s: $(LOGIC)/%.c Makefile.coco3 $(E_HDRS)
 # (remade every time: C64DISKS may have changed; rewritten only if different)
 $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
-	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@
+	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
 $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(TOOLS)/banklink.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
@@ -331,7 +334,7 @@ sidtest: $(SIDT)/SIDTEST.BIN
 
 $(SIDT)/sid_drv.asm: $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(SIDT)
-	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@
+	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
 $(SIDT)/%.o: $(SIDT)/%.asm
 	$(LWASM) $(LWASM_DEFS) --pragma=forwardrefmax \
