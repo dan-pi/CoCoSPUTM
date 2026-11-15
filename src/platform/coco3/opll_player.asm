@@ -1,13 +1,20 @@
 ; SPUTM-CoCo - SCUMM v3 AdLib music on the SuperSprite FM+ (YM2413),
 ; played from the game's own track as it goes
 ;
-; Loom's and Indy 3's AdLib music is one MIDI-style track. adlibsound.py
-; (the reference: its Player class does exactly this) puts a 27-byte header
+; The SCUMM games' AdLib music is one MIDI-style track. adlibsound.py
+; (the reference: its Player class does exactly this) puts a 32-byte header
 ; in front, big-endian:
-;   +0  track ticks per 1/60 s frame, x 256      +2  1: the track loops
-;   +3  the YM2413 user instrument (registers 0-7)
-;   +11 per MIDI channel 0-15: its YM2413 instrument << 4 (0: the user one)
-;   +27 the track: an event, then (delay, event) pairs, to FF 2F
+;   +0  steps per 1/60 s frame, x 256   +2  flags: 1 loops, 2 native
+;   +3  delays >> this (native)         +4  steps before the first event
+;   +5  the loop's start in the track   +7  steps before the loop's event
+;   +8  the YM2413 user instrument (registers 0-7)
+;   +16 per MIDI channel 0-15: its YM2413 instrument << 4 | volume, $FF: a
+;       drum (not played yet)
+;   +32 the track: an event, then (delay, event) pairs, to FF 2F; its tempo
+;       events (FF 51 03) hold the new step
+; Native (Loom, Indy 3: ScummVM's Player_AD): the volume is the header's,
+; notes an octave lower than MIDI's, a delay that shifts to 0 is 1.
+; Otherwise (the v4 games, as MIDI): the volume from the note's velocity.
 ; Each frame the countdown to the next event drops by a frame's ticks;
 ; when it runs out the events due are done:
 ;   note on    a YM2413 channel: the one with this note already (restruck),
@@ -32,8 +39,8 @@ MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
 WIN             EQU     $A000
 WIN_END         EQU     $C000
-HEADER          EQU     27
-LEAD            EQU     160             ; ScummVM's lead-in (ppqn / 3)
+HEADER          EQU     32
+TRANSPOSE       EQU     12              ; native note 31 is MIDI's 19
 NVOICE          EQU     9
 
         SECTION code
@@ -109,10 +116,20 @@ adlib_begin
         LDD     ,X                      ; the header
         STD     ad_step
         LDA     2,X
-        STA     ad_loops
+        STA     ad_flags
+        LDA     3,X
+        STA     ad_shift
+        LDB     4,X
+        CLRA
+        STD     ad_rem                  ; (the track starts with an event)
+        CLR     ad_rem+2
+        LDD     5,X
+        STD     ad_loop
+        LDA     7,X
+        STA     ad_llead
         LDU     #ad_chan
         LDB     #16
-ab_ch   LDA     11,X
+ab_ch   LDA     16,X
         STA     ,U+
         LEAX    1,X
         DECB
@@ -121,14 +138,14 @@ ab_ch   LDA     11,X
         LDY     #0                      ; the user instrument: registers 0-7
 ab_us   TFR     Y,D
         TFR     B,A
-        LDB     3,X
+        LDB     8,X
         LBSR    fm_write
         LEAX    1,X
         LEAY    1,Y
         CMPY    #8
         BNE     ab_us
         LEAX    HEADER-8,X
-        STX     ad_base                 ; (for a loop: the track's start)
+        STX     ad_base                 ; (the track's start)
         LDA     ad_blk
         STA     ad_bblk
         STX     ad_x
@@ -151,9 +168,6 @@ ab_v    TFR     Y,D                     ; every channel keyed off, silent
         CLR     ad_steal
         CLR     ad_run
         CLR     ad_done
-        LDD     #LEAD                   ; the track starts with an event
-        STD     ad_rem
-        CLR     ad_rem+2
         LBSR    map_out
         PULS    Y,U,PC
 
@@ -178,20 +192,25 @@ at_lp   LDA     ad_rem                  ; rem <= 0: an event is due
 at_ev   LBSR    event
         BNE     at_dl
         LBSR    all_off                 ; the end
-        TST     ad_loops
+        LDA     ad_flags
+        BITA    #1
         BNE     at_loop
         INC     ad_done
         BRA     at_out
-at_loop LDA     ad_bblk
+at_loop LDA     ad_bblk                 ; to the loop's start
         STA     ad_blk
         STA     MMU_SLOT5
         INCA
         STA     MMU_SLOT6
         LDX     ad_base
-        LDD     #LEAD
+        LDD     ad_loop
+        LEAX    D,X
+        LBSR    norm
+        LDB     ad_llead
+        CLRA
         BRA     at_add
 at_dl   LBSR    norm
-        LBSR    vlq                     ; the delay to the next event
+        LBSR    delay                   ; the delay to the next event
 at_add  ADDD    ad_rem                  ; rem += delay << 8
         STD     ad_rem
         BRA     at_lp
@@ -205,6 +224,25 @@ at_over PULS    Y,U
         RTS
 at_nz   LDA     #1                      ; Z clear
         RTS
+
+; delay: D = the delay at X, >> ad_shift (one that shifts to 0 from not 0
+; is 1); X past it
+delay   LBSR    vlq
+        LDA     ad_shift
+        STA     t_sh
+        LDD     vq
+dl_lp   TST     t_sh
+        BEQ     dl_dn
+        LSRA
+        RORB
+        DEC     t_sh
+        BRA     dl_lp
+dl_dn   CMPD    #0
+        BNE     dl_rt
+        LDD     vq
+        BEQ     dl_rt
+        LDD     #1
+dl_rt   RTS
 
 ; event: the event at X; Z set at the track's end
 event   LBSR    norm
@@ -221,9 +259,12 @@ ev_go   TFR     B,A
         ANDB    #$0F
         CMPA    #$90
         BNE     ev_n9
+        LDA     ad_flags                ; (native: every 9x is a note on)
+        BITA    #2
+        BNE     ev_on
         TST     1,X
         BEQ     ev_off
-        LBSR    note_on
+ev_on   LBSR    note_on
         BRA     ev_2
 ev_n9   CMPA    #$80
         BNE     ev_n8
@@ -243,6 +284,13 @@ ev_sys  CMPB    #$FF
         LDA     ,X+                     ; meta: type, length, data
         PSHS    A
         LBSR    vlq
+        PSHS    D
+        LDA     2,S
+        CMPA    #$51                    ; tempo: the new step
+        BNE     ev_m1
+        LDD     ,X
+        STD     ad_step
+ev_m1   PULS    D
         LEAX    D,X
         PULS    A
         CMPA    #$2F
@@ -257,15 +305,26 @@ ev_end  ORCC    #$04                    ; Z set: the end
 ; note_on: B = MIDI channel, X -> note, velocity
 note_on PSHS    X
         STB     t_ch
-        LDA     ,X
+        LDX     #ad_chan
+        LDA     B,X
+        LDX     ,S
+        CMPA    #$FF                    ; a drum: not played yet
+        BNE     no_mel
+        PULS    X,PC
+no_mel  LDA     ,X
         STA     t_note
-        LDA     1,X
+        CLR     t_vol                   ; native: the header's volume
+        LDA     ad_flags
+        BITA    #2
+        BNE     no_vel
+        LDA     1,X                     ; else 15 - velocity / 8
         LSRA
         LSRA
         LSRA
         NEGA
         ADDA    #15
         STA     t_vol
+no_vel
         LDY     #0                      ; this note already on?
 no_f1   LDA     vc_ch,Y
         CMPA    t_ch
@@ -309,7 +368,7 @@ no_fr   LDX     #ad_chan                ; instrument and volume
         ADDA    #$30
         PULS    B
         LBSR    fm_write
-        LDB     t_note                  ; F-number, block
+        LBSR    pitch                   ; F-number, block
         CLRA
         LSLB
         ROLA
@@ -332,6 +391,16 @@ no_fr   LDX     #ad_chan                ; instrument and volume
         STA     vc_note,Y
         PULS    X,PC
 
+; pitch: B = the table index for t_note (native: an octave down, from 0)
+pitch   LDB     t_note
+        LDA     ad_flags
+        BITA    #2
+        BEQ     pi_rt
+        SUBB    #TRANSPOSE
+        BCC     pi_rt
+        CLRB
+pi_rt   RTS
+
 ; note_off: B = MIDI channel, X -> note
 note_off
         PSHS    X
@@ -353,7 +422,7 @@ oo_nx   LEAY    1,Y
         CMPY    #NVOICE
         BNE     oo_lp
         RTS
-oo_got  LDB     t_note
+oo_got  LBSR    pitch
         CLRA
         LSLB
         ROLA
@@ -414,7 +483,6 @@ ad_base         RMB     2
 ad_x            RMB     2
 ad_step         RMB     2
 ad_rem          RMB     3               ; ticks to the next event, 16.8 signed
-ad_loops        RMB     1
 ad_done         RMB     1
 ad_run          RMB     1
 ad_steal        RMB     1
@@ -424,6 +492,11 @@ vc_note         RMB     NVOICE
 t_ch            RMB     1
 t_note          RMB     1
 t_vol           RMB     1
+t_sh            RMB     1
+ad_flags        RMB     1
+ad_shift        RMB     1
+ad_loop         RMB     2
+ad_llead        RMB     1
 vq              RMB     2
 
         ENDSECTION

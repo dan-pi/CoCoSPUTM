@@ -11,8 +11,8 @@ convertADResource), from its start:
   +7  ticks (the speed)   +8 play once (0: loops)
   +14 instrument count (8)   +15 8 MIDI channels (1-16)
   +23 8 instruments x 16 bytes (OPL2: +2 feedback/connection, +3..+7 the
-      modulator's AM/VIB/EG/KSR/MULT, KSL/TL, AR/DR, SL/RR (both stored
-      inverted) and wave; +8..+12 the carrier's; +13 percussion)
+      modulator's AM/VIB/EG/KSR/MULT, KSL/TL, AR/DR, SL/RR and wave, as the
+      OPL2's registers take them; +8..+12 the carrier's; +13 percussion)
   +151 one MIDI track (running status, ends FF 2F)
 
 The SuperSprite FM+ has a YM2413 (OPLL): nine channels like the OPL2, but
@@ -133,7 +133,7 @@ class Patch:
         for k in (3, 8):                     # modulator, carrier
             self.op.append(dict(
                 chr=b[k], ksl_tl=b[k + 1],
-                ar_dr=(~b[k + 2]) & 0xFF, sl_rr=(~b[k + 3]) & 0xFF,
+                ar_dr=b[k + 2], sl_rr=b[k + 3],
                 wave=b[k + 4] & 3))
         self.perc = b[13]
 
@@ -239,19 +239,32 @@ def map_instruments(inst, track):
 
 # ---- the CoCo's form, and its reference player ---------------------------
 #
-# A track for the 6809 player (opll_player.asm), all values big-endian:
-#   +0  ticks per frame x 256 (u16)      +2  1: loops
-#   +3  the user instrument (8 bytes, YM2413 registers 0-7)
-#   +11 16 bytes: per MIDI channel, its YM2413 instrument << 4 (0 = user)
-#   +27 the original MIDI track: an event, then (delay, event) pairs
-# Frames are 1/60 s. The track's tick is 125000/ticks us (ScummVM's tempo
-# for Loom: 500000 * ppqn / 4 / ticks per quarter, ppqn 480), so a frame
-# is ticks * 2/15 of them.
+# Loom and Indy 3 play their AdLib tracks through their own player (ScummVM's
+# Player_AD: "native"); the v4 games' go through iMuse as MIDI (ScummVM's
+# convertADResource). The 6809 player (opll_player.asm) does either, from a
+# 32-byte header in front of the game's track, big-endian:
+#   +0  steps per 1/60 s frame x 256 (u16)
+#   +2  flags: 1 loops, 2 native        +3  delays >> this (native)
+#   +4  steps before the first event    +5  the loop's start in the track (u16)
+#   +7  steps before the loop's first event
+#   +8  the YM2413 user instrument (registers 0-7)
+#   +16 per MIDI channel 0-15: its YM2413 instrument << 4 | volume (native:
+#       the instrument's own level; MIDI: 0, the note's velocity), $FF: a
+#       drum (not played yet)
+#   +32 the track: an event, then (delay, event) pairs, to FF 2F. Its tempo
+#       events (FF 51 03) carry the new step instead (u16, then 0).
+# Native timing (Player_AD): 472 calls a second, each adding the speed to a
+# count that steps the track at 473 (Loom; the speed doubled) or 256; delays
+# >> 2 (Loom) or 1, at least 1; Loom's tempo events set the speed to
+# 0x73000 / their first two bytes; 40 steps before the first event; loops to
+# the header's loop start. MIDI timing: ppqn 480, the tempo from the
+# resource's ticks (as convertADResource), 160 steps (ppqn / 3) before the
+# first event and the loop's.
 
 OPLL_HZ = 3579545 / 72
-HEADER = 27
+HEADER = 32
 PIANO = 3
-LEAD = 160          # ScummVM's lead-in before the first event (ppqn / 3)
+DRUM = 0xFF
 
 
 def fnum_block(freq):
@@ -273,26 +286,56 @@ def note_table():
 
 
 NOTES = note_table()
+NATIVE_TRANSPOSE = 12     # Player_AD's note 31 is 24.3 Hz: MIDI's note 19
 
 
-def convert(a, loom=True):
-    """A music block in the CoCo's form, or None. loom: Loom's tempo
-    (125000/ticks us a tick); else the v4 games' (ScummVM: 500000 * 256 /
-    ticks us a quarter at ppqn 480, 266667/ticks us a tick); "indy3": Indy 3's
-    (500000 * 256 / 473 / ticks us a tick)."""
+def _native_step(speed, loom):
+    return min(0xFFFF, round(256 * 472 * speed / ((473 if loom else 256) * 60)))
+
+
+def _midi_step(us_per_quarter):
+    return min(0xFFFF, round(256 * (1e6 / 60) / (us_per_quarter / 480)))
+
+
+def _patch_tempos(track, step_of):
+    """The track with each FF 51 03 event's data replaced by its step."""
+    t, i = bytearray(track), 0
+    while i + 5 < len(t):
+        if t[i] == 0xFF and t[i + 1] == 0x51 and t[i + 2] == 3:
+            st = step_of(t[i + 3] << 16 | t[i + 4] << 8 | t[i + 5])
+            t[i + 3:i + 6] = bytes([st >> 8, st & 0xFF, 0])
+            i += 6
+        else:
+            i += 1
+    return bytes(t)
+
+
+def convert(a, game="loom"):
+    """A music block in the CoCo's form, or None. game: "loom", "indy3"
+    (native players) or "v4" (MIDI)."""
     m = parse_music(a)
     if not m:
         return None
     ticks, loops, inst, track = m
     rows, user = map_instruments(inst, track)
+    native = game in ("loom", "indy3")
+    loom = game == "loom"
     chan = [PIANO << 4] * 16
-    for ch, k, _dist, _p in rows:
+    for ch, k, _dist, p in rows:
         if 0 <= ch < 16:
-            chan[ch] = k << 4
-    tick_us = {True: 125000, False: 266667, "indy3": 500000 * 256 / 473}[loom] / ticks
-    step = min(0xFFFF, round(256 * 1e6 / 60 / tick_us))
-    return (struct.pack(">HB", step, 1 if loops else 0) + (user or bytes(8)) +
-            bytes(chan) + track)
+            vol = min(15, (p.op[1]["ksl_tl"] & 63) >> 2) if native else 0
+            chan[ch] = DRUM if p.perc else (k << 4) | vol
+    if native:
+        step = _native_step(ticks * (2 if loom else 1), loom)
+        track = _patch_tempos(track, lambda v: _native_step(0x73000 // max(1, v >> 8), loom))
+        loop_at = struct.unpack_from("<H", a, 9)[0] if loops else 0
+        hdr = struct.pack(">HBBBHB", step, (1 if loops else 0) | 2, 2 if loom else 1, 40,
+                          loop_at, 0)
+    else:
+        step = _midi_step(500000 * 256 / ticks)
+        track = _patch_tempos(track, _midi_step)
+        hdr = struct.pack(">HBBBHB", step, 1 if loops else 0, 0, 160, 0, 160)
+    return hdr + (user or bytes(8)) + bytes(chan) + track
 
 
 class Player:
@@ -301,19 +344,23 @@ class Player:
     def __init__(self, res):
         self.r = res
         self.step = struct.unpack_from(">H", res, 0)[0]
-        self.loops = res[2]
-        self.chan = res[11:27]
+        self.loops = res[2] & 1
+        self.native = res[2] & 2
+        self.shift = res[3]
+        self.loop_at = HEADER + struct.unpack_from(">H", res, 5)[0]
+        self.loop_lead = res[7]
+        self.chan = res[16:32]
         self.voice = [None] * 9          # (midi channel, note) or None
         self.steal = 0
         self.run = 0
         self.out = []
         for k in range(8):
-            self.w(k, res[3 + k])
+            self.w(k, res[8 + k])
         for v in range(9):
             self.w(0x20 + v, 0)
             self.w(0x30 + v, 0x0F)
         self.pos = HEADER
-        self.rem = LEAD << 8                  # the track starts with an event
+        self.rem = res[4] << 8                # the track starts with an event
         self.done = False
 
     def w(self, reg, val):
@@ -328,7 +375,18 @@ class Player:
             if not b & 0x80:
                 return v
 
+    def delay(self):
+        v = self.vlq()
+        d = v >> self.shift
+        return 1 if v and not d else d
+
+    def pitch(self, n):
+        return NOTES[max(0, n - NATIVE_TRANSPOSE) if self.native else n]
+
     def note_on(self, ch, n, vel):
+        c = self.chan[ch]
+        if c == DRUM:
+            return
         hit = None
         for v in range(9):
             if self.voice[v] == (ch, n):
@@ -344,8 +402,8 @@ class Player:
             self.steal = (self.steal + 1) % 9
         if self.voice[hit] is not None:
             self.w(0x20 + hit, 0)                         # restrike
-        fb = NOTES[n]
-        self.w(0x30 + hit, self.chan[ch] | (15 - (vel >> 3)))
+        fb = self.pitch(n)
+        self.w(0x30 + hit, c if self.native else c | (15 - (vel >> 3)))
         self.w(0x10 + hit, fb)
         self.w(0x20 + hit, 0x10 | (fb >> 8))
         self.voice[hit] = (ch, n)
@@ -353,7 +411,7 @@ class Player:
     def note_off(self, ch, n):
         for v in range(9):
             if self.voice[v] == (ch, n):
-                self.w(0x20 + v, NOTES[n] >> 8)          # key off; it releases
+                self.w(0x20 + v, self.pitch(n) >> 8)     # key off; it releases
                 self.voice[v] = None
                 return
 
@@ -372,12 +430,14 @@ class Player:
             t = r[self.pos]
             self.pos += 1
             ln = self.vlq()
+            if t == 0x51:
+                self.step = r[self.pos] << 8 | r[self.pos + 1]
             self.pos += ln
             return t != 0x2F
         if st in (0xF0, 0xF7):
             ln = self.vlq()
             self.pos += ln
-        elif hi == 0x90 and r[self.pos + 1]:
+        elif hi == 0x90 and (self.native or r[self.pos + 1]):
             self.note_on(st & 15, r[self.pos], r[self.pos + 1])
             self.pos += 2
         elif hi in (0x80, 0x90):
@@ -403,10 +463,12 @@ class Player:
                 if not self.loops:
                     self.done = True
                     return self.out
-                self.pos = HEADER
-                self.rem += LEAD << 8
+                self.pos = self.loop_at
+                self.rem += self.loop_lead << 8
+                if self.native:
+                    continue                  # (the loop starts with an event)
                 continue
-            self.rem += self.vlq() << 8
+            self.rem += self.delay() << 8
         return self.out
 
 
@@ -437,8 +499,8 @@ def make_disk(gamedir, title, out):
     found = []
     for d, path in enumerate(paths, 1):
         for sid, a in sorted(load_adlib(path).items()):
-            tempo = (False if path.upper().endswith(".LEC") else
-                     "indy3" if os.path.exists(os.path.join(path, "INDY3.EXE")) else True)
+            tempo = ("v4" if path.upper().endswith(".LEC") else
+                     "indy3" if os.path.exists(os.path.join(path, "INDY3.EXE")) else "loom")
             found.append((f"D{d} {sid}" if len(paths) > 1 else str(sid), a, tempo))
     for sid, a, loom in found:
         res = convert(a, loom)
