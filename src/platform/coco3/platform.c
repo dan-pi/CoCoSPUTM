@@ -107,7 +107,16 @@ interrupt void platform_irq(void)
   if (GIME_IRQENR & GIME_IRQ_VBORD) {  /* reading also acknowledges */
     ++jiffies;
     if (platform_frame_hook) {
+      /* Drawing can borrow the code window for strips/canvases. The
+       * sound thunk returns to bank_current, not necessarily these two
+       * blocks (nor a consecutive pair). Keep the actual interrupted
+       * map on this IRQ's stack. Sound saves/restores slots 4-6 itself.
+       * IRQ stays masked here; the always-mapped sample FIRQ may run. */
+      uint8_t save1 = GIME_MMU(1) & 0x3F;
+      uint8_t save2 = GIME_MMU(2) & 0x3F;
       platform_frame_hook();
+      GIME_MMU(1) = save1;
+      GIME_MMU(2) = save2;
     }
   }
 }
@@ -172,3 +181,4 @@ void video_init(uint8_t screen_block)
 #ifndef SPUTM_BANKLINK
 #include "video_coco.c"
 #endif
+
