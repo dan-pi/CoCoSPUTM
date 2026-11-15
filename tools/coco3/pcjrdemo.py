@@ -9,7 +9,7 @@ pick a track; any key stops it). The player is the one the engine uses
 make -f Makefile.coco3 pcjrdemo). Tracks are the resources that play for
 at least --min seconds in the Python player (pcjrsound.py).
 
-  python3 pcjrdemo.py v2|v3|v4 PATH TITLE OUT.DSK [--min 3]
+  python3 pcjrdemo.py v2|v3|v4 PATH[,PATH...] TITLE OUT.DSK [--min 3]
     v2: Maniac Mansion / Zak McKracken (directory of 00.LFL ...)
     v3: Indiana Jones and the Last Crusade, Loom (directory)
     v4: The Secret of Monkey Island (its .LEC file)
@@ -52,24 +52,26 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--min", type=float, default=3.0, help="shortest track kept (seconds)")
     a = ap.parse_args()
-    if a.version == "v2":
-        sounds, hdr = pcjrsound.load_sounds(a.path), 4
-    elif a.version == "v3":
-        sounds, hdr = pcjrsound.load_sounds_v3(a.path), 4
-    else:
-        sounds, hdr = pcjrsound.load_sounds_v4(a.path), 6
-    pcjrsound.HEADER = hdr
+    paths = a.path.split(",")                 # (several game disks: a,b,...)
     tracks = []
     seen = set()
-    for sid in sorted(sounds):
-        data = sounds[sid]
-        if data in seen or len(data) + 1 > TRACK_MAX:
-            continue
-        ticks, ok, _loop = pcjrsound.play(sounds, sid)
-        secs = len(ticks) / pcjrsound.TICK_HZ
-        if ok and secs >= a.min:
-            seen.add(data)
-            tracks.append((sid, secs, data))
+    for d, path in enumerate(paths, 1):
+        if a.version == "v2":
+            sounds, hdr = pcjrsound.load_sounds(path), 4
+        elif a.version == "v3":
+            sounds, hdr = pcjrsound.load_sounds_v3(path), 4
+        else:
+            sounds, hdr = pcjrsound.load_sounds_v4(path), 6
+        pcjrsound.HEADER = hdr
+        for sid in sorted(sounds):
+            data = sounds[sid]
+            if data in seen or len(data) + 1 > TRACK_MAX:
+                continue
+            ticks, ok, _loop = pcjrsound.play(sounds, sid)
+            secs = len(ticks) / pcjrsound.TICK_HZ
+            if ok and secs >= a.min:
+                seen.add(data)
+                tracks.append((f"D{d} {sid}" if len(paths) > 1 else str(sid), secs, data))
     if not tracks:
         raise SystemExit("no PCjr tracks found")
     with tempfile.TemporaryDirectory() as tmp:
@@ -83,7 +85,7 @@ def main():
                 f.write(decb(bytes([hdr]) + data, TRACK_AT))
             files.append(f"T{k}.BIN={path}")
             length = "LOOPS" if secs >= pcjrsound.MAX_TICKS / pcjrsound.TICK_HZ else f"{secs:.0f}S"
-            lines.append(f"{n} PRINT \"{k:2d} SOUND {sid:3d} {length}\"")
+            lines.append(f"{n} PRINT \"{k:2d} SOUND {sid:>5} {length}\"")
             n += 10
         lines += [f"{n} PRINT:INPUT \"TRACK (0 QUITS)\";T",
                   f"{n + 10} IF T<1 OR T>{len(tracks)} THEN END",
