@@ -265,6 +265,11 @@ static void sid_init(void)
 }
 #endif
 
+#ifndef PCJR_MUSIC
+#define PCJR_MUSIC 1
+#endif
+uint8_t sound_gmc;                      /* a Games Master Cartridge: slot + 1 */
+
 uint8_t sound_init(uint8_t bank_block)
 {
   bank = bank_block;
@@ -291,6 +296,12 @@ uint8_t sound_init(uint8_t bank_block)
   if (sid_safe() && sid_detect()) {
     sid_init();
     sound_music_device = MUSIC_SID;     /* preferred; the other for the rest */
+  }
+#endif
+#if PCJR_MUSIC
+  sound_gmc = gmc_detect();             /* the PCjr music on it, preferred */
+  if (sound_gmc) {
+    gmc_slot = sound_gmc - 1;
   }
 #endif
   current_priority = 0;
@@ -363,6 +374,16 @@ void sound_play(uint8_t id)
     at = dev == MUSIC_SID ? 10 : dev == MUSIC_FM ? 4 : dev == MUSIC_SSC ? 1 : 7;
     hi = h[at];
     slo = ((uint16_t)h[at + 1] << 8) | h[at + 2];
+#if PCJR_MUSIC
+    if (sound_gmc && (h[13] | h[14] | h[15])) {
+      music_hw_stop();              /* the DOS version's PCjr music, on its own chip */
+      sound_music_id = id;
+      sound_music_dev = MUSIC_GMC;
+      pj_dev = 1;
+      pcjr_hw_start(bank, h[13], ((uint16_t)h[14] << 8) | h[15]);
+      return;
+    }
+#endif
     if ((hi | slo) == 0) {
       return;                       /* no version for this machine */
     }
@@ -379,12 +400,10 @@ void sound_play(uint8_t id)
     music_hw_stop();
     sound_music_id = id;            /* a new track replaces the old one */
     sound_music_dev = dev;
-#ifndef PCJR_MUSIC
-#define PCJR_MUSIC 1
-#endif
 #if PCJR_MUSIC
     if (dev == MUSIC_SSC && (h[13] | h[14] | h[15])) {
       /* the DOS version's PCjr music, converted as it plays */
+      pj_dev = 0;
       pcjr_hw_start(bank, h[13], ((uint16_t)h[14] << 8) | h[15]);
       return;
     }
