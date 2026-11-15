@@ -362,6 +362,15 @@ __task void vm_mainloop(void)
       MAP_CS_MAIN_PRIV
       reset_game_state();
       UNMAP_CS
+#ifdef SCUMM_V3
+      {
+        /* the sound card the scripts see (ScummVM's VAR_SOUNDCARD, 48:
+         * 0 PC speaker, 1 PCjr/Tandy, 3 AdLib, 4 Roland), from the hardware
+         * sound_init found: Loom's scripts then ask for its Roland set */
+        extern uint8_t sound_v3_card;   /* (sound.c works it out) */
+        vm_write_var(48, sound_v3_card);
+      }
+#endif
 
       script_schedule_init_script();
       wait_for_jiffy(); // this resets the elapsed jiffies timer
