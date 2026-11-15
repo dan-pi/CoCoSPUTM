@@ -11,6 +11,10 @@
  * must still be verified against the target file and its resource header. */
 uint8_t v3_lfl_index_find(const uint8_t *index, uint16_t len, uint8_t kind,
                           uint8_t id, uint8_t *file, uint16_t *offset);
+/* Same lookup after separating the object records from 00.LFL: tables
+ * begins at the first resource-count byte and contains the four tables. */
+uint8_t v3_lfl_tables_find(const uint8_t *tables, uint16_t len, uint8_t kind,
+                           uint8_t id, uint8_t *file, uint16_t *offset);
 /* Decode a resource's little-endian size from its first four decoded bytes.
  * file_remaining is 32-bit because an original LFL file can exceed 64 KiB. */
 uint8_t v3_lfl_resource_size(const uint8_t *header, uint32_t file_remaining,
