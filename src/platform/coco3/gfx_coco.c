@@ -544,8 +544,11 @@ static uint8_t touched(int16_t s0, int16_t s1, uint8_t r0, uint8_t r1)
 static void comp_fill(uint8_t v0, uint8_t n)
 {
   while (n) {
-    uint8_t slot = (uint8_t)((comp_rot + v0) % COMP_RING);
-    uint8_t k = (uint8_t)(COMP_RING - slot);
+    /* rot < 48 and view strips < 40: at most one wrap, no division. */
+    uint8_t slot = (uint8_t)(comp_rot + v0);
+    uint8_t k;
+    if (slot >= COMP_RING) slot -= COMP_RING;
+    k = (uint8_t)(COMP_RING - slot);
     if (k > n) {
       k = n;
     }
@@ -611,13 +614,20 @@ void gfx_draw_bg(uint8_t lights)
   comp_lit = lit;
   t_n = t_over = 0;
   if (hard || !comp_valid || d >= VIEW_STRIPS || d <= -VIEW_STRIPS) {
-    comp_rot = (uint8_t)(left % COMP_RING);
+    comp_rot = left;
+    while (comp_rot >= COMP_RING) comp_rot -= COMP_RING;
     comp_fill(0, VIEW_STRIPS);
     t_over = 1;                         /* every object is drawn again */
   }
   else if (d) {
+    /* The full-redraw branch above handles |d| >= 40. One correction
+     * therefore keeps rot + d in the 48-strip ring, including leftward
+     * scrolling, without the runtime's signed modulo operation. */
+    int16_t rot = (int16_t)comp_rot + d;
+    if (rot < 0) rot += COMP_RING;
+    else if (rot >= COMP_RING) rot -= COMP_RING;
     ++gfx_mask_epoch;                   /* (the view mask moved) */
-    comp_rot = (uint8_t)((comp_rot + COMP_RING + d) % COMP_RING);
+    comp_rot = (uint8_t)rot;
     if (d > 0) {
       comp_fill((uint8_t)(VIEW_STRIPS - d), (uint8_t)d);
       touch((uint8_t)(VIEW_STRIPS - d), VIEW_STRIPS, 0, ROOM_ROWS);
