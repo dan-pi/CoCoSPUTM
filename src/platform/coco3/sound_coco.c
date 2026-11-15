@@ -245,6 +245,15 @@ static uint8_t provide(uint8_t id)
 #endif
 
 #ifdef SCUMM_V3
+/* Loom with an MT-32: the Roland set is all of its sound (its scripts ask
+ * for the Roland numbers), so nothing else plays: a sound without an MT-32
+ * version stays silent rather than going to AdLib, PCjr or anything. */
+#ifdef GAME_LOOM
+#define LOOM_MT32_ONLY(set) (set)
+#else
+#define LOOM_MT32_ONLY(set) 0
+#endif
+
 /* The v3 games' music: an MT-32 (MIDI Maestro) or AdLib (SuperSprite FM+)
  * version of sound `id`, from its own directory entry (after the sounds and
  * the entry after them: the AdLib set, then the MT-32 set, one entry per
@@ -263,12 +272,12 @@ static uint8_t v3_play(uint8_t id)
     return 0;
   }
   if (id >= gamedisk_sounds || id >= 0x7F) {
-    return 0;
+    return LOOM_MT32_ONLY(set);
   }
   blk = provide_entry((uint8_t)(0x80 | id),
                       GAMEDISK_SOUND(gamedisk_sounds + 1 + (set ? gamedisk_sounds : 0) + id));
   if (!blk) {
-    return 0;
+    return LOOM_MT32_ONLY(set);
   }
   music_hw_stop();
   music_id = id;
