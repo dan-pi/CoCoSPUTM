@@ -290,15 +290,17 @@ class Stream:
 
 
 class Music:
-    """A music entry: priority and where its AY, FM, DAC and SID versions
-    are (13 bytes: priority, then a u24 bank address each, 0 for none)."""
+    """A music entry: priority and where its AY, FM, DAC, SID and PCjr
+    versions are (16 bytes: priority, then a u24 bank address each, 0 for
+    none). The PCjr one is the DOS version's own resource, played by the
+    CoCo as it is (pcjr_player.asm: on the Speech/Sound Cartridge)."""
     kind = KIND_MUSIC
 
-    def __init__(self, priority, ay, fm, dac=None, sid=None):
-        self.code = bytearray(13)
+    def __init__(self, priority, ay, fm, dac=None, sid=None, pcjr=None):
+        self.code = bytearray(16)
         self.code[0] = priority
-        self.fixups = [(at, v) for at, v in ((1, ay), (4, fm), (7, dac), (10, sid)) if v]
-        self.parts = [v for v in (ay, fm, dac, sid) if v]
+        self.fixups = [(at, v) for at, v in ((1, ay), (4, fm), (7, dac), (10, sid), (13, pcjr)) if v]
+        self.parts = [v for v in (ay, fm, dac, sid, pcjr) if v]
 
 
 def dac_music_script(resource, out_rate):
@@ -637,11 +639,13 @@ def texture_script(priority, tr, p, gains, out_rate):
 
 WITH_FM = True     # --no-fm leaves the SuperSprite FM versions out (offset 0)
 WITH_AY = True     # --no-ay leaves the AY-3-8913 versions out (offset 0)
+PCJR = {}          # sound id -> the DOS version's PCjr resource (--pcjr)
 
 
-def convert_effect(resource, rate, dac_music=False):
+def convert_effect(resource, rate, dac_music=False, sid=None):
     """Return (Script, [Sample], how) for one effect, or (None, None, reason).
-    For a music track, dac_music adds the DAC version."""
+    For a music track, dac_music adds the DAC version; PCJR[sid], the DOS
+    version's resource, its PCjr version."""
     name, sound = v2a_recipes.identify(resource)
     if sound is None:
         return None, None, "no player recipe (broken index entry)"
@@ -649,7 +653,12 @@ def convert_effect(resource, rate, dac_music=False):
         ay, _frames, ay_desc = aymusic.convert_track(resource) if WITH_AY else (None, 0, "no AY version")
         fm, fm_desc = fmmusic.convert_track(resource) if WITH_FM else (None, "no FM version")
         dac, smps, dac_desc = dac_music_script(resource, rate) if dac_music else (None, [], "no DAC version")
-        return Music(resource[4], Stream(ay) if ay is not None else None, Stream(fm) if fm is not None else None, dac), smps, f"{ay_desc}; {fm_desc}; {dac_desc}"
+        pc = PCJR.get(sid) if WITH_AY else None
+        pc_desc = f"PCjr version {len(pc)} bytes" if pc else "no PCjr version"
+        return (Music(resource[4], Stream(ay) if ay is not None else None,
+                      Stream(fm) if fm is not None else None, dac, None,
+                      Stream(pc) if pc else None),
+                smps, f"{ay_desc}; {fm_desc}; {dac_desc}; {pc_desc}")
     priority = resource[4]
     tr = paula.trace(sound, resource, rate)
     pt = periodic_texture(tr)
@@ -708,7 +717,7 @@ def build(room_dir, rate, ids=None, rooms=None, dac_music=()):
             entries[sid] = done[(room, off)]
             report[sid] = f"same as sound {done[(room, off)][1]}"
             continue
-        s, smps, how = convert_effect(res, rate, sid in dac_music)
+        s, smps, how = convert_effect(res, rate, sid in dac_music, sid)
         report[sid] = how
         if s is None:
             continue
