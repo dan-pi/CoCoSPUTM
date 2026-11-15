@@ -67,6 +67,10 @@ CSIZE           EQU     50
 
 pcjr_begin      EXPORT
 pcjr_tick       EXPORT
+pcjr_silence    EXPORT
+_gmc_detect     EXPORT
+_pj_dev         EXPORT
+_gmc_slot       EXPORT
 q_pair          IMPORT
 pj_note_lengths IMPORT
 pj_hull_offsets IMPORT
@@ -110,6 +114,12 @@ pb_sh   CLR     ,X
         DECB
         BNE     pb_sh
         CLR     acc
+        LDX     #gshadow                ; (GMC: everything written afresh)
+        LDB     #12
+pb_gs   CLR     ,X
+        COM     ,X+
+        DECB
+        BNE     pb_gs
         BSR     map_in
         LDD     pj_base
         LBSR    chain
@@ -159,10 +169,14 @@ pt_rest LBSR    step
         LBSR    step
         LBSR    step
         LBSR    map_out
-        LBSR    output
-        LDD     cur                     ; (Z: over)
+        TST     _pj_dev
+        BEQ     pt_ay
+        LBSR    out_gmc
+        BRA     pt_done
+pt_ay   LBSR    output
+pt_done LDD     cur                     ; (Z: over)
         PULS    Y,U,PC
-pt_over LBSR    silence
+pt_over LBSR    pcjr_silence
         CLRA                            ; Z
         PULS    Y,U,PC
 
@@ -682,7 +696,10 @@ att_of  LDD     C_TIME,U
 ao_off  CLRA
         RTS
 
-; silence: all three AY volumes 0
+; pcjr_silence: the device's voices off
+pcjr_silence
+        TST     _pj_dev
+        LBNE    gmc_mute
 silence LDD     #$0800
         BSR     sl_q
         LDD     #$0900
@@ -696,6 +713,299 @@ sl_q    PSHS    CC
 ; SN76489 attenuation 0-15 (2 dB a step; 15 off) -> AY level (about 3 dB)
 ay_levels
         FCB     15,14,14,13,12,12,11,10,10,9,8,8,7,6,6,0
+
+
+; ---- the Games Master Cartridge: the SN76489 itself -------------------------
+; Its chip is the PCjr's, at $FF41 in the GMC's Multi-Pak slot (SCS: $FF7F
+; low bits, _gmc_slot), clocked at 4 MHz instead of 3.58: dividers x 1.1172
+; (286/256) for the same pitch. A write needs 32 of its clocks (8 us)
+; before the next. Only what changed is written; $FF7F is put back.
+
+GMC_SND         EQU     $FF41
+MPAK_SEL        EQU     $FF7F
+
+gmc_sel LDA     MPAK_SEL
+        STA     sv_sel
+        ANDA    #$FC
+        ORA     _gmc_slot
+        STA     MPAK_SEL
+        RTS
+
+gmc_unsel
+        LDA     sv_sel
+        STA     MPAK_SEL
+        RTS
+
+; gmc_w: A to the chip, then the pause it needs
+gmc_w   STA     GMC_SND
+        NOP
+        NOP
+        NOP
+        NOP
+        NOP
+        NOP
+        RTS
+
+gmc_mute
+        BSR     gmc_sel
+        LDA     #$9F
+        BSR     gmc_w
+        LDA     #$BF
+        BSR     gmc_w
+        LDA     #$DF
+        BSR     gmc_w
+        LDA     #$FF
+        BSR     gmc_w
+        BSR     gmc_unsel
+        LDX     #gshadow                ; (all to be written again)
+        LDB     #12
+gm_cl   CLR     ,X
+        COM     ,X+
+        DECB
+        BNE     gm_cl
+        RTS
+
+out_gmc LBSR    gmc_sel
+        LDU     #chans
+        CLR     gv
+og_lp   LDD     C_FREQ,U                ; divider = (freq >> 6) * 286 / 256
+        LBSR    shr6
+        STD     tmp
+        LDA     tmp+1                   ; lo * 286 = lo * 256 + lo * 30
+        LDB     #30
+        MUL
+        STD     tmp2w
+        LDA     tmp                     ; hi * 30 * 256 ...
+        LDB     #30
+        MUL
+        TFR     B,A
+        CLRB
+        ADDD    tmp2w
+        TFR     A,B                     ; (/ 256)
+        CLRA
+        ADDD    tmp                     ; + divider
+        CMPD    #1023
+        BLS     og_dok
+        LDD     #1023
+og_dok  STD     tmp
+        LDB     gv                      ; changed?
+        LSLB
+        LDX     #gshadow
+        LDD     B,X
+        CMPD    tmp
+        BEQ     og_vol
+        LDD     tmp
+        STD     B,X
+        LDA     gv                      ; 1 vv 0 dddd, then 00 dddddd
+        LDB     #$20
+        MUL
+        ORB     #$80
+        LDA     tmp+1
+        ANDA    #$0F
+        PSHS    A
+        ORB     ,S+
+        TFR     B,A
+        BSR     gmc_w
+        LDD     tmp                     ; the top 6 bits
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB
+        TFR     B,A
+        ANDA    #$3F
+        BSR     gmc_w
+og_vol  LBSR    att_raw                 ; A = attenuation 0-15
+        LDX     tmp                     ; (divider 0: off)
+        BNE     og_von
+        LDA     #15
+og_von  BSR     og_att
+        LEAU    CSIZE,U
+        INC     gv
+        LDA     gv
+        CMPA    #3
+        BLO     og_lp
+        ; noise: 1110 0 f nn, f = white
+        LDD     C_FREQ,U
+        LBSR    shr6
+        ANDB    #7
+        TFR     B,A                     ; (bit 2 white, as the chip has it)
+        ORA     #$E0
+        LDX     #gshadow
+        CMPA    6,X
+        BEQ     og_natt
+        STA     6,X
+        BSR     gmc_w
+og_natt LBSR    att_raw
+        BSR     og_att
+        LBRA    gmc_unsel
+
+; og_att: A = attenuation for voice gv (3: noise), written if it changed
+og_att  LDX     #gatt
+        LDB     gv
+        CMPA    B,X
+        BEQ     oa_out
+        STA     B,X
+        LDB     gv                      ; 1 vv 1 aaaa
+        PSHS    A
+        LDA     #$20
+        MUL
+        ORB     #$90
+        ORB     ,S+
+        TFR     B,A
+        LBRA    gmc_w
+oa_out  RTS
+
+; att_raw: U = channel -> A = the chip's attenuation (15 off)
+att_raw LDD     C_TIME,U
+        BEQ     ar_off
+        LDD     C_VOL,U
+        BEQ     ar_off
+        COMA
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        RTS
+ar_off  LDA     #15
+        RTS
+
+; ---- _gmc_detect: the GMC's slot + 1, or 0 -------------------------------
+; Ciaran Anscomb's method (2018): the single-bit sound line made an input,
+; the chip's three tones played into the cartridge sound line, and the
+; line sampled: a square wave reads high about half the time. Tried in each
+; Multi-Pak slot but the one Disk BASIC left selected (the floppy
+; controller's: $FF40-$FF41 are its registers there), and only with a
+; Multi-Pak ($FF7F reads back what's written). $FF7F is put back.
+PIA0_CA         EQU     $FF01
+PIA0_CB         EQU     $FF03
+PIA1_DB         EQU     $FF22
+PIA1_CB         EQU     $FF23
+
+_gmc_detect
+        PSHS    CC,Y,U
+        ORCC    #$50
+        LDA     MPAK_SEL
+        STA     sv_sel
+        EORA    #$30                    ; a Multi-Pak? (the CTS bits)
+        STA     MPAK_SEL
+        LDB     MPAK_SEL
+        LDA     sv_sel
+        STA     MPAK_SEL
+        EORB    sv_sel
+        ANDB    #$33
+        CMPB    #$30
+        BNE     gd_none
+        CLR     gv                      ; slot 0-3
+gd_slot LDA     sv_sel
+        ANDA    #3
+        CMPA    gv
+        BEQ     gd_next                 ; (the floppy controller's)
+        LDA     gv
+        STA     _gmc_slot
+        BSR     gd_try
+        CMPA    #$30
+        BLO     gd_next
+        CMPA    #$C0
+        BHI     gd_next
+        LDB     gv                      ; found
+        INCB
+        BRA     gd_out
+gd_next INC     gv
+        LDA     gv
+        CMPA    #4
+        BLO     gd_slot
+gd_none CLRB
+gd_out  LDA     sv_sel
+        STA     MPAK_SEL
+        PULS    CC,Y,U,PC
+
+; gd_try: the test in slot _gmc_slot -> A = high samples of 256
+gd_try  LDA     sv_sel
+        ANDA    #$FC
+        ORA     _gmc_slot
+        STA     MPAK_SEL
+        LBSR    gd_mute
+        LDA     #$8F                    ; tones 1-3: divider $0E0F... (as his)
+        LBSR    gmc_w
+        LDA     #$0E
+        LBSR    gmc_w
+        LDA     #$AF
+        LBSR    gmc_w
+        LDA     #$0E
+        LBSR    gmc_w
+        LDA     #$CF
+        LBSR    gmc_w
+        LDA     #$0E
+        LBSR    gmc_w
+        LDA     #$90                    ; full volume
+        LBSR    gmc_w
+        LDA     #$B0
+        LBSR    gmc_w
+        LDA     #$D0
+        LBSR    gmc_w
+        LDA     PIA0_CA                 ; the mux: cartridge sound
+        ANDA    #$F7
+        STA     PIA0_CA
+        LDA     PIA0_CB
+        ORA     #$08
+        STA     PIA0_CB
+        LDA     PIA1_CB                 ; single-bit sound as an input
+        ANDA    #$FB
+        STA     PIA1_CB
+        LDB     PIA1_DB
+        ANDB    #$FD
+        STB     PIA1_DB
+        ORA     #$04
+        STA     PIA1_CB
+        LDB     PIA1_DB                 ; port high
+        ORB     #$02
+        STB     PIA1_DB
+        LDB     PIA1_CB                 ; mux to the sound bus
+        ORB     #$08
+        STB     PIA1_CB
+        CLRA
+        STA     counter
+gd_lp   LDB     PIA1_DB
+        ANDB    #$02
+        BEQ     gd_lo
+        INC     counter
+gd_lo   DECA
+        BNE     gd_lp
+        LDB     PIA1_CB                 ; mux off the sound bus
+        ANDB    #$F7
+        STB     PIA1_CB
+        LDB     PIA1_DB                 ; port low
+        ANDB    #$FD
+        STB     PIA1_DB
+        LDA     PIA1_CB                 ; single-bit sound an output again
+        ANDA    #$FB
+        STA     PIA1_CB
+        LDB     PIA1_DB
+        ORB     #$02
+        STB     PIA1_DB
+        ORA     #$04
+        STA     PIA1_CB
+        LDA     PIA0_CB                 ; the mux back to the DAC
+        ANDA    #$F7
+        STA     PIA0_CB
+        BSR     gd_mute
+        LDA     sv_sel
+        STA     MPAK_SEL
+        LDA     counter
+        RTS
+
+gd_mute LDA     #$9F
+        LBSR    gmc_w
+        LDA     #$BF
+        LBSR    gmc_w
+        LDA     #$DF
+        LBSR    gmc_w
+        LDA     #$FF
+        LBRA    gmc_w
 
 ; ---- state ---------------------------------------------------------------
 chans           RMB     5*CSIZE         ; (a 5th: what $FD clears out of range)
@@ -719,5 +1029,13 @@ regs            RMB     14
 shadow          RMB     14
 vol             RMB     3
 nvol            RMB     1
+_pj_dev         RMB     1               ; 0 the AY (SSC), 1 the GMC's SN76489
+_gmc_slot       RMB     1               ; the GMC's Multi-Pak slot (0-3)
+sv_sel          RMB     1
+gv              RMB     1
+tmp2w           RMB     2
+gshadow         RMB     8               ; dividers 0-2 (words), noise control
+gatt            RMB     4               ; attenuations 0-3
+counter         RMB     1
 
         ENDSECTION
