@@ -505,13 +505,7 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
   switch (animation & 0xfc) {
     case 0xf4: {
       // stop and turn actor to new direction
-#ifdef GAME_MM
       actor_stop_and_turn(local_actors.global_id[local_id], animation & 0x03);
-#else
-      uint8_t actor_id = local_actors.global_id[local_id];
-      uint8_t new_dir = animation & 0x03;
-      actor_stop_and_turn(actor_id, new_dir);
-#endif
       return;
     }
     case 0xf8: {
