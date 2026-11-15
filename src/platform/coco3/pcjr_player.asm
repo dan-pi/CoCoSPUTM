@@ -71,6 +71,7 @@ pcjr_silence    EXPORT
 _gmc_detect     EXPORT
 _pj_dev         EXPORT
 _gmc_slot       EXPORT
+_pj_hdr         EXPORT
 q_pair          IMPORT
 pj_note_lengths IMPORT
 pj_hull_offsets IMPORT
@@ -134,7 +135,9 @@ ch_clr  CLR     ,X+
         DECB
         BNE     ch_clr
         LDX     cur
-        LEAX    HDR+10,X                ; the four channels' first commands
+        LDB     _pj_hdr
+        ABX
+        LEAX    10,X                    ; the four channels' first commands
         LDU     #chans
         LDB     #4
 ch_lp   PSHS    B
@@ -1006,6 +1009,9 @@ gd_mute LDA     #$9F
         LBSR    gmc_w
         LDA     #$FF
         LBRA    gmc_w
+
+; the resource's header: 4 (v1-v3: size u16 + 2) or 6 (v4: size u32 + tag)
+_pj_hdr         FCB     HDR
 
 ; ---- state ---------------------------------------------------------------
 chans           RMB     5*CSIZE         ; (a 5th: what $FD clears out of range)
