@@ -938,12 +938,29 @@ extern uint8_t shown_ver[2 * MAX_DRAWN];
 
 static void damage(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr)
 {
+  uint8_t i, s1 = (uint8_t)(s0 + ns), r1 = (uint8_t)(r0 + nr);
+  if (dm_over) return;                 /* all actors already need drawing */
+  /* Merge only rectangular unions: coverage for later actors is exact. */
+  for (i = 0; i < dm_n; ++i) {
+    if (dm_s0[i] == s0 && dm_s1[i] == s1 &&
+        r0 <= dm_r1[i] && r1 >= dm_r0[i]) {
+      if (r0 < dm_r0[i]) dm_r0[i] = r0;
+      if (r1 > dm_r1[i]) dm_r1[i] = r1;
+      return;
+    }
+    if (dm_r0[i] == r0 && dm_r1[i] == r1 &&
+        s0 <= dm_s1[i] && s1 >= dm_s0[i]) {
+      if (s0 < dm_s0[i]) dm_s0[i] = s0;
+      if (s1 > dm_s1[i]) dm_s1[i] = s1;
+      return;
+    }
+  }
   if (dm_n == DMG_MAX) {
     dm_over = 1;
     return;
   }
-  dm_s0[dm_n] = s0; dm_s1[dm_n] = (uint8_t)(s0 + ns);
-  dm_r0[dm_n] = r0; dm_r1[dm_n] = (uint8_t)(r0 + nr);
+  dm_s0[dm_n] = s0; dm_s1[dm_n] = s1;
+  dm_r0[dm_n] = r0; dm_r1[dm_n] = r1;
   ++dm_n;
 }
 
