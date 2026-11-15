@@ -38,6 +38,9 @@
 #include "ui_strings.h"
 #include "util.h"
 #include "walk_box.h"
+#ifdef SCUMM_V3
+#include "objects_v3.h"
+#endif
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1256,7 +1259,15 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
 
   MAP_CS_MAIN_PRIV
   clear_all_other_object_states(local_id);
+#ifdef SCUMM_V3
+  v3_obj_set_byte(obj_id[local_id], V3_OBJ_OWNER_STATE,
+      (uint8_t)((v3_obj_byte(obj_id[local_id], V3_OBJ_OWNER_STATE) & 0x0f) | 0x10));
+  if (obj_id[local_id] < sizeof(vm_state.global_game_objects)) {
+    vm_state.global_game_objects[obj_id[local_id]] |= OBJ_STATE;
+  }
+#else
   vm_state.global_game_objects[obj_id[local_id]] |= OBJ_STATE;
+#endif
 
   /* Queue one composite redraw: removing the old position/replacement is
    * necessary even if the new object lies entirely outside the viewport. */
@@ -2815,7 +2826,16 @@ static void clear_all_other_object_states(uint8_t local_object_id)
         obj_hdr->pos_x == x && 
        (obj_hdr->pos_y_and_parent_state & 0x7f) == y)
     {
+#ifdef SCUMM_V3
+      uint16_t id = OBJ_ID(obj_hdr);
+      v3_obj_set_byte(id, V3_OBJ_OWNER_STATE,
+          (uint8_t)(v3_obj_byte(id, V3_OBJ_OWNER_STATE) & 0x0f));
+      if (id < sizeof(vm_state.global_game_objects)) {
+        vm_state.global_game_objects[id] &= U8(~OBJ_STATE);
+      }
+#else
       vm_state.global_game_objects[OBJ_ID(obj_hdr)] &= U8(~OBJ_STATE);
+#endif
       // since actors could potentially be affected, we need to redraw those as well
       vm_update_actors();
       //debug_out("Cleared state of object %d due to identical position and size", OBJ_ID(obj_hdr));
@@ -3123,4 +3143,5 @@ static uint8_t key_to_inventory(uint8_t key_code)
 }
 
 //-----------------------------------------------------------------------------------------------
+
 
