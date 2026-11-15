@@ -225,7 +225,10 @@ static uint8_t cache_loc(uint16_t p, uint16_t *off, uint8_t *seg)
 
 /* Copy `length` bytes between page-aligned places, 256 bytes at a time:
  * the cache page in slot 4 (its block number may be past $3F: see
- * detect_xram), the heap in slot 5. */
+ * detect_xram), the heap in slot 5. Each page with IRQ masked: the xSID's
+ * driver maps slots 4-6 from the IRQ and puts back 6-bit block numbers,
+ * which would lose a block past $3F. */
+uint8_t diskio_copy_cc;
 static void copy_pages(uint8_t from_cache, uint16_t cpage, uint8_t heap_blk, uint16_t heap_off,
                        uint16_t length)
 {
@@ -236,6 +239,11 @@ static void copy_pages(uint8_t from_cache, uint16_t cpage, uint8_t heap_blk, uin
     uint16_t n = length > 256 ? 256 : length;
     uint16_t coff;
     uint8_t cblk = cache_loc(cpage, &coff, &seg);
+    asm {
+        tfr     cc,a
+        sta     _diskio_copy_cc
+        orcc    #$10
+    }
     if (from_cache) {
       mmu_map(SLOT_DATA0, cblk);
       mmu_map(SLOT_DATA1, heap_blk);
@@ -245,6 +253,10 @@ static void copy_pages(uint8_t from_cache, uint16_t cpage, uint8_t heap_blk, uin
       mmu_map(SLOT_DATA0, cblk);
       mmu_map(SLOT_DATA1, heap_blk);
       memcpy((uint8_t *)0x8000 + coff, (uint8_t *)0xA000 + heap_off, n);
+    }
+    asm {
+        lda     _diskio_copy_cc
+        tfr     a,cc
     }
     length -= n;
     ++cpage;
