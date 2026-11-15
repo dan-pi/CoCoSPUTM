@@ -94,6 +94,10 @@ void sound_hw_start(uint8_t bank_block, uint8_t script_hi, uint16_t script_lo);
 void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);
 /* the DOS version's PCjr resource, played on the SSC (pcjr_player.asm) */
 void pcjr_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
+/* an effect as its PCjr resource (no DAC sound), beside music on another device */
+void pcjr_fx_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
+void pcjr_fx_stop(void);
+extern uint8_t pcjr_fx_on;          /* a PCjr effect is playing */
 uint8_t gmc_detect(void);           /* the GMC's Multi-Pak slot + 1, or 0 */
 #ifdef SCUMM_V3
 /* the v3 games' AdLib (YM2413) and Roland MT-32 (MIDI Maestro) music */

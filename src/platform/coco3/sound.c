@@ -27,6 +27,7 @@
 #define KIND_EFFECT      1
 #define KIND_MUSIC       2
 #define KIND_LOOPED      3     /* an effect that plays until stopped (engine banks) */
+#define KIND_PCJR_FX     4     /* an effect as its PCjr resource (no DAC sound) */
 
 #define SSC_RESET        (*(volatile uint8_t *)0xFF7D)
 #define SSC_PORT         (*(volatile uint8_t *)0xFF7E)
@@ -269,6 +270,11 @@ static void sid_init(void)
 #define PCJR_MUSIC 1
 #endif
 uint8_t sound_gmc;                      /* a Games Master Cartridge: slot + 1 */
+static uint8_t sound_ssc_here;          /* a Speech/Sound Cartridge answered */
+#if PCJR_MUSIC
+static uint8_t fx_priority;             /* the PCjr effect playing's priority */
+#endif
+static uint8_t music_priority;          /* the music playing's */
 #ifdef SCUMM_V3
 uint8_t sound_midi;                     /* a MIDI Maestro (for an MT-32) */
 uint8_t sound_fm_here;                  /* a SuperSprite FM+ (for the AdLib music) */
@@ -283,7 +289,8 @@ uint8_t sound_init(uint8_t bank_block)
   /* Preference: xSID, then the Speech/Sound Cartridge, then the
    * SuperSprite FM+, else the DAC. (Both cartridges answer at $FF7C-$FF7E;
    * neither probe upsets the other.) */
-  if (ssc_init() && SSC_MUSIC) {        /* (ssc_init silences the AY either way) */
+  sound_ssc_here = ssc_init();          /* (ssc_init silences the AY either way) */
+  if (sound_ssc_here && SSC_MUSIC) {
     sound_music_device = MUSIC_SSC;
   }
 #if SUPERSPRITE_VM
@@ -346,7 +353,7 @@ uint8_t sound_available(uint8_t id)
     return 0;
   }
   read_entry(id, e);
-  return e[3] == KIND_EFFECT || e[3] == KIND_MUSIC || e[3] == KIND_LOOPED;
+  return e[3] == KIND_EFFECT || e[3] == KIND_MUSIC || e[3] == KIND_LOOPED || e[3] == KIND_PCJR_FX;
 }
 
 uint8_t sound_is_music(uint8_t id)
@@ -393,6 +400,7 @@ void sound_play(uint8_t id)
     if (sound_gmc && (h[13] | h[14] | h[15])) {
       music_hw_stop();              /* the DOS version's PCjr music, on its own chip */
       sound_music_id = id;
+      music_priority = h[0];
       sound_music_dev = MUSIC_GMC;
       pj_dev = 1;
       pcjr_hw_start(bank, h[13], ((uint16_t)h[14] << 8) | h[15]);
@@ -417,6 +425,7 @@ void sound_play(uint8_t id)
     }
     music_hw_stop();
     sound_music_id = id;            /* a new track replaces the old one */
+    music_priority = h[0];
     sound_music_dev = dev;
 #if PCJR_MUSIC
     if (dev == MUSIC_SSC && (h[13] | h[14] | h[15])) {
@@ -429,6 +438,37 @@ void sound_play(uint8_t id)
     music_hw_start(bank, hi, slo);
     return;
   }
+#if PCJR_MUSIC
+  if (e[3] == KIND_PCJR_FX) {
+    /* the DOS version's PCjr effect (as ScummVM's Player_V2: one sound at
+     * a time on the chip, a lower priority not over a higher one): on the
+     * GMC, else the Speech/Sound Cartridge's AY */
+    uint8_t h[4], i, gmc = sound_gmc != 0;
+    for (i = 0; i < 4; ++i) {
+      uint16_t a = lo + i;
+      h[i] = bank_byte(e[0] + (a < lo), a);
+    }
+    if (!gmc && !(SSC_MUSIC && sound_ssc_here)) {
+      return;                       /* no chip for it */
+    }
+    if (pcjr_fx_on && h[0] < fx_priority) {
+      return;
+    }
+    if (sound_music_on &&
+        ((gmc && sound_music_dev == MUSIC_GMC) || (!gmc && sound_music_dev == MUSIC_SSC))) {
+      if (h[0] < music_priority) {
+        return;                     /* (the music on that chip matters more) */
+      }
+      music_hw_stop();              /* the chip's: the effect takes it */
+      sound_music_id = SOUND_NONE;
+    }
+    pj_dev = gmc;
+    fx_priority = h[0];
+    sound_current_id = id;
+    pcjr_fx_start(bank, h[1], ((uint16_t)h[2] << 8) | h[3]);
+    return;
+  }
+#endif
   if (e[3] != KIND_EFFECT && e[3] != KIND_LOOPED) {
     return;                         /* nothing for this id: stay silent */
   }
