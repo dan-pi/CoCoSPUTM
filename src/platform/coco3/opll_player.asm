@@ -51,7 +51,12 @@ NVOICE          EQU     9
 adlib_begin     EXPORT
 adlib_tick      EXPORT
 adlib_silence   EXPORT
+        IFDEF   DRV_OVERLAY
+        INCLUDE "syms.inc"              ; (the engine's, from its map: an overlay)
+fm_write        EQU     fm_write_AT
+        ELSE
 fm_write        IMPORT
+        ENDC
 adlib_notes     IMPORT
 
 ; ---- mapping ------------------------------------------------------------------
@@ -142,7 +147,7 @@ ab_ch   LDA     16,X                    ; (ad_drum follows ad_chan)
 ab_us   TFR     Y,D
         TFR     B,A
         LDB     8,X
-        LBSR    fm_write
+        JSR     fm_write
         LEAX    1,X
         LEAY    1,Y
         CMPY    #8
@@ -157,12 +162,12 @@ ab_v    TFR     Y,D                     ; every channel keyed off, silent
         TFR     B,A
         ADDA    #$20
         CLRB
-        LBSR    fm_write
+        JSR     fm_write
         TFR     Y,D
         TFR     B,A
         ADDA    #$30
         LDB     #$0F
-        LBSR    fm_write
+        JSR     fm_write
         LDA     #$FF
         STA     vc_ch,Y
         LEAY    1,Y
@@ -180,7 +185,7 @@ ab_v    TFR     Y,D                     ; every channel keyed off, silent
         LDX     #rsetup
 ab_rs   LDA     ,X+
         LDB     ,X+
-        LBSR    fm_write
+        JSR     fm_write
         CMPX    #rsetup+20
         BNE     ab_rs
 ab_nr
@@ -217,7 +222,7 @@ at_ev   LBSR    event
         BEQ     at_nd
         CLR     ad_rhy                  ; the drums off
         LDD     #$0E20
-        LBSR    fm_write
+        JSR     fm_write
 at_nd   INC     ad_done
         BRA     at_out
 at_loop LDA     ad_bblk                 ; to the loop's start
@@ -338,7 +343,7 @@ note_on PSHS    X
         ORA     #$20
         TFR     A,B
         LDA     #$0E
-        LBSR    fm_write
+        JSR     fm_write
         PULS    X,PC
 no_mel  LDA     ,X
         STA     t_note
@@ -386,7 +391,7 @@ no_got  LDA     vc_ch,Y
         TFR     B,A
         ADDA    #$20
         CLRB
-        LBSR    fm_write
+        JSR     fm_write
 no_fr   LDX     #ad_chan                ; instrument and volume
         LDB     t_ch
         LDB     B,X
@@ -396,7 +401,7 @@ no_fr   LDX     #ad_chan                ; instrument and volume
         TFR     B,A
         ADDA    #$30
         PULS    B
-        LBSR    fm_write
+        JSR     fm_write
         LBSR    pitch                   ; F-number, block
         CLRA
         LSLB
@@ -407,13 +412,13 @@ no_fr   LDX     #ad_chan                ; instrument and volume
         TFR     B,A
         ADDA    #$10
         LDB     1,X
-        LBSR    fm_write
+        JSR     fm_write
         TFR     Y,D
         TFR     B,A
         ADDA    #$20
         LDB     ,X
         ORB     #$10
-        LBSR    fm_write
+        JSR     fm_write
         LDA     t_ch
         STA     vc_ch,Y
         LDA     t_note
@@ -450,7 +455,7 @@ note_off
         ORA     #$20
         TFR     A,B
         LDA     #$0E
-        LBSR    fm_write
+        JSR     fm_write
 nf_out  PULS    X,PC
 
 ; off_one: the channel playing t_ch/t_note, if one, keyed off
@@ -477,7 +482,7 @@ oo_got  LBSR    pitch
         TFR     B,A
         ADDA    #$20
         PULS    B
-        LBSR    fm_write
+        JSR     fm_write
         LDA     #$FF
         STA     vc_ch,Y
         LDA     #1
@@ -509,7 +514,7 @@ as_lp   TFR     Y,D
         TFR     B,A
         ADDA    #$20
         CLRB
-        LBSR    fm_write
+        JSR     fm_write
         LDA     #$FF
         STA     vc_ch,Y
         LEAY    1,Y
