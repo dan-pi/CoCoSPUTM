@@ -40,7 +40,8 @@ XSID_SLOT ?= 0
 # XSID=1, its sounds go on the boot disk for the xSID.
 C64DISKS ?=
 # PCJRDIR: the DOS version's directory (00.LFL ...): its PCjr music goes on
-# the game disks, played on the Speech/Sound Cartridge (Maniac Mansion).
+# the game disks, played on a Games Master Cartridge or the Speech/Sound
+# Cartridge (either game: the enhanced DOS versions have PCjr music).
 PCJRDIR ?=
 # Zak's engine (with its sound driver) is on disk 1 side A, not on the two
 # data sides: C64BOOT=ZAK1A.d64 (Maniac Mansion's is on its disk 1).
