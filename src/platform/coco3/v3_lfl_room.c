@@ -23,44 +23,74 @@ static uint8_t lfl_word(uint8_t block, uint16_t offset, uint16_t len,
   return 1;
 }
 
-uint8_t v3_lfl_decode_room_strip(uint8_t block, uint16_t offset, uint16_t len,
-                                 uint16_t strip, uint8_t *scratch, uint16_t capacity,
-                                 uint8_t *image, uint8_t *mask, uint8_t *height)
+uint8_t v3_lfl_strip_begin(v3_lfl_strip_job *j, uint8_t block, uint16_t offset,
+                            uint16_t len, uint16_t strip, uint8_t *scratch,
+                            uint16_t capacity, uint8_t *image, uint8_t *mask)
 {
-  uint16_t w, h, base, size, rel, plane, at, n, limit, next;
-  uint8_t y;
+  uint16_t w,h,base,size,rel,plane,n,next;
+  j->state=0;
   if (offset >= 0x2000 || !capacity || len < 12) return 0;
   if (!lfl_word(block,offset,len,4,&w) || !lfl_word(block,offset,len,6,&h) ||
       !lfl_word(block,offset,len,10,&base)) return 0;
   if (!w || (w & 7) || !h || h > 200 || strip >= (w >> 3)) return 0;
   if (!lfl_word(block,offset,len,base,&size) || size < 2 || size > len - base) return 0;
-  if (strip >= (size - 2) / 2 || !lfl_word(block,offset,len,base + 2 + strip * 2,&rel)) return 0;
-  if (rel >= size || rel < 2 + (w >> 2)) return 0;
-  at = base + rel;
-  limit = size - rel;
-  n = limit;
-  /* The next offset bounds most strips; retry if streams overlap. */
-  if (strip + 1 < (w >> 3) &&
-      lfl_word(block,offset,len,base + 4 + strip * 2,&next) &&
-      next > rel && next <= size) n = next - rel;
-  if (n > capacity) n = capacity;
-  if (!lfl_read(block,offset,len,at,scratch,n)) return 0;
-  if (!v3_native_image(scratch,n,(uint8_t)h,image)) {
-    uint16_t retry = limit > capacity ? capacity : limit;
-    if (retry <= n || !lfl_read(block,offset,len,at,scratch,retry) ||
-        !v3_native_image(scratch,retry,(uint8_t)h,image)) return 0;
+  if (strip >= (size - 2)/2 || !lfl_word(block,offset,len,base+2+strip*2,&rel)) return 0;
+  if (rel >= size || rel < 2+(w >> 2)) return 0;
+  j->block=block; j->offset=offset; j->len=len; j->height=(uint8_t)h;
+  j->scratch=scratch; j->capacity=capacity; j->image=image; j->mask=mask;
+  j->image_at=base+rel; j->image_limit=size-rel; n=j->image_limit;
+  if (strip+1 < (w >> 3) && lfl_word(block,offset,len,base+4+strip*2,&next) &&
+      next>rel && next<=size) n=next-rel;
+  if (n>capacity) n=capacity;
+  if (!lfl_read(block,offset,len,j->image_at,scratch,n)) return 0;
+  j->loaded=n; j->mask_at=0; plane=base+size;
+  if (plane <= len-2 && strip < (len-plane)/2) {
+    if (!lfl_word(block,offset,len,plane+strip*2,&rel)) return 0;
+    if (rel && rel < len-plane) j->mask_at=plane+rel;
   }
-  for (y=0; y<h; ++y) mask[y]=0;
-  plane = base + size;
-  if (plane <= len - 2 && strip < (len - plane) / 2) {
-    if (!lfl_word(block,offset,len,plane + strip * 2,&rel)) return 0;
-    if (rel && rel < len - plane) {
-      at = plane + rel;
-      n = len - at;
-      if (n > capacity) n = capacity;
-      if (!lfl_read(block,offset,len,at,scratch,n) || !v3_native_mask(scratch,n,(uint8_t)h,mask)) return 0;
+  if (!v3_native_image_begin(&j->image_job,scratch,n,(uint8_t)h,image)) return 0;
+  j->state=1;
+  return 1;
+}
+
+uint8_t v3_lfl_strip_step(v3_lfl_strip_job *j, uint16_t budget)
+{
+  uint8_t status, y;
+  uint16_t n;
+  if (j->state == 2) return 2;
+  if (j->state != 1) return 0;
+  status=v3_native_image_step(&j->image_job,budget);
+  if (status == 1) return 1;
+  if (!status) {
+    n=j->image_limit > j->capacity ? j->capacity : j->image_limit;
+    if (n<=j->loaded || !lfl_read(j->block,j->offset,j->len,j->image_at,j->scratch,n) ||
+        !v3_native_image_begin(&j->image_job,j->scratch,n,j->height,j->image)) {
+      j->state=0; return 0;
     }
+    j->loaded=n;
+    return 1;
   }
-  *height = (uint8_t)h;
+  for (y=0;y<j->height;++y) j->mask[y]=0;
+  if (j->mask_at) {
+    n=j->len-j->mask_at;
+    if (n>(uint16_t)j->height*2) n=(uint16_t)j->height*2;
+    if (n>j->capacity) n=j->capacity;
+    if (!lfl_read(j->block,j->offset,j->len,j->mask_at,j->scratch,n) ||
+        !v3_native_mask(j->scratch,n,j->height,j->mask)) { j->state=0; return 0; }
+  }
+  j->state=2;
+  return 2;
+}
+
+uint8_t v3_lfl_decode_room_strip(uint8_t block, uint16_t offset, uint16_t len,
+                                 uint16_t strip, uint8_t *scratch, uint16_t capacity,
+                                 uint8_t *image, uint8_t *mask, uint8_t *height)
+{
+  v3_lfl_strip_job job;
+  uint8_t status;
+  if (!v3_lfl_strip_begin(&job,block,offset,len,strip,scratch,capacity,image,mask)) return 0;
+  do { status=v3_lfl_strip_step(&job,1600); } while (status == 1);
+  if (!status) return 0;
+  *height=job.height;
   return 1;
 }
