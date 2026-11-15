@@ -1,11 +1,12 @@
 #include "v3_strip_window.h"
 #include "map.h"
+#include "v3_fullheight_map.h"
 #ifndef V3_WINDOW_WRITE
 #define V3_WINDOW_WRITE(at, value) (((uint8_t *)0x8000)[at] = (value))
 #endif
-#define V3_ROOM_BITMAP 0x13
-#define V3_ROOM_MASK 0x2a
-#define V3_WINDOW_STRIPS 48
+#define V3_ROOM_BITMAP V3_FH_BITMAP_FIRST
+#define V3_ROOM_MASK V3_FH_ROOM_MASK_FIRST
+#define V3_WINDOW_STRIPS V3_FH_WINDOW_STRIPS
 
 uint8_t v3_strip_window_store(uint8_t slot, uint8_t height,
                               const uint8_t *image, const uint8_t *mask)

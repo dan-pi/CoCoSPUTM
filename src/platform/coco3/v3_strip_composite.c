@@ -1,15 +1,16 @@
 #include "v3_strip_composite.h"
 #include "map.h"
+#include "v3_fullheight_map.h"
 #ifndef V3_COMP_READ
 #define V3_COMP_READ(at) (((const uint8_t *)0x8000)[at])
 #endif
 #ifndef V3_COMP_WRITE
 #define V3_COMP_WRITE(at,value) (((uint8_t *)0xa000)[at]=(value))
 #endif
-#define V3_COMPOSITE 0x0e
-#define V3_BITMAP 0x13
-#define V3_MASK 0x2a
-#define V3_VIEW_MASK 0x2c
+#define V3_COMPOSITE V3_FH_COMPOSITE_FIRST
+#define V3_BITMAP V3_FH_BITMAP_FIRST
+#define V3_MASK V3_FH_ROOM_MASK_FIRST
+#define V3_VIEW_MASK V3_FH_VIEW_MASK
 
 static uint16_t upper(uint8_t strip) { return (uint16_t)(strip & 15)*512; }
 static uint16_t lower(uint8_t strip) { return (uint16_t)(strip >= 28 ? strip-28 : strip)*288; }
