@@ -29,6 +29,9 @@
 #include "util.h"
 #include "vm.h"
 #include "walk_box.h"
+#ifdef SCUMM_V3
+#include "actor_scale.h"
+#endif
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,7 +56,12 @@ actors_t actors;
 local_actors_t local_actors;
 
 static uint16_t            level_pos_x[CEL_LEVELS];
+#ifdef SCUMM_V3
+static int16_t             level_pos_y[CEL_LEVELS];
+static uint8_t             level_phase_x[CEL_LEVELS], level_phase_y[CEL_LEVELS];
+#else
 static uint8_t             level_pos_y[CEL_LEVELS];
+#endif
 static struct costume_cel *cel_data[CEL_LEVELS];
 
 // private functions
@@ -130,6 +138,7 @@ void actor_defaults_v3(uint8_t actor_id)
   a->ignore_boxes = 0;
   a->anim_speed = 0;
   actors.elevation[actor_id] = 0;
+  a->elevation = 0;
   actors.talk_color[actor_id] = 15;
   actors.sound[actor_id] = 0;
   if (actors.local_id[actor_id] != 0xff) {
@@ -768,13 +777,21 @@ void actor_sort_and_draw_all(void)
   /* Keep the original tie ordering. Reuse its result while membership
    * and depth are unchanged (costume/animation changes don't affect it). */
   static uint8_t cached_order[MAX_LOCAL_ACTORS];
+#ifdef SCUMM_V3
+  static int16_t cached_y[MAX_LOCAL_ACTORS];
+#else
   static uint8_t cached_y[MAX_LOCAL_ACTORS];
+#endif
   static uint8_t cached_count;
   uint8_t order_kept = num_local_actors == cached_count;
   if (order_kept) {
     for (uint8_t i = 0; i < cached_count; ++i) {
       uint8_t id = cached_order[i];
+#ifdef SCUMM_V3
+      if (actors.local_id[id] == 0xff || actors.v3[id].y != cached_y[i]) {
+#else
       if (actors.local_id[id] == 0xff || actors.y[id] != cached_y[i]) {
+#endif
         order_kept = 0;
         break;
       }
@@ -789,7 +806,11 @@ void actor_sort_and_draw_all(void)
     for (uint8_t j = 0; j < num_local_actors; ++j) {
       uint8_t actor_id_i = sorted_actors[i];
       uint8_t actor_id_j = sorted_actors[j];
+#ifdef SCUMM_V3
+      if (actors.v3[actor_id_i].y < actors.v3[actor_id_j].y) {
+#else
       if (actors.y[actor_id_i] < actors.y[actor_id_j]) {
+#endif
         uint8_t tmp = sorted_actors[i];
         sorted_actors[i] = sorted_actors[j];
         sorted_actors[j] = tmp;
@@ -799,7 +820,11 @@ void actor_sort_and_draw_all(void)
 #ifdef _CMOC_VERSION_
     for (uint8_t i = 0; i < num_local_actors; ++i) {
       cached_order[i] = sorted_actors[i];
+#ifdef SCUMM_V3
+      cached_y[i] = actors.v3[sorted_actors[i]].y;
+#else
       cached_y[i] = actors.y[sorted_actors[i]];
+#endif
     }
     cached_count = num_local_actors;
   }
@@ -836,17 +861,29 @@ void actor_draw(uint8_t local_id)
 {
   uint8_t global_id = local_actors.global_id[local_id];
   
+#ifdef SCUMM_V3
+  actor_v3_t *v3 = &actors.v3[global_id];
+  int16_t pos_x = v3->x;
+  int16_t pos_y = v3->y - v3->elevation;
+#else
   uint16_t pos_x = actors.x[global_id];
   pos_x <<= 3; // convert to pixel position
 
   uint8_t pos_y = actors.y[global_id] - actors.elevation[global_id];
   pos_y <<= 1; // convert to pixel position
+#endif
 
   uint8_t masking = local_actors.masking[local_id];
   int16_t min_x   = 0x7fff;
+#ifdef SCUMM_V3
+  int16_t min_y   = 0x7fff;
+  int16_t max_x   = -0x7fff;
+  int16_t max_y   = -0x7fff;
+#else
   int16_t min_y   = 0xff;
   int16_t max_x   = 0;
   int16_t max_y   = 0;
+#endif
 
   map_ds_resource(local_actors.res_slot[local_id]);
   uint8_t *anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
@@ -881,6 +918,7 @@ void actor_draw(uint8_t local_id)
       // calculate scene x position in pixels for this actor cel image
       int16_t cel_x    = pos_x;
       int16_t dx_level = dx + cur_cel_data->offset_x;
+#ifndef SCUMM_V3
       if (mirror) {
         cel_x -= dx_level + cur_cel_data->width - 16;
       }
@@ -891,17 +929,37 @@ void actor_draw(uint8_t local_id)
       // calculate scene y position in pixels for this actor cel image
       int16_t dy_level = dy + cur_cel_data->offset_y;
       int16_t cel_y    = pos_y + dy_level;
+#else
+      int16_t dy_level = dy + cur_cel_data->offset_y;
+      int16_t cel_y;
+      actor_scale_layout_t layout;
+      actor_scale_layout(dx_level, dy_level, cur_cel_data->width, cur_cel_data->height,
+                         mirror, v3->scale_x, v3->scale_y, &layout);
+      cel_x += layout.x;
+      cel_y = pos_y + layout.y;
+      level_phase_x[level] = layout.phase_x;
+      level_phase_y[level] = layout.phase_y;
+#endif
       
       // adjust bounding box for all cels
       //debug_out("min_y %d, cel_y %d, max_y %d", min_y, cel_y, max_y);
       min_x = min(min_x, cel_x);
       min_y = min(min_y, cel_y);
+#ifdef SCUMM_V3
+      max_x = max(max_x, cel_x + (int16_t)layout.width);
+      max_y = max(max_y, cel_y + (int16_t)layout.height);
+#else
       max_x = max(max_x, cel_x + (int16_t)cur_cel_data->width);
       max_y = max(max_y, cel_y + (int16_t)cur_cel_data->height);
+#endif
 
       // remember position for this cel level
       level_pos_x[level] = cel_x;
+#ifdef SCUMM_V3
+      level_pos_y[level] = cel_y;
+#else
       level_pos_y[level] = U8(cel_y);
+#endif
 
       // adjust actor global cel offsets (for offsetting subsequent cels)
       dx += cur_cel_data->move_x;
@@ -909,6 +967,10 @@ void actor_draw(uint8_t local_id)
     }
   }
 
+#ifdef SCUMM_V3
+  if (min_x >= max_x || min_y >= max_y) return;
+  if (max_x - min_x > 255 || max_y - min_y > 255) return;
+#endif
   uint8_t width  = U8(max_x - min_x);
   uint8_t height = U8(max_y - min_y);
 
@@ -940,7 +1002,12 @@ void actor_draw(uint8_t local_id)
     if (cel_data[level] != NULL) {
       uint8_t x = U8(level_pos_x[level] - min_x);
       uint8_t y = U8(level_pos_y[level] - min_y);
+#ifdef SCUMM_V3
+      gfx_draw_actor_cel_scaled(x, y, cel_data[level], mirror, v3->scale_x, v3->scale_y,
+                               level_phase_x[level], level_phase_y[level]);
+#else
       gfx_draw_actor_cel(x, y, cel_data[level], mirror);
+#endif
     }
   }
 
