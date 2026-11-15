@@ -2307,33 +2307,6 @@ static void set_or_clear_untouchable(void)
   }
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Opcode 0x18: Jump or restart
-  * 
-  * Opcode 0x18:
-  * Reads a 16 bit offset value and jumps to the new pc. An offset of 0 means
-  * that the script will continue with the next opcode. The offset is signed
-  * two-complement.
-  *
-  * Opcide 0x98:
-  * Will restart the game from the beginning.
-  *
-  * Code section: code_script
-  */
-static void jump_or_restart(void)
-{
-  if (!(opcode & 0x80)) {
-    pc += read_word(); // will effectively jump backwards if the offset is negative
-    //debug_scr("jump %x", (uint16_t)(pc - NEAR_U8_PTR(RES_MAPPED) - 4));
-  }
-  else {
-    //debug_scr("restart");
-    reset_game = RESET_RESTART;
-  }
-}
-
-#else
 /**
   * @brief Opcode 0x18: Jump or restart
   * 
@@ -2358,7 +2331,6 @@ static void jump_or_restart(void)
     vm_flags |= VM_FLAGS_RESET_RESTART;
   }
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Opcode 0x1A: Assign variable
