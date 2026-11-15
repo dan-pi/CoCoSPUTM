@@ -9,10 +9,11 @@
 ;   +3  delays >> this (native)         +4  steps before the first event
 ;   +5  the loop's start in the track   +7  steps before the loop's event
 ;   +8  the YM2413 user instrument (registers 0-7)
-;   +16 per MIDI channel 0-15: its YM2413 instrument << 4 | volume, or
-;       $F1-$F5 a drum (bass drum, snare, tom, cymbal, hi-hat: its bit in
-;       register $0E set on a note on, cleared on a note off, as Player_AD)
-;   +32 the track: an event, then (delay, event) pairs, to FF 2F; its tempo
+;   +16 per MIDI channel 0-15: its YM2413 instrument << 4 | volume
+;   +32 per MIDI channel: its drum's bit in register $0E (bass drum, snare,
+;       tom, cymbal, hi-hat, as Player_AD), set on a note on, cleared on a
+;       note off; 0: no drum
+;   +48 the track: an event, then (delay, event) pairs, to FF 2F; its tempo
 ;       events (FF 51 03) hold the new step
 ; Native (Loom, Indy 3: ScummVM's Player_AD): the volume is the header's,
 ; notes an octave lower than MIDI's, a delay that shifts to 0 is 1.
@@ -41,7 +42,7 @@ MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
 WIN             EQU     $A000
 WIN_END         EQU     $C000
-HEADER          EQU     32
+HEADER          EQU     48
 TRANSPOSE       EQU     12              ; native note 31 is MIDI's 19
 NVOICE          EQU     9
 
@@ -130,13 +131,13 @@ adlib_begin
         LDA     7,X
         STA     ad_llead
         LDU     #ad_chan
-        LDB     #16
-ab_ch   LDA     16,X
+        LDB     #32
+ab_ch   LDA     16,X                    ; (ad_drum follows ad_chan)
         STA     ,U+
         LEAX    1,X
         DECB
         BNE     ab_ch
-        LEAX    -16,X
+        LEAX    -32,X
         LDY     #0                      ; the user instrument: registers 0-7
 ab_us   TFR     Y,D
         TFR     B,A
@@ -327,14 +328,11 @@ ev_end  ORCC    #$04                    ; Z set: the end
 ; note_on: B = MIDI channel, X -> note, velocity
 note_on PSHS    X
         STB     t_ch
-        LDX     #ad_chan
+        LDX     #ad_drum
         LDA     B,X
         LDX     ,S
-        CMPA    #$F0                    ; a drum: its bit in register $0E
-        BLO     no_mel
-        ANDA    #$0F
-        LDX     #drum_bits
-        LDA     A,X
+        TSTA                            ; a drum: its bit in register $0E
+        BEQ     no_mel
         ORA     ad_rhy
         STA     ad_rhy
         ORA     #$20
@@ -442,14 +440,10 @@ note_off
         BSR     off_one
         TST     t_hit
         BNE     nf_out
-        LDX     #ad_chan                ; none: a drum's bit off
+        LDX     #ad_drum                ; none: a drum's bit off
         LDB     t_ch
         LDA     B,X
-        CMPA    #$F0
-        BLO     nf_out
-        ANDA    #$0F
-        LDX     #drum_bits
-        LDA     A,X
+        BEQ     nf_out
         COMA
         ANDA    ad_rhy
         STA     ad_rhy
@@ -525,8 +519,6 @@ as_lp   TFR     Y,D
         STA     ad_done
         PULS    Y,PC
 
-; Player_AD's drum bits (its _mdvdrTable: register $0E's on the YM2413 too)
-drum_bits       FCB     $00,$10,$08,$04,$02,$01
 ; rhythm mode: the drums' pitches and volumes, then the mode on
 rsetup          FCB     $16,$20,$17,$50,$18,$C0,$26,$05,$27,$05
                 FCB     $28,$01,$36,$02,$37,$22,$38,$22,$0E,$20
@@ -544,6 +536,7 @@ ad_done         RMB     1
 ad_run          RMB     1
 ad_steal        RMB     1
 ad_chan         RMB     16
+ad_drum         RMB     16              ; (straight after ad_chan)
 vc_ch           RMB     NVOICE          ; per YM2413 channel: MIDI channel, $FF free
 vc_note         RMB     NVOICE
 t_ch            RMB     1

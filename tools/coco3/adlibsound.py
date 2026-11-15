@@ -242,7 +242,7 @@ def map_instruments(inst, track):
 # Loom and Indy 3 play their AdLib tracks through their own player (ScummVM's
 # Player_AD: "native"); the v4 games' go through iMuse as MIDI (ScummVM's
 # convertADResource). The 6809 player (opll_player.asm) does either, from a
-# 32-byte header in front of the game's track, big-endian:
+# 48-byte header in front of the game's track, big-endian:
 #   +0  steps per 1/60 s frame x 256 (u16)
 #   +2  flags: 1 loops, 2 native, 4 drums (YM2413 rhythm mode: channels 0-5
 #       melodic)                        +3  delays >> this (native)
@@ -250,11 +250,11 @@ def map_instruments(inst, track):
 #   +7  steps before the loop's first event
 #   +8  the YM2413 user instrument (registers 0-7)
 #   +16 per MIDI channel 0-15: its YM2413 instrument << 4 | volume (native:
-#       the instrument's own level; MIDI: 0, the note's velocity), $F1-$F5:
-#       a drum (the instrument's rhythm number: bass drum, snare, tom,
-#       cymbal, hi-hat, as Player_AD's; its bit in register $0E set on a
-#       note on, cleared on a note off)
-#   +32 the track: an event, then (delay, event) pairs, to FF 2F. Its tempo
+#       the instrument's own level; MIDI: 0, the note's velocity)
+#   +32 per MIDI channel 0-15: its drum's bit in register $0E (bass drum,
+#       snare, tom, cymbal, hi-hat: the instrument's rhythm number, as
+#       Player_AD's), set on a note on, cleared on a note off; 0: no drum
+#   +48 the track: an event, then (delay, event) pairs, to FF 2F. Its tempo
 #       events (FF 51 03) carry the new step instead (u16, then 0).
 # Native timing (Player_AD): 472 calls a second, each adding the speed to a
 # count that steps the track at 473 (Loom; the speed doubled) or 256; delays
@@ -265,9 +265,8 @@ def map_instruments(inst, track):
 # first event and the loop's.
 
 OPLL_HZ = 3579545 / 72
-HEADER = 32
+HEADER = 48
 PIANO = 3
-DRUM = 0xF0
 DRUM_BITS = (0x00, 0x10, 0x08, 0x04, 0x02, 0x01)   # Player_AD's _mdvdrTable
 # the drums' fixed pitches and volumes (rhythm mode's channels 6-8)
 RHYTHM_SETUP = ((0x16, 0x20), (0x17, 0x50), (0x18, 0xC0), (0x26, 0x05), (0x27, 0x05),
@@ -328,11 +327,14 @@ def convert(a, game="loom"):
     native = game in ("loom", "indy3")
     loom = game == "loom"
     chan = [PIANO << 4] * 16
+    drum = [0] * 16
     for ch, k, _dist, p in rows:
         if 0 <= ch < 16:
             vol = min(15, (p.op[1]["ksl_tl"] & 63) >> 2) if native else 0
-            chan[ch] = DRUM | p.perc if 1 <= p.perc <= 5 else (k << 4) | vol
-    drums = 4 if any(c >= DRUM for c in chan) else 0
+            chan[ch] = (k << 4) | vol
+            if 1 <= p.perc <= 5:
+                drum[ch] = DRUM_BITS[p.perc]
+    drums = 4 if any(drum) else 0
     if native:
         step = _native_step(ticks * (2 if loom else 1), loom)
         track = _patch_tempos(track, lambda v: _native_step(0x73000 // max(1, v >> 8), loom))
@@ -343,7 +345,7 @@ def convert(a, game="loom"):
         step = _midi_step(500000 * 256 / ticks)
         track = _patch_tempos(track, _midi_step)
         hdr = struct.pack(">HBBBHB", step, (1 if loops else 0) | drums, 0, 160, 0, 160)
-    return hdr + (user or bytes(8)) + bytes(chan) + track
+    return hdr + (user or bytes(8)) + bytes(chan) + bytes(drum) + track
 
 
 class Player:
@@ -361,6 +363,7 @@ class Player:
         self.loop_at = HEADER + struct.unpack_from(">H", res, 5)[0]
         self.loop_lead = res[7]
         self.chan = res[16:32]
+        self.drum = res[32:48]
         self.voice = [None] * 9          # (midi channel, note) or None
         self.steal = 0
         self.run = 0
@@ -399,8 +402,8 @@ class Player:
 
     def note_on(self, ch, n, vel):
         c = self.chan[ch]
-        if c >= DRUM:
-            self.rhy |= DRUM_BITS[c & 15]
+        if self.drum[ch]:
+            self.rhy |= self.drum[ch]
             self.w(0x0E, 0x20 | self.rhy)
             return
         hit = None
@@ -430,9 +433,8 @@ class Player:
                 self.w(0x20 + v, self.pitch(n) >> 8)     # key off; it releases
                 self.voice[v] = None
                 return
-        c = self.chan[ch]
-        if c >= DRUM:                                     # a drum's bit off
-            self.rhy &= ~DRUM_BITS[c & 15] & 0xFF
+        if self.drum[ch]:                                 # a drum's bit off
+            self.rhy &= ~self.drum[ch] & 0xFF
             self.w(0x0E, 0x20 | self.rhy)
 
     def event(self):
