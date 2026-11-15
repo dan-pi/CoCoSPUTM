@@ -345,13 +345,13 @@ void sound_play(uint8_t id)
   read_entry(id, e);
   lo = ((uint16_t)e[1] << 8) | e[2];
   if (e[3] == KIND_MUSIC) {
-    /* header: priority, AY stream, FM stream, DAC script, SID stream
-     * (u24 each) */
-    uint8_t h[13];
+    /* header: priority, AY stream, FM stream, DAC script, SID stream,
+     * PCjr resource (u24 each) */
+    uint8_t h[16];
     uint8_t i, dev = sound_music_device, at;
     uint8_t hi;
     uint16_t slo;
-    for (i = 0; i < 13; ++i) {
+    for (i = 0; i < 16; ++i) {
       uint16_t a = lo + i;
       h[i] = bank_byte(e[0] + (a < lo), a);     /* carry into the top byte */
     }
@@ -379,6 +379,16 @@ void sound_play(uint8_t id)
     music_hw_stop();
     sound_music_id = id;            /* a new track replaces the old one */
     sound_music_dev = dev;
+#ifndef PCJR_MUSIC
+#define PCJR_MUSIC 1
+#endif
+#if PCJR_MUSIC
+    if (dev == MUSIC_SSC && (h[13] | h[14] | h[15])) {
+      /* the DOS version's PCjr music, converted as it plays */
+      pcjr_hw_start(bank, h[13], ((uint16_t)h[14] << 8) | h[15]);
+      return;
+    }
+#endif
     music_hw_start(bank, hi, slo);
     return;
   }

@@ -511,6 +511,9 @@ def main():
                     help="with --sounds, store only the music: no sound effects (SOUND_EFFECTS=0)")
     ap.add_argument("--no-fm", action="store_true", help="music without SuperSprite FM+ versions")
     ap.add_argument("--no-ay", action="store_true", help="music without AY-3-8913 versions")
+    ap.add_argument("--pcjr", metavar="DOSDIR",
+                    help="the DOS version's directory (00.LFL ...): its PCjr music, played on "
+                         "the Speech/Sound Cartridge (Maniac Mansion)")
     ap.add_argument("--c64", nargs=2, metavar=("DISK1", "DISK2"),
                     help="the C64 version's two .d64 sides: its sounds for an xSID (on the boot disk)")
     args = ap.parse_args()
@@ -535,6 +538,10 @@ def main():
     if args.first:
         with open(args.first) as f:
             first = [line.split() for line in f if line.strip() and not line.startswith("#")]
+    if args.pcjr:
+        import pcjrsound
+        gamesound.PCJR = pcjrsound.load_sounds(args.pcjr)
+        print(f"PCjr sounds from the DOS version: {len(gamesound.PCJR)}")
     c64 = None
     if args.c64:
         g = c64data.C64Game(*args.c64)

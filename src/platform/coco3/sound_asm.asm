@@ -148,6 +148,15 @@ _sound_mixtab           EXPORT
 _sound_clamptab         EXPORT
 _music_hw_start         EXPORT
 _music_hw_stop          EXPORT
+        IFNDEF  PCJR_MUSIC
+PCJR_MUSIC      EQU     1               ; the DOS version's PCjr music (pcjr_player.asm)
+        ENDC
+        IFNE    PCJR_MUSIC
+_pcjr_hw_start          EXPORT
+pcjr_begin      IMPORT
+pcjr_tick       IMPORT
+q_pair          EXPORT
+        ENDC
 _sound_music_on         EXPORT
 _sound_music_dev        EXPORT
 _sound_mux              IMPORT
@@ -957,6 +966,32 @@ mh_out
         ANDCC   #$AF
         PULS    Y,U,PC
 
+        IFNE    PCJR_MUSIC
+; ---- pcjr_hw_start(bank_block, res_hi, res_lo) -------------------------------
+; Music as the DOS version's PCjr resource, played by pcjr_player.asm on
+; the Speech/Sound Cartridge. Stack as music_hw_start's.
+_pcjr_hw_start
+        PSHS    Y,U
+        ORCC    #$50
+        LBSR    music_off
+        LDA     7,S
+        STA     bank_blk
+        LDB     9,S
+        LDX     10,S
+        LBSR    bank_addr               ; A = block, X = offset in block
+        LBSR    pcjr_begin
+        LDA     #1
+        STA     m_pcjr
+        STA     _sound_music_on
+        LDA     _sound_state            ; an effect has the speaker until it ends
+        BNE     pj_timer
+        LBSR    mux_cart
+pj_timer
+        LBSR    timer_start
+        ANDCC   #$AF
+        PULS    Y,U,PC
+        ENDC
+
 ; ---- music_hw_stop ------------------------------------------------------------
 _music_hw_stop
         PSHS    CC
@@ -971,6 +1006,7 @@ music_off
         LDA     _sound_music_on
         BEQ     mo_out
         CLR     _sound_music_on
+        CLR     m_pcjr
         IFNE    XSID
         LDA     _sound_music_dev
         CMPA    #DEV_SID
@@ -1091,6 +1127,17 @@ mg_out  RTS
 music_tick
         LDA     _sound_music_on
         BEQ     mt_rts
+        IFNE    PCJR_MUSIC
+        TST     m_pcjr
+        BEQ     mt_stream
+        LBSR    pcjr_tick               ; the PCjr player: Z when it's over
+        BNE     mt_rts
+        PSHS    CC
+        ORCC    #$50
+        LBSR    music_off
+        PULS    CC,PC
+mt_stream
+        ENDC
         LDA     m_wait
         BEQ     mt_run
         DEC     m_wait
@@ -1224,6 +1271,7 @@ m_blk           RMB     1
 m_off           RMB     2
 m_lblk          RMB     1
 m_loff          RMB     2
+m_pcjr          RMB     1               ; the music is a PCjr resource
 
         ENDSECTION
 

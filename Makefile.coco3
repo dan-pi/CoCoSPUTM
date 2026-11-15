@@ -39,6 +39,9 @@ XSID_SLOT ?= 0
 # The C64 version's two .d64 sides (C64DISKS="DISK1.d64 DISK2.d64"): with
 # XSID=1, its sounds go on the boot disk for the xSID.
 C64DISKS ?=
+# PCJRDIR: the DOS version's directory (00.LFL ...): its PCjr music goes on
+# the game disks, played on the Speech/Sound Cartridge (Maniac Mansion).
+PCJRDIR ?=
 # Zak's engine (with its sound driver) is on disk 1 side A, not on the two
 # data sides: C64BOOT=ZAK1A.d64 (Maniac Mansion's is on its disk 1).
 C64BOOT ?=
@@ -275,14 +278,14 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/sound_asm.asm $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
 	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
 	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
 	    --bank 0 $(call s_of,$(E_BANK0)) --bank 1 $(call s_of,$(E_BANK1)) \
 	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(PLAT)/cursor_asm.asm \
-	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm \
+	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) \
@@ -329,7 +332,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
 	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) \
-	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS))
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
 
 # ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
 SIDT = $(BUILD)/sidtest
@@ -346,6 +349,18 @@ $(SIDT)/%.o: $(SIDT)/%.asm
 $(SIDT)/sid_glue.o: $(PLAT)/sid_glue.asm
 	@mkdir -p $(SIDT)
 	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
+
+# pcjrtest: pcjr_player.asm on its own (tests/coco3/test_pcjr.py)
+PJT = $(BUILD)/pcjrtest
+pcjrtest: $(PJT)/PCJRTEST.BIN
+$(PJT)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(PJT)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
+$(PJT)/%.o: $(PLAT)/pcjrtest/%.asm
+	@mkdir -p $(PJT)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
+$(PJT)/PCJRTEST.BIN: $(PLAT)/pcjrtest/pcjrtest_main.c $(PJT)/pcjrtest_asm.o $(PJT)/pcjr_player.o $(PJT)/pcjr_tables.o
+	$(CMOC) $(CFLAGS) -i --intdir=$(PJT) --org=2000 --limit=7800 -o $@ $^
 
 # (the blob is mapped at $8000-$DFFF: the test program stays below)
 $(SIDT)/SIDTEST.BIN: $(PLAT)/sidtest/sidtest_main.c $(SIDT)/sid_glue.o $(SIDT)/sid_drv.o
@@ -381,7 +396,7 @@ $(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes
 	rm -f $(M9G)/SOUNDS?.DAT
 	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) \
-	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS))
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
 	touch $@
 
 $(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TOOLS)/mkdsk.py
@@ -395,13 +410,14 @@ $(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TO
 	done
 	touch $@
 
+# (no PCjr player in the demo: it doesn't fit)
 $(M9)/%.o: $(PLAT)/%.c
 	@mkdir -p $(dir $@)
-	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+	$(CMOC) $(CFLAGS) -DPCJR_MUSIC=0 -c -i --intdir=$(dir $@) -o $@ $<
 
 $(M9)/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
-	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
+	$(LWASM) $(LWASM_DEFS) -DPCJR_MUSIC=0 --format=obj --list=$(@:.o=.lst) -o $@ $<
 
 $(M9)/%.o: $(PLAT)/m9/%.c
 	@mkdir -p $(dir $@)
