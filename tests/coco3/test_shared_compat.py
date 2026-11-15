@@ -144,7 +144,7 @@ class SharedCompatibilityTest(unittest.TestCase):
                                      1 if inventory else 2 if room else 0)
                     self.assertEqual(lib.host_object_order(), 1 if inventory else 12)
 
-    def test_script_lookup_keeps_each_scheduler_policy(self):
+    def test_script_lookup_uses_shared_physical_slots(self):
         for game, lib in self.libraries.items():
             for slot in range(20):
                 for kind in (0, 1, 2, 3):
@@ -152,7 +152,7 @@ class SharedCompatibilityTest(unittest.TestCase):
                         for in_table in (0, 1):
                             for matches in (0, 1):
                                 expected = (kind == 1 and matches and
-                                            (in_table if game == "mm" else state != 0))
+                                            ((state & 7) != 0))
                                 self.assertEqual(bool(lib.host_script(slot, kind, state,
                                                                      in_table, matches)),
                                                  bool(expected), (game, slot, kind, state))
