@@ -119,6 +119,7 @@ enum {
   VAR_DEFAULT_VERB = 38,
   VAR_CURRENT_KEY = 39,
   VAR_OVERRIDE_KEY = 40,
+  VAR_ACTOR_TALKING = 41,   // (ScummVM v2: VAR_TALK_ACTOR; 0: nobody)
 };
 
 #else
