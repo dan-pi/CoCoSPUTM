@@ -73,6 +73,7 @@ uint16_t  bootflags;
 #ifdef GAME_MM
 struct vm vm_state;
 uint8_t vm_flags;
+uint8_t game_paused;
 uint8_t proc_res_slot[NUM_SCRIPT_SLOTS];
 uint8_t proc_exec_count[NUM_SCRIPT_SLOTS];
 uint8_t lang;
@@ -2929,9 +2930,26 @@ static void handle_input(void)
       gfx_print_interface_text(0, 18, ui_strings[UI_STR_PAUSED], prev_sentence_highlighted ? TEXT_STYLE_HIGHLIGHTED : TEXT_STYLE_SENTENCE);
       script_watchdog = WATCHDOG_TIMEOUT;
 
+      game_paused = 1;
+      if (use_sid_sounds) {
+        c64_mute_sounds(1);
+      }
+      else {
+        sound_mute_sounds(1);
+      }
+
       while (1) {
         if (input_key_pressed) {
           if (input_key_pressed == 0x20) {
+            game_paused = 0;
+            
+            if (use_sid_sounds) {
+              c64_mute_sounds(0);
+            }
+            else {
+              sound_mute_sounds(0);
+            }
+
             wait_for_jiffy();  // this resets the elapsed jiffies timer
             break;
           }

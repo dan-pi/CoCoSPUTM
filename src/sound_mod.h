@@ -23,9 +23,6 @@
 
 #include <stdint.h>
 
-#ifdef GAME_MM
-
-#else
 enum {
   SOUND_FLAGS_INIT       = 0x10,
   SOUND_FLAGS_DEFERRABLE = 0x20,
@@ -44,30 +41,14 @@ struct sound_slot {
 };
 
 extern uint8_t sfx_slot_id[3];
-#endif /* GAME_MM */
 
 // code_init functions
 void sound_init(void);
 
-#ifdef GAME_MM
 // code_main functions
 void sound_play(uint8_t sound_id);
 void sound_stop(uint8_t sound_id);
 void sound_play_music(uint8_t music_id);
-void sound_stop_music(void);
-uint8_t sound_is_playing(uint8_t sound_id);
-void sound_handle_play_triggers(void);
-
-// code_sound functions
-void sound_reset(void);
-uint8_t sound_is_music_id(uint8_t sound_id);
-void sound_stop_finished_slots(void);
-void sound_process(void);
-
-#else
-// code_main functions
-void sound_play(uint8_t sound_id);
-void sound_stop(uint8_t sound_id);
 void sound_stop_music(void);
 uint8_t sound_is_playing(uint8_t sound_id);
 void sound_handle_play_triggers(void);
@@ -82,4 +63,3 @@ void sound_enable_channel(uint8_t ch, uint8_t flags);
 void sound_stop_channel(uint8_t ch);
 uint16_t sound_freq_to_timer(uint16_t freq);
 void sound_set_channel_vol(uint8_t ch, uint8_t vol);
-#endif /* GAME_MM */
