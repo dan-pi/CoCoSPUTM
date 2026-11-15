@@ -531,28 +531,6 @@ void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
 }
 #endif /* GAME_MM */
 
-#ifdef GAME_MM
-void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
-{
-  SAVE_DS_AUTO_RESTORE
-
-  if (!actor_is_in_current_room(actor_id)) {
-    return;
-  }
-  struct object_code * object_hdr = vm_get_room_object_hdr(object_id);
-  if (!object_hdr) {
-    return;
-  }
-
-  uint8_t x             = object_hdr->walk_to_x;
-  uint8_t y             = (object_hdr->walk_to_y_and_preposition & 0x1f) << 2;
-  uint8_t obj_actor_dir = object_hdr->height_and_actor_dir & 0x03;
-
-  walkbox_correct_position_to_closest_box(actor_id, &x, &y);
-  actor_walk_to(actor_id, x, y, obj_actor_dir);
-}
-
-#else
 void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
 {
   SAVE_DS_AUTO_RESTORE
@@ -574,7 +552,6 @@ void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
   walkbox_correct_position_to_closest_box(actor_id, &x, &y);
   actor_walk_to(actor_id, x, y, obj_actor_dir);
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 void actor_stop_and_turn(uint8_t actor_id, uint8_t dir)
