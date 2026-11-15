@@ -209,6 +209,42 @@ def encode(rows):
     return bytes(out)
 
 
+
+def encode_room_strips(rows):
+    """Encode each 8-pixel room strip as a self-contained decoder stream.
+
+    A new stream resets both the previous-column buffer and run state. The
+    returned tuple holds a byte blob and its strip offsets, including a final
+    end offset. Offsets are relative to the blob and may exceed 64 KiB; this
+    is an in-memory conversion API, not yet an on-disk resource format.
+    """
+    if not rows or not rows[0]:
+        raise ValueError("room picture must be non-empty")
+    width = len(rows[0])
+    if width % 8 or any(len(row) != width for row in rows):
+        raise ValueError("room picture must be rectangular and strip aligned")
+    blob = bytearray()
+    offsets = [0]
+    for x in range(0, width, 8):
+        blob.extend(encode([row[x:x + 8] for row in rows]))
+        offsets.append(len(blob))
+    return bytes(blob), offsets
+
+
+def check_room_strips(rows, blob, offsets):
+    """Check that every independently addressable stream round-trips."""
+    width = len(rows[0])
+    if len(offsets) != width // 8 + 1 or offsets[0] != 0 or offsets[-1] != len(blob):
+        return False
+    for strip in range(width // 8):
+        start, end = offsets[strip:strip + 2]
+        if start >= end:
+            return False
+        section = [row[strip * 8:strip * 8 + 8] for row in rows]
+        if not check(section, blob[start:end]):
+            return False
+    return True
+
 def check(rows, data):
     h, w = len(rows), len(rows[0])
     cols, end = roomgfx.decode_rle(data + bytes(16), 0, w, h, dither=True)
