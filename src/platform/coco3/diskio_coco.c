@@ -34,6 +34,9 @@
 #include "gamedisk.h"
 #include "fdc.h"
 #include "map.h"
+#ifdef SCUMM_V3_NATIVE_LFL
+#include "v3_lfl_banked.h"
+#endif
 
 void engine_prompt(const char *msg);
 
@@ -456,6 +459,13 @@ void diskio_continue_resource_loading_page(uint8_t page)
     fatal_error(ERR_READ_TRACK_FAILED);
   }
   gamedisk_entry(pending_entry, &e);
+#ifdef SCUMM_V3_NATIVE_LFL
+  /* Native-LFL disk entries must contain original XOR-encoded resource bytes.
+   * Verify the disk checksum first; cache decoded bytes to avoid double XOR. */
+  if (!v3_lfl_xor_inplace(heap_blk, heap_off, e.length)) {
+    fatal_error(ERR_READ_TRACK_FAILED);
+  }
+#endif
   cache_put(pending_entry, heap_blk, heap_off, e.length);
 }
 

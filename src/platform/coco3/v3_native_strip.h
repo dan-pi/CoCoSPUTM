@@ -1,4 +1,4 @@
-/* Native SCUMM v3 EGA strip decoding. Source is an XOR-$FF LFL stream.
+/* Native SCUMM v3 EGA strip decoding. Source is an XOR-decoded LFL stream.
  * Destination: height rows of four packed pixels (high nibble first),
  * or one mask byte per row. Returns bytes consumed, or 0 on malformed data.
  * Each call resets decoder state and can decode an independently indexed strip.
@@ -19,7 +19,7 @@ uint8_t v3_native_image_begin(v3_image_job *job, const uint8_t *src,
 uint8_t v3_native_image_step(v3_image_job *job, uint16_t budget);
 uint16_t v3_native_image(const uint8_t *src, uint16_t len, uint8_t height, uint8_t *out);
 uint16_t v3_native_mask(const uint8_t *src, uint16_t len, uint8_t height, uint8_t *out);
-/* Locate a strip in a complete XOR-encoded v3 room resource. mask_offset
+/* Locate a strip in a complete XOR-decoded v3 room resource. mask_offset
  * is zero when no mask is present. All offsets are relative to room. */
 uint8_t v3_native_room_strip(const uint8_t *room, uint16_t len, uint16_t strip,
                              uint16_t *image_offset, uint16_t *mask_offset,

@@ -8,7 +8,7 @@
  * Restores slot 4; not reentrant. */
 uint8_t v3_object_mask_apply(int16_t strip, int16_t y, uint8_t height,
                              const uint8_t *mask, uint8_t combine_or);
-/* Decode and apply a plane-1 mask from an original XOR-encoded LFL object.
+/* Decode and apply a plane-1 mask from an original XOR-decoded LFL object.
  * The caller must establish that the object has this plane and choose OR
  * or replacement from the original drawing flags. */
 uint8_t v3_object_mask_from_lfl(uint8_t block, uint16_t offset, uint16_t len,
