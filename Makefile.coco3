@@ -248,6 +248,8 @@ endif
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c
 E_WB0   = $(LOGIC)/walk_box.c
+# (the xSID is for the v2 games only)
+override XSID = 0
 # their AdLib (SuperSprite FM+) and Roland MT-32 (MIDI Maestro) music
 E_V3A   = $(PLAT)/opll_player.asm $(PLAT)/opll_notes.asm $(PLAT)/mt32_player.asm
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
