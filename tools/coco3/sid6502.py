@@ -548,6 +548,7 @@ class Translator:
             prev_flow = i.mnem not in ("RTS", "RTI", "JMP", "BRA")
         self.optimize_zak_sid_copy()
         self.optimize_mm_state_swaps()
+        self.optimize_mm_step_table()
 
 
     def emit(self, i, inv, nzsrc, live):
@@ -895,6 +896,76 @@ class Translator:
             self.out[lo:hi] = native
         self.out[head:head] = ["* native MM state swaps (original RAM access order)",
                               "        PSHS Y", "        LDX sd_rx", "        LDY sd_ry"]
+        return True
+
+    def optimize_mm_step_table(self):
+        """Replace only MM's recognised 31-step table-builder translation."""
+        if self.lay is not MMLayout:
+            return False
+        begin = self.lay.R + 0x4D2
+        step, low, high = 0x545C, 0x54A3, 0x54C4
+        rows = [(0, "STA", "abs", step), (3, "LDA", "imm", 0),
+                (5, "STA", "abs", high), (8, "LDX", "abs", step),
+                (11, "DEX", "imp", None), (12, "DEX", "imp", None),
+                (13, "STX", "abs", low), (16, "TXA", "imp", None),
+                (17, "LDX", "imm", 1), (19, "LDY", "imm", 0),
+                (21, "CLC", "imp", None), (22, "ADC", "abs", step),
+                (25, "STA", "abx", low), (28, "PHA", "imp", None),
+                (29, "BCC", "rel", begin + 32), (31, "INY", "imp", None),
+                (32, "TYA", "imp", None), (33, "STA", "abx", high),
+                (36, "PLA", "imp", None), (37, "INX", "imp", None),
+                (38, "CPX", "imm", 32), (40, "BMI", "rel", begin + 21),
+                (42, "RTS", "imp", None)]
+        expected = [(begin + o, m, mode, arg) for o, m, mode, arg in rows]
+        actual = [(a, i.mnem, i.mode, i.arg) for a, i in sorted(self.ins.items())
+                  if begin <= a < begin + 43 and i is not None]
+        if actual != expected or any(begin < a < begin + 43 for a in self.roots):
+            return False
+        for a, i in self.ins.items():
+            if i is not None and not begin <= a < begin + 43:
+                if i.mnem in ("JSR", "JMP", "BCC", "BCS", "BEQ", "BNE",
+                              "BMI", "BPL", "BVC", "BVS", "BRA"):
+                    if i.arg is not None and begin < i.arg < begin + 43:
+                        return False
+        first = next((k for k, line in enumerate(self.out)
+                      if line.startswith(f"* ${begin:04X} ")), None)
+        ret = next((k for k, line in enumerate(self.out)
+                    if line.startswith(f"* ${begin + 42:04X} ")), None)
+        if first is None or ret is None:
+            return False
+        last = next((k + 1 for k in range(ret + 1, len(self.out))
+                     if self.out[k].strip() == "RTS"), None)
+        if last is None:
+            return False
+        data = self.data
+        d, lo, hi = data(step), data(low), data(high)
+        loop, carry = self.lab(begin + 21), self.lab(begin + 32)
+        code = [re.sub(r"\bX\d+\b", "X", line.strip())
+                for line in self.out[first:last] if not line.startswith("*")]
+        if code != [f"STA {d}", "LDA #$00", f"STA {hi}", f"LDB {d}", "STB sd_rx+1",
+                    "DEC sd_rx+1", "DEC sd_rx+1", "LDB sd_rx+1", f"STB {lo}",
+                    "LDA sd_rx+1", "LDB #$01", "STB sd_rx+1", "LDB #$00", "STB sd_ry+1",
+                    loop, "ANDCC #$FE", f"ADCA {d}", "LDX sd_rx", f"STA {lo},X",
+                    "PSHS A", f"BCC {carry}", "INC sd_ry+1", carry, "LDA sd_ry+1",
+                    f"STA {hi},X", "PULS A", "TSTA", "INC sd_rx+1", "LDB sd_rx+1",
+                    "CMPB #$20", f"BMI {loop}", "BCS X", "ORCC #$01", "BRA X",
+                    "X ANDCC #$FE", "X", "RTS"]:
+            return False
+        native_loop, native_carry = "sd_mm_step_loop", "sd_mm_step_carry"
+        self.out[first:last] = [
+            "* native MM music step-table builder", f"        STA {d}",
+            "        LDB #$00", f"        STB {hi}", "        SUBA #$02",
+            f"        STA {lo}", "        TFR A,B", "        CLRA", "        LDX #$0001",
+            native_loop, f"        ADDB {d}", f"        STB {lo},X",
+            f"        BCC {native_carry}", "        INCA", native_carry,
+            f"        STA {hi},X", "        LEAX 1,X", "        CMPX #$0020",
+            f"        BNE {native_loop}",
+            # A/B are the accumulator high/low. Restore the old virtual Y,
+            # final A=low, B=32, physical X=31 and N/Z/V/C from CPX/RTS.
+            # INCA (not ADCA #0) retains H from the final low-byte addition.
+            "        STA sd_ry+1", "        TFR B,A", "        LDB #$20",
+            "        STB sd_rx+1", "        LDX #$001F", "        CMPB #$20",
+            "        ORCC #$01", "        RTS"]
         return True
 
     # -- the data --
