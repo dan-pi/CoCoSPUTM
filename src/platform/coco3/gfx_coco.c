@@ -235,16 +235,26 @@ void gfx_cursor_refresh(void)
 #define BAND_STRIP0 64
 #define BAND_ROWS   16
 static uint8_t band_on;
+/* Indy 3's tall screens (cutscenes, close-ups: screen(16, 192|200)) show the
+ * rest of the picture, rows 128.., over the verb area (screen rows 144..199)
+ * and hide the interface; the rows past 127 are kept as a bottom band in the
+ * same strips 64.. (rows 0..), bband_rows of them. */
+#define BAND_B_ROW  144
+#define BAND_B_MAX  56
+static uint8_t bband_rows;              /* rows of bottom band decoded, 0: none */
+static uint8_t tall_rows;               /* rows of it showing now, 0: normal screen */
 static void redraw_dialog(void);
 
-static void band_paint(void)
+static void band_blit(uint8_t rows, uint8_t screen_row)
 {
-  /* (room_block is the room's bitmap whenever the dialog is redrawn) */
-  room_blit_rows = BAND_ROWS;
-  room_blit(BAND_STRIP0, SCR_A, 0, 0);
-  room_blit(BAND_STRIP0, SCR_B, 0, 0);
+  /* (room_block is the room's bitmap whenever this is called) */
+  room_blit_rows = rows;
+  room_blit(BAND_STRIP0, SCR_A, screen_row, 0);
+  room_blit(BAND_STRIP0, SCR_B, screen_row, 0);
   room_blit_rows = ROOM_ROWS;
 }
+#define band_paint()        band_blit(BAND_ROWS, 0)
+#define band_paint_bottom() band_blit(tall_rows, BAND_B_ROW)
 #endif
 
 static void clear_rows(uint8_t first, uint8_t count)
@@ -265,6 +275,9 @@ static void clear_rows(uint8_t first, uint8_t count)
   if (band_on && first < 2) {
     redraw_dialog();                    /* the band again under the cleared rows */
   }
+  if (tall_rows && first + count > 18) {
+    band_paint_bottom();                /* the picture, not the interface */
+  }
 #endif
 }
 
@@ -276,6 +289,9 @@ static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
   if (band_on && y < 2) {
     redraw_dialog();
     return;
+  }
+  if (tall_rows && y >= 18) {
+    return;                             /* no interface on a tall screen */
   }
 #endif
   gfx_cursor_hide();
@@ -321,11 +337,48 @@ static void redraw_dialog(void)
   }
 }
 
-void gfx_set_band(uint8_t __huge *src)
+/* The rows past 127 of a room that does not scroll: rows of them. */
+static void band_decode(uint8_t __huge *src, uint8_t rows)
 {
   room_block = BLK_ROOM_BITMAP;
   room_strips = ROOM_MAX_STRIPS;
-  room_decode(HEAP_BLOCK(src), HEAP_OFF(src), BAND_STRIP0, 0, 320, BAND_ROWS);
+  room_decode(HEAP_BLOCK(src), HEAP_OFF(src), BAND_STRIP0, 0, 320, rows);
+}
+
+void gfx_set_band_bottom(uint8_t __huge *src, uint8_t rows)
+{
+  band_decode(src, rows);
+  bband_rows = rows;
+}
+
+/* The game's screen(top, bottom): a tall one with the picture at row 16
+ * (the others, at 0 or 8, need the picture moved up: not done) shows the
+ * bottom band where the interface was. */
+void gfx_set_screen(uint8_t top, uint8_t bottom)
+{
+  uint8_t y, n = 0;
+  if (top == ROOM_SCREEN_ROW && bottom > BAND_B_ROW && bband_rows) {
+    n = (uint8_t)(bottom - BAND_B_ROW);
+    if (n > BAND_B_MAX) n = BAND_B_MAX;
+    if (n > bband_rows) n = bband_rows;
+  }
+  if (n == tall_rows) return;
+  gfx_cursor_hide();
+  tall_rows = n;
+  if (n) {
+    band_paint_bottom();
+    return;
+  }
+  video_fill_rect(SCR_A, 0, BAND_B_ROW, 320, BAND_B_MAX, 0);   /* back to the interface */
+  video_fill_rect(SCR_B, 0, BAND_B_ROW, 320, BAND_B_MAX, 0);
+  for (y = 18; y < TEXT_ROWS; ++y) {
+    redraw_cells(0, y, TEXT_COLS);
+  }
+}
+
+void gfx_set_band(uint8_t __huge *src)
+{
+  band_decode(src, BAND_ROWS);
   band_on = 1;
   redraw_dialog();
 }
@@ -549,6 +602,10 @@ static void reset_objects(void)
 void gfx_clear_bg_image(void)
 {
 #ifdef SCUMM_V3
+  bband_rows = 0;
+  if (tall_rows) {
+    gfx_set_screen(ROOM_SCREEN_ROW, BAND_B_ROW);   /* the interface back */
+  }
   if (band_on) {
     band_on = 0;
     clear_rows(0, 2);                   /* the old room's band */

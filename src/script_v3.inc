@@ -349,7 +349,10 @@ static void room_ops_v3(void)
     (void)resolve_next_param8();
     (void)resolve_next_param8();
     break;
-  default:        /* 3 screen(top,bottom), 4 shadow, 5/6 shake, 10 fade: no
+  case 3:                                     /* screen(top, bottom) */
+    gfx_set_screen(U8(a), U8(b));
+    break;
+  default:        /* 4 shadow, 5/6 shake, 10 fade: no
                      effect yet (the screen's top is fixed at row 16) */
     break;
   }
