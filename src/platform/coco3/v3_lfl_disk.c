@@ -14,11 +14,37 @@ uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent)
   if (!extent->disk) return extent->first_sector==0 && extent->length==0;
   return extent->disk>=2 && extent->first_sector!=0 && extent->length!=0;
 }
+#define V3_LFL_DIRECTORY_OFFSET 0x1000u
+#define V3_LFL_DIRECTORY_BYTES (256u*7u)
+uint8_t v3_lfl_disk_open(v3_lfl_disk *disk)
+{
+  gamedisk_entry_t entry;
+  if (gamedisk_entries > V3_LFL_DIRECTORY_OFFSET / 8u) return 0;
+  gamedisk_entry(0,&entry);
+  if (entry.disk != 1 || entry.length != V3_LFL_DIRECTORY_BYTES) return 0;
+  if (gamedisk_load(0,BLK_DISK_DIR,V3_LFL_DIRECTORY_OFFSET) != GAMEDISK_OK) return 0;
+  disk->directory_block=BLK_DISK_DIR;
+  disk->directory_offset=V3_LFL_DIRECTORY_OFFSET;
+  disk->count=256;
+  return 1;
+}
+static uint8_t v3_lfl_disk_entry(v3_lfl_disk *disk,uint8_t file,v3_lfl_extent *extent)
+{
+  uint8_t saved, data[7], i;
+  uint16_t at;
+  if (file>=disk->count || disk->directory_offset>0x2000u-256u*7u) return 0;
+  at=disk->directory_offset+(uint16_t)file*7;
+  saved=MAP_MMU(SLOT_DATA0);
+  MAP_MMU(SLOT_DATA0)=disk->directory_block;
+  for(i=0;i<7;++i)data[i]=V3_LFL_SCRATCH_READ(at+i);
+  MAP_MMU(SLOT_DATA0)=saved;
+  return v3_lfl_extent_decode(data,extent) && extent->disk;
+}
 uint8_t v3_lfl_disk_length(void *context, uint8_t file, uint32_t *length)
 {
   v3_lfl_disk *disk=(v3_lfl_disk *)context;
   v3_lfl_extent entry;
-  if(file>=disk->count || !v3_lfl_extent_decode(disk->directory+(uint16_t)file*7,&entry) || !entry.disk) return 0;
+  if(!v3_lfl_disk_entry(disk,file,&entry)) return 0;
   *length=entry.length;
   return 1;
 }
@@ -30,7 +56,7 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
   const v3_lfl_extent *entry=&value;
   uint8_t saved;
   uint32_t sector;
-  if(file>=disk->count || !v3_lfl_extent_decode(disk->directory+(uint16_t)file*7,&value) || !value.disk) return 0;
+  if(!v3_lfl_disk_entry(disk,file,&value)) return 0;
   if(at>entry->length || (uint32_t)count>entry->length-at) return 0;
   if(!count) return 1;
   /* No wrap in first sector plus the final requested sector. */

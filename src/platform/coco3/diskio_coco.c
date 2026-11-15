@@ -36,6 +36,11 @@
 #include "map.h"
 #ifdef SCUMM_V3_NATIVE_LFL
 #include "v3_lfl_banked.h"
+#include "v3_lfl_disk.h"
+#ifndef SCUMM_V3_LFL_DISK
+#error SCUMM_V3_NATIVE_LFL requires SCUMM_V3_LFL_DISK
+#endif
+extern v3_lfl_disk native_lfl_disk;
 #endif
 
 void engine_prompt(const char *msg);
@@ -70,6 +75,9 @@ uint8_t diskio_load_index(void)
   if (gamedisk_open(BLK_DIRECTORY) != GAMEDISK_OK) {
     return 0;
   }
+#ifdef SCUMM_V3_NATIVE_LFL
+  if (!v3_lfl_disk_open(&native_lfl_disk)) return 0;
+#endif
   lang = LANG_EN;
   return 1;
 }
