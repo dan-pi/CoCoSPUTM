@@ -127,6 +127,7 @@ extern local_actors_t local_actors;
 void actor_init(void);
 #ifdef SCUMM_V3
 void actor_defaults_v3(uint8_t actor_id);
+void actor_start_frame_v3(uint8_t local_id, uint8_t frame);
 #endif
 
 // main functions
