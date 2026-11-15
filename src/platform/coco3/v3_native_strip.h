@@ -6,6 +6,17 @@
 #ifndef SPUTM_V3_NATIVE_STRIP_H
 #define SPUTM_V3_NATIVE_STRIP_H
 #include <stdint.h>
+typedef struct {
+  const uint8_t *src;
+  uint8_t *out;
+  uint16_t len, pos, remaining;
+  uint8_t height, x, y, count, pair, phase, mode, color;
+} v3_image_job;
+/* step returns 0 on error, 1 when more remains, 2 when finished. Each step
+ * processes at most budget pixels. Source and output remain valid until done. */
+uint8_t v3_native_image_begin(v3_image_job *job, const uint8_t *src,
+                              uint16_t len, uint8_t height, uint8_t *out);
+uint8_t v3_native_image_step(v3_image_job *job, uint16_t budget);
 uint16_t v3_native_image(const uint8_t *src, uint16_t len, uint8_t height, uint8_t *out);
 uint16_t v3_native_mask(const uint8_t *src, uint16_t len, uint8_t height, uint8_t *out);
 /* Locate a strip in a complete XOR-encoded v3 room resource. mask_offset
