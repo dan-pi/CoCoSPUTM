@@ -2971,22 +2971,12 @@ static void assign_from_bit_variable(void)
   vm_write_var(var_idx, (vm_read_var(bit_var_hi) >> bit_var_lo) & 1);
 }
 
-#ifdef GAME_MM
-static void camera_at(void)
-{
-  uint16_t new_camera_x = resolve_next_param8();
-  //debug_scr("camera-at %d", new_camera_x);
-  vm_camera_at(new_camera_x);
-}
-
-#else
 static void camera_at(void)
 {
   uint16_t new_camera_x = resolve_next_param8();
   //debug_scr("camera-at %d", new_camera_x);
   vm_set_camera_to(new_camera_x);
 }
-#endif /* GAME_MM */
 
 #ifndef GAME_MM
 static void update_room(void)

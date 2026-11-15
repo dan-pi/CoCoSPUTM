@@ -122,6 +122,7 @@ uint8_t print_message_num_chars;
 // room and object data
 uint8_t  room_res_slot;
 uint16_t room_width;
+uint8_t  room_width_chars;
 uint8_t  num_objects;
 uint8_t  obj_page[MAX_OBJECTS];
 uint8_t  obj_offset[MAX_OBJECTS];
@@ -191,7 +192,7 @@ static const char *get_object_name(uint16_t global_object_id);
 static uint8_t start_child_script_at_address(uint8_t script_slot, uint8_t res_slot, uint16_t offset);
 static void execute_sentence_stack(void);
 static void load_room(uint8_t room_no);
-static uint16_t clamp_camera_x(uint16_t x);
+static uint8_t clamp_camera_x(uint8_t x);
 static void update_actors(void);
 static void animate_actors(void);
 static void override_cutscene(void);
@@ -1091,10 +1092,13 @@ void vm_set_current_room(uint8_t room_no)
   }
 
   vm_write_var(VAR_SELECTED_ROOM, room_no);
+  vm_write_var(VAR_CAMERA_MIN, 20);
+  vm_write_var(VAR_CAMERA_MAX, 0xff);
 
   if (room_no == 0) {
     MAP_CS_GFX
     room_width = 40;
+    room_width_chars = 120;
     vm_set_camera_to(20);
     gfx_clear_bg_image();
     actor_room_changed();
@@ -1942,22 +1946,12 @@ void vm_set_camera_to(uint8_t x)
   camera_state = 0;
 }
 
-#ifdef GAME_MM
-void vm_camera_pan_to(uint8_t x)
-{
-  camera_target          = clamp_camera_x(x);
-  camera_follow_actor_id = 0xff;
-  camera_state           = CAMERA_STATE_MOVE_TO_TARGET_POS;
-}
-
-#else
 void vm_camera_pan_to(uint8_t x)
 {
   camera_target          = clamp_camera_x(x);
   camera_follow_actor_id = 0xff;
   camera_state           = CAMERA_STATE_MOVE_TO_TARGET_POS | CAMERA_STATE_MOVING;
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 void vm_print_sentence(void)
@@ -3629,6 +3623,7 @@ static void load_room(uint8_t room_no)
   map_ds_resource(room_res_slot);
   room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
   room_width = room_hdr->bg_width;
+  room_width_chars = room_width / 8;
   uint16_t bg_data_offset = room_hdr->bg_data_offset;
   uint16_t bg_masking_offset = room_hdr->bg_attr_offset;
 
@@ -3683,20 +3678,6 @@ static void load_room(uint8_t room_no)
 }
 #endif /* GAME_MM */
 
-#ifdef GAME_MM
-static uint16_t clamp_camera_x(uint16_t x)
-{
-  uint8_t max_camera_x = room_width / 8 - 20;
-  if (x > max_camera_x) {
-    return max_camera_x;
-  }
-  else if (x < 20) {
-    return 20;
-  }
-  return x;
-}
-
-#else
 static uint8_t clamp_camera_x(uint8_t x)
 {
   uint8_t max_camera_x = VAR_DIRECT8(VAR_CAMERA_MAX);
@@ -3713,7 +3694,6 @@ static uint8_t clamp_camera_x(uint8_t x)
   }
   return x;
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 static void update_actors(void)
@@ -4403,89 +4383,6 @@ static void clear_all_other_object_states(uint8_t local_object_id)
   }
 }
 
-#ifdef GAME_MM
-static void update_camera(void)
-{
-  if (camera_state == CAMERA_STATE_FOLLOW_ACTOR && camera_follow_actor_id == 0xff)
-  {
-    camera_state = 0;
-    return;
-  }
-
-  uint16_t old_camera_x = camera_x;
-  uint16_t max_camera_x = room_width / 8 - 20;
-
-  if (camera_state & CAMERA_STATE_FOLLOW_ACTOR)
-  {
-    camera_target = actors.x[camera_follow_actor_id];
-    //debug_out("Camera following actor %d at x %d, cur camera: %d", camera_follow_actor_id, camera_target, camera_x);
-  }
-  else if (camera_state & CAMERA_STATE_MOVE_TO_TARGET_POS)
-  {
-    //debug_out("Camera moving to target %d", camera_target);
-  }
-  else
-  {
-    return;
-  }
-
-  if (camera_state & CAMERA_STATE_MOVING) {
-    if (camera_target > camera_x) {
-      //debug_msg("Camera continue moving right");
-      if (camera_x < max_camera_x) {
-        camera_x += 1;
-      }
-      else {
-        camera_state &= ~CAMERA_STATE_MOVING;
-        return;
-      }
-    }
-    else if (camera_target < camera_x) {
-      //debug_msg("Camera continue moving left");
-      if (camera_x > 20) {
-        camera_x -= 1;
-      }
-      else {
-        camera_state &= ~CAMERA_STATE_MOVING;
-        return;
-      }
-    }
-    else {
-      //debug_msg("Camera reached target");
-      camera_state &= ~CAMERA_STATE_MOVING;
-      if (camera_state & CAMERA_STATE_MOVE_TO_TARGET_POS) {
-        camera_state &= ~CAMERA_STATE_MOVE_TO_TARGET_POS;
-      }
-      return;
-    }
-  }
-  else {
-    if (camera_target < camera_x - 10 && camera_x > 20)
-    {
-      //debug_msg("Camera start moving left");
-      --camera_x;
-      camera_state |= CAMERA_STATE_MOVING;
-    }
-    else if (camera_target > camera_x + 10 && camera_x < max_camera_x)
-    {
-      //debug_msg("Camera start moving right");
-      ++camera_x;
-      camera_state |= CAMERA_STATE_MOVING;
-    }
-    else {
-      return;
-    }
-  }
-
-  if (camera_x != old_camera_x) {
-    vm_write_var(VAR_CAMERA_X, camera_x);
-    //debug_out("camera_x: %d", camera_x);
-    vm_update_bg();
-    vm_update_actors();
-  }
-}
-
-#else
 static void update_camera(void)
 {
   if (camera_state == CAMERA_STATE_FOLLOW_ACTOR && camera_follow_actor_id == 0xff)
@@ -4567,7 +4464,6 @@ static void update_camera(void)
     vm_update_actors();
   }
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 static uint8_t get_hovered_verb_slot(void)
