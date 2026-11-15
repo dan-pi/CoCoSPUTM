@@ -84,7 +84,9 @@ extern uint8_t num_objects_drawn;
 #endif /* GAME_MM */
 
 
-#ifndef GAME_MM
+#ifdef GAME_MM
+
+#else
 // code_init functions
 void gfx_init(void);
 

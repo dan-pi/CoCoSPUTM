@@ -463,29 +463,6 @@ void vm_handle_error_wrong_disk(uint8_t expected_disk);
 #define VAR_DIRECT8(var) (vm_state.variables_lo[var])
 #define VAR_DIRECT(var) (make16(vm_state.variables_lo[var], vm_state.variables_hi[var]))
 
-static inline uint16_t vm_read_var(uint8_t var)
-{
-  return VAR_DIRECT(var);
-}
-
-static inline uint8_t vm_read_var8(uint8_t var)
-{
-  return vm_state.variables_lo[var];
-}
-
-static inline void vm_write_var(uint8_t var, uint16_t value)
-{
-  vm_state.variables_lo[var] = LSB(value);
-  vm_state.variables_hi[var] = MSB(value);
-  /*__asm volatile(" lda %[val]\n"
-                 " sta variables_lo, x\n"
-                 " lda %[val]+1\n"
-                 " sta variables_hi, x"
-                 :
-                 : "Kx" (var), [val]"Kzp16" (value)
-                 : "a");*/
-}
-
 #else
 void vm_init(void);
 void vm_mainloop(void);
@@ -538,7 +515,15 @@ void vm_handle_error_wrong_disk(uint8_t expected_disk);
 #define VAR_DIRECT8(var) (vm_state.variables_lo[var])
 /// Direct read of variable value (full 16 bits of variable are read)
 #define VAR_DIRECT(var) (make16(vm_state.variables_lo[var], vm_state.variables_hi[var]))
+#endif /* GAME_MM */
 
+#ifdef GAME_MM
+static inline uint16_t vm_read_var(uint8_t var)
+{
+  return VAR_DIRECT(var);
+}
+
+#else
 /// Reading of 16 bits variable including indirection for special vars 14-16
 static inline uint16_t vm_read_var(uint8_t var)
 {
@@ -547,7 +532,15 @@ static inline uint16_t vm_read_var(uint8_t var)
   }
   return VAR_DIRECT(var);
 }
+#endif /* GAME_MM */
 
+#ifdef GAME_MM
+static inline uint8_t vm_read_var8(uint8_t var)
+{
+  return vm_state.variables_lo[var];
+}
+
+#else
 /// Reading of 8 bits variable value (LSB only) including indirection for special vars 14-16
 static inline uint8_t vm_read_var8(uint8_t var)
 {
@@ -556,10 +549,10 @@ static inline uint8_t vm_read_var8(uint8_t var)
   }
   return VAR_DIRECT8(var);
 }
+#endif /* GAME_MM */
 
 static inline void vm_write_var(uint8_t var, uint16_t value)
 {
   vm_state.variables_lo[var] = LSB(value);
   vm_state.variables_hi[var] = MSB(value);
 }
-#endif /* GAME_MM */
