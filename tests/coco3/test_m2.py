@@ -98,8 +98,10 @@ def main():
     m.analog["rx"] = CENTRE
     x3, _ = cursor()
     check(x3 - x2 in (63, 70, 77), f"joystick pushed right moves 7 px/frame ({x3 - x2} in 10 frames)")
-    sim.run_frames(5)
-    check(cursor()[0] == x3, "centred joystick holds the cursor still")
+    sim.run_frames(5)                           # (the axes are read in turn: a frame or
+    x4, _ = cursor()                            #  two of the push may still show)
+    sim.run_frames(10)
+    check(cursor()[0] == x4 and x4 - x3 <= 14, "centred joystick holds the cursor still")
 
     m.analog["ry"] = 2.5
     sim.run_frames(60)
