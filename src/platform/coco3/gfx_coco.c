@@ -821,8 +821,9 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
   h = obj_h[local_id];
   ax = (uint8_t)(view_left + screen_x);   /* its room strip */
   for (i = 0; i < po_n; ++i) {            /* drawn the same way last time? */
-    if (po_src[i] == src && po_x[i] == ax && po_y[i] == (uint8_t)y &&
-        po_w[i] == w && po_h[i] == h && !po_hit[i]) {
+    /* Already matched entries cannot be reused again this redraw. */
+    if (!po_hit[i] && po_src[i] == src && po_x[i] == ax && po_y[i] == (uint8_t)y &&
+        po_w[i] == w && po_h[i] == h) {
       po_hit[i] = 1;
       same = 1;
       prev = i;
@@ -1011,9 +1012,11 @@ static void restore_room_rect(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr, ui
 /* Actor i is on screen b just as it is now (place, size, canvas). */
 static uint8_t actor_kept(uint8_t b, uint8_t i)
 {
-  return i < shown_n[b] && i < act_n && shown_x[b][i] == act_x[i] + (int16_t)view_left * 8 &&
-         shown_y[b][i] == act_y[i] && shown_w[b][i] == act_w[i] && shown_h[b][i] == act_h[i] &&
-         shown_ver[b * MAX_DRAWN + i] == act_ver[i];
+  /* Changed canvas versions cannot be retained, regardless of position. */
+  return i < shown_n[b] && i < act_n &&
+         shown_ver[b * MAX_DRAWN + i] == act_ver[i] &&
+         shown_x[b][i] == act_x[i] + (int16_t)view_left * 8 &&
+         shown_y[b][i] == act_y[i] && shown_w[b][i] == act_w[i] && shown_h[b][i] == act_h[i];
 }
 
 /* Move a screen's text rows to its new horizontal offset; rows with no
