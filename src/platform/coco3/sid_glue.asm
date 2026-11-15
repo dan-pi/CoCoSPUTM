@@ -69,11 +69,14 @@ enter   TFR     CC,A
         ORA     #XSID_SLOT
         STA     MPAK_SEL
         LDX     #MMU_SLOT4
-        LDA     ,X
+        LDA     ,X                      ; (6 bits, as the other handlers keep them)
+        ANDA    #$3F
         STA     saved_mmu
         LDA     1,X
+        ANDA    #$3F
         STA     saved_mmu+1
         LDA     2,X
+        ANDA    #$3F
         STA     saved_mmu+2
         LDA     _psid_blob_block
         STA     ,X+
