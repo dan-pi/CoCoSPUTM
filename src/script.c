@@ -60,6 +60,7 @@ static uint8_t find_matching_running_script(uint8_t type_mask, uint8_t type_matc
 static void debug_header();
 static void exec_opcode(uint8_t opcode);
 static uint8_t read_byte(void);
+static void say_line_with_actor(uint8_t actor_id);
 
 /* Variable references: v2 a byte (a global variable); v3 a word, as
  * ScummVM's ScummEngine_v3 reads them: bit 15 a bit variable, bit 14 one of
@@ -79,6 +80,7 @@ static void v3_write_var(varref_t ref, uint16_t value);
 extern uint8_t  v3_bitvars[256];                  /* 2,048 bit variables */
 extern uint16_t v3_locals[NUM_SCRIPT_SLOTS][16];  /* each script's locals */
 extern uint16_t v3_args[16];                      /* a call's arguments, */
+extern uint8_t  v3_cutscene_depth;
 static uint8_t  v3_args_n;                        /*  for its locals */
 static void v3_take_args(uint8_t slot);
 #else
@@ -299,6 +301,10 @@ void script_run_cycle(void)
   */
 void script_init(void)
 {
+#ifdef SCUMM_V3
+  v3_cutscene_depth = 0;
+  v3_args_n = 0;
+#endif
 #ifndef GAME_MM
   // script module lives in bank0 at CS window, make it visible by unmapping CS
   UNMAP_CS
@@ -2666,4 +2672,5 @@ static void unimplemented_opcode(void)
   debug_out("Unimplemented opcode: %x at %x", opcode, (uint16_t)(pc - 1));
   fatal_error(ERR_UNKNOWN_OPCODE);
 }
+
 
