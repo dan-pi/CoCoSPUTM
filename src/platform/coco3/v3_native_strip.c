@@ -1,44 +1,60 @@
 #include "v3_native_strip.h"
 
+uint8_t v3_native_image_begin(v3_image_job *j, const uint8_t *src,
+                              uint16_t len, uint8_t height, uint8_t *out)
+{
+  if (!height || height > 200) return 0;
+  j->src=src; j->out=out; j->len=len; j->pos=0;
+  j->remaining=(uint16_t)height*8; j->height=height;
+  j->x=0; j->y=0; j->count=0; j->pair=0; j->phase=0;
+  j->mode=0; j->color=0;
+  return 1;
+}
+
+uint8_t v3_native_image_step(v3_image_job *j, uint16_t budget)
+{
+  if (!budget) return j->remaining ? 1 : 2;
+  while (j->remaining && budget) {
+    uint16_t at;
+    uint8_t c;
+    if (!j->count) {
+      uint8_t op;
+      if (j->pos >= j->len) return 0;
+      op=j->src[j->pos++] ^ 0xff;
+      j->mode=(op & 0x80) ? ((op & 0x40) ? 2 : 1) : 0;
+      j->count=j->mode ? (op & 0x3f) : (op >> 4);
+      j->color=op & 15; j->phase=0;
+      if (j->mode == 2) {
+        if (j->pos >= j->len) return 0;
+        j->pair=j->src[j->pos++] ^ 0xff;
+      }
+      if (!j->count) {
+        if (j->pos >= j->len) return 0;
+        j->count=j->src[j->pos++] ^ 0xff;
+        if (!j->count) return 0;
+      }
+    }
+    at=(uint16_t)j->y*4+(j->x >> 1); c=j->color;
+    if (j->mode == 2) c=(j->phase & 1) ? (j->pair & 15) : (j->pair >> 4);
+    else if (j->mode == 1) {
+      if (!j->x) c=0;
+      else if (j->x & 1) c=j->out[at] >> 4;
+      else c=j->out[at-1] & 15;
+    }
+    if (j->x & 1) j->out[at]=(j->out[at] & 0xf0) | c;
+    else j->out[at]=c << 4;
+    --j->count; --j->remaining; --budget; ++j->phase;
+    if (++j->y == j->height) { j->y=0; ++j->x; }
+  }
+  return j->remaining ? 1 : 2;
+}
+
 uint16_t v3_native_image(const uint8_t *src, uint16_t len, uint8_t height, uint8_t *out)
 {
-  uint16_t pos = 0, remaining, written = 0;
-  uint8_t x = 0, y = 0;
-  if (!height) return 0;
-  remaining = (uint16_t)height * 8;
-  while (remaining) {
-    uint8_t op, count, pair = 0, phase = 0, mode, color;
-    if (pos >= len) return 0;
-    op = src[pos++] ^ 0xff;
-    mode = (op & 0x80) ? ((op & 0x40) ? 2 : 1) : 0;
-    count = mode ? (op & 0x3f) : (op >> 4);
-    color = op & 15;
-    if (mode == 2) {
-      if (pos >= len) return 0;
-      pair = src[pos++] ^ 0xff;
-    }
-    if (!count) {
-      if (pos >= len) return 0;
-      count = src[pos++] ^ 0xff;
-      if (!count) return 0;
-    }
-    while (count && remaining) {
-      uint16_t at = (uint16_t)y * 4 + (x >> 1);
-      uint8_t c = color;
-      if (mode == 2) c = (phase & 1) ? (pair & 15) : (pair >> 4);
-      else if (mode == 1) {
-        if (!x) c = 0;
-        else if (x & 1) c = out[at] >> 4;
-        else c = out[at - 1] & 15;
-      }
-      if (x & 1) out[at] = (out[at] & 0xf0) | c;
-      else out[at] = c << 4;
-      --count; --remaining; ++phase; ++written;
-      if (++y == height) { y = 0; ++x; }
-    }
-  }
-  (void)written;
-  return pos;
+  v3_image_job job;
+  if (!v3_native_image_begin(&job,src,len,height,out)) return 0;
+  if (v3_native_image_step(&job,1600) != 2) return 0;
+  return job.pos;
 }
 
 uint16_t v3_native_mask(const uint8_t *src, uint16_t len, uint8_t height, uint8_t *out)
