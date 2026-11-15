@@ -85,6 +85,9 @@
 #define BLK_FREE_FIRST   0x3C  /* $3C-$3E (24K): resource cache; Disk BASIC's */
                                /*   blocks, reused once the loader is done   */
 #define BLK_FREE_COUNT   3
+#ifdef SCUMM_V3
+#define BLK_V3_OBJECTS   0x3E  /* (v3 builds) the object table (objects_v3.c), */
+#endif                         /*   out of the resource cache (no xSID there) */
 #define BLK_ENGINE_DATA  0x3F  /* slot 7                                     */
 
 /* One-block code modules: only the M2 mapping test (m2/m2_map_test.c) still

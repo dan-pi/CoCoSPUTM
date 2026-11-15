@@ -781,6 +781,7 @@ static uint16_t resolve_next_param16(void)
   * Code section: code_script
   */
 #ifdef SCUMM_V3
+#include "objects_v3.h"
 #include "script_v3.inc"
 #endif
 

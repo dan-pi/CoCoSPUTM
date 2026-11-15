@@ -51,7 +51,7 @@ print('own v2 version:',len(diff),': ',', '.join(diff))
 print('\nmost used:',', '.join(f'{name(h)} {c}' for h,c in allh.most_common(25)))
 
 # ---- V3_OPCODES.md
-done={'move_segafix','putActor','startScript','panCameraTo','walkActorTo','getActorX','getActorY','setCameraAt',
+done={'setClass','ifClassOfIs','delay','move_segafix','putActor','startScript','panCameraTo','walkActorTo','getActorX','getActorY','setCameraAt',
       'chainScript','wait','setState','debug'}
 v2n={name(x) for x in v2.values()}
 rows=[]
