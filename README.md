@@ -2,13 +2,15 @@
 
 SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo to the Tandy Color Computer 3 with 512K RAM. It is a snapshot of upstream's main branch, imported here in commit f9e1694 (upstream main was at 12e1ad5 from 27 September 2026 at the time), and diverges from there. The goal is to play the English Amiga versions of Zak McKracken and Maniac Mansion from 80-track double-sided floppy disk images (40-track with `DISK_TRACKS=40`), using the player's own original disks. Maniac Mansion support comes from upstream's `1.x-mm` branch; one source tree builds either game (`GAME=zak` or `GAME=mm`).
 
-**Status:** platform layer (M0, M2), game data converter (M1), sound effects and cartridge music (M9) for both games. The game does not run yet.
+**Status:** playable Zak and Maniac Mansion builds exist; full playthroughs remain open. Both games now share the engine in `src/`. Interruptible drawing, xSID driver optimisations and PCjr playback on GMC/SSC are implemented. Current gameplay, audio continuity and FPS still need validation.
+
+See [BUILD_PLAN.md](BUILD_PLAN.md) for the reconciled porting plan, sound roadmap and separate `coco3-v3` work. MAME results below are historical; no emulator was run for this documentation update.
 
 ### Building (CoCo 3)
 
 Needs [CMOC](http://perso.b2b2c.ca/~sarrazip/dev/cmoc.html), [lwtools](https://www.lwtools.ca/) and Python 3.
 
-    make -f Makefile.coco3          # builds build/coco3/m0/M0.DSK
+    make -f Makefile.coco3          # builds M0, M2, M3 and M4 milestone programs
     make -f Makefile.coco3 test     # runs it in the headless harness (pip install MC6809 Pillow)
 
 On a 512K CoCo 3 or an emulator, mount `M0.DSK` and type `LOADM"SPUTM":EXEC`. You should see 16 colour bars, a white-framed box with all 16 palette colours drawn by a banked code module, and a yellow marker sliding along the bottom, driven by the 60 Hz vsync interrupt.
@@ -61,13 +63,13 @@ Run `make -f Makefile.coco3 clean` after changing it. `make test` runs the 6809 
 
 ### The engine (M5)
 
-MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: one set in `src/` for both games, `GAME_MM` switching the parts that differ (Maniac Mansion's came from upstream's 1.x-mm branch; `tools/coco3/mergegame.py` made the merge). `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and four 16K banks that take turns at $2000-$5FFF; `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Sound is not connected yet.
+MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: one set in `src/` for both games, `GAME_MM` switching the parts that differ (Maniac Mansion's came from upstream's 1.x-mm branch; `tools/coco3/mergegame.py` made the merge). `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and five 16K banks (0–4), plus optional xSID bank 5 that take turns at $2000-$5FFF; `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Sound is connected through `sound_coco.c`; bank 4 contains sound, utilities and startup/allocator code. Link-map checks enforce section bounds.
 
     make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
 
 Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. In MAME, Zak plays its intro (the Lucasfilm logo, the title, the dream, the credits) through to his apartment; Maniac Mansion shows the kid selection and, once two kids and START are clicked, its intro through to the sidewalk in front of the mansion, with the verbs up. `tools/coco3/mame_m5_test.lua` runs either game and logs each room change; `tools/coco3/simengine.py` runs the engine in the headless harness.
 
-Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte virtual line (HVEN), so each row is 512 pixels wide and 320 of them show from the horizontal offset. A screen's play area holds a window of 64 room strips. While the view stays inside that window, scrolling only changes the offset at the next flip and copies in the strips that come into view; objects drawn the same way as before aren't copied again. A room up to 512 pixels wide never leaves its window. In a wider one (up to 960 pixels), the window moves, with one full redraw, when the view reaches its edge. The text rows don't scroll, so when a screen's offset changes, their text moves along the row with it. In MAME, the copy this avoids takes about 150 ms on a 6809, once for each screen at every scroll step. The screens take 7 blocks each (51,200 bytes, up from 32,000); the resource cache gave up 40K for them, and now has 82K: 32K of its own, 12K in the unused ends of blocks, and the 48K sound area whenever no sound is playing there. On a CoCo 3 with a 1MB or 2MB RAM expansion, the engine finds the extra memory at start-up and uses all of it as resource cache too, up to 1.5MB more. In MAME, `-ramsize 2M` is detected as 192 extra blocks.
+Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte virtual line (HVEN), so each row is 512 pixels wide and 320 of them show from the horizontal offset. A screen's play area holds a window of 64 room strips. While the view stays inside that window, scrolling only changes the offset at the next flip and copies in the strips that come into view; objects drawn the same way as before aren't copied again. A room up to 512 pixels wide never leaves its window. In a wider one (up to 960 pixels), the window moves, with one full redraw, when the view reaches its edge. The text rows don't scroll, so when a screen's offset changes, their text moves along the row with it. In MAME, the copy this avoids takes about 150 ms on a 6809, once for each screen at every scroll step. The screens take 7 blocks each (51,200 bytes, up from 32,000); the resource cache gave up 40K for them, and has a nominal 92 KiB without xSID or 76 KiB with it, less active sound reservations. On a CoCo 3 with a 1MB or 2MB RAM expansion, the engine finds the extra memory at start-up and uses all of it as resource cache too, up to 1.5MB more. In MAME, `-ramsize 2M` is detected as 192 extra blocks.
 
 ### Actors (M6)
 
@@ -79,13 +81,13 @@ Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte vi
 - Saved games go on a save disk of their own, `ZAKSAVE.DSK` / `MMSAVE.DSK`, made blank alongside the game disks and never overwritten: 14 slots. Press 5 (F5; the digit keys are the function keys) for the game's save screen; the engine asks for the save disk, then for the game disk again when it needs one. In MAME, Zak saves and loads a game this way and Maniac Mansion saves one.
 - Zak's flashlight shows a 48 x 32 window of the dark room around the cursor.
 - Inventory objects have a 16K heap of their own, as on the MEGA65.
-- Memory: Disk BASIC is gone once the loader hands over (the engine never returns to it), so all 512K is the engine's. The resource heap is 64K, the size MEGASPUTM's 8-bit page index allows; every resource read from disk is also copied into a 136K cache in the blocks nothing else uses ($28-$34, $37, $3C-$3E; `memmap.h`), so one the heap has dropped comes back without a disk read or a disk swap. Saves are written to their slot as the game produces them, header last. `CACHE=` in `tools/coco3/mame_m5_test.lua` logs hits and disk reads.
+- Memory: Disk BASIC is gone once the loader hands over (the engine never returns to it), so all 512K is the engine's. The resource heap is 64K, the size MEGASPUTM's 8-bit page index allows; every resource read from disk is also copied into a cache in reusable blocks and tails (nominally 92 KiB without xSID / 76 KiB with it, less active sound reservations; `memmap.h`), so one the heap has dropped comes back without a disk read or a disk swap. Saves are written to their slot as the game produces them, header last. `CACHE=` in `tools/coco3/mame_m5_test.lua` logs hits and disk reads.
 
 - Room changes fade out and in as on the MEGA65: a box closing over the play area and opening on the new room, 20 frames each (Maniac Mansion only fades out, as upstream). Room colour changes (Zak's `roomColor`) set the GIME palette, so on the CoCo they also recolour actors and text drawn in that colour until the next room; Maniac Mansion's per-actor colour copies are remap tables.
 
 - 0 shows the help screen (MEGASPUTM's HELP key): credits and the CoCo's keys; any key goes back to the game.
 
-Not yet: a check that every resource loads from every disk, and the full playthrough that ends M7.
+Historical checks covered every resource and shared disk copy (Zak 744, MM 505, none bad). Full playthroughs and regression checks of the current shared engine remain open.
 
 ### Sound effects (M9)
 
@@ -98,9 +100,28 @@ The SuperSprite FM+ cartridge (YM2413 FM synthesizer) is used instead when it is
     python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamefull --keep-sounds
     make -f Makefile.coco3 m9 GAME=zak GAMEDATA=gamefull      # or GAME=mm
 
-A game's sounds don't fit one Disk BASIC disk, so the demo is split over several disks (`build/coco3/m9/zak/M9A.DSK` to `M9D.DSK`, `build/coco3/m9/mm/M9A.DSK` and `M9B.DSK`), each holding a range of sound ids. Boot one with `RUN"PLAY"`, then point at a cell and click, or press A-Z: blue cells are effects, green ones music. BREAK stops everything. The game itself will load each room's sounds with the room.
+A game's sounds don't fit one Disk BASIC disk, so the demo is split over several disks (`build/coco3/m9/zak/M9A.DSK` to `M9D.DSK`, `build/coco3/m9/mm/M9A.DSK` and `M9B.DSK`), each holding a range of sound ids. Boot one with `RUN"PLAY"`, then point at a cell and click, or press A-Z: blue cells are effects, green ones music. BREAK stops everything. The game loads each room's sounds with the room.
 
 To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the demo with a cartridge in a Multi-Pak (`-ext:multi:slot1 ssc` or `ssfm`) and records the result. The Speech/Sound Cartridge needs its ROMs (pic-7040-510.bin and sp0256-al2.bin) in a `coco_ssc` folder on MAME's ROM path; MAME's YM2413 needs `ym2413_instruments.bin` in a `ym2413` folder.
+
+### Current audio and development options
+
+- `XSID=1` enables C64-derived xSID playback (default 0). Supply `C64DISKS="SIDE-A.d64 SIDE-B.d64"`; Zak also needs `C64BOOT=BOOT.d64`. Without disks the build uses a silent stub. Generation needs `py65` opcode metadata, without executing an emulated CPU.
+- `PCJRDIR=path` adds resources from your DOS game's directory for the GMC SN76489 or runtime conversion to SSC AY output. The Makefile has no `XSID_MUSIC` or `GMC_MUSIC` switches; `SSC_MUSIC` defaults to 0 and controls the Amiga-derived AY streams.
+- `make -f Makefile.coco3 pcjrdemo` builds the standalone player; `tools/coco3/pcjrdemo.py` packs v2/v3/v4 demo resources from your own files. Build support does not establish listening or gameplay validation.
+- Other-drive checks, PAL/NTSC handling, expanded RAM and RGB/composite switching exist in the platform. Their hardware behaviour remains part of validation.
+- SCUMM v3 tooling and opcode work continue separately on `coco3-v3`; V3 gameplay is unfinished.
+
+Drawing now permits interrupts with exact MMU restoration around the IRQ frame hook. Recent text, actor, object, mask and rectangle optimisations have no measured aggregate FPS result. Earlier compile-only integration results predate the latest shared-engine and PCjr changes.
+
+Static tests without an emulator:
+
+```sh
+python3 -m unittest discover -s tests/coco3 -p 'test*optimizer.py'
+python3 -m unittest discover -s tests/coco3 -p test_engine_map.py
+```
+
+`make -f Makefile.coco3 test` uses the headless CPU emulator. Use separate `BUILD` directories or clean when changing flags. See [C64 SID driver notes](tools/coco3/C64_SID_DRIVER.md) and [BUILD_PLAN.md](BUILD_PLAN.md) for remaining compile, audio and gameplay checks.
 
 ### Layout
 
