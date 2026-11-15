@@ -2,7 +2,7 @@
 
 SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo to the Tandy Color Computer 3 with 512K RAM. It is a snapshot of upstream's main branch, imported here in commit f9e1694 (upstream main was at 12e1ad5 from 27 September 2026 at the time), and diverges from there. The goal is to play the English Amiga versions of Zak McKracken and Maniac Mansion from 80-track double-sided floppy disk images (40-track with `DISK_TRACKS=40`), using the player's own original disks. Maniac Mansion support comes from upstream's `1.x-mm` branch; one source tree builds either game (`GAME=zak` or `GAME=mm`).
 
-**Status:** playable Zak and Maniac Mansion builds exist; full playthroughs remain open. Both games now share the engine in `src/`. Interruptible drawing, xSID driver optimisations and PCjr playback on GMC/SSC are implemented. Current gameplay, audio continuity and FPS still need validation.
+**Status:** playable Zak and Maniac Mansion builds exist; full playthroughs remain open. Both games share the engine in `src/`, with common function bodies consolidated and explicit game-specific compatibility branches. Interruptible drawing, xSID driver optimisations and PCjr playback on GMC/SSC are implemented. Current gameplay, audio continuity and FPS still need validation.
 
 See [BUILD_PLAN.md](BUILD_PLAN.md) for the reconciled porting plan, sound roadmap and separate `coco3-v3` work. MAME results below are historical; no emulator was run for this documentation update.
 
@@ -173,3 +173,4 @@ Special thanks to the ScummVM Team! MEGASPUTM was made possible thanks to their 
 
 ## Downloads
 You can download release images of the engine from the [MEGA65 filehost](https://files.mega65.org?id=744279a9-7ee4-40c7-b34d-26d4c06d4685).
+

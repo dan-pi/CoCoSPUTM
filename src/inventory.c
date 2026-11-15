@@ -50,7 +50,6 @@ void inv_init()
   */
 #pragma clang section text="code_main"  rodata="cdata_main" data="data_main" bss="zdata"
 
-#ifdef GAME_MM
 /**
   * @brief Add an object to the inventory.
   * 
@@ -71,6 +70,7 @@ void inv_add_object(uint8_t local_object_id)
     fatal_error(ERR_TOO_MANY_INVENTORY_OBJECTS);
   }
 
+#ifdef GAME_MM
 #ifdef _CMOC_VERSION_
   SAVE_DS_AUTO_RESTORE
   map_ds_resource(obj_page[local_object_id]);
@@ -78,33 +78,7 @@ void inv_add_object(uint8_t local_object_id)
 #else
   struct object_code * obj_hdr = (struct object_code *)(res_get_huge_ptr(obj_page[local_object_id]) + obj_offset[local_object_id]);
 #endif
-  uint16_t size = OBJ_SIZE(obj_hdr);
-
-  inv_copy_object_data(inv_slot, obj_hdr);
-  ++vm_state.inv_num_objects;
-}
-
 #else
-/**
-  * @brief Add an object to the inventory.
-  * 
-  * @param object Pointer to the object chunk.
-  * @param size Amount of bytes to copy.
-  */
-void inv_add_object(uint8_t local_object_id)
-{
-  uint8_t inv_slot = 0xff;
-
-  for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    if (!vm_state.inv_objects[i]) {
-      inv_slot = i;
-      break;
-    }
-  }
-  if (inv_slot == 0xff) {
-    fatal_error(ERR_TOO_MANY_INVENTORY_OBJECTS);
-  }
-
 #ifdef _CMOC_VERSION_
   SAVE_DS_AUTO_RESTORE
   map_ds_resource(obj_page[local_object_id]);
@@ -112,12 +86,12 @@ void inv_add_object(uint8_t local_object_id)
 #else
   __auto_type obj_hdr = (struct object_code __huge *)(res_get_huge_ptr(obj_page[local_object_id]) + obj_offset[local_object_id]);
 #endif
+#endif
   uint16_t size = OBJ_SIZE(obj_hdr);
 
   inv_copy_object_data(inv_slot, obj_hdr);
   ++vm_state.inv_num_objects;
 }
-#endif /* GAME_MM */
 
 void inv_copy_object_data(uint8_t target_pos, struct object_code __huge *object)
 {
@@ -269,3 +243,4 @@ void inv_update_displayed_inventory(void)
 }
 
 ///@} inv_public
+
