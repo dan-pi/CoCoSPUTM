@@ -49,9 +49,14 @@ C64BOOT ?=
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
+# DAC_SOUND: the CoCo's own 6-bit DAC (the Amiga sound effects as samples,
+# and DAC music where there is no music cartridge). 0 (the default) leaves
+# it out: the engine plays nothing on the DAC, and the disks hold no samples.
+DAC_SOUND ?= 0
 # SOUND_EFFECTS: 0 leaves the sound effects off the game disks, so only the
-# music plays (on a SuperSprite FM+); 1 keeps them (the CoCo's 6-bit DAC).
-SOUND_EFFECTS ?= 1
+# music plays (on a cartridge); 1 keeps them. They are DAC samples, so they
+# follow DAC_SOUND.
+SOUND_EFFECTS ?= $(DAC_SOUND)
 # SHARE: 1 copies every costume and script onto every game disk, so only
 # rooms (sounds are skipped) ever ask for another disk; 0 stores them once.
 SHARE ?= 1
@@ -62,7 +67,7 @@ SHARE ?= 1
 CHARGEN ?=
 FONT_ASM = $(if $(CHARGEN),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
 SSC_MUSIC ?= 0
-LWASM_DEFS = --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
+LWASM_DEFS = --define=DAC_SOUND=$(DAC_SOUND) --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
 # switch it to native mode and the assembly uses its instructions; on a
@@ -264,7 +269,7 @@ endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco -DDAC_SOUND=$(DAC_SOUND) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_WB1) $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \

@@ -403,6 +403,9 @@ void sound_play(uint8_t id)
       return;                       /* no version for this machine */
     }
     if (dev == MUSIC_NONE) {
+#if !DAC_SOUND
+      return;                       /* (no DAC sound in this build) */
+#endif
       /* the DAC version plays like an effect, taking the DAC */
       if (sound_state && h[0] < current_priority) {
         return;
@@ -429,6 +432,9 @@ void sound_play(uint8_t id)
   if (e[3] != KIND_EFFECT && e[3] != KIND_LOOPED) {
     return;                         /* nothing for this id: stay silent */
   }
+#if !DAC_SOUND
+  return;                           /* effects are DAC samples: none in this build */
+#endif
   priority = bank_byte(e[0], lo);
   if (sound_state && priority < current_priority) {
     return;                         /* a more important sound is playing */
