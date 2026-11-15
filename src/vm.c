@@ -90,7 +90,6 @@ uint8_t  proc_slot_table_exec;
 uint8_t  proc_table_cleanup_needed;
 uint8_t  active_script_slot;
 uint16_t message_timer;
-uint8_t  actor_talking;
 
 #else
 struct vm vm_state;
@@ -357,7 +356,7 @@ void vm_init(void)
   camera_x = 20;
   camera_state = 0;
   camera_follow_actor_id = 0xff;
-  actor_talking = 0xff;
+  vm_write_var(VAR_ACTOR_TALKING, 0);
   ui_state = 0;
   vm_write_var(VAR_CURSOR_STATE, 3);
   vm_state.message_speed = 6;
@@ -1385,54 +1384,6 @@ uint8_t vm_is_player(uint8_t actor_id)
 #endif
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Outputs a text message on screen for the specified actor
-  * 
-  * Outputs dialog on screen for the specified actor. The text message is stored in the 
-  * text message buffer and the text timer is set to the number of jiffies needed to display
-  * the message. The variable VAR_MESSAGE_GOING is set to 1 while the message is presented on
-  * screen. It will be reset back to 0 in the main loop once the message timer expires.
-  * 
-  * For general text outputs, actor_id 0xff can be used. No talking animation will be triggered
-  * in that case.
-  *
-  * The text message is directly printed on screen without waiting for a redraw event.
-
-  * @param actor_id ID of the actor talking, will be used to select the configured text color
-  *                 for the text output on screen.
-  *
-  * Code section: code_main
-  */
-void vm_say_line(uint8_t actor_id)
-{
-  // check if there is already a message going on
-  if (VAR_DIRECT(VAR_MESSAGE_GOING)) {
-    stop_current_actor_talking();
-  }
-
-  actor_talking = actor_id;
- 
-  if (actor_id == 0xff) {
-    // print-line " " will shut everybody's mouth
-    if (message_buffer[0] == ' ' && message_buffer[1] == '\0') {
-      stop_all_dialog();
-      return;
-    }
-
-    message_color = actors.talk_color[0];
-  } else {
-    actor_start_talking(actor_id);
-    message_color = actors.talk_color[actor_id];
-  }
-
-  message_ptr = message_buffer;
-  message_timer = 0;
-  vm_write_var(VAR_MESSAGE_GOING, 1);
-  vm_write_var(VAR_MSGLEN, 0);
-}
-
-#else
 /**
   * @brief Outputs a text message on screen for the specified actor
   * 
@@ -1478,7 +1429,6 @@ void vm_say_line(uint8_t actor_id)
   message_timer = 0;
   vm_write_var(VAR_MSGLEN, 0);
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id)
@@ -1702,9 +1652,6 @@ void vm_set_object_name(uint16_t global_object_id, const char *name)
   }
 }
 
-#ifdef GAME_MM
-
-#else
 char *vm_append_object_name(uint16_t global_object_id, char *str)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1722,7 +1669,6 @@ char *vm_append_object_name(uint16_t global_object_id, char *str)
   }
   return str;
 }
-#endif /* GAME_MM */
 
 uint8_t vm_get_local_object_id(uint16_t global_object_id)
 {
@@ -1747,46 +1693,6 @@ uint8_t vm_get_actor_or_object_room(uint16_t actor_or_object_id)
   return room_id;
 }
 
-#ifdef GAME_MM
-uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object_id2)
-{
-  SAVE_DS_AUTO_RESTORE
-
-  uint8_t x1, y1, x2, y2, room_id1, room_id2;
-  uint8_t is_actor1 = 0;
-  uint8_t is_actor2 = 0;
-
-  // resolve the positions of the objects (or actors if id < number of actors)
-  SAVE_CS_AUTO_RESTORE
-  MAP_CS_MAIN_PRIV
-  is_actor1 = resolve_position(actor_or_object_id1, &x1, &y1, &room_id1);
-  is_actor2 = resolve_position(actor_or_object_id2, &x2, &y2, &room_id2);
-
-  // if one of the objects is not found, we set the distance to 0xff (maximum)
-  if (room_id1 == 0xff || room_id2 == 0xff) {
-    return 0xff;
-  }
-
-  // actors/objects in different rooms report maximum distance, as well
-  if (room_id1 != room_id2) {
-    return 0xff;
-  }
-
-  if (is_actor1 && !is_actor2) {
-    // if object1 is an actor and object2 is an object, we need to correct the walk-to position
-    // of the object to be in the closest box (seems walk-to positions are often outside of
-    // walk boxes, eg. the doorbell in MM)
-    walkbox_correct_position_to_closest_box(actor_or_object_id1, &x2, &y2);
-  }
-
-  // calculate the distance between the two objects
-  uint8_t dx = abs8((int8_t)x1 - (int8_t)x2);
-  uint8_t dy = abs8((int8_t)y1 - (int8_t)y2);
-
-  return max(dx, dy);
-}
-
-#else
 uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object_id2)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1825,7 +1731,6 @@ uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object
 
   return max(dx, dy);
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
@@ -2634,82 +2539,6 @@ static uint8_t is_room_object_script(uint8_t slot)
   return (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) == 0;
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Processes the dialog timer
-  *
-  * Decreases the dialog timer by the number of jiffies elapsed since the last call. Clears
-  * the dialog area on screen and resets the dialog active variable when the timer reaches
-  * zero. Note that the dialog timer is counting down.
-  *
-  * Parsing handles special control characters:
-  * - 0x01: Next line
-  * - 0x02: Keep dialog - no dialog timer will elapse, new messages will be appended
-  * - 0x03: Break dialog - break dialog into multiple parts, each part to be displayed
-  *                        one after another and with its own dialog timer
-  * 
-  * @param jiffies_elapsed The number of jiffies elapsed since the last call
-  *
-  * Code section: code_main
-  */
-static void process_dialog(uint8_t jiffies_elapsed)
-{
-  if (message_ptr == NULL && message_timer == 0)
-  {
-    // no new dialog to process and no recent one to handle
-    return;
-  }
-
-  if (message_ptr && message_timer == 0) {
-    print_message_num_chars = 0;
-    uint8_t timer_chars = 0;
-    while (1) {
-      char c = message_ptr[print_message_num_chars];
-      if (c == '\0') {
-        break;
-      }
-      if (c == 0x02 || c == 0x03) {
-        break;
-      }
-      ++print_message_num_chars;
-      if (c == 0x01 || c == 0x20) {
-        continue;
-      }
-      ++timer_chars;
-    }
-
-    vm_write_var(VAR_MSGLEN, VAR_DIRECT8(VAR_MSGLEN) + print_message_num_chars);
-
-    print_message_ptr = message_ptr;
-    vm_update_dialog();
-    message_timer = 60 + (uint16_t)timer_chars * (uint16_t)vm_state.message_speed;
-    message_ptr += print_message_num_chars;
-    if (*message_ptr == '\0') {
-      message_ptr = NULL;
-    }
-    else if (*message_ptr == 0x03) {
-      ++message_ptr;
-    }
-    return;
-  }
-
-  if (!message_ptr || *message_ptr != 0x02) {
-    if (message_timer >= jiffies_elapsed)
-    {
-      message_timer -= jiffies_elapsed;
-    }
-    else
-    {
-      message_timer = 0;
-    }
-  }
-
-  if (!message_timer && !message_ptr) {
-    stop_current_actor_talking();
-  }
-}
-
-#else
 /**
   * @brief Processes the dialog timer
   *
@@ -2793,25 +2622,11 @@ static void process_dialog(uint8_t jiffies_elapsed)
     stop_current_actor_talking();
   }
 }
-#endif /* GAME_MM */
 
-#ifdef GAME_MM
-static void stop_current_actor_talking(void)
-{
-  if (actor_talking != 0xff) {
-    actor_stop_talking(actor_talking);
-  }
-  print_message_ptr = NULL;
-  vm_update_dialog();
-  vm_write_var(VAR_MESSAGE_GOING, 0);
-  vm_write_var(VAR_MSGLEN, 0);
-}
-
-#else
 static void stop_current_actor_talking(void)
 {
   uint8_t actor_talking = VAR_DIRECT8(VAR_ACTOR_TALKING);
-  if (actor_talking != 0xff) {
+  if (actor_talking) {
     actor_stop_talking(actor_talking);
   }
   print_message_ptr = NULL;
@@ -2820,22 +2635,7 @@ static void stop_current_actor_talking(void)
   vm_write_var(VAR_MSGLEN, 0);
   vm_write_var(VAR_ACTOR_TALKING, 0);
 }
-#endif /* GAME_MM */
 
-#ifdef GAME_MM
-static void stop_all_dialog(void)
-{
-  print_message_ptr = NULL;
-  message_ptr = NULL;
-  message_timer = 0;
-  vm_update_dialog();
-  // stop talking animation for all actors
-  actor_stop_talking(0xff);
-  vm_write_var(VAR_MESSAGE_GOING, 0);
-  vm_write_var(VAR_MSGLEN, 0);
-}
-
-#else
 static void stop_all_dialog(void)
 {
   print_message_ptr = NULL;
@@ -2848,7 +2648,6 @@ static void stop_all_dialog(void)
   vm_write_var(VAR_MSGLEN, 0);
   vm_write_var(VAR_ACTOR_TALKING, 0);
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 /**
@@ -3154,7 +2953,8 @@ static void handle_input(void)
       // handle restart key, ask user confirmation
       input_key_pressed = 0; // ack the F8 restart key
 
-      if (actor_talking != 0xff) {
+      uint8_t actor_talking = VAR_DIRECT8(VAR_ACTOR_TALKING);
+      if (actor_talking) {
         actor_stop_talking(actor_talking);
       }
       MAP_CS_GFX
@@ -3334,7 +3134,7 @@ static void handle_input(void)
       input_key_pressed = 0; // ack the F8 restart key
 
       uint8_t actor_talking = VAR_DIRECT8(VAR_ACTOR_TALKING);
-      if (actor_talking != 0xff) {
+      if (actor_talking) {
         actor_stop_talking(actor_talking);
       }
       MAP_CS_GFX
@@ -4195,7 +3995,7 @@ static void reset_game_state(void)
   camera_x                   = 20;
   camera_state               = 0;
   camera_follow_actor_id     = 0xff;
-  actor_talking              = 0xff;
+  vm_write_var(VAR_ACTOR_TALKING, 0);
   // this ensures that inventory_pos won't get reset to 0
   // (which should not happen when loading a savegame)
   last_selected_actor        = 0xff;
@@ -4703,17 +4503,6 @@ static void increase_message_speed(void)
   output_text_rate(0x0f);
 }
 
-#ifdef GAME_MM
-static void output_text_rate(uint8_t color)
-{
-  uint8_t color_save = actors.talk_color[0];
-  actors.talk_color[0] = color;
-  sprintf(message_buffer, "TextRate %u", 9 - vm_state.message_speed);
-  vm_say_line(0xff);
-  actors.talk_color[0] = color_save;
-}
-
-#else
 static void output_text_rate(uint8_t color)
 {
   uint8_t color_save = actors.talk_color[0];
@@ -4723,7 +4512,6 @@ static void output_text_rate(uint8_t color)
   vm_write_var(VAR_MESSAGE_GOING, 1);
   actors.talk_color[0] = color_save;
 }
-#endif /* GAME_MM */
 
 static uint8_t key_to_verb(uint8_t key_code)
 {

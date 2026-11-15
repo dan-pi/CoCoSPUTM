@@ -146,7 +146,6 @@ static void current_room(void);
 static void jump_if_greater_or_equal(void);
 static void verb(void);
 static void sound_running(void);
-static void say_line_selected_actor(void);
 static void unimplemented_opcode(void);
 
 #else
@@ -253,7 +252,6 @@ static void jump_if_greater_or_equal(void);
 static void verb(void);
 static void actor_box(void);
 static void sound_running(void);
-static void say_line_selected_actor(void);
 static void add_or_sub_var_indirect(void);
 static void unimplemented_opcode(void);
 #endif /* GAME_MM */
@@ -1543,49 +1541,6 @@ static void read_null_terminated_string(char *dest)
   *dest = 0;
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Reads a string from the script and decodes it.
-  * 
-  * In this case, the string is encoding space characters as
-  * MSB of the character byte directly before the space.
-  *
-  * The resulting string in dest is null-terminated.
-  *
-  * @param dest The destination buffer where the decoded string will be stored.
-  *
-  * Code section: code_script
-  */
-static void read_encoded_string_null_terminated(char *dest)
-{
-  uint8_t num_chars = 0;
-  char c;
-  while ((c = read_byte())) {
-    if (c & 0x80) {
-      *dest = c & 0x7f;
-      ++dest;
-      *dest = ' ';
-      ++dest;
-    }
-    else {
-      if (c == 0x04) {
-        // special case char for printing integer variable
-        int16_t value = vm_read_var(read_byte());
-        dest += sprintf(dest, "%d", value);
-      }
-      else {
-        if (c == 0x07) {
-          // special case char for printing ASCII character from variable
-          c = vm_read_var8(read_byte());
-        }
-        *dest++ = c;
-      }
-    }
-  }
-  *dest = 0;
-}
-
-#else
 /**
   * @brief Reads a string from the script and decodes it.
   * 
@@ -1635,9 +1590,7 @@ static char read_encoded_string_null_terminated(char *dest)
   *dest = 0;
   return last_char;
 }
-#endif /* GAME_MM */
 
-#ifndef GAME_MM
 static void jump_if_or_if_not_class_set(uint8_t class)
 {
   uint16_t obj_id = resolve_next_param16();
@@ -1679,7 +1632,6 @@ static void say_line_with_actor(uint8_t actor_id)
     vm_write_var(VAR_MESSAGE_GOING, last_char != 0x02);
   }
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Opcode 0x00: stop-script (current one) or break-here
@@ -2200,7 +2152,6 @@ static void walk_to_actor(void)
   actor_walk_to(actor_id1, x, y, 0xff);
 }
 
-#ifdef GAME_MM
 static void put_actor_at_object(void)
 {
   uint8_t  actor_id  = resolve_next_param8();
@@ -2218,26 +2169,6 @@ static void put_actor_at_object(void)
 
   actor_place_at(actor_id, x, y);
 }
-
-#else
-static void put_actor_at_object(void)
-{
-  uint8_t  actor_id  = resolve_next_param8();
-  uint16_t object_id = resolve_next_param16();
-
-  uint8_t x, y;
-
-  if (vm_get_object_position(object_id, &x, &y) == 0) {
-    x = 30;
-    y = 60;
-  }
-  else {
-    walkbox_correct_position_to_closest_box(actor_id, &x, &y);
-  }
-
-  actor_place_at(actor_id, x, y);
-}
-#endif /* GAME_MM */
 
 static void owner_of(void)
 {
@@ -2314,41 +2245,6 @@ static void actor_ops(void)
   }
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Opcode 0x14: say-line (or print-line)
-  *
-  * Outputs a text message to the screen. The actor id is resolved and the
-  * dialog string is read/decoded from the script.
-  *
-  * If the actor id is 0xff, the text is printed as a message from the game
-  * with a default color. No actor talking animation will be triggered
-  * in that case.
-  *
-  * The text is displayed on screen immediately. No update screen request is
-  * necessary.
-  * 
-  * Code section: code_script
-  */
-static void say_line(void)
-{
-  uint8_t actor_id = resolve_next_param8();
-  // check if old message buffer ended with 0x02 (continuation of message)
-  uint8_t len = strlen(message_buffer);
-  char *msg_ptr;
-  if (len > 0 && message_buffer[len - 1] == 0x02) {
-    msg_ptr = message_buffer + len - 1;
-  }
-  else {
-    msg_ptr = message_buffer;
-  }
-  read_encoded_string_null_terminated(msg_ptr);
-  if (actor_id == 0xff || actors.room[actor_id] == VAR_DIRECT8(VAR_SELECTED_ROOM)) {
-    vm_say_line(actor_id);
-  }
-}
-
-#else
 /**
   * @brief Opcode 0x14: say-line (or print-line)
   *
@@ -2369,7 +2265,6 @@ static void say_line(void)
   uint8_t actor_id = resolve_next_param8();
   say_line_with_actor(actor_id);
 }
-#endif /* GAME_MM */
 
 static void find_actor(void)
 {
@@ -3686,28 +3581,6 @@ static void actor_moving(void)
   vm_write_var(var_idx, moving);
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Opcode 0x58: Begin override or print ego
-  * 
-  * Function is called for both opcodes 0x58 and 0xd8 (0x58 | 0x80).
-  * Forward to the correct function depending on the opcode.
-  *
-  * Variant opcodes: 0xd8
-  *
-  * Code section: code_script
-  */
-void begin_override_or_say_line_selected_actor(void)
-{
-  if (!(opcode & 0x80)) {
-    begin_override();
-  }
-  else {
-    say_line_selected_actor();
-  }
-}
-
-#else
 /**
   * @brief Opcode 0x58: Begin override or print ego
   * 
@@ -3727,7 +3600,6 @@ void begin_override_or_say_line_selected_actor(void)
     say_line_with_actor(VAR_DIRECT8(VAR_SELECTED_ACTOR));
   }
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Opcode 0x58: Begin override
@@ -3748,20 +3620,6 @@ static void begin_override(void)
   pc += 3; // Skip the jump command
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Opcode 0xd8 (0x58 | 0x80): Print ego
-  * 
-  * Code section: code_script
-  */
-static void say_line_selected_actor(void)
-{
-  //debug_msg("say-line selected-actor");
-  uint8_t actor_id = VAR_DIRECT8(VAR_SELECTED_ACTOR);
-  read_encoded_string_null_terminated(message_buffer);
-  vm_say_line(actor_id);
-}
-#endif /* GAME_MM */
 
 /**
   * @brief Opcode 0x5A: Add
