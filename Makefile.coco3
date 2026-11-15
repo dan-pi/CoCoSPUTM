@@ -290,10 +290,10 @@ E_BANK6 += $(PLAT)/cursor.c
 # Compile the experimental native full-height modules only when explicitly
 # requested. They are not connected to the live renderer or memory map yet.
 ifeq ($(V3_FULLHEIGHT_PROTOTYPE),1)
-E_UC0 += $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
+E_UC0 += $(PLAT)/v3_actor_mask.c $(PLAT)/v3_object_mask.c $(PLAT)/v3_strip_window.c $(PLAT)/v3_window_job.c
 E_PROTO2 = $(PLAT)/v3_window_cache.c
 E_PROTO3 = $(PLAT)/v3_strip_composite.c
-E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_strip_window.c $(PLAT)/v3_window_job.c $(PLAT)/v3_actor_mask.c $(PLAT)/v3_object_mask.c
+E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
 endif
 else
 E_INV1  = $(LOGIC)/inventory.c
