@@ -254,7 +254,8 @@ endif
 #  for the room, walk_box.c goes to bank 0)
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c
-E_WB0   = $(LOGIC)/walk_box.c
+E_WB0   = $(LOGIC)/walk_box.c $(LOGIC)/inventory.c
+E_INV1  =
 # (the xSID is for the v2 games only)
 override XSID = 0
 # their AdLib (SuperSprite FM+) and Roland MT-32 (MIDI Maestro) music
@@ -269,6 +270,7 @@ E_SC4   = $(PLAT)/sound_coco.c
 E_SND0  = $(PLAT)/engine_bank.c
 E_UC3   = $(PLAT)/util_coco.c
 else
+E_INV1  = $(LOGIC)/inventory.c
 # v2: the PCjr player is an overlay too (DRV_PCJR.BIN, block $34)
 V3_DRVS = $(M5E)/DRV_PCJR.BIN
 E_PJA   =
@@ -282,7 +284,7 @@ endif
 ECFLAGS = --coco -DDAC_SOUND=$(DAC_SOUND) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0)
-E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_WB1) $(LOGIC)/inventory.c $(LOGIC)/ui_strings.c \
+E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_WB1) $(E_INV1) $(LOGIC)/ui_strings.c \
           $(PLAT)/heap_coco.c
 E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
 E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/video_coco.c $(E_UC3)

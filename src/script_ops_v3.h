@@ -154,6 +154,10 @@
   /* v3: startScript with its flag bits (0x2A recursive, 0x4A/0x6A freeze) */
   opcode_jump_table[0x2a] = &start_script_v3;
   opcode_jump_table[0x6a] = &start_script_v3;
+#ifdef GAME_LOOM
+  opcode_jump_table[0x3b] = &wait_for_actor_v3;
+  opcode_jump_table[0x72] = &current_room_v3;
+#endif
   opcode_jump_table[0x2e] = &delay_or_wait_v3;   /* 0x2E delay, 0xAE wait */
   opcode_jump_table[0x07] = &set_state_v3;
   opcode_jump_table[0x47] = &set_state_v3;
