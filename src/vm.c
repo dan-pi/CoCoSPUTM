@@ -885,7 +885,7 @@ void vm_cut_scene_begin(void)
   vm_state.cs_override_pc = 0;
   vm_state.cs_camera_state = camera_state;
   vm_state.cs_ui_state = ui_state;
-  vm_write_var(VAR_CURSOR_STATE, 0x80);
+  vm_write_var(VAR_CURSOR_STATE, 200);
   vm_change_ui_flags(UI_FLAGS_APPLY_FREEZE | UI_FLAGS_ENABLE_FREEZE |
                      UI_FLAGS_APPLY_CURSOR |
                      UI_FLAGS_APPLY_INTERFACE);
@@ -897,25 +897,14 @@ void vm_cut_scene_begin(void)
 
 void vm_cut_scene_end(void)
 {
-  //debug_out("cut-scene ended");
+  /* V2 restores user state, then follows the selected actor for both games.
+   * Restoring MM's previous room/camera mode is a V1-only rule. */
   vm_write_var(VAR_OVERRIDE_HIT, 0);
-  camera_state = vm_state.cs_camera_state;
-#ifdef GAME_MM
-  if (camera_state & CAMERA_STATE_FOLLOW_ACTOR) {
-    vm_set_camera_follow_actor(VAR_DIRECT8(VAR_SELECTED_ACTOR));
-  }
-  else if (vm_state.cs_room != 0 && VAR_DIRECT8(VAR_SELECTED_ROOM) != vm_state.cs_room) {
-    vm_set_current_room(vm_state.cs_room);
-  }
-#else
-  vm_set_camera_follow_actor(VAR_DIRECT8(VAR_SELECTED_ACTOR));
-#endif
-  vm_write_var(VAR_CURSOR_STATE, vm_state.cs_cursor_state);
-  vm_change_ui_flags(vm_state.cs_ui_state | UI_FLAGS_APPLY_CURSOR | UI_FLAGS_APPLY_FREEZE | UI_FLAGS_APPLY_INTERFACE);
   vm_state.cs_proc_slot = 0xff;
   vm_state.cs_override_pc = 0;
-
-  //debug_out("  cursor state %d, ui state %d", VAR_DIRECT8(VAR_CURSOR_STATE), ui_state);
+  vm_write_var(VAR_CURSOR_STATE, vm_state.cs_cursor_state);
+  vm_change_ui_flags(vm_state.cs_ui_state | UI_FLAGS_APPLY_CURSOR | UI_FLAGS_APPLY_FREEZE | UI_FLAGS_APPLY_INTERFACE);
+  vm_set_camera_follow_actor(VAR_DIRECT8(VAR_SELECTED_ACTOR));
 }
 
 void vm_begin_override(void)
@@ -924,8 +913,7 @@ void vm_begin_override(void)
   vm_state.cs_override_pc = script_get_current_pc();
 }
 
-/// Is the actor a player? (ScummVM's Actor_v2::isPlayer: Maniac Mansion's is
-/// the current kid; Zak's are the actors from variable 42 to 43.)
+/// V2 player actors use variables 42 through 43 in both games.
 uint8_t vm_is_player(uint8_t actor_id)
 {
   return actor_id >= VAR_DIRECT8(42) && actor_id <= VAR_DIRECT8(43);
@@ -2205,17 +2193,10 @@ static const char *get_object_name(uint16_t global_object_id)
 
 static void execute_sentence_stack(void)
 {
-#ifdef GAME_MM
-  if (sentence_stack.num_entries == 0 || vm_is_script_running(SCRIPT_ID_SENTENCE))
-  {
-#else
-  if (sentence_stack.num_entries == 0) {
-    return;
-  }
+  /* V2 freeze uses a status bit, not a freeze counter: an existing
+   * sentence script still owns the queue while frozen. */
+  if (sentence_stack.num_entries == 0 || vm_is_script_running(SCRIPT_ID_SENTENCE)) {
 
-  uint8_t sentence_script_slot = vm_get_first_script_slot_by_script_id(SCRIPT_ID_SENTENCE);
-  if (sentence_script_slot != 0xff && !(vm_state.proc_state[sentence_script_slot] & PROC_FLAGS_FROZEN)) {
-#endif
     return;
   }
 
@@ -2223,6 +2204,7 @@ static void execute_sentence_stack(void)
   uint8_t  verb  = sentence_stack.verb[sentence_stack.num_entries];
   uint16_t noun1 = sentence_stack.noun1[sentence_stack.num_entries];
   uint16_t noun2 = sentence_stack.noun2[sentence_stack.num_entries];
+  if (noun2 && noun1 == noun2) return;
 
   vm_write_var(VAR_CURRENT_VERB, verb);
   vm_write_var(VAR_CURRENT_NOUN1, noun1);
@@ -2248,8 +2230,7 @@ static void execute_sentence_stack(void)
 
   //debug_out(" verb %d, noun1 %d, noun2 %d, valid_verb %d", verb, noun1, noun2, script_offset != 0);
 
-  uint8_t slot = script_start(SCRIPT_ID_SENTENCE);
-  //debug_out("Sentence script verb %d noun1 %d noun2 %d valid-verb %d", verb, noun1, noun2, script_offset != 0);
+  script_start(SCRIPT_ID_SENTENCE);
 }
 
 static void load_room(uint8_t room_no)
