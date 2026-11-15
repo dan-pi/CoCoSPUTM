@@ -44,8 +44,10 @@
 ; block moves and the screen copy moves 32 bits at a time; on a 6809 the
 ; same routines use 6809 instructions only.
 ;
-; Each routine borrows slots 1 and 4-6 with interrupts masked and puts
-; them back.
+; Each routine borrows slots 1-2 and 4-6 and puts them back, leaving
+; the caller's interrupt masks unchanged. The fixed IRQ preserves the
+; actual code-window map around its banked sound call; sound preserves
+; slots 4-6. Neither handler may call these non-reentrant graphics helpers.
 ;
 ; This program is free software: you can redistribute it and/or modify
 ; it under the terms of the GNU General Public License as published by
@@ -178,7 +180,6 @@ src_tell
 _room_decode
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR     save_map
         LDA     8,S
         STA     src_base
@@ -420,7 +421,6 @@ dc_next TST     left
 _room_decode_mask
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    save_map
         LDA     8,S
         STA     src_base
@@ -481,7 +481,6 @@ dp_ok   LDD     mleft
 _room_blit
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    save_map
         LDA     8,S
         STA     strip
@@ -596,7 +595,6 @@ mask_pix
 _text_draw
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    save_map
         ; nibble table: four pixels for each 4-bit glyph pattern; kept
         ; while the colours stay the same (most text is one colour)
@@ -733,7 +731,6 @@ td_out  LBSR    restore_map
 _room_strip_sum
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    save_map
         LDA     8,S
         STA     n
@@ -774,7 +771,6 @@ ss_byte LDB     ,X+
 _room_copy_strips
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    save_map
         LDA     16,S
         BEQ     cs_out
@@ -837,7 +833,6 @@ cs_out  LBSR    restore_map
 _room_clear_strips
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    save_map
         LDA     12,S
         BEQ     cl_out
@@ -921,3 +916,4 @@ nib_key         RMB     2               ; fg, bg the table was built for
 cp_end          RMB     2
 estrip          RMB     1
         ENDSECTION
+

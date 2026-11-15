@@ -43,8 +43,10 @@
 ; On a 6309 (cpu_is_6309) the copies and fills are TFM block moves and
 ; 32-bit loads; on a 6809, 6809 instructions only.
 ;
-; All borrow slots 1-2 (canvas) and 4-6 with interrupts masked and put them
-; back; they live in fixed memory.
+; All borrow slots 1-2 (canvas) and 4-6 and put them back; they live in
+; fixed memory and leave the caller's interrupt masks unchanged. The IRQ
+; preserves the actual slots 1-2 around its sound thunk, and sound puts
+; slots 4-6 back. IRQ/FIRQ must not call these non-reentrant helpers.
 ;
 ; This program is free software: you can redistribute it and/or modify
 ; it under the terms of the GNU General Public License as published by
@@ -163,7 +165,6 @@ scr_slide
 _canvas_clear
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    map_save_all
         LBSR    map_canvas
         LDX     7,S
@@ -192,7 +193,6 @@ cc_out  LBSR    map_restore_all
 _actor_cel
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    map_save_all
         LBSR    map_canvas
         LDX     15,S                    ; cel header
@@ -293,7 +293,6 @@ ac_out  LBSR    map_restore_all
 _actor_mask
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    map_save_all
         LBSR    map_canvas
         LDA     #BLK_VIEW_MASK
@@ -422,7 +421,6 @@ bit_tab FCB     $80,$40,$20,$10,$08,$04,$02,$01
 _actor_put
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    map_save_all
         LBSR    map_canvas
         ; rows: skip those above row 0, stop at row 127
@@ -610,7 +608,6 @@ ap_out  LBSR    map_restore_all
 _comp_restore
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    map_save_all
         LDA     10,S
         LBEQ    cr_out
@@ -682,7 +679,6 @@ cr_out  LBSR    map_restore_all
 _screen_clear
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    map_save_all
         LDA     10,S
         BEQ     sc_out
@@ -715,7 +711,6 @@ sc_out  LBSR    map_restore_all
 _view_mask_copy
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    map_save_all
         LDA     #BLK_ROOM_MASK
         STA     MMU_SLOT4
@@ -756,7 +751,6 @@ cpuend_8
 _view_mask_object
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         LBSR    map_save_all
         LDA     #BLK_VIEW_MASK
         STA     MMU_SLOT6
@@ -900,3 +894,4 @@ _scr_xoff_b     RMB     1
 _comp_rot       RMB     1               ; composite strip of view strip 0
 cr_slot         RMB     1
         ENDSECTION
+

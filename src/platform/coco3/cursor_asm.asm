@@ -293,12 +293,12 @@ fast_save       RMB     3*MAX_SAVED     ; address and old byte of each pixel
 ; ---- text_shift(screen_block, from, to, row0, rows) ---------------------------
 ; Move what shows on rows row0.. from offset `from` to offset `to` (when the
 ; screen's horizontal offset changes, for the text rows, which don't
-; scroll). Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 screen_block, 10 from,
+; scroll). Leaves IRQ/FIRQ masks unchanged, like the room/actor helpers.
+; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 screen_block, 10 from,
 ; 12 to, 14 row0, 16 rows.
 _text_shift
         PSHS    Y,U
         PSHS    CC
-        ORCC    #$50
         JSR     map_save_all
         LDA     16,S
         LBEQ    ts_out
@@ -472,3 +472,4 @@ saved_col       RMB     MAX_SAVED
 saved_val       RMB     MAX_SAVED
 
         ENDSECTION
+
