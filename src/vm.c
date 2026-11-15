@@ -19,30 +19,6 @@
  *
  */
 
-#ifdef GAME_MM
-#include "vm.h"
-#include "actor.h"
-#include "costume.h"
-#include "diskio.h"
-#include "error.h"
-#include "gfx.h"
-#include "input.h"
-#include "inventory.h"
-#include "io.h"
-#include "map.h"
-#include "memory.h"
-#include "resource.h"
-#include "script.h"
-#include "sound_mod.h"
-#include "sound_sid.h"
-#include "ui_strings.h"
-#include "util.h"
-#include "walk_box.h"
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
-
-#else
 #include "vm.h"
 #include "actor.h"
 #include "costume.h"
@@ -65,7 +41,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#endif /* GAME_MM */
 
 struct room_header {
   uint16_t chunk_size;
@@ -4829,47 +4804,6 @@ static void add_string_to_sentence_priv(const char *str, uint8_t prepend_space)
   }
 }
 
-#ifdef GAME_MM
-static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t *y, uint8_t *room_id)
-{
-  uint8_t is_actor = 0;
-  uint8_t actor_id = 0xff;
-  if (object_or_actor_id < VAR_DIRECT(VAR_NUMBER_OF_ACTORS)) {
-    // is an actor
-    is_actor = 1;
-    actor_id = object_or_actor_id;
-  }
-  else {
-    // is an object
-    if (inv_object_available(object_or_actor_id)) {
-      // is inventory, return position of owner actor if in current room, but report as object
-      is_actor = 0;
-      actor_id = vm_state.global_game_objects[object_or_actor_id] & 0x0f;
-    }
-  }
-
-  // if it is an actor or an inventory object owned by an actor, return (owner) actor position and room
-  if (actor_id != 0xff) {
-    *x       = actors.x[actor_id];
-    *y       = actors.y[actor_id];
-    *room_id = actors.room[actor_id];
-    return is_actor;
-  }
-
-  // is room object
-  struct object_code * obj_hdr = vm_get_room_object_hdr(object_or_actor_id);
-  if (!obj_hdr) {
-    *room_id = 0xff;
-  } 
-  else {
-    *x       = obj_hdr->walk_to_x;
-    *y       = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
-    *room_id = VAR_DIRECT(VAR_SELECTED_ROOM);
-  }
-  return 0;
-}
-
-#else
 static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t *y, uint8_t *room_id)
 {
   uint8_t is_actor = 0;
@@ -4908,7 +4842,6 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
   }
   return 0;
 }
-#endif /* GAME_MM */
 
 static void decrease_message_speed(void)
 {

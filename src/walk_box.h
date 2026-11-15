@@ -34,19 +34,11 @@ struct walk_box {
   uint8_t classes;
 };
 
-#ifdef GAME_MM
-enum walk_box_class {
-  WALKBOX_CLASS_BOX_LOCKED    = 0x40,
-  WALKBOX_CLASS_BOX_INVISIBLE = 0x80
-};
-
-#else
 enum walk_box_class {
   WALKBOX_CLASS_BOX_PLAYER_ONLY = 0x20,
   WALKBOX_CLASS_BOX_LOCKED      = 0x40,
   WALKBOX_CLASS_BOX_INVISIBLE   = 0x80
 };
-#endif /* GAME_MM */
 
 extern uint8_t          num_walk_boxes;
 extern struct walk_box *walk_boxes;
