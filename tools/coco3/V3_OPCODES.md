@@ -24,7 +24,7 @@ Status: **done** = a v3 handler in `src/script_v3.inc`; **as v2** = the shared v
 | isEqual | shared | 53 | 557 | 1029 | as v2 |
 | wait | new in v3 | 57 | 1160 | 220 | done |
 | jumpRelative | shared | 55 | 536 | 840 | as v2 |
-| setClass | new in v3 | 50 | 942 | 293 |  |
+| setClass | new in v3 | 50 | 942 | 293 | done |
 | putActor | v2 has its own | 59 | 664 | 407 | done |
 | putActorInRoom | v2 has its own | 51 | 884 | 165 |  |
 | drawObject | v2 has its own | 46 | 639 | 390 |  |
@@ -37,7 +37,7 @@ Status: **done** = a v3 handler in `src/script_v3.inc`; **as v2** = the shared v
 | walkActorTo | v2 has its own | 48 | 492 | 117 | done |
 | printEgo | shared | 0 | 0 | 632 | as v2 |
 | move | shared | 26 | 330 | 208 | as v2 |
-| delay | v2 has its own | 37 | 118 | 403 |  |
+| delay | v2 has its own | 37 | 118 | 403 | done |
 | cutscene | v2 has its own | 11 | 246 | 290 |  |
 | setState | new in v3 | 12 | 184 | 333 | done |
 | endCutscene | v2 has its own | 11 | 246 | 182 |  |
@@ -50,7 +50,7 @@ Status: **done** = a v3 handler in `src/script_v3.inc`; **as v2** = the shared v
 | startSound | shared | 4 | 5 | 247 | as v2 |
 | loadRoom | shared | 9 | 158 | 80 | as v2 |
 | ifState | new in v3 | 0 | 0 | 232 |  |
-| ifClassOfIs | v2 has its own | 6 | 101 | 123 |  |
+| ifClassOfIs | v2 has its own | 6 | 101 | 123 | done |
 | setBoxFlags | shared | 2 | 137 | 91 | as v2 |
 | isGreater | v2 has its own | 22 | 77 | 121 |  |
 | expression | new in v3 | 0 | 6 | 202 |  |

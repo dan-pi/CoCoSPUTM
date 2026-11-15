@@ -132,6 +132,8 @@ void diskio_motor_used(void)
 static const uint8_t seg_blk[] = {
 #if XSID
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST,      /* ($3D-$3E: the C64 sound driver) */
+#elif defined(SCUMM_V3)
+  BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1,  /* ($3E: the v3 objects) */
 #else
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2,
 #endif
