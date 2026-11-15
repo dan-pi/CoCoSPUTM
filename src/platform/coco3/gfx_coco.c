@@ -1255,19 +1255,12 @@ static uint8_t  ak_n;                  /* actors kept from last frame */
 static uint8_t  ac_n, ac_drawn;        /* cels held, cels already drawn */
 static uint16_t ac_h1, ac_h2;
 
-#ifdef GAME_MM
-uint8_t gfx_prepare_actor_drawing(int16_t pos_x, int8_t pos_y,
-                                  uint8_t width, uint8_t height, uint8_t palette)
-#else
 uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, int8_t pos_y,
                                   uint8_t width, uint8_t height, uint8_t palette)
-#endif
 {
   int16_t sx = pos_x - (int16_t)view_left * 8;
   uint16_t size = (uint16_t)width * height;
-#ifndef GAME_MM
   (void)rrb_idx;
-#endif
   if (act_n >= MAX_DRAWN) return 0;
   if (!width || !height) return 0;
   if (sx >= 320 || sx + width <= 0) return 0;
