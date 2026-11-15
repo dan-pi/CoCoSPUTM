@@ -83,6 +83,10 @@ void fatal_error_int(uint8_t err);
 /* 8-bit pseudo-random number (the MEGA65 has a hardware generator). */
 uint8_t util_random(void);
 
+/* Engine implementations of the upstream interrupt intrinsics. */
+void __disable_interrupts(void);
+void __enable_interrupts(void);
+
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 
 /* sprintf without CMOC's printf (util_coco.c): %d and %u only */
@@ -94,3 +98,4 @@ int coco_sprintf(char *dst, const char *fmt, ...);
 #include <cmoc.h>   /* memcpy, memset, memcmp, strlen */
 
 #endif
+

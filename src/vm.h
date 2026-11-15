@@ -340,9 +340,8 @@ void vm_cut_scene_end(void);
 void vm_begin_override(void);
 #ifdef GAME_MM
 void vm_costume_init();
-#else
-uint8_t vm_is_player(uint8_t actor_id);
 #endif
+uint8_t vm_is_player(uint8_t actor_id);
 void vm_say_line(uint8_t actor_id);
 uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id);
 uint8_t vm_is_script_running(uint8_t script_id);
@@ -358,9 +357,7 @@ struct object_code *vm_get_room_object_hdr(uint16_t global_object_id);
 uint16_t vm_get_object_at(uint8_t x, uint8_t y);
 uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y);
 void vm_set_object_name(uint16_t global_object_id, const char *name);
-#ifndef GAME_MM
 char *vm_append_object_name(uint16_t global_object_id, char *str);
-#endif
 uint8_t vm_get_local_object_id(uint16_t global_object_id);
 uint8_t vm_get_actor_or_object_room(uint16_t actor_or_object_id);
 uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object_id2);

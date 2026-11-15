@@ -28,7 +28,9 @@
 #include "vm.h"
 #include <stdlib.h>
 
+#ifndef _CMOC_VERSION_
 #pragma clang section bss="zdata"
+#endif
 
 struct inventory_display inv_ui_entries;
 
@@ -36,7 +38,9 @@ struct inventory_display inv_ui_entries;
   * @defgroup inv_init Inventory Init Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_init"  rodata="cdata_init" data="data_init" bss="bss_init"
+#endif
 
 void inv_init()
 {
@@ -48,7 +52,9 @@ void inv_init()
   * @defgroup inv_public Inventory Public Functions
   * @{
   */
+#ifndef _CMOC_VERSION_
 #pragma clang section text="code_main"  rodata="cdata_main" data="data_main" bss="zdata"
+#endif
 
 /**
   * @brief Add an object to the inventory.
@@ -117,7 +123,7 @@ void inv_copy_object_data(uint8_t target_pos, struct object_code __huge *object)
   memcpy_chipram((void __far *)inv_obj, (void __far *)object, size);
 #endif
 
-  vm_state.inv_objects[target_pos] = inv_obj;
+  vm_state.inv_objects[target_pos] = (struct object_code *)inv_obj;
 }
 
 void inv_remove_object(uint8_t position)
