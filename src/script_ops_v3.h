@@ -54,7 +54,7 @@
   opcode_jump_table[0x30] = &set_box;
   opcode_jump_table[0x31] = &assign_from_bit_variable;
   opcode_jump_table[0x32] = &camera_at;
-  opcode_jump_table[0x33] = &update_room;
+  opcode_jump_table[0x33] = &room_ops_v3;
   opcode_jump_table[0x34] = &proximity;
   opcode_jump_table[0x35] = &get_object_at_position;
   opcode_jump_table[0x36] = &walk_to_object;
@@ -115,7 +115,7 @@
   opcode_jump_table[0x70] = &lights;
   opcode_jump_table[0x71] = &actor_costume;
   opcode_jump_table[0x72] = &current_room;
-  opcode_jump_table[0x73] = &update_room;
+  opcode_jump_table[0x73] = &room_ops_v3;
   opcode_jump_table[0x74] = &proximity;
   opcode_jump_table[0x75] = &get_object_at_position;
   opcode_jump_table[0x76] = &walk_to_object;
