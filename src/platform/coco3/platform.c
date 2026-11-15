@@ -44,6 +44,39 @@ void platform_reset_colours(void)
 
 uint8_t cpu_is_6309;           /* 1 on a Hitachi 6309 (in native mode) */
 uint8_t cpu_probe;
+uint8_t video_50hz;            /* 1 on a PAL CoCo 3: 50 frames a second */
+uint16_t video_lines;          /* scan lines a frame, as counted */
+
+/* Scan lines from one vertical sync to the next: HSYNC sets PIA0's CA1
+ * flag, VSYNC its CB1 flag, whether or not they interrupt (reading the
+ * data port clears each). 262 lines on NTSC, 312 on PAL. With interrupts
+ * masked; 0 if there is no VSYNC (an emulator without it). */
+static uint16_t count_lines(void)
+{
+  uint16_t n = 0, wait = 0;
+  (void)PIA0_DB;
+  while (!(PIA0_CB & 0x80)) {
+    if (++wait == 0) {
+      return 0;
+    }
+  }
+  (void)PIA0_DB;
+  (void)PIA0_DA;
+  for (;;) {
+    if (PIA0_CA & 0x80) {
+      (void)PIA0_DA;
+      ++n;
+    }
+    if (PIA0_CB & 0x80) {
+      break;
+    }
+    if (n > 400) {
+      return 0;
+    }
+  }
+  (void)PIA0_DB;
+  return n;
+}
 
 void platform_init(void)
 {
@@ -78,6 +111,12 @@ void platform_init(void)
   PIA1_CA &= ~PIA_C_IRQ_EN;
   PIA1_CB &= ~PIA_C_IRQ_EN;
   (void)PIA0_DA; (void)PIA0_DB; (void)PIA1_DA; (void)PIA1_DB;
+
+  /* 50 or 60 Hz: the lines of a frame, counted twice (the first count may
+   * start mid-frame). */
+  (void)count_lines();
+  video_lines = count_lines();
+  video_50hz = video_lines > 287;
 
   /* Task 0 = Disk BASIC's map. Writing the slot we are running from with
    * its current value is harmless. The engine, started by its loader with

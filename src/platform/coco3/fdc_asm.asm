@@ -43,7 +43,9 @@
 ;                                        in a block (offset + length up to
 ;                                        8192), mod 65536
 ;
-; Drive 0 only. Untested on real hardware: MAME's controller is the
+; Drives 0 and 1 (fdc_select; fdc_ready says whether the selected one
+; turns, before anything reads it: a read from a drive that isn't there
+; would never end). Each drive's head position is kept. Untested on real hardware: MAME's controller is the
 ; reference so far (real-hardware tests are parked).
 ;
 ; This program is free software: you can redistribute it and/or modify
@@ -65,7 +67,8 @@ MOTOR           EQU     $08
 DDEN_NMI        EQU     $20
 SIDE1           EQU     $40
 HALT            EQU     $80
-BASE            EQU     DRV0+MOTOR+DDEN_NMI
+BASE            EQU     DRV0+MOTOR+DDEN_NMI   ; (drive 0's: dsk_base has the drive's)
+NODRV           EQU     MOTOR+DDEN_NMI
 
 STEP_RATE       EQU     3               ; 30 ms: safe for old 5.25-inch drives
 CMD_RESTORE     EQU     $00+STEP_RATE
@@ -94,6 +97,9 @@ _fdc_write              EXPORT
 _mem_sum                EXPORT
 _fdc_status             EXPORT
 _fdc_last               EXPORT
+_fdc_select             EXPORT
+_fdc_ready              EXPORT
+_fdc_drive              EXPORT
 
 ; ---- NMI: end of a controller command -------------------------------------
 fdc_nmi
@@ -118,16 +124,52 @@ _fdc_init
         STX     VEC_NMI+1
         CLR     in_xfer
         CLR     motor_on
+        CLR     _fdc_drive
+        CLR     sel_drive
+        LDA     #$FF                    ; drive 1: where its head is isn't known
+        STA     trk_save+1
+        LDA     #BASE
+        STA     dsk_base
         BSR     motor_up
         LDA     #CMD_RESTORE
         BSR     command
         CLR     cur_track
         PULS    CC,PC
 
-; motor_up: select drive 0, motor on; wait for it to spin up if it was off.
-motor_up
-        LDA     #BASE
+; select: the drive asked for (fdc_drive) selected, its head position in the
+; controller's track register (the other's kept), motor on.
+select
+        LDB     _fdc_drive
+        CMPB    sel_drive
+        BEQ     se_same
+        LDX     #trk_save
+        LDA     cur_track
+        LDB     sel_drive
+        STA     B,X
+        LDB     _fdc_drive
+        STB     sel_drive
+        LDA     B,X
+        STA     cur_track
+        STA     FDC_TRK
+        LDA     #NODRV+DRV0
+        TSTB
+        BEQ     se_d0
+        LDA     #NODRV+DRV0*2           ; drive 1
+se_d0   STA     dsk_base
+se_same LDA     dsk_base
         STA     DSKREG
+        RTS
+
+; motor_up: select the drive, motor on; wait for it to spin up if it was
+; off; a drive whose head position isn't known yet goes to track 0 first.
+motor_up
+        BSR     select
+        TST     cur_track
+        BPL     mu_known
+        LDA     #CMD_RESTORE
+        BSR     command
+        CLR     cur_track
+mu_known
         TST     motor_on
         BNE     mu_out
         LDA     #1
@@ -154,6 +196,52 @@ settle
 st_loop DECB
         BNE     st_loop
         RTS
+
+; ---- fdc_select(drive) / fdc_ready --------------------------------------------
+; fdc_select: the drive (0 or 1) the next reads and writes use.
+; fdc_ready: 1 if the selected drive has a disk turning: the index hole
+; seen passing (status bit 1, after a force interrupt) within about half a
+; second, else 0. Nothing is read, the head doesn't move.
+_fdc_select
+        LDB     3,S
+        ANDB    #1
+        STB     _fdc_drive
+        RTS
+
+_fdc_ready
+        PSHS    CC
+        ORCC    #$50
+        LBSR    select
+        LDA     #1
+        STA     motor_on
+        LDX     #0                      ; spin-up, as motor_up
+fr_spin LEAX    -1,X
+        NOP
+        BNE     fr_spin
+        LDA     #$D0                    ; force interrupt: type I status
+        STA     FDC_CMD
+        LBSR    settle
+        CLR     ,-S                     ; transitions seen
+        LDA     FDC_CMD
+        ANDA    #$02
+        STA     ,-S                     ; the index bit as last seen
+        LDX     #0                      ; (about 0.5 s at 1.79 MHz)
+fr_poll LDA     FDC_CMD
+        ANDA    #$02
+        CMPA    ,S
+        BEQ     fr_next
+        STA     ,S
+        INC     1,S
+fr_next LEAX    -1,X
+        BNE     fr_poll
+        LDB     1,S
+        LEAS    2,S
+        CMPB    #2                      ; the hole's start and end, at least
+        BHS     fr_yes
+        CLRB
+        PULS    CC,PC
+fr_yes  LDB     #1
+        PULS    CC,PC
 
 ; ---- fdc_motor_off -----------------------------------------------------------
 _fdc_motor_off
@@ -202,7 +290,7 @@ cpu9_9
         LDA     #CMD_SEEK
         LBSR    command
 on_track
-        LDA     #BASE
+        LDA     dsk_base
         TST     10,S                    ; side
         BEQ     side0
         ORA     #SIDE1
@@ -325,7 +413,7 @@ wr_m    LBSR    motor_up
         STA     cur_track
         LDA     #CMD_SEEK
         LBSR    command
-wr_on   LDA     #BASE
+wr_on   LDA     dsk_base
         TST     10,S
         BEQ     wr_s0
         ORA     #SIDE1
@@ -430,7 +518,11 @@ slot_of
 in_xfer         RMB     1
 nmi_sp          RMB     2
 motor_on        RMB     1
-cur_track       RMB     1
+cur_track       RMB     1               ; (the selected drive's; $FF not known)
+trk_save        RMB     2               ; each drive's, while the other is selected
+sel_drive       RMB     1
+dsk_base        RMB     1               ; DSKREG: the drive's bit, motor, NMI
+_fdc_drive      RMB     1
 dsk_val         RMB     1
 saved4          RMB     1
 dest            RMB     2
