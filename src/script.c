@@ -1957,16 +1957,6 @@ static void face_towards(void)
 }
 #endif /* GAME_MM */
 
-#ifdef GAME_MM
-static void assign_variable_indirect(void)
-{
-  uint8_t var_idx = read_byte();
-  var_idx = vm_read_var8(var_idx); // resulting variable is indirect
-  uint16_t value = resolve_next_param16();
-  vm_write_var(var_idx, value);
-}
-
-#else
 static void assign_variable_indirect(void)
 {
   uint8_t var_idx = read_byte();
@@ -1974,7 +1964,6 @@ static void assign_variable_indirect(void)
   uint16_t value = resolve_next_param16();
   vm_write_var(var_idx, value);
 }
-#endif /* GAME_MM */
 
 #ifndef GAME_MM
 static void set_preposition(void)
@@ -3803,27 +3792,6 @@ static void say_line_selected_actor(void)
 }
 #endif /* GAME_MM */
 
-#ifdef GAME_MM
-/**
-  * @brief Opcode 0x5A: Add
-  * 
-  * Adds a value to a variable. The value can be either a 16-bit constant
-  * or a variable index (if opcode is 0xDA). The variable to modify is read from
-  * the script as the first parameter.
-  *
-  * Opcode 0x5A: VAR(PARAM1) += PARAM2
-  * Opcode 0xDA: VAR(PARAM1) += VAR(PARAM2)
-  *
-  * Code section: code_script
-  */
-static void add(void)
-{
-  //debug_msg("Add");
-  uint8_t var_idx = read_byte();
-  vm_write_var(var_idx, vm_read_var(var_idx) + resolve_next_param16());
-}
-
-#else
 /**
   * @brief Opcode 0x5A: Add
   * 
@@ -3842,7 +3810,6 @@ static void add(void)
   uint8_t var_idx = read_byte();
   vm_write_var(var_idx, VAR_DIRECT(var_idx) + resolve_next_param16());
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Opcode 0x60: Cursor opcode
