@@ -421,6 +421,12 @@ __task void vm_mainloop(void)
       }
 
       //VICIV.bordercol = 0x00;
+#ifdef _CMOC_VERSION_
+      /* CoCo play-area updates are prepared off-screen and flipped at
+       * vsync. Only text/interface updates also write the shown screen. */
+      if (screen_update_needed & (SCREEN_UPDATE_DIALOG | SCREEN_UPDATE_VERBS |
+                                  SCREEN_UPDATE_INVENTORY | SCREEN_UPDATE_SENTENCE))
+#endif
       gfx_wait_vsync();
       //VICIV.bordercol = 0x03;
       if (screen_update_needed & SCREEN_UPDATE_DIALOG) {
