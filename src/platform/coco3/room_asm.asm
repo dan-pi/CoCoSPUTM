@@ -404,6 +404,10 @@ dc_loop
         LSRB
         BRA     dc_len
 dc_keep ANDA    #$7F
+        IFDEF   SCUMM_V3
+        CMPA    #$7F                    ; $FF: a dither run (v3 pictures,
+        LBEQ    dc_dither               ;  v3gfx.py), copies stop at 126
+        ENDC
         TFR     A,B
         LDA     #1
         STA     keep
@@ -425,6 +429,10 @@ dc_n    STB     n
         SUBA    n
         STA     left
         LDA     keep
+        IFDEF   SCUMM_V3
+        CMPA    #2
+        LBEQ    dc_altfill
+        ENDC
         BNE     dc_copy
         LDB     n                       ; skip the column to the left
         CLRA                            ; (n can be 128: unsigned)
@@ -474,6 +482,39 @@ cpuend_2
 dc_next TST     left
         LBNE    dc_loop
         RTS
+
+        IFDEF   SCUMM_V3
+; A dither run: $FF, two colours (high nibble first), a length (0: 256); the
+; pixels alternate between them, the phase kept from column to column.
+dc_dither
+        LBSR    getb
+        STA     altpair
+        LBSR    getb
+        TFR     A,B
+        CLR     altph
+        LDA     #2
+        STA     keep
+        LBRA    dc_have
+dc_altfill
+        LDB     n                       ; skip the column to the left
+        CLRA
+        LEAY    D,Y
+        LDB     n
+dc_al   LDA     altpair
+        TST     altph
+        BNE     dc_alo
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        BRA     dc_ast
+dc_alo  ANDA    #$0F
+dc_ast  STA     ,U+
+        COM     altph
+        DECB
+        BNE     dc_al
+        LBRA    dc_next
+        ENDC
 
 ; ---- room_decode_mask(src_block, src_off, columns) ---------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 src_block, 9-10 src_off, 12 columns.
@@ -1013,6 +1054,10 @@ pairs           RMB     2
 pair_in         RMB     1
 run             RMB     1
 keep            RMB     1
+        IFDEF   SCUMM_V3
+altpair         RMB     1
+altph           RMB     1
+        ENDC
 colour          RMB     1
 left            RMB     1
 n               RMB     1
