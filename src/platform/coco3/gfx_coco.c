@@ -1221,8 +1221,11 @@ void gfx_apply_actor_masking(int16_t xpos, int8_t ypos, uint8_t masking)
 {
   uint8_t i = (uint8_t)(act_n - 1);
   (void)xpos; (void)ypos;
-  if (i < ak_n && ac_drawn == 0 && ak_canvas[i] == act_canvas[i] && ak_sx[i] == act_x[i] &&
-      ak_sy[i] == (uint8_t)act_y[i] && ak_w[i] == act_w[i] && ak_h[i] == act_h[i] &&
+  /* Unmasked pixels depend on cels/palette, not screen position. Masked
+   * canvases must still be rebuilt after moving through the room mask. */
+  if (i < ak_n && ac_drawn == 0 && ak_canvas[i] == act_canvas[i] &&
+      (!masking || (ak_sx[i] == act_x[i] && ak_sy[i] == (uint8_t)act_y[i])) &&
+      ak_w[i] == act_w[i] && ak_h[i] == act_h[i] &&
       ak_pal[i] == act_pal[i] && ak_epoch[i] == gfx_mask_epoch && ak_mask[i] == masking &&
       ak_ncel[i] == ac_n && ak_h1[i] == ac_h1 && ak_h2[i] == ac_h2) {
     return;                             /* last frame's canvas is this one */
