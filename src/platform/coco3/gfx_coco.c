@@ -362,6 +362,9 @@ void gfx_print_dialog(uint8_t color, const char *text, uint8_t num_chars)
 /* Maniac Mansion's engine names text styles instead of colours. */
 static uint8_t style_colour(uint8_t style)
 {
+#ifdef SCUMM_V3
+  if (style & 0x80) return style & 0x0f;   /* script-selected verb colour */
+#endif
   switch (style) {
     case TEXT_STYLE_HIGHLIGHTED:     return 0x0e;
     case TEXT_STYLE_SENTENCE:
@@ -1450,4 +1453,5 @@ void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uin
   }
 }
 #endif
+
 

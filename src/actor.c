@@ -91,12 +91,40 @@ void actor_init(void)
 {
   for (uint8_t i = 0; i < NUM_ACTORS; ++i) {
     actors.local_id[i] = 0xff;
+#ifdef SCUMM_V3
+    actor_defaults_v3(i);
+#endif
     if (i < MAX_LOCAL_ACTORS) {
       local_actors.global_id[i] = 0xff;
     }
   }
   cel_arrays_cur_actor = 0xff;
 }
+
+#ifdef SCUMM_V3
+/* initActor(0) retains room, position, costume and facing. */
+void actor_defaults_v3(uint8_t actor_id)
+{
+  actor_v3_t *a = &actors.v3[actor_id];
+  a->speed_x = 8;
+  a->speed_y = 2;
+  a->init_frame = 1;
+  a->walk_frame = 2;
+  a->stand_frame = 3;
+  a->talk_start = 4;
+  a->talk_stop = 5;
+  a->width = 24;
+  a->scale_x = a->scale_y = 255;
+  a->ignore_boxes = 0;
+  a->anim_speed = 0;
+  actors.elevation[actor_id] = 0;
+  actors.talk_color[actor_id] = 15;
+  actors.sound[actor_id] = 0;
+  if (actors.local_id[actor_id] != 0xff) {
+    local_actors.walking[actors.local_id[actor_id]] = WALKING_STATE_STOPPED;
+  }
+}
+#endif
 
 /// @} // actor_init
 
@@ -1265,4 +1293,5 @@ static void turn(uint8_t local_id)
 /// @} // actor_private
 
 //-----------------------------------------------------------------------------------------------
+
 
