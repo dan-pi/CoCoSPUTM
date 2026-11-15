@@ -60,6 +60,33 @@ static uint8_t find_matching_running_script(uint8_t type_mask, uint8_t type_matc
 static void debug_header();
 static void exec_opcode(uint8_t opcode);
 static uint8_t read_byte(void);
+
+/* Variable references: v2 a byte (a global variable); v3 a word, as
+ * ScummVM's ScummEngine_v3 reads them: bit 15 a bit variable, bit 14 one of
+ * the script's local variables, bit 13 indexed (another word follows),
+ * else a global variable. */
+#ifdef SCUMM_V3
+typedef uint16_t varref_t;
+static varref_t read_varref(void);
+static uint16_t v3_read_var(varref_t ref);
+static void v3_write_var(varref_t ref, uint16_t value);
+#define READ_VAR(r)     v3_read_var(r)
+#define READ_VAR8(r)    ((uint8_t)v3_read_var(r))
+#define WRITE_VAR(r, v) v3_write_var((r), (v))
+#define READ_VAR_DIRECT(r) v3_read_var(r)
+static uint8_t  v3_bitvars[256];                  /* 2,048 bit variables */
+static uint16_t v3_locals[NUM_SCRIPT_SLOTS][16];  /* each script's locals */
+static uint16_t v3_args[16];                      /* a call's arguments, */
+static uint8_t  v3_args_n;                        /*  for its locals */
+static void v3_take_args(uint8_t slot);
+#else
+typedef uint8_t varref_t;
+#define read_varref()   read_byte()
+#define READ_VAR(r)     vm_read_var(r)
+#define READ_VAR8(r)    vm_read_var8(r)
+#define WRITE_VAR(r, v) vm_write_var((r), (v))
+#define READ_VAR_DIRECT(r) VAR_DIRECT(r)
+#endif
 static uint16_t read_word(void);
 static uint32_t read_24bits(void);
 static uint8_t resolve_next_param8(void);
@@ -279,130 +306,11 @@ void script_init(void)
     opcode_jump_table[i] = &unimplemented_opcode;
   }
 
-  opcode_jump_table[0x00] = &stop_or_break;
-  opcode_jump_table[0x01] = &put_actor;
-  opcode_jump_table[0x02] = &start_music;
-  opcode_jump_table[0x03] = &actor_room;
-  opcode_jump_table[0x04] = &jump_if_greater;
-  opcode_jump_table[0x05] = &draw_object;
-  opcode_jump_table[0x07] = &state_of;
-  opcode_jump_table[0x08] = &jump_if_equal;
-  opcode_jump_table[0x09] = &face_towards;
-  opcode_jump_table[0x0a] = &assign_variable_indirect;
-  opcode_jump_table[0x0b] = &set_preposition;
-  opcode_jump_table[0x0c] = &resource_cmd;
-  opcode_jump_table[0x0d] = &walk_to_actor;
-  opcode_jump_table[0x0e] = &put_actor_at_object;
-  opcode_jump_table[0x0f] = &jump_if_object_active_or_not_active;
-  opcode_jump_table[0x10] = &owner_of;
-  opcode_jump_table[0x11] = &do_animation;
-  opcode_jump_table[0x12] = &camera_pan_to;
-  opcode_jump_table[0x13] = &actor_ops;
-  opcode_jump_table[0x14] = &say_line;
-  opcode_jump_table[0x15] = &find_actor;
-  opcode_jump_table[0x16] = &random_number;
-  opcode_jump_table[0x17] = &set_or_clear_untouchable;
-  opcode_jump_table[0x18] = &jump_or_restart;
-  opcode_jump_table[0x19] = &do_sentence;
-  opcode_jump_table[0x1a] = &assign_variable;
-  opcode_jump_table[0x1b] = &assign_bit_variable;
-  opcode_jump_table[0x1c] = &start_sound;
-  opcode_jump_table[0x1d] = &jump_if_not_class_of;
-  opcode_jump_table[0x1e] = &walk_to;
-  opcode_jump_table[0x1f] = &jump_if_or_if_not_untouchable;
-  opcode_jump_table[0x20] = &stop_or_break;
-  opcode_jump_table[0x21] = &put_actor;
-  opcode_jump_table[0x22] = &savegame_operation;
-  opcode_jump_table[0x23] = &actor_y;
-  opcode_jump_table[0x24] = &come_out_door;
-  opcode_jump_table[0x25] = &draw_object;
-  opcode_jump_table[0x26] = &assign_array;
-  opcode_jump_table[0x27] = &lock_or_unlock;
-  opcode_jump_table[0x28] = &jump_if_or_if_not_equal_zero;
-  opcode_jump_table[0x29] = &set_owner_of;
-  opcode_jump_table[0x2a] = &add_or_sub_var_indirect;
-  opcode_jump_table[0x2b] = &sleep_for_variable;
-  opcode_jump_table[0x2c] = &blank_else_draw_sentence;
-  opcode_jump_table[0x2d] = &put_actor_in_room;
-  opcode_jump_table[0x2e] = &sleep_for_or_wait_for_message;
-  opcode_jump_table[0x2f] = &jump_if_or_if_not_locked;
-  opcode_jump_table[0x30] = &set_box;
-  opcode_jump_table[0x31] = &assign_from_bit_variable;
-  opcode_jump_table[0x32] = &camera_at;
-  opcode_jump_table[0x33] = &update_room;
-  opcode_jump_table[0x34] = &proximity;
-  opcode_jump_table[0x35] = &get_object_at_position;
-  opcode_jump_table[0x36] = &walk_to_object;
-  opcode_jump_table[0x37] = &set_or_clear_pickupable;
-  opcode_jump_table[0x38] = &jump_if_smaller;
-  opcode_jump_table[0x39] = &do_sentence;
-  opcode_jump_table[0x3a] = &subtract;
-  opcode_jump_table[0x3b] = &wait_for_actor;
-  opcode_jump_table[0x3c] = &stop_sound;
-  opcode_jump_table[0x3d] = &actor_elevation;
-  opcode_jump_table[0x3e] = &walk_to;
-  opcode_jump_table[0x3f] = &jump_if_or_if_not_pickupable;
-  opcode_jump_table[0x40] = &cut_scene;
-  opcode_jump_table[0x41] = &put_actor;
-  opcode_jump_table[0x42] = &start_script;
-  opcode_jump_table[0x43] = &actor_x;
-  opcode_jump_table[0x44] = &jump_if_smaller_or_equal;
-  opcode_jump_table[0x45] = &draw_object;
-  opcode_jump_table[0x46] = &increment_or_decrement;
-  opcode_jump_table[0x47] = &state_of;
-  opcode_jump_table[0x48] = &jump_if_not_equal;
-  opcode_jump_table[0x49] = &face_towards;
-  opcode_jump_table[0x4a] = &chain_script;
-  opcode_jump_table[0x4b] = &set_preposition;
-  opcode_jump_table[0x4c] = &wait_for_sentence_else_psuedo_room;
-  opcode_jump_table[0x4d] = &walk_to_actor;
-  opcode_jump_table[0x4e] = &put_actor_at_object;
-  opcode_jump_table[0x4f] = &jump_if_object_active_or_not_active;
-  opcode_jump_table[0x50] = &pick_up_object;
-  opcode_jump_table[0x51] = &do_animation;
-  opcode_jump_table[0x52] = &camera_follows_actor;
-  opcode_jump_table[0x53] = &actor_ops;
-  opcode_jump_table[0x54] = &new_name_of;
-  opcode_jump_table[0x55] = &find_actor;
-  opcode_jump_table[0x56] = &actor_moving;
-  opcode_jump_table[0x57] = &set_or_clear_untouchable;
-  opcode_jump_table[0x58] = &begin_override_or_say_line_selected_actor;
-  opcode_jump_table[0x59] = &do_sentence;
-  opcode_jump_table[0x5a] = &add;
-  opcode_jump_table[0x5b] = &assign_bit_variable;
-  opcode_jump_table[0x5d] = &jump_if_not_class_of;
-  opcode_jump_table[0x5e] = &walk_to;
-  opcode_jump_table[0x5f] = &jump_if_or_if_not_untouchable;
-  opcode_jump_table[0x60] = &cursor;
-  opcode_jump_table[0x61] = &put_actor;
-  opcode_jump_table[0x62] = &stop_script;
-  opcode_jump_table[0x64] = &come_out_door;
-  opcode_jump_table[0x65] = &draw_object;
-  opcode_jump_table[0x66] = &closest_actor;
-  opcode_jump_table[0x67] = &lock_or_unlock;
-  opcode_jump_table[0x68] = &script_running;
-  opcode_jump_table[0x69] = &set_owner_of;
-  opcode_jump_table[0x6a] = &add_or_sub_var_indirect;
-  opcode_jump_table[0x6c] = &preposition;
-  opcode_jump_table[0x6d] = &put_actor_in_room;
-  opcode_jump_table[0x6e] = &no_operation;
-  opcode_jump_table[0x6f] = &jump_if_or_if_not_locked;
-  opcode_jump_table[0x70] = &lights;
-  opcode_jump_table[0x71] = &actor_costume;
-  opcode_jump_table[0x72] = &current_room;
-  opcode_jump_table[0x73] = &update_room;
-  opcode_jump_table[0x74] = &proximity;
-  opcode_jump_table[0x75] = &get_object_at_position;
-  opcode_jump_table[0x76] = &walk_to_object;
-  opcode_jump_table[0x77] = &set_or_clear_pickupable;
-  opcode_jump_table[0x78] = &jump_if_greater_or_equal;
-  opcode_jump_table[0x79] = &do_sentence;
-  opcode_jump_table[0x7a] = &verb;
-  opcode_jump_table[0x7b] = &actor_box;
-  opcode_jump_table[0x7c] = &sound_running;
-  opcode_jump_table[0x7d] = &actor_elevation;
-  opcode_jump_table[0x7e] = &walk_to;
-  opcode_jump_table[0x7f] = &jump_if_or_if_not_pickupable;
+#ifdef SCUMM_V3
+#include "script_ops_v3.h"
+#else
+#include "script_ops_v2.h"
+#endif
 }
 
 /// @} // script_init
@@ -741,6 +649,9 @@ static void reset_script_slot(uint8_t slot, uint8_t type, uint16_t script_or_obj
   vm_state.proc_type[slot]                = type;
   proc_res_slot[slot]                     = res_slot;
   vm_state.proc_pc[slot]                  = offset;
+#ifdef SCUMM_V3
+  v3_take_args(slot);
+#endif
 }
 
 
@@ -826,7 +737,7 @@ static uint8_t resolve_next_param8(void)
   uint8_t param;
   uint8_t masked_opcode = opcode & param_mask;
   if (masked_opcode) {
-    param = vm_read_var8(read_byte());
+    param = READ_VAR8(read_varref());
   }
   else {
     param = read_byte();
@@ -849,7 +760,7 @@ static uint16_t resolve_next_param16(void)
   uint16_t param;
   uint8_t masked_opcode = opcode & param_mask;
   if (masked_opcode) {
-    param = vm_read_var(read_byte());
+    param = READ_VAR(read_varref());
   }
   else {
     param = read_word();
@@ -867,6 +778,206 @@ static uint16_t resolve_next_param16(void)
   *
   * Code section: code_script
   */
+#ifdef SCUMM_V3
+static varref_t read_varref(void)
+{
+  varref_t ref = read_word();
+  if (ref & 0x2000) {                             /* indexed */
+    uint16_t a = read_word();
+    if (a & 0x2000) {
+      ref += v3_read_var(a & ~0x2000);
+    }
+    else {
+      ref += a & 0x0FFF;
+    }
+    ref &= ~0x2000;
+  }
+  return ref;
+}
+
+static uint16_t v3_read_var(varref_t ref)
+{
+  if (ref & 0x8000) {
+    ref &= 0x7FFF;
+    return (v3_bitvars[ref >> 3] >> (ref & 7)) & 1;
+  }
+  if (ref & 0x4000) {
+    return v3_locals[active_script_slot][ref & 0x0F];
+  }
+  return vm_read_var((uint8_t)ref);
+}
+
+static void v3_write_var(varref_t ref, uint16_t value)
+{
+  if (ref & 0x8000) {
+    uint8_t bit = (uint8_t)(1 << (ref & 7));
+    ref = (ref & 0x7FFF) >> 3;
+    if (value) {
+      v3_bitvars[ref] |= bit;
+    }
+    else {
+      v3_bitvars[ref] &= (uint8_t)~bit;
+    }
+    return;
+  }
+  if (ref & 0x4000) {
+    v3_locals[active_script_slot][ref & 0x0F] = value;
+    return;
+  }
+  vm_write_var((uint8_t)ref, value);
+}
+#endif
+
+#ifdef SCUMM_V3
+/* A slot's locals: the arguments read last (getWordVararg), the rest 0;
+ * the arguments are used once. */
+static void v3_take_args(uint8_t slot)
+{
+  uint8_t i;
+  for (i = 0; i < 16; ++i) {
+    v3_locals[slot][i] = i < v3_args_n ? v3_args[i] : 0;
+  }
+  v3_args_n = 0;
+}
+
+/* ScummVM's getWordVararg: until $FF, a flag byte (bit 7: a variable)
+ * and a word. */
+static void read_word_vararg(void)
+{
+  uint8_t op, save_op = opcode, save_mask = param_mask;
+  v3_args_n = 0;
+  while ((op = read_byte()) != 0xFF) {
+    uint16_t v;
+    opcode = op;
+    param_mask = 0x80;
+    v = resolve_next_param16();
+    if (v3_args_n < 16) {
+      v3_args[v3_args_n++] = v;
+    }
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
+/* v3 positions are pixels (16 bits); the engine's are v2's units: x / 8,
+ * y / 2 (as ScummVM scales v2's). */
+static void put_actor_v3(void)
+{
+  uint8_t actor_id = resolve_next_param8();
+  uint16_t x = resolve_next_param16();
+  uint16_t y = resolve_next_param16();
+  actor_place_at(actor_id, (uint8_t)(x >> 3), (uint8_t)(y >> 1));
+}
+
+static void walk_to_v3(void)
+{
+  uint8_t actor_id = resolve_next_param8();
+  uint16_t x = resolve_next_param16();
+  uint16_t y = resolve_next_param16();
+  actor_walk_to(actor_id, (uint8_t)(x >> 3), (uint8_t)(y >> 1), 0xff);
+}
+
+static void camera_at_v3(void)
+{
+  vm_camera_at((uint8_t)(resolve_next_param16() >> 3));
+}
+
+static void camera_pan_to_v3(void)
+{
+  vm_camera_pan_to((uint8_t)(resolve_next_param16() >> 3));
+}
+
+static void actor_x_v3(void)
+{
+  varref_t var_idx = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  WRITE_VAR(var_idx, (uint16_t)actors.x[actor_id] << 3);
+}
+
+static void actor_y_v3(void)
+{
+  varref_t var_idx = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  WRITE_VAR(var_idx, (uint16_t)actors.y[actor_id] << 1);
+}
+
+/* startScript: the script, then its arguments (its locals). (Opcode bits
+ * 5-6, freeze and recursive, not yet.) */
+static void start_script_v3(void)
+{
+  uint8_t script_id = resolve_next_param8();
+  read_word_vararg();
+  script_start(script_id);
+}
+
+/* wait (0xAE): sub-op 1 actor, 2 message, 3 camera, 4 sentence. Until the
+ * condition clears the opcode reruns next cycle. (Camera and sentence waits
+ * pass for now.) */
+static void wait_v3(void)
+{
+  uint16_t at = pc - 1;
+  uint8_t sub = read_byte();
+  opcode = sub;
+  switch (sub & 0x1f) {
+  case 1: {
+    uint8_t local_id = actors.local_id[resolve_next_param8()];
+    uint8_t ws;
+    if (local_id == 0xff) return;
+    ws = local_actors.walking[local_id];
+    if (ws == WALKING_STATE_FINISHED || ws == WALKING_STATE_STOPPED) return;
+    break;
+  }
+  case 2:
+    if (!vm_read_var8(VAR_MESSAGE_GOING)) return;
+    break;
+  default:
+    return;
+  }
+  pc = at;
+  break_script = 1;
+}
+
+/* setState (0x07/0x87): a state value; the engine keeps one state bit. */
+static void set_state_v3(void)
+{
+  uint16_t obj_id = resolve_next_param16();
+  if (resolve_next_param8())
+    vm_state.global_game_objects[obj_id] |= OBJ_STATE;
+  else
+    vm_state.global_game_objects[obj_id] &= ~OBJ_STATE;
+  if (vm_get_local_object_id(obj_id) != 0xff) {
+    vm_update_bg();
+    vm_update_actors();
+  }
+}
+
+/* debug (0x6B): a value, ignored. */
+static void debug_v3(void)
+{
+  resolve_next_param16();
+}
+
+static void chain_script_v3(void)
+{
+  uint8_t script_id = resolve_next_param8();
+  uint8_t new_page;
+  read_word_vararg();
+  if (script_is_room_object_script(active_script_slot)) {
+    fatal_error(ERR_CHAINING_ROOM_SCRIPT);
+  }
+  res_deactivate_slot(proc_res_slot[active_script_slot]);
+  new_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
+  res_activate_slot(new_page);
+  map_ds_resource(new_page);
+  proc_res_slot[active_script_slot]                     = new_page;
+  vm_state.proc_pc[active_script_slot]                  = 4;
+  vm_state.proc_script_or_object_id[active_script_slot] = script_id;
+  vm_state.proc_object_id_msb[active_script_slot]       = 0;
+  v3_take_args(active_script_slot);
+  pc = NEAR_U8_PTR(RES_MAPPED) + vm_state.proc_pc[active_script_slot];
+}
+#endif
+
 static void read_null_terminated_string(char *dest)
 {
   char c;
@@ -1041,10 +1152,10 @@ static void start_music(void)
 
 static void actor_room(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   //debug_scr("actor-room %d", actor_id);
-  vm_write_var(var_idx, actors.room[actor_id]);
+  WRITE_VAR(var_idx, actors.room[actor_id]);
 }
 
 /**
@@ -1064,11 +1175,11 @@ static void actor_room(void)
   */
 static void jump_if_greater(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  //debug_scr("if (VAR[%d]=%d <= %d(ind))", var_idx, vm_read_var(var_idx), value);
-  if (vm_read_var(var_idx) > value) {
+  //debug_scr("if (VAR[%d]=%d <= %d(ind))", var_idx, READ_VAR(var_idx), value);
+  if (READ_VAR(var_idx) > value) {
     pc += offset;
   }
 }
@@ -1088,12 +1199,12 @@ static void draw_object(void)
 
 static void assign_array(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t array_size = read_byte();
   //debug_scr("assign array at VAR[%d] (size=%d)", var_idx, array_size);
   do {
     uint16_t value = (opcode & 0x80) ? read_word() : U16(read_byte());
-    vm_write_var(var_idx, value);
+    WRITE_VAR(var_idx, value);
     ++var_idx;
   } 
   while (--array_size);
@@ -1114,11 +1225,11 @@ static void assign_array(void)
   */
 static void jump_if_equal(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  //debug_scr("if (VAR[%d]=%d != %d(ind))", var_idx, vm_read_var(var_idx), value);
-  if (vm_read_var(var_idx) == value) {
+  //debug_scr("if (VAR[%d]=%d != %d(ind))", var_idx, READ_VAR(var_idx), value);
+  if (READ_VAR(var_idx) == value) {
     pc += offset;
   }
 }
@@ -1167,10 +1278,10 @@ static void face_towards(void)
 
 static void assign_variable_indirect(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   var_idx = vm_state.variables_lo[var_idx]; // direct read, avoid any automatic indirection that might happen with vm_read_var8
   uint16_t value = resolve_next_param16();
-  vm_write_var(var_idx, value);
+  WRITE_VAR(var_idx, value);
 }
 
 static void set_preposition(void)
@@ -1357,10 +1468,10 @@ static void put_actor_at_object(void)
 
 static void owner_of(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t obj_id = resolve_next_param16();
   //debug_scr("owner-of %d is %d", obj_id, vm_state.global_game_objects[obj_id] & 0x0f);
-  vm_write_var(var_idx, vm_state.global_game_objects[obj_id] & 0x0f);
+  WRITE_VAR(var_idx, vm_state.global_game_objects[obj_id] & 0x0f);
 }
 
 static void do_animation(void)
@@ -1453,11 +1564,11 @@ static void say_line(void)
 
 static void find_actor(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t x = resolve_next_param8();
   uint8_t y = resolve_next_param8();
   //debug_scr("find-actor %d at %d, %d", actor_id, x, y);
-  vm_write_var(var_idx, actor_find(x, y));
+  WRITE_VAR(var_idx, actor_find(x, y));
 }
 
 /**
@@ -1472,11 +1583,11 @@ static void find_actor(void)
   */
 static void random_number(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t upper_bound = resolve_next_param8();
   //debug_scr("VAR[%d] = random %d", var_idx, upper_bound);
   uint8_t rnd_number = (uint8_t)(((uint16_t)util_random() * (uint16_t)(upper_bound + 1)) >> 8);
-  vm_write_var(var_idx, rnd_number);
+  WRITE_VAR(var_idx, rnd_number);
 }
 
 static void set_or_clear_untouchable(void)
@@ -1531,7 +1642,7 @@ static void jump_or_restart(void)
 static void assign_variable(void)
 {
   //debug_scr("assign-variable");
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
 #ifdef GAME_MM
   // As the manual says (ScummVM restores it): a click on the sentence line
@@ -1542,7 +1653,7 @@ static void assign_variable(void)
     value = 1;
   }
 #endif
-  vm_write_var(var_idx, value);
+  WRITE_VAR(var_idx, value);
 }
 
 static void jump_if_or_if_not_untouchable(void)
@@ -1663,14 +1774,14 @@ static void savegame_operation(void)
     
   }
 
-  vm_write_var(var_idx, result);
+  WRITE_VAR(var_idx, result);
 }
 
 static void actor_y(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  vm_write_var(var_idx, actors.y[actor_id]);
+  WRITE_VAR(var_idx, actors.y[actor_id]);
 }
 
 static void come_out_door(void)
@@ -1734,17 +1845,17 @@ static void come_out_door(void)
   */
 static void jump_if_or_if_not_equal_zero(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   int16_t offset = read_word();
   if (opcode & param_mask) {
     //debug_msg("Jump if equal zero");
-    if (vm_read_var(var_idx) == 0) {
+    if (READ_VAR(var_idx) == 0) {
       pc += offset;
     }
   }
   else {
     //debug_msg("Jump if not equal zero");
-    if (vm_read_var(var_idx) != 0) {
+    if (READ_VAR(var_idx) != 0) {
       pc += offset;
     }
   }
@@ -1797,8 +1908,8 @@ static void add_or_sub_var_indirect(void)
 static void sleep_for_variable(void)
 {
   //debug_msg("sleep-for with variable");
-  uint8_t var_idx = read_byte();
-  int32_t negative_ticks = -1 - (int32_t)vm_read_var(var_idx);
+  varref_t var_idx = read_varref();
+  int32_t negative_ticks = -1 - (int32_t)READ_VAR(var_idx);
   vm_set_script_wait_timer(negative_ticks);
 }
 
@@ -1894,13 +2005,13 @@ static void set_box(void)
   */
 static void assign_from_bit_variable(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t bit_var_hi = read_word();   // (two statements: the order of the reads
   bit_var_hi += resolve_next_param8(); //  matters, and C leaves it to the compiler)
   uint8_t bit_var_lo = U8(bit_var_hi & 0x0f);
   bit_var_hi >>= 4;
   //debug_scr("VAR[%d] = bit-variable %x.%x", var_idx, bit_var_hi, bit_var_lo);
-  vm_write_var(var_idx, (vm_read_var(U8(bit_var_hi)) >> bit_var_lo) & 1);
+  WRITE_VAR(var_idx, (vm_read_var(U8(bit_var_hi)) >> bit_var_lo) & 1);
 }
 
 static void camera_at(void)
@@ -1941,11 +2052,11 @@ static void update_room(void)
 
 static void proximity(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t object1_id = resolve_next_param16();
   uint16_t object2_id = resolve_next_param16();
 
-  vm_write_var(var_idx, vm_calc_proximity(object1_id, object2_id));
+  WRITE_VAR(var_idx, vm_calc_proximity(object1_id, object2_id));
 }
 
 static void do_sentence(void)
@@ -2027,12 +2138,12 @@ static void do_sentence(void)
 
 static void get_object_at_position(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t x = resolve_next_param8();
   uint8_t y = resolve_next_param8();
   uint16_t obj_id = vm_get_object_at(x, y);
   //debug_scr("object-at %d, %d is %d", x, y, obj_id);
-  vm_write_var(var_idx, obj_id);
+  WRITE_VAR(var_idx, obj_id);
 }
 
 static void walk_to_object(void)
@@ -2072,10 +2183,10 @@ static void set_or_clear_pickupable(void)
 static void jump_if_smaller(void)
 {
   //debug_msg("Jump if smaller");
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  if (vm_read_var(var_idx) < value) {
+  if (READ_VAR(var_idx) < value) {
     pc += offset;
   }
 }
@@ -2095,8 +2206,8 @@ static void jump_if_smaller(void)
 static void subtract(void)
 {
   //debug_msg("Subtract");
-  uint8_t var_idx = read_byte();
-  vm_write_var(var_idx, VAR_DIRECT(var_idx) - resolve_next_param16());
+  varref_t var_idx = read_varref();
+  WRITE_VAR(var_idx, READ_VAR_DIRECT(var_idx) - resolve_next_param16());
 }
 
 static void wait_for_actor(void)
@@ -2222,10 +2333,10 @@ static void start_script(void)
 
 static void actor_x(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   //debug_scr("VAR[%d] = actor-x %d", var_idx, actor_id);
-  vm_write_var(var_idx, actors.x[actor_id]);
+  WRITE_VAR(var_idx, actors.x[actor_id]);
 }
 
 /**
@@ -2246,10 +2357,10 @@ static void actor_x(void)
 static void jump_if_smaller_or_equal(void)
 {
   //debug_msg("Jump if smaller or equal");
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  if (vm_read_var(var_idx) <= value) {
+  if (READ_VAR(var_idx) <= value) {
     pc += offset;
   }
 }
@@ -2268,13 +2379,13 @@ static void jump_if_smaller_or_equal(void)
 static void increment_or_decrement(void)
 {
   //debug_msg("Increment variable");
-  uint8_t var_idx = read_byte();
-  uint16_t value = vm_read_var(var_idx);
+  varref_t var_idx = read_varref();
+  uint16_t value = READ_VAR(var_idx);
   if (opcode & 0x80) {
-    vm_write_var(var_idx, value - 1);
+    WRITE_VAR(var_idx, value - 1);
   }
   else {
-    vm_write_var(var_idx, value + 1);
+    WRITE_VAR(var_idx, value + 1);
   }
 }
 
@@ -2294,10 +2405,10 @@ static void increment_or_decrement(void)
 static void jump_if_not_equal(void)
 {
   //debug_msg("Jump if not equal");
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  if (vm_read_var(var_idx) != value) {
+  if (READ_VAR(var_idx) != value) {
     pc += offset;
   }
 }
@@ -2441,7 +2552,7 @@ static void actor_moving(void)
   uint8_t actor_id = resolve_next_param8();
   uint8_t local_id = actors.local_id[actor_id];
   uint8_t moving   = local_id == 0xff ? 0 : local_actors.walking[local_id];
-  vm_write_var(var_idx, moving);
+  WRITE_VAR(var_idx, moving);
 }
 
 /**
@@ -2499,8 +2610,8 @@ static void begin_override(void)
 static void add(void)
 {
   //debug_msg("Add");
-  uint8_t var_idx = read_byte();
-  vm_write_var(var_idx, VAR_DIRECT(var_idx) + resolve_next_param16());
+  varref_t var_idx = read_varref();
+  WRITE_VAR(var_idx, READ_VAR_DIRECT(var_idx) + resolve_next_param16());
 }
 
 /**
@@ -2547,7 +2658,7 @@ static void stop_script(void)
 
 static void closest_actor(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t actor_or_object_id = resolve_next_param16();
 
   uint8_t cur_actor        = VAR_DIRECT8(VAR_ACTOR_RANGE_MAX);
@@ -2570,7 +2681,7 @@ static void closest_actor(void)
     while (--cur_actor >= min_actor);
   }
 
-  vm_write_var(var_idx, closest_actor);
+  WRITE_VAR(var_idx, closest_actor);
 }
 
 static void lock_or_unlock(void)
@@ -2588,20 +2699,20 @@ static void lock_or_unlock(void)
 
 static void script_running(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t script_id = resolve_next_param8();
   //debug_scr("VAR[%d] = script-running %d", var_idx, script_id);
   if (vm_is_script_running(script_id)) {
-    vm_write_var(var_idx, 1);
+    WRITE_VAR(var_idx, 1);
   }
   else {
-    vm_write_var(var_idx, 0);
+    WRITE_VAR(var_idx, 0);
   }
 }
 
 static void preposition(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t obj_id = resolve_next_param16();
 
   SAVE_DS_AUTO_RESTORE
@@ -2611,7 +2722,7 @@ static void preposition(void)
     preposition = obj_hdr->walk_to_y_and_preposition >> 5;
   }
 
-  vm_write_var(var_idx, preposition);
+  WRITE_VAR(var_idx, preposition);
 }
 
 static void no_operation(void)
@@ -2685,10 +2796,10 @@ static void current_room(void)
 static void jump_if_greater_or_equal(void)
 {
   //debug_msg("Jump if greater or equal");
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  if (vm_read_var(var_idx) >= value) {
+  if (READ_VAR(var_idx) >= value) {
     pc += offset;
   }
 }
@@ -2728,13 +2839,13 @@ static void actor_box(void)
 
 static void sound_running(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t sound_id = resolve_next_param8();
   if (use_sid_sounds) {
-    vm_write_var(var_idx, c64_sound_is_playing(sound_id, C64SOUND_FLAG_SCRIPT));
+    WRITE_VAR(var_idx, c64_sound_is_playing(sound_id, C64SOUND_FLAG_SCRIPT));
   }
   else {
-    vm_write_var(var_idx, sound_is_playing(sound_id));
+    WRITE_VAR(var_idx, sound_is_playing(sound_id));
   }
 }
 
