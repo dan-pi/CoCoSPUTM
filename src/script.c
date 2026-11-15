@@ -1014,27 +1014,16 @@ static uint16_t read_word(void)
   return value;
 }
 
-/**
-  * @brief Reads 24 bits from the script.
-  *
-  * The value is stored in a 32-bit signed integer.
-  * 
-  * @return The read value.
-  *
-  * Code section: code_script
-  */
-static int32_t read_int24(void)
+/** Read V2's complemented 24-bit delay into the port's increasing counter.
+ * The encoded value E means delay D = 0xFFFFFF - E. Our timer stores
+ * N = -D - 1 = E - 0x1000000, always negative (not a signed-24 value).
+ */
+static int32_t read_v2_delay_counter(void)
 {
-  int32_t value;
-
-  // 24-bit little-endian, sign-extended
-  value = (int32_t)((uint32_t)pc[0] | ((uint32_t)pc[1] << 8) | ((uint32_t)pc[2] << 16));
-  if (pc[2] & 0x80) {
-    value |= (int32_t)0xFF000000;
-  }
+  uint32_t encoded = (uint32_t)pc[0] | ((uint32_t)pc[1] << 8) |
+                     ((uint32_t)pc[2] << 16);
   pc += 3;
-
-  return value;
+  return (int32_t)(encoded | 0xFF000000UL);
 }
 
 /**
@@ -2082,7 +2071,7 @@ static void sleep_for_or_wait_for_message(void)
 {
   if (!(opcode & 0x80)) {
     //debug_scr("sleep-for");
-    int32_t negative_ticks = read_int24();
+    int32_t negative_ticks = read_v2_delay_counter();
     vm_set_script_wait_timer(negative_ticks);
   }
   else {
