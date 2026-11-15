@@ -933,7 +933,9 @@ __task void vm_mainloop(void)
 }
 #endif /* GAME_MM */
 
-#ifndef GAME_MM
+#ifdef GAME_MM
+
+#else
 #ifdef DEBUG_SCRIPTS
 void vm_print_slots(void)
 {
@@ -1368,7 +1370,9 @@ void vm_begin_override(void)
   vm_state.cs_override_pc = script_get_current_pc();
 }
 
-#ifndef GAME_MM
+#ifdef GAME_MM
+
+#else
 uint8_t vm_is_player(uint8_t actor_id)
 {
   return actor_id >= VAR_DIRECT8(42) && actor_id <= VAR_DIRECT8(43);
@@ -1657,33 +1661,6 @@ uint16_t vm_get_object_at(uint8_t x, uint8_t y)
   return found_obj_id;
 }
 
-#ifdef GAME_MM
-uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y)
-{
-  SAVE_DS_AUTO_RESTORE
-
-  // check if object is an actor
-  if (global_object_id <= NUM_ACTORS) {
-    // in current room?
-    if (actors.local_id[global_object_id] == 0xff) {
-      return 0;
-    }
-    *x = actors.x[global_object_id];
-    *y = actors.y[global_object_id] - actors.elevation[global_object_id];
-    return 1;
-  }
-
-  // check if object is in current room
-  struct object_code * obj_hdr = vm_get_room_object_hdr(global_object_id);
-  if (!obj_hdr) {
-    return 0;
-  }
-  *x = obj_hdr->walk_to_x;
-  *y = obj_hdr->walk_to_y_and_preposition & 0x7f;
-  return 2;
-}
-
-#else
 uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1708,7 +1685,6 @@ uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y
   *y = obj_hdr->walk_to_y_and_preposition & 0x7f;
   return 2;
 }
-#endif /* GAME_MM */
 
 void vm_set_object_name(uint16_t global_object_id, const char *name)
 {
@@ -2121,7 +2097,9 @@ char *vm_verb_get_name(uint8_t slot)
   return vm_state.verbs.name[slot];
 }
 
-#ifndef GAME_MM
+#ifdef GAME_MM
+
+#else
 void vm_insert_savegames_image(void)
 {
   if (savegames_image_mounted) {
@@ -3525,10 +3503,9 @@ static void update_script_timers(uint8_t elapsed_jiffies)
 }
 #endif /* GAME_MM */
 
-#ifdef GAME_MM
 static const char *get_object_name(uint16_t global_object_id)
 {
-  if (global_object_id <= NUM_ACTORS) {
+  if (global_object_id < NUM_ACTORS) {   // an actor (ScummVM: objIsActor)
     return actors.name[global_object_id];
   }
 
@@ -3552,35 +3529,6 @@ static const char *get_object_name(uint16_t global_object_id)
   // not found
   return NULL;
 }
-
-#else
-static const char *get_object_name(uint16_t global_object_id)
-{
-  if (global_object_id <= VAR_NUMBER_OF_ACTORS) {
-    return actors.name[global_object_id];
-  }
-
-  uint8_t owner = vm_state.global_game_objects[global_object_id] & 0x0f;
-  
-  if (owner == 0x0f) {
-    // is room object
-    struct object_code *obj_hdr = obj_hdr = vm_get_room_object_hdr(global_object_id);
-    if (obj_hdr) {
-      uint16_t name_offset = obj_hdr->name_offset;
-      return ((const char *)obj_hdr) + name_offset;
-    }
-  }
-
-  // is inventory object
-  uint8_t inv_pos = inv_get_position_by_id(global_object_id);
-  if (inv_pos != 0xff) {
-    return inv_get_object_name(inv_pos);
-  }
-
-  // not found
-  return NULL;
-}
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 static void execute_sentence_stack(void)
@@ -3968,45 +3916,6 @@ static const char *get_preposition_name(uint8_t preposition)
   return ui_strings[UI_STR_PREP_IN + preposition - 1];
 }
 
-#ifdef GAME_MM
-static void update_inventory_interface()
-{
-  UNMAP_DS
-
-  struct inventory_display entries;
-
-  gfx_clear_inventory();
-
-  if (ui_state & UI_FLAGS_ENABLE_INVENTORY) {
-    inv_update_displayed_inventory();
-
-    char buf[19];
-    buf[18] = '\0';
-    for (uint8_t ui_pos = 0; ui_pos < inv_ui_entries.num_entries; ++ui_pos) {
-      const char *name = inv_get_object_name(inv_ui_entries.displayed_ids[ui_pos]);
-      for (uint8_t j = 0; j < 18; ++j) {
-        buf[j] = name[j];
-        if (buf[j] == '\0') {
-          break;
-        }
-      }
-      gfx_print_interface_text(inventory_ui_pos_to_x(ui_pos), 
-                               inventory_ui_pos_to_y(ui_pos), 
-                               buf, 
-                               TEXT_STYLE_INVENTORY);
-    }
-    
-    if (inv_ui_entries.prev_id != 0xff) {
-      gfx_print_interface_text(19, 22, "\xfc\xfd", TEXT_STYLE_INVENTORY_ARROW);
-    }
-
-    if (inv_ui_entries.next_id != 0xff) {
-      gfx_print_interface_text(19, 23, "\xfe\xff", TEXT_STYLE_INVENTORY_ARROW);
-    }
-  }
-}
-
-#else
 static void update_inventory_interface()
 {
   UNMAP_DS
@@ -4044,7 +3953,6 @@ static void update_inventory_interface()
     prev_inventory_highlighted = 0xff;
   }
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 static void update_inventory_highlighting(void)
@@ -4410,6 +4318,7 @@ static void cleanup_slot_table()
 
   vm_state.num_active_proc_slots = write_ptr;
 }
+#else
 #endif /* GAME_MM */
 
 #ifdef GAME_MM
