@@ -268,7 +268,8 @@ LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
 # stays, the players being overlays)
 E_SC4   = $(PLAT)/sound_coco.c
 E_SND0  = $(PLAT)/engine_bank.c
-E_UC3   = $(PLAT)/util_coco.c
+E_UC4   = $(PLAT)/util_coco.c    # (v3: bank 3 is full of the room bands)
+E_CUR4  = $(PLAT)/cursor.c
 else
 E_INV1  = $(LOGIC)/inventory.c
 # v2: the PCjr player is an overlay too (DRV_PCJR.BIN, block $34)
@@ -276,6 +277,7 @@ V3_DRVS = $(M5E)/DRV_PCJR.BIN
 E_PJA   =
 E_SC4   = $(PLAT)/sound_coco.c
 E_UC4   = $(PLAT)/util_coco.c
+E_CUR3  = $(PLAT)/cursor.c
 E_EB4   = $(PLAT)/engine_bank.c
 endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
@@ -287,9 +289,9 @@ E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_WB1) $(E_INV1) $(LOGIC)/ui_strings.c \
           $(PLAT)/heap_coco.c
 E_BANK2 = $(LOGIC)/actor.c $(LOGIC)/resource.c $(PLAT)/diskio_coco.c $(PLAT)/gamedisk.c
-E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/video_coco.c $(E_UC3)
+E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(PLAT)/video_coco.c $(E_UC3)
 # Start-up/prompts/allocator need not share the crowded graphics bank.
-E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4)
+E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
 # the C64 version's own 6502 driver, translated from C64DISKS at build time
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
