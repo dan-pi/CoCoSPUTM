@@ -317,6 +317,46 @@ static void current_room_v3(void)
 }
 #endif
 
+/* v3 roomOps (0x33): two WORD parameters come BEFORE the sub-op byte
+ * (ScummVM paramsBeforeOpcode); sub-ops 8 and 10 read further parameters
+ * whose variable bits are the sub-op's own. Camera values are pixels. */
+static void room_ops_v3(void)
+{
+  uint16_t a = resolve_next_param16();
+  uint16_t b = resolve_next_param16();
+  uint8_t save_op = opcode, save_mask = param_mask;
+  uint8_t sub = read_byte();
+  opcode = sub;
+  param_mask = 0x80;
+  switch (sub & 0x1F) {
+  case 1: {                                   /* scroll min, max */
+    uint16_t lo = a >> 3, hi = b >> 3;
+    uint16_t max_cam = room_width_chars - 20;
+    if (lo < 20) lo = 20;
+    if (hi < 20) hi = 20;
+    if (lo > max_cam) lo = max_cam;
+    if (hi > max_cam) hi = max_cam;
+    vm_write_var(VAR_CAMERA_MIN, lo);
+    vm_write_var(VAR_CAMERA_MAX, hi);
+    break;
+  }
+  case 2:                                     /* colour a into slot b */
+    fwd_gfx_copy_palette(14, U8(a), U8(b));
+    vm_update_bg();
+    break;
+  case 8:                                     /* intensity: 3 bytes */
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    break;
+  default:        /* 3 screen(top,bottom), 4 shadow, 5/6 shake, 10 fade: no
+                     effect yet (the screen's top is fixed at row 16) */
+    break;
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
 /* verbOps (0x7A): the verb by its id, then sub-ops until $FF (ScummVM
  * o5_verbOps; the sub-op's own parameter bits). Text verbs are drawn;
  * image verbs (1, 22: a distaff note, a scroll arrow) and the colours, keys
