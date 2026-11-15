@@ -277,16 +277,23 @@ static void overlay_put(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t 
 
 static void put_text(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t colour)
 {
-  uint8_t i, start = x;
+  uint8_t i, ky, first = TEXT_COLS, end = 0;
   if (y >= 2 && y < 18) {
     overlay_put(x, y, s, n, colour);    /* in the play area */
     return;
   }
+  ky = KEPT(y);
   for (i = 0; i < n && x < TEXT_COLS; ++i, ++x) {
-    text_chr[KEPT(y)][x] = (uint8_t)s[i];
-    text_col[KEPT(y)][x] = colour;
+    if (text_chr[ky][x] != (uint8_t)s[i] || text_col[ky][x] != colour) {
+      text_chr[ky][x] = (uint8_t)s[i];
+      text_col[ky][x] = colour;
+      if (first == TEXT_COLS) first = x;
+      end = (uint8_t)(x + 1);
+    }
   }
-  redraw_cells(start, y, (uint8_t)(x - start));
+  /* Both screens already hold the unchanged cells. Keep one bounding
+   * span so small gaps don't add extra banked text_draw calls. */
+  if (end) redraw_cells(first, y, (uint8_t)(end - first));
 }
 
 void gfx_clear_dialog(void)
@@ -341,7 +348,7 @@ void gfx_print_interface_text(uint8_t x, uint8_t y, const char *name, TEXT_COLOU
 
 void gfx_change_interface_text_style(uint8_t x, uint8_t y, uint8_t size, TEXT_COLOUR_PARAM)
 {
-  uint8_t i;
+  uint8_t i, ky, first = TEXT_COLS, end = 0;
   uint8_t colour = TEXT_COLOUR;
   if (y >= TEXT_ROWS) {
     return;
@@ -357,10 +364,15 @@ void gfx_change_interface_text_style(uint8_t x, uint8_t y, uint8_t size, TEXT_CO
     }
     return;
   }
+  ky = KEPT(y);
   for (i = 0; i < size && x + i < TEXT_COLS; ++i) {
-    text_col[KEPT(y)][x + i] = colour;
+    if (text_col[ky][x + i] != colour) {
+      text_col[ky][x + i] = colour;
+      if (first == TEXT_COLS) first = (uint8_t)(x + i);
+      end = (uint8_t)(x + i + 1);
+    }
   }
-  redraw_cells(x, y, (uint8_t)(i));
+  if (end) redraw_cells(first, y, (uint8_t)(end - first));
 }
 
 void gfx_clear_sentence(void)
