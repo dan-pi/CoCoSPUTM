@@ -43,7 +43,9 @@ void c64_sound_handle_play_triggers(void);
 #endif /* GAME_MM */
 
 
-#ifndef GAME_MM
+#ifdef GAME_MM
+
+#else
 void c64_sound_init(void);
 
 void c64_start_sound(uint8_t sound_id, uint8_t flags);

@@ -94,6 +94,14 @@ uint8_t walkbox_get_box_classes(uint8_t box_id)
   return classes;
 }
 
+#else
+uint8_t walkbox_get_box_classes(uint8_t box_id)
+{
+  return walk_box_classes[box_id];
+}
+#endif /* GAME_MM */
+
+#ifdef GAME_MM
 uint8_t walkbox_correct_position_to_closest_box(uint8_t *x, uint8_t *y)
 {
   SAVE_DS_AUTO_RESTORE
@@ -139,6 +147,57 @@ uint8_t walkbox_correct_position_to_closest_box(uint8_t *x, uint8_t *y)
   return dest_walk_box;
 }
 
+#else
+uint8_t walkbox_correct_position_to_closest_box(uint8_t actor_id, uint8_t *x, uint8_t *y)
+{
+  SAVE_DS_AUTO_RESTORE
+  map_ds_resource(room_res_slot);
+
+  uint16_t min_distance = 0xffff;
+  uint8_t corr_pos_x;
+  uint8_t corr_pos_y;
+  uint8_t dest_walk_box;
+  int8_t box_idx;
+  struct walk_box *walk_box;
+
+  //debug_out("Correct pos %d, %d", *x, *y);
+  for (box_idx = num_walk_boxes - 1, walk_box = &walk_boxes[num_walk_boxes - 1]; box_idx >= 0; --box_idx, --walk_box) {
+    // skip invisible walk boxes when determining a point within one of the available walk boxes
+    uint8_t class = walk_box_classes[box_idx];
+    if (class & WALKBOX_CLASS_BOX_INVISIBLE) {
+      if (vm_is_player(actor_id) || !(class & WALKBOX_CLASS_BOX_PLAYER_ONLY)) {
+        continue;
+      }
+    }
+    uint8_t walk_box_x = *x;
+    uint8_t walk_box_y = *y;
+    //debug_out("Checking box %d", box_idx);
+    uint16_t distance = walkbox_get_corrected_box_position(walk_box, &walk_box_x, &walk_box_y);
+    //debug_out(" box %d w_x,y: %d, %d d %d", box_idx, walk_box_x, walk_box_y, distance);
+    if (distance == 0) {
+      //debug_out("  inside box");
+      *x = walk_box_x;
+      *y = walk_box_y;
+      return box_idx;
+    }
+    if (distance < min_distance) {
+      min_distance = distance;
+      corr_pos_x = walk_box_x;
+      corr_pos_y = walk_box_y;
+      dest_walk_box = box_idx;
+    }
+  }
+
+  //debug_out("wb crrct final %d, %d wb %d", corr_pos_x, corr_pos_y, dest_walk_box);
+
+  *x = corr_pos_x;
+  *y = corr_pos_y;
+
+  return dest_walk_box;
+}
+#endif /* GAME_MM */
+
+#ifdef GAME_MM
 uint16_t walkbox_get_corrected_box_position(struct walk_box *box, uint8_t *x, uint8_t *y)
 {
   uint8_t xc = *x;
@@ -209,109 +268,7 @@ uint16_t walkbox_get_corrected_box_position(struct walk_box *box, uint8_t *x, ui
   return diff_x + diff_y;
 }
 
-/**
-  * @brief Find the closest point on the perimeter of a walk box to a given point.
-  * 
-  * This function calculates the closest point on the perimeter of a walk box to a given point. The
-  * walk box is defined by its id. The given point is (px, py). The closest point on the perimeter of
-  * the walk box is calculated and stored in (px, py).
-  *
-  * Be aware that this function won't work properly if the given point is inside the walk box.
-  * 
-  * @param box_id The id of the walk box.
-  * @param px The x-coordinate of the given point.
-  * @param py The y-coordinate of the given point.
-  */
-void walkbox_find_closest_box_point(uint8_t box_id, uint8_t *px, uint8_t *py)
-{
-  SAVE_CS_AUTO_RESTORE
-  MAP_CS_MAIN_PRIV
-
-  struct walk_box *box = &walk_boxes[box_id];
-
-  //debug_out("Finding closest point on box %d to %d, %d", box_id, *px, *py);
-  if (*py <= box->top_y) {
-    // above box
-    //debug_out("  above box");
-    find_closest_point_on_line(box->topleft_x, box->top_y, box->topright_x, box->top_y, px, py);
-  }
-  else if (*py >= box->bottom_y) {
-    // below box
-    //debug_out("  below box");
-    find_closest_point_on_line(box->bottomleft_x, box->bottom_y, box->bottomright_x, box->bottom_y, px, py);
-  }
-  else {
-    // left of box
-    if (*px < box->topright_x && *px < box->bottomright_x) {
-      //debug_out("  left of box");
-      uint8_t x1 = min(box->topleft_x, box->bottomleft_x);
-      uint8_t x2 = max(box->topleft_x, box->bottomleft_x);
-      find_closest_point_on_line(x1, box->top_y, x2, box->bottom_y, px, py);
-    }
-    // right of box
-    else {
-      //debug_out("  right of box");
-      uint8_t x1 = min(box->topright_x, box->bottomright_x);
-      uint8_t x2 = max(box->topright_x, box->bottomright_x);
-      find_closest_point_on_line(x1, box->top_y, x2, box->bottom_y, px, py);
-    }
-  }
-}
-
 #else
-uint8_t walkbox_get_box_classes(uint8_t box_id)
-{
-  return walk_box_classes[box_id];
-}
-
-uint8_t walkbox_correct_position_to_closest_box(uint8_t actor_id, uint8_t *x, uint8_t *y)
-{
-  SAVE_DS_AUTO_RESTORE
-  map_ds_resource(room_res_slot);
-
-  uint16_t min_distance = 0xffff;
-  uint8_t corr_pos_x;
-  uint8_t corr_pos_y;
-  uint8_t dest_walk_box;
-  int8_t box_idx;
-  struct walk_box *walk_box;
-
-  //debug_out("Correct pos %d, %d", *x, *y);
-  for (box_idx = num_walk_boxes - 1, walk_box = &walk_boxes[num_walk_boxes - 1]; box_idx >= 0; --box_idx, --walk_box) {
-    // skip invisible walk boxes when determining a point within one of the available walk boxes
-    uint8_t class = walk_box_classes[box_idx];
-    if (class & WALKBOX_CLASS_BOX_INVISIBLE) {
-      if (vm_is_player(actor_id) || !(class & WALKBOX_CLASS_BOX_PLAYER_ONLY)) {
-        continue;
-      }
-    }
-    uint8_t walk_box_x = *x;
-    uint8_t walk_box_y = *y;
-    //debug_out("Checking box %d", box_idx);
-    uint16_t distance = walkbox_get_corrected_box_position(walk_box, &walk_box_x, &walk_box_y);
-    //debug_out(" box %d w_x,y: %d, %d d %d", box_idx, walk_box_x, walk_box_y, distance);
-    if (distance == 0) {
-      //debug_out("  inside box");
-      *x = walk_box_x;
-      *y = walk_box_y;
-      return box_idx;
-    }
-    if (distance < min_distance) {
-      min_distance = distance;
-      corr_pos_x = walk_box_x;
-      corr_pos_y = walk_box_y;
-      dest_walk_box = box_idx;
-    }
-  }
-
-  //debug_out("wb crrct final %d, %d wb %d", corr_pos_x, corr_pos_y, dest_walk_box);
-
-  *x = corr_pos_x;
-  *y = corr_pos_y;
-
-  return dest_walk_box;
-}
-
 uint16_t walkbox_get_corrected_box_position(struct walk_box *box, uint8_t *x, uint8_t *y)
 {
   uint8_t xc = *x;
@@ -381,7 +338,59 @@ uint16_t walkbox_get_corrected_box_position(struct walk_box *box, uint8_t *x, ui
 
   return diff_x + diff_y;
 }
+#endif /* GAME_MM */
 
+#ifdef GAME_MM
+/**
+  * @brief Find the closest point on the perimeter of a walk box to a given point.
+  * 
+  * This function calculates the closest point on the perimeter of a walk box to a given point. The
+  * walk box is defined by its id. The given point is (px, py). The closest point on the perimeter of
+  * the walk box is calculated and stored in (px, py).
+  *
+  * Be aware that this function won't work properly if the given point is inside the walk box.
+  * 
+  * @param box_id The id of the walk box.
+  * @param px The x-coordinate of the given point.
+  * @param py The y-coordinate of the given point.
+  */
+void walkbox_find_closest_box_point(uint8_t box_id, uint8_t *px, uint8_t *py)
+{
+  SAVE_CS_AUTO_RESTORE
+  MAP_CS_MAIN_PRIV
+
+  struct walk_box *box = &walk_boxes[box_id];
+
+  //debug_out("Finding closest point on box %d to %d, %d", box_id, *px, *py);
+  if (*py <= box->top_y) {
+    // above box
+    //debug_out("  above box");
+    find_closest_point_on_line(box->topleft_x, box->top_y, box->topright_x, box->top_y, px, py);
+  }
+  else if (*py >= box->bottom_y) {
+    // below box
+    //debug_out("  below box");
+    find_closest_point_on_line(box->bottomleft_x, box->bottom_y, box->bottomright_x, box->bottom_y, px, py);
+  }
+  else {
+    // left of box
+    if (*px < box->topright_x && *px < box->bottomright_x) {
+      //debug_out("  left of box");
+      uint8_t x1 = min(box->topleft_x, box->bottomleft_x);
+      uint8_t x2 = max(box->topleft_x, box->bottomleft_x);
+      find_closest_point_on_line(x1, box->top_y, x2, box->bottom_y, px, py);
+    }
+    // right of box
+    else {
+      //debug_out("  right of box");
+      uint8_t x1 = min(box->topright_x, box->bottomright_x);
+      uint8_t x2 = max(box->topright_x, box->bottomright_x);
+      find_closest_point_on_line(x1, box->top_y, x2, box->bottom_y, px, py);
+    }
+  }
+}
+
+#else
 /**
   * @brief Find the closest point on the perimeter of a walk box to a given point.
   * 
@@ -664,7 +673,9 @@ static void find_closest_point_on_line(uint8_t x1, uint8_t y1, uint8_t x2, uint8
   if (*py < y1) *py = y1; // y1 is always the smaller y-coordinate
   if (*py > y2) *py = y2; // y2 is always the larger y-coordinate
 }
+#endif /* GAME_MM */
 
+#ifndef GAME_MM
 /**
   * @brief Calculate the squared distance between two points (x1, y1) and (x2, y2)
   *

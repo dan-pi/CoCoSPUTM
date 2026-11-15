@@ -56,15 +56,7 @@ void init_strings_de(void)
   restart_key_yes = 'j';
 }
 
-#ifdef GAME_MM
-static char *add_string(const char *str)
-{
-  char *ptr = malloc(strlen(str) + 1);
-  strcpy(ptr, str);
-  return ptr;
-}
-
-#else
+#ifndef GAME_MM
 void init_strings_es(void)
 {
   ui_strings[UI_STR_PREP_IN]     = add_string("en");
@@ -77,7 +69,17 @@ void init_strings_es(void)
 
   restart_key_yes = 's';
 }
+#endif /* GAME_MM */
 
+#ifdef GAME_MM
+static char *add_string(const char *str)
+{
+  char *ptr = malloc(strlen(str) + 1);
+  strcpy(ptr, str);
+  return ptr;
+}
+
+#else
 static char *add_string(const char *str)
 {
   char *ptr = malloc(strlen(str) + 1);

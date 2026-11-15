@@ -23,7 +23,9 @@
 
 #include <stdint.h>
 
-#ifndef GAME_MM
+#ifdef GAME_MM
+
+#else
 enum {
   SOUND_FLAGS_INIT       = 0x10,
   SOUND_FLAGS_DEFERRABLE = 0x20,
