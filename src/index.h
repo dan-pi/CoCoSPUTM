@@ -26,24 +26,19 @@
 #include <stdint.h>
 
 #define INDEX_FILE_CHKS 0xdd69
+#else
+#include <stdint.h>
+#endif
 
 #define NUM_GAME_OBJECTS 780
 #define NUM_ROOMS 61
 #define NUM_COSTUMES 40
+#ifdef GAME_MM
 #define NUM_SCRIPTS 179
 #define NUM_SOUNDS 120
 
 #define MAX_DISKS 2
-
-extern char disk_header[29];
-extern uint16_t index_lang_chks[LANG_COUNT];
-
 #else
-#include <stdint.h>
-
-#define NUM_GAME_OBJECTS 780
-#define NUM_ROOMS 61
-#define NUM_COSTUMES 40
 #define NUM_SCRIPTS 155
 #define NUM_SOUNDS 120
 #define ROOM_SID_SOUNDS 60
@@ -57,9 +52,12 @@ enum {
   LANG_ES,
   LANG_COUNT
 };
+#endif
 
 extern char disk_header[29];
 extern uint16_t index_lang_chks[LANG_COUNT];
+#ifndef GAME_MM
 extern char disk_image[];
 extern char disk_saves[];
-#endif /* GAME_MM */
+#endif
+
