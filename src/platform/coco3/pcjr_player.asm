@@ -69,10 +69,17 @@ pcjr_begin      EXPORT
 pcjr_tick       EXPORT
 pcjr_silence    EXPORT
 _gmc_detect     EXPORT
+        IFDEF   DRV_OVERLAY
+        INCLUDE "syms.inc"              ; (the engine's, from its map: an overlay,
+_pj_dev         EQU     _pj_dev_AT      ;  DRV_PCJR.BIN; these three live in the
+_gmc_slot       EQU     _gmc_slot_AT    ;  engine, which is C's too)
+q_pair          EQU     q_pair_AT
+        ELSE
 _pj_dev         EXPORT
 _gmc_slot       EXPORT
-_pj_hdr         EXPORT
 q_pair          IMPORT
+        ENDC
+_pj_hdr         EXPORT
 pj_note_lengths IMPORT
 pj_hull_offsets IMPORT
 pj_hulls        IMPORT
@@ -657,7 +664,7 @@ ou_w    LDB     A,X
         PSHS    A,X,Y
         PSHS    CC
         ORCC    #$50
-        LBSR    q_pair
+        JSR     q_pair
         PULS    CC
         PULS    A,X,Y
 ou_wn   INCA
@@ -710,7 +717,7 @@ silence LDD     #$0800
         LDD     #$0A00
 sl_q    PSHS    CC
         ORCC    #$50
-        LBSR    q_pair
+        JSR     q_pair
         PULS    CC,PC
 
 ; SN76489 attenuation 0-15 (2 dB a step; 15 off) -> AY level (about 3 dB)
@@ -1035,8 +1042,10 @@ regs            RMB     14
 shadow          RMB     14
 vol             RMB     3
 nvol            RMB     1
+        IFNDEF  DRV_OVERLAY
 _pj_dev         RMB     1               ; 0 the AY (SSC), 1 the GMC's SN76489
 _gmc_slot       RMB     1               ; the GMC's Multi-Pak slot (0-3)
+        ENDC
 sv_sel          RMB     1
 gv              RMB     1
 tmp2w           RMB     2
