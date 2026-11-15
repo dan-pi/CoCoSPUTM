@@ -19,21 +19,12 @@
  *
  */
 
-#ifdef GAME_MM
-#include "walk_box.h"
-#include "map.h"
-#include "util.h"
-#include "vm.h"
-#include <stdlib.h>
-
-#else
 #include "walk_box.h"
 #include "map.h"
 #include "util.h"
 #include "vm.h"
 #include <stdint.h>
 #include <stdlib.h>
-#endif /* GAME_MM */
 
 //----------------------------------------------------------------------------------------------
 

@@ -19,19 +19,6 @@
  *
  */
 
-#ifdef GAME_MM
-#include "resource.h"
-#include "diskio.h"
-#include "dma.h"
-#include "error.h"
-#include "map.h"
-#include "memory.h"
-#include "sound_mod.h"
-#include "vm.h"
-#include <stdint.h>
-#include <string.h>
-
-#else
 #include "resource.h"
 #include "diskio.h"
 #include "dma.h"
@@ -43,7 +30,6 @@
 #include "vm.h"
 #include <stdint.h>
 #include <string.h>
-#endif /* GAME_MM */
 
 //#define HEAP_DEBUG_OUT 1
 
@@ -53,9 +39,7 @@
 
 //-----------------------------------------------------------------------------------------------
 
-#ifndef GAME_MM
 #define SMALL_RES_THRESHOLD 6
-#endif /* GAME_MM */
 
 enum heap_strategy_t {
   HEAP_STRATEGY_FREE_ONLY,
@@ -777,54 +761,6 @@ uint16_t find_and_clear_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t fl
   return slot;
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Allocates memory for the specified resource using an optimized strategy
-  *
-  * This function allocates memory for the specified resource trying to avoid fragmentation.
-  * Small resources (less than 6 pages) are allocated in the first 32 pages while larger resources
-  * are allocated past the first 32 pages. If no memory can be allocated in the respective range, the
-  * function will try to allocate in the complete memory.
-  *
-  * If no memory can be allocated, the function will call fatal_error().
-  *
-  * @param type Type and flags of the resource
-  * @param id ID of the resource
-  * @param num_pages Contiguous pages to allocate
-  * @return Index of the first page of the allocated memory or 0xffff if no memory could be allocated
-  *
-  * Code section: code_main_private
-  */
-static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
-{
-  uint16_t allocated_page;
-  uint8_t  start_page, end_page;
-
-  if (num_pages < 6) {
-    // try to allocate small resources in the first 32 pages
-    // to avoid fragmentation
-    start_page = 0;
-    end_page = 32;
-  }
-  else {
-    // larger resources should first try to be allocated past the first
-    // 32 pages to avoid fragmentation
-    start_page = 32;
-    end_page = 0; // =256
-  }
-  allocated_page = allocate(type, id, num_pages, start_page, end_page);
-  if (allocated_page == 0xffff) {
-    // if allocation failed, try again with complete memory
-    allocated_page = allocate(type, id, num_pages, 0, 0);
-    if (allocated_page == 0xffff) {
-      fatal_error(ERR_OUT_OF_RESOURCE_MEMORY);
-    }
-  }
-
-  return (uint8_t)allocated_page;
-}
-
-#else
 /**
   * @brief Allocates memory for the specified resource using an optimized strategy
   *
@@ -870,7 +806,6 @@ static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
 
   return (uint8_t)allocated_page;
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Allocates memory for the specified resource

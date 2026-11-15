@@ -1059,31 +1059,6 @@ uint8_t script_is_room_object_script(uint8_t slot)
 
 #pragma clang section text="code"
 
-#ifdef GAME_MM
-/**
-  * @brief Executes the function for the given opcode.
-  *
-  * We are not doing this code inline but as a separate function
-  * because the compiler would otherwise not know about the clobbering
-  * of registers (including zp registers) by the called function.
-  * Placing the function in section code will make sure that it
-  * is not inlined by functions in other sections, like code_script.
-  * 
-  * The highest bit of the opcode is ignored, so opcodes 128-255 are
-  * jumping to the same function as opcodes 0-127.
-  *
-  * @param opcode The opcode to be called (0-127).
-  *
-  * Code section: code
-  */
- //__attribute__((section("code")))
-void exec_opcode(uint8_t opcode)
-{
-  //opcode_jump_table[opcode]();
-  opcode_jump_table[opcode & 0x7f]();
-}
-
-#else
 /**
   * @brief Executes the function for the given opcode.
   *
@@ -1105,7 +1080,6 @@ void exec_opcode(uint8_t opcode)
 {
   opcode_jump_table[opcode & 0x7f]();
 }
-#endif /* GAME_MM */
 
 #pragma clang section text="code_script"
 
@@ -1468,30 +1442,6 @@ static uint8_t read_byte(void)
   return value;
 }
 
-#ifdef GAME_MM
-/**
-  * @brief Reads a 16-bit word from the script.
-  *
-  * Reads the 16 bit word at pc and increments pc by 2.
-  * 
-  * @return The 16-bit word.
-  *
-  * Code section: code_script
-  */
-static uint16_t read_word(void)
-{
-  uint16_t value;
-
-  // value = *NEAR_U16_PTR(pc);
-  // pc += 2;
-  // little-endian, as in the game data
-  value = (uint16_t)pc[0] | ((uint16_t)pc[1] << 8);
-  pc += 2;
-
-  return value;
-}
-
-#else
 /**
   * @brief Reads a 16-bit word from the script.
   *
@@ -1511,7 +1461,6 @@ static uint16_t read_word(void)
 
   return value;
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Reads 24 bits from the script.
