@@ -1242,67 +1242,28 @@ uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object
 void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
 {
   SAVE_DS_AUTO_RESTORE
-#ifdef GAME_MM
-
   SAVE_CS_AUTO_RESTORE
-  MAP_CS_MAIN_PRIV
-  clear_all_other_object_states(local_id);
-#else
-  SAVE_CS_AUTO_RESTORE
-
-  uint16_t global_id = obj_id[local_id];
-  vm_state.global_game_objects[global_id] |= OBJ_STATE;
-#endif
-
   map_ds_resource(obj_page[local_id]);
-  struct object_code * obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[local_id]);
-  
-  uint8_t width  = obj_hdr->width;
-  uint8_t height = obj_hdr->height_and_actor_dir >> 3;
+  struct object_code *obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[local_id]);
 
-  if (x == 0xff) {
-    x = obj_hdr->pos_x;
-#ifdef GAME_MM
-  }
-  if (y == 0xff) {
-    y = obj_hdr->pos_y_and_parent_state & 0x7f;
-  }
-#else
-    y = obj_hdr->pos_y_and_parent_state & 0x7f;
-  }
-  else {
-    // if a position is provided, we overwrite the default object position in the room data
-    uint8_t old_pos_x = obj_hdr->pos_x;
-    uint8_t old_pos_y = obj_hdr->pos_y_and_parent_state & 0x7f;
-    uint8_t old_walk_to_y = obj_hdr->walk_to_y_and_preposition & 0x1f;
-
-    obj_hdr->walk_to_x = obj_hdr->walk_to_x + x - old_pos_x;
-    obj_hdr->walk_to_y_and_preposition = (obj_hdr->walk_to_y_and_preposition & 0xe0) | (old_walk_to_y + y - old_pos_y);
-
+  /* V2 uses x=FF to retain both coordinates. Walk-to and object positions
+   * are encoded in the same eight-pixel units in the room header. */
+  if (x != 0xff) {
+    uint8_t old_y = obj_hdr->pos_y_and_parent_state & 0x7f;
+    obj_hdr->walk_to_x += x - obj_hdr->pos_x;
+    uint8_t walk_y = U8((obj_hdr->walk_to_y_and_preposition & 0x1f) + y - old_y);
+    obj_hdr->walk_to_y_and_preposition = (obj_hdr->walk_to_y_and_preposition & 0xe0) | (walk_y & 0x1f);
     obj_hdr->pos_x = x;
-    obj_hdr->pos_y_and_parent_state = (obj_hdr->pos_y_and_parent_state & 0x80) | y;
+    obj_hdr->pos_y_and_parent_state = (obj_hdr->pos_y_and_parent_state & 0x80) | (y & 0x7f);
   }
 
   MAP_CS_MAIN_PRIV
   clear_all_other_object_states(local_id);
-#endif
-    
-  int8_t screen_x = I8((int8_t)x - camera_x + 20);
+  vm_state.global_game_objects[obj_id[local_id]] |= OBJ_STATE;
 
-  if (screen_x >= 40 || screen_x + width <= 0 || y >= 16) {
-    return;
-  }
-  
-#ifdef GAME_MM
-  MAP_CS_GFX
-  UNMAP_DS
-  gfx_draw_object(local_id, screen_x, y);
-#else
-  UNMAP_DS
-  MAP_CS_GFX
-  gfx_draw_object(local_id, x, y, screen_x);
-#endif
-
+  /* Queue one composite redraw: removing the old position/replacement is
+   * necessary even if the new object lies entirely outside the viewport. */
+  vm_update_bg();
   vm_update_actors();
 }
 
@@ -1923,14 +1884,8 @@ static void read_objects(void)
     obj_id[i] = OBJ_ID(obj_hdr);
     //debug_out("obj %u is local %u", obj_id[i], i);
 
-#ifdef GAME_MM
-    gfx_set_object_image(room_ptr + cur_image_offset, 
-                         obj_hdr->pos_x, 
-                         obj_hdr->pos_y_and_parent_state & 0x7f, 
-#else
     // read object image
     gfx_set_object_image(room_ptr + cur_image_offset, 
-#endif
                          obj_hdr->width, 
                          obj_hdr->height_and_actor_dir >> 3);
 
@@ -1982,23 +1937,15 @@ static void redraw_screen(void)
         continue;
       }
     }
-#ifdef GAME_MM
-    int8_t screen_x = I8(obj_hdr->pos_x - camera_x + 20);
-#else
     uint8_t x = obj_hdr->pos_x;
     int8_t screen_x = I8(x - camera_x + 20);
-#endif
     if (screen_x >= 40 || screen_x + obj_hdr->width <= 0) {
       continue;
     }
     int8_t screen_y = obj_hdr->pos_y_and_parent_state & 0x7f;
     UNMAP_DS
 
-#ifdef GAME_MM
-    gfx_draw_object(i, screen_x, screen_y);
-#else
     gfx_draw_object(i, x, screen_y, screen_x);
-#endif
   }
 }
 
