@@ -37,6 +37,8 @@ void platform_init(void);
 /* 1 when the CPU is a Hitachi 6309 (platform_init has put it in native
  * mode and the assembly routines use its instructions), 0 on a 6809. */
 extern uint8_t cpu_is_6309;
+extern uint8_t video_composite;       /* the composite palette in use */
+void platform_toggle_composite(void);  /* RGB <-> composite (ALT) */
 extern uint8_t video_50hz;            /* a PAL CoCo 3: 50 frames a second */
 extern uint16_t video_lines;          /* scan lines a frame, as counted */
 

@@ -26,19 +26,50 @@ static const uint8_t room_palette[16] = {
   PAL_RGB_LIGHT_RED,   PAL_RGB_LIGHT_MAGENTA, PAL_RGB_YELLOW,     PAL_RGB_WHITE
 };
 
+/* The same 16 colours for a composite monitor or TV: the GIME's composite
+ * codes (bits 5-4 brightness, 3-0 hue; hue 0 grey), from Extended BASIC's
+ * own CMP palette where it has the colour (green $12, yellow $24, blue
+ * $0B, red $07, cyan $1F, magenta $09, orange $26), the rest by brightness
+ * from those. Approximate, as composite colour is. */
+static const uint8_t cmp_palette[16] = {
+  0x00, 0x0B, 0x12, 0x1F,                 /* black, blue, green, cyan */
+  0x07, 0x09, 0x16, 0x20,                 /* red, magenta, brown, light grey */
+  0x10, 0x1B, 0x22, 0x2F,                 /* dark grey, light blue, light green, light cyan */
+  0x17, 0x19, 0x24, 0x30                  /* light red, light magenta, yellow, white */
+};
+
 uint8_t platform_keep_map;
+uint8_t video_composite;       /* 1: the composite palette (ALT switches) */
+static uint8_t pal_src[16];    /* the default colour each register shows */
+
+static void set_colour(uint8_t i)
+{
+  GIME_PALETTE(i) = (video_composite ? cmp_palette : room_palette)[pal_src[i]];
+}
 
 /* Room colour dst_idx shows the default colour src_idx (the GIME has one
  * palette, so actors and text in that colour change with it). */
 void platform_room_colour(uint8_t dst_idx, uint8_t src_idx)
 {
-  GIME_PALETTE(dst_idx & 15) = room_palette[src_idx & 15];
+  pal_src[dst_idx & 15] = src_idx & 15;
+  set_colour(dst_idx & 15);
 }
 void platform_reset_colours(void)
 {
   uint8_t i;
   for (i = 0; i < 16; ++i) {
-    GIME_PALETTE(i) = room_palette[i];
+    pal_src[i] = i;
+    set_colour(i);
+  }
+}
+
+/* RGB monitor <-> composite: every register again in the other palette. */
+void platform_toggle_composite(void)
+{
+  uint8_t i;
+  video_composite ^= 1;
+  for (i = 0; i < 16; ++i) {
+    set_colour(i);
   }
 }
 
@@ -205,7 +236,8 @@ void video_init(uint8_t screen_block)
   uint16_t addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
 
   for (i = 0; i < 16; ++i) {
-    GIME_PALETTE(i) = room_palette[i];
+    pal_src[i] = i;
+    set_colour(i);
   }
   GIME_VMODE   = VMODE_GRAPHICS;
   GIME_VRES    = VRES_320x200x16;
