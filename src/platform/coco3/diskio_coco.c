@@ -316,7 +316,7 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
 {
   uint16_t pages = (length + 255) >> 8;
   uint16_t end, p, off;
-  uint8_t i, seg, last = 0xFF;
+  uint8_t i, j, seg, last = 0xFF;
   if (!x_checked) {
     detect_xram();
   }
@@ -342,7 +342,20 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
     }
   }
   i = c_next_slot;
-  c_next_slot = (uint8_t)((c_next_slot + 1) % CACHE_SLOTS);
+  if (c_entry[i]) {
+    /* Sound loads and overlapping page runs can leave directory holes.
+     * Reuse one before dropping an unrelated resource that is still
+     * cached. Keep the eviction cursor when filling a different hole. */
+    for (j = 0; j < CACHE_SLOTS; ++j) {
+      if (!c_entry[j]) {
+        i = j;
+        break;
+      }
+    }
+  }
+  if (i == c_next_slot) {
+    c_next_slot = (uint8_t)((c_next_slot + 1) % CACHE_SLOTS);
+  }
   c_entry[i] = entry + 1;
   c_page[i] = c_head;
   c_pages[i] = (uint8_t)pages;
