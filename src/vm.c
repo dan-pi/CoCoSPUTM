@@ -212,6 +212,9 @@ static void update_camera(void);
 static uint8_t get_hovered_verb_slot(void);
 static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const char* name);
 static void verb_delete(uint8_t slot);
+#ifdef SCUMM_V3
+static uint8_t verb_left_v3(uint8_t slot);
+#endif
 static void freeze_non_active_scripts(void);
 static void unfreeze_scripts(void);
 static void add_string_to_sentence_priv(const char *str, uint8_t prepend_space);
@@ -2412,12 +2415,28 @@ static void update_verb_interface(void)
     UNMAP_DS
     for (uint8_t i = 0; i < MAX_VERBS; ++i) {
       if (vm_state.verbs.id[i] != 0xff) {
+#ifdef SCUMM_V3
+        if (vm_state.verbs.state[i] && vm_state.verbs.name[i]) {
+          uint8_t color = vm_state.verbs.state[i] == 2 ? vm_state.verbs.dimcolor[i] : vm_state.verbs.color[i];
+          gfx_print_interface_text(verb_left_v3(i), vm_state.verbs.y[i], vm_state.verbs.name[i], 0x80 | color);
+        }
+#else
         gfx_print_interface_text(vm_state.verbs.x[i], vm_state.verbs.y[i], vm_state.verbs.name[i], TEXT_STYLE_NORMAL);
+#endif
       }
     }
     prev_verb_highlighted = 0xff;
   }
 }
+
+#ifdef SCUMM_V3
+static uint8_t verb_left_v3(uint8_t slot)
+{
+  uint8_t x = vm_state.verbs.x[slot];
+  uint8_t half = vm_state.verbs.len[slot] >> 1;
+  return vm_state.verbs.center[slot] ? (x > half ? x - half : (uint8_t)0) : x;
+}
+#endif
 
 static void update_verb_highlighting(void)
 {
@@ -2426,7 +2445,11 @@ static void update_verb_highlighting(void)
   }
 
   uint8_t cur_verb = 0xff;
+#ifdef SCUMM_V3
+  if (input_cursor_y < 200) {
+#else
   if (input_cursor_y >= 19 * 8 && input_cursor_y < 22 * 8) {
+#endif
     MAP_CS_MAIN_PRIV
     cur_verb = get_hovered_verb_slot();
   }
@@ -2434,16 +2457,29 @@ static void update_verb_highlighting(void)
   if (cur_verb != prev_verb_highlighted) {
     MAP_CS_GFX
     if (prev_verb_highlighted != 0xff) {
+#ifdef SCUMM_V3
+      gfx_change_interface_text_style(verb_left_v3(prev_verb_highlighted),
+                                      vm_state.verbs.y[prev_verb_highlighted],
+                                      vm_state.verbs.len[prev_verb_highlighted],
+                                      0x80 | vm_state.verbs.color[prev_verb_highlighted]);
+#else
       gfx_change_interface_text_style(vm_state.verbs.x[prev_verb_highlighted], 
                                       vm_state.verbs.y[prev_verb_highlighted], 
                                       vm_state.verbs.len[prev_verb_highlighted], 
                                       TEXT_STYLE_NORMAL);
+#endif
     }
     if (cur_verb != 0xff) {
+#ifdef SCUMM_V3
+      gfx_change_interface_text_style(verb_left_v3(cur_verb), vm_state.verbs.y[cur_verb],
+                                      vm_state.verbs.len[cur_verb],
+                                      0x80 | vm_state.verbs.hicolor[cur_verb]);
+#else
       gfx_change_interface_text_style(vm_state.verbs.x[cur_verb], 
                                       vm_state.verbs.y[cur_verb], 
                                       vm_state.verbs.len[cur_verb], 
                                       TEXT_STYLE_HIGHLIGHTED);
+#endif
     }
     prev_verb_highlighted = cur_verb;
   }
@@ -2928,6 +2964,19 @@ static void update_camera(void)
 static uint8_t get_hovered_verb_slot(void)
 {
   uint8_t row = input_cursor_y >> 3;
+#ifdef SCUMM_V3
+  uint8_t col = INPUT_CURSOR_X2 >> 2;
+  uint8_t i;
+  for (i = 1; i < MAX_VERBS; ++i) {
+    if (vm_state.verbs.id[i] != 0xff && vm_state.verbs.state[i] == 1) {
+      uint8_t x = verb_left_v3(i);
+      if (row == vm_state.verbs.y[i] && col >= x && (uint16_t)col < (uint16_t)x + vm_state.verbs.len[i]) {
+        return i;
+      }
+    }
+  }
+  return 0xff;
+#else
 #ifdef GAME_MM
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
     uint8_t col = INPUT_CURSOR_X2 >> 2;
@@ -2946,6 +2995,7 @@ static uint8_t get_hovered_verb_slot(void)
     }
   }
   return 0xff;
+#endif
 }
 
 /**
@@ -2968,7 +3018,7 @@ static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const 
   SAVE_DS_AUTO_RESTORE
   UNMAP_DS
 
-#ifndef GAME_MM
+#if !defined(GAME_MM) || defined(SCUMM_V3)
   if (vm_state.verbs.id[slot] != 0xff) {
     verb_delete(slot);
   }
@@ -2980,7 +3030,7 @@ static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const 
   uint8_t len = U8(strlen(name));
   vm_state.verbs.len[slot] = len;
   ++len; // include null terminator
-#ifdef GAME_MM
+#if defined(GAME_MM) && !defined(SCUMM_V3)
   vm_state.verbs.name[slot] = (char *)malloc(len);
   strcpy(vm_state.verbs.name[slot], name);
 #else
@@ -3120,6 +3170,16 @@ static void output_text_rate(uint8_t color)
 
 static uint8_t key_to_verb(uint8_t key_code)
 {
+#ifdef SCUMM_V3
+  uint8_t i;
+  if ((ui_state & UI_FLAGS_ENABLE_VERBS) && key_code) {
+    for (i = 1; i < MAX_VERBS; ++i) {
+      if (vm_state.verbs.id[i] != 0xff && vm_state.verbs.state[i] == 1 &&
+          vm_state.verbs.key[i] == key_code) return i;
+    }
+  }
+  return 0xff;
+#else
   if (ui_state & UI_FLAGS_ENABLE_VERBS) {
     for (uint8_t i = 0; i < sizeof(verb_keys); ++i) {
       if (verb_keys[i] == key_code) {
@@ -3128,6 +3188,7 @@ static uint8_t key_to_verb(uint8_t key_code)
     }
   }
   return 0xff;
+#endif
 }
 
 static uint8_t key_to_inventory(uint8_t key_code)

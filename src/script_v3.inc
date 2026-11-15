@@ -132,6 +132,211 @@ static void put_actor_in_room_v3(void)
   }
 }
 
+/* GF_SMALL_HEADER remaps the original v3 actor subcommands to the
+ * later names. Each subcommand carries fresh operand masks, and the
+ * whole list ends at FF (not after one operation, as in v2). */
+static void actor_ops_v3(void)
+{
+  static const uint8_t convert[20] = {
+    1, 0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20
+  };
+  uint8_t actor_id = resolve_next_param8();
+  uint8_t sub, kind, a, b;
+  actor_v3_t *actor;
+  if (actor_id >= NUM_ACTORS) {
+    fatal_error(ERR_UNKNOWN_OPCODE);
+    return;
+  }
+  actor = &actors.v3[actor_id];
+  while ((sub = read_byte()) != 0xff) {
+    kind = sub & 0x1f;
+    if (!kind || kind > 20) {
+      fatal_error(ERR_UNKNOWN_OPCODE);
+      return;
+    }
+    opcode = (sub & 0xe0) | convert[kind - 1];
+    param_mask = 0x80;
+    switch (opcode & 0x1f) {
+    case 0: resolve_next_param8(); break;       /* original dummy fields */
+    case 1: actor_change_costume(actor_id, resolve_next_param8()); break;
+    case 2:
+      actor->speed_x = resolve_next_param8();
+      actor->speed_y = resolve_next_param8();
+      break;
+    case 3: actors.sound[actor_id] = resolve_next_param8(); break;
+    case 4: actor->walk_frame = resolve_next_param8(); break;
+    case 5:
+      actor->talk_start = resolve_next_param8();
+      actor->talk_stop = resolve_next_param8();
+      break;
+    case 6: actor->stand_frame = resolve_next_param8(); break;
+    case 7:                                  /* original unused animation */
+      resolve_next_param8();
+      resolve_next_param8();
+      resolve_next_param8();
+      break;
+    case 8:
+      actor_defaults_v3(actor_id);
+      v3_obj_clear_classes(actor_id);
+      break;
+    case 9:
+      actors.elevation[actor_id] = (uint8_t)((int16_t)resolve_next_param16() / 2);
+      break;
+    case 10:
+      actor->init_frame = 1;
+      actor->walk_frame = 2;
+      actor->stand_frame = 3;
+      actor->talk_start = 4;
+      actor->talk_stop = 5;
+      break;
+    case 11:
+      a = resolve_next_param8();
+      b = resolve_next_param8();
+      actor_map_palette(actor_id, a, b);
+      break;
+    case 12: actors.talk_color[actor_id] = resolve_next_param8(); break;
+    case 13: {
+      uint8_t n = 0, ch;
+      while ((ch = read_byte()) != 0) {
+        if (n < ACTOR_NAME_LEN - 1) actors.name[actor_id][n++] = ch;
+      }
+      actors.name[actor_id][n] = 0;
+      break;
+    }
+    case 14: actor->init_frame = resolve_next_param8(); break;
+    case 16: actor->width = resolve_next_param8(); break;
+    case 17:
+      actor->scale_x = resolve_next_param8();
+      actor->scale_y = resolve_next_param8();
+      break;
+    case 20:
+      actor->ignore_boxes = 1;
+      break;
+    default:
+      fatal_error(ERR_UNKNOWN_OPCODE);
+      return;
+    }
+  }
+  vm_update_actors();
+}
+
+static void actor_width_v3(void)
+{
+  varref_t ref = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  if (actor_id >= NUM_ACTORS) {
+    fatal_error(ERR_UNKNOWN_OPCODE);
+    return;
+  }
+  WRITE_VAR(ref, actors.v3[actor_id].width);
+}
+
+/* Text verb operations. Image verbs and string-resource names need the
+ * corresponding resource/rendering support; reject them explicitly
+ * rather than executing a v2 opcode on their remaining operands. */
+static void verb_ops_v3(void)
+{
+  uint8_t verb_id = resolve_next_param8();
+  uint8_t slot = 0xff, i, sub;
+  uint16_t x, y;
+  char name[80];
+  for (i = 1; i < MAX_VERBS; ++i) {
+    if (vm_state.verbs.id[i] == verb_id) {
+      slot = i;
+      break;
+    }
+  }
+  while ((sub = read_byte()) != 0xff) {
+    opcode = sub;
+    param_mask = 0x80;
+    switch (sub & 0x1f) {
+    case 2: {                               /* inline name */
+      uint8_t n = 0, ch;
+      while ((ch = read_byte()) != 0) {
+        if (n < sizeof(name) - 1) name[n++] = ch;
+      }
+      name[n] = 0;
+      if (slot != 0xff) {
+        vm_verb_new(slot, verb_id, vm_state.verbs.x[slot], vm_state.verbs.y[slot], name);
+      }
+      break;
+    }
+    case 3:
+      i = resolve_next_param8();
+      if (slot != 0xff) vm_state.verbs.color[slot] = i;
+      break;
+    case 4:
+      i = resolve_next_param8();
+      if (slot != 0xff) vm_state.verbs.hicolor[slot] = i;
+      break;
+    case 5:
+      x = resolve_next_param16();
+      y = resolve_next_param16();
+      if (slot != 0xff) {
+        vm_state.verbs.x[slot] = (uint8_t)(x >> 3);
+        vm_state.verbs.y[slot] = (uint8_t)(y >> 3);
+      }
+      break;
+    case 6:
+      if (slot != 0xff) vm_verb_set_state(slot, 1);
+      break;
+    case 7:
+      if (slot != 0xff) vm_verb_set_state(slot, 0);
+      break;
+    case 8:
+      if (slot != 0xff) vm_verb_delete(slot);
+      slot = 0xff;
+      break;
+    case 9: {
+      uint8_t fresh = slot == 0xff;
+      if (slot == 0xff) {
+        for (i = 1; i < MAX_VERBS; ++i) {
+          if (vm_state.verbs.id[i] == 0xff) {
+            slot = i;
+            break;
+          }
+        }
+      }
+      if (slot == 0xff) {
+        fatal_error(ERR_UNKNOWN_VERB);
+        return;
+      }
+      if (fresh) vm_verb_new(slot, verb_id, 0, 0, "");
+      vm_state.verbs.color[slot] = 2;
+      vm_state.verbs.hicolor[slot] = 14;
+      vm_state.verbs.dimcolor[slot] = 8;
+      vm_state.verbs.key[slot] = 0;
+      vm_state.verbs.center[slot] = 0;
+      vm_state.verbs.bkcolor[slot] = 0;
+      vm_verb_set_state(slot, 0);
+      break;
+    }
+    case 16:
+      i = resolve_next_param8();
+      if (slot != 0xff) vm_state.verbs.dimcolor[slot] = i;
+      break;
+    case 17:
+      if (slot != 0xff) vm_verb_set_state(slot, 2);
+      break;
+    case 18:
+      i = resolve_next_param8();
+      if (slot != 0xff) vm_state.verbs.key[slot] = i;
+      break;
+    case 19:
+      if (slot != 0xff) vm_state.verbs.center[slot] = 1;
+      break;
+    case 23:
+      i = resolve_next_param8();
+      if (slot != 0xff) vm_state.verbs.bkcolor[slot] = i;
+      break;
+    default:
+      fatal_error(ERR_UNKNOWN_VERB);
+      return;
+    }
+  }
+  vm_update_verbs();
+}
+
 /* ScummVM o5_isLess and its siblings compare signed words and jump on
  * a false condition. Express the resulting branch directly, as v2 does.
  * The opcode names compare the second operand against the variable. */
