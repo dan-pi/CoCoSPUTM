@@ -48,7 +48,7 @@ static uint8_t music_id = SOUND_NONE;
 static uint8_t effect_looped;            /* the effect playing loops forever */
 uint8_t sound_coco_ready;
 /* With an xSID (XSID=1, one found): the C64 versions' sounds play on it,
- * through their own driver (sid_player.c), from the C64 sound blob, kept in
+ * through their own driver (sid_glue.asm), from the C64 sound blob, kept in
  * the sound area's first SID_BLOCKS blocks; any sound the C64 data lacks
  * plays as before, from the rest of the area. */
 #define SID_BLOCKS 3
@@ -78,7 +78,7 @@ void sound_coco_init(void)
   }
   snd_init(BLK_SOUND_AREA);              /* finds the FM+, builds the tables */
 #if XSID
-  if (sound_music_device == MUSIC_SID && gamedisk_entries > GAMEDISK_C64_SOUNDS) {
+  if (sound_music_device == MUSIC_SID && psid_driver() && gamedisk_entries > GAMEDISK_C64_SOUNDS) {
     gamedisk_entry_t e;
     gamedisk_entry(GAMEDISK_C64_SOUNDS, &e);
     if (e.disk && e.length <= (uint16_t)SID_BLOCKS * 0x2000u &&

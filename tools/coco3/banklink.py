@@ -135,7 +135,7 @@ class Unit:
 
 def bank_block(bank):
     """The first of a bank's two blocks: banks 0-4 from $18 on; bank 5 (the
-    xSID's C64 sound driver, sid_player.c) in $3D-$3E, two of the blocks
+    xSID's C64 sound driver, sid_glue.asm + the generated sid_drv.asm) in $3D-$3E, two of the blocks
     Disk BASIC leaves, which the resource cache gives up in XSID builds."""
     return 0x3D if bank == 5 else 0x18 + 2 * bank
 

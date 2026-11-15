@@ -44,17 +44,40 @@ LDA/LDX/LDY/STA/STX/STY with immediate, absolute, abs,X, abs,Y and
 abs; PHA/PLA/PHP/PLP; TAX/TAY/TXA/TYA; CLC/SEC; branches including BVC/BVS
 (after BIT); JSR/JMP/RTS. A few BRK show where the walk ran into data.
 
-## Plan for the 6809
+## The 6809 version (done for Maniac Mansion)
 
-A translator (one 6809 sequence per 6502 instruction) rather than a hand
-rewrite: 6502 A in A, X and Y in memory bytes; abs,X as `LDX #table; ABX`;
-the 6502 carry kept in its own sense by tracking, per instruction, whether
-the last carry was a borrow (CMP/SBC: swap BCC/BCS) or a carry; flags after
-stores, transfers and pulls restored where a branch reads them. Pointer
-pairs used with `(zp),Y` are stored high byte first. The relocation becomes
-fixed: the vectors hold the translated routines, the trampoline is an
-indirect jump, $48D4 calls the translated handleMusicBuffer; the resource
-tables give the C64 sound blob's addresses in the data window.
+`tools/coco3/sid6502.py` translates the driver at build time from the
+player's disks (`C64DISKS`), one 6809 sequence per 6502 instruction
+(1,890 reachable), into `sid_drv.asm` for bank 5; `sid_glue.asm` is its C
+interface (`sid_player.h`). The generated file is the game's code and
+stays in `build/`. Without C64 disks (or for Zak, until its driver is
+done) a silent stub is built and the sounds play as without the xSID.
+
+* 6502 A is A; X and Y are 16-bit words in memory (`LDX sd_rx` then
+  `table,X`); B is scratch.
+* Flags: a liveness pass (per routine, so a routine returning its result in
+  C keeps it only where its callers read it) finds every flag read later;
+  where the 6809 code would change one the 6502 leaves alone (V after
+  loads, N/Z after stores of another register, the LDX for indexing) the
+  old flag is put back. `BIT` is built from its parts when N or V is read.
+  `PHP`/`PLP` save what is read after the `PLP`.
+* Carry: the 6809's borrow after CMP/SBC is tracked; BCC/BCS swap and the
+  sense is changed back only where needed. `BCC x / BCS x` pairs are
+  unconditional.
+* The data ($475C-$54xx and the whole music resource) is copied into the
+  file; absolute addresses become labels in the copy, the (zp),Y pointers
+  ($BA, $BC, $BF, $C1, $D4, $D6 pairs) are stored high byte first.
+* The relocation is fixed at init (`sd_setup`): the vector table holds the
+  translated routines (vectors 7-8 the resource's frequency tables), the
+  trampoline is `JSR [sd_tramp]`, the patched `JSR` at $48D4 calls
+  handleMusicBuffer. The resource tables hold the blob's sounds at
+  $8000-$DFFF (slots 4-6, mapped around each call with the SID's slot).
+
+Checked by `tests/coco3/test_sid.py` against the original run in py65
+(`tools/coco3/c64run.py`): every SID write of every sound, in order, and
+"playing", tick by tick (all 64 sounds match). Cost: about 3,500 cycles
+a tick typically for music (the C port took 8,800), peaks of 24,000 when
+the music reads new notes.
 
 ## Zak McKracken's driver (a different, older version)
 
