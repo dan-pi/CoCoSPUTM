@@ -176,13 +176,6 @@ void actor_stop_talking(uint8_t actor_id);
 uint8_t actor_invert_direction(uint8_t dir);
 void actor_change_direction(uint8_t local_id, uint8_t dir);
 
-// inline main functions
-#pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
-static inline uint8_t actor_is_in_current_room(uint8_t actor_id)
-{
-    return actors.local_id[actor_id] != 0xff;
-}
-
 #else
 // main functions
 void actor_map_palette(uint8_t actor_id, uint8_t dest_idx, uint8_t src_idx);
@@ -205,7 +198,17 @@ void actor_stop_talking(uint8_t actor_id);
 uint8_t actor_invert_direction(uint8_t dir);
 void actor_change_direction(uint8_t local_id, uint8_t dir);
 uint8_t actor_get_walkbox(uint8_t actor_id);
+#endif /* GAME_MM */
 
+#ifdef GAME_MM
+// inline main functions
+#pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
+static inline uint8_t actor_is_in_current_room(uint8_t actor_id)
+{
+    return actors.local_id[actor_id] != 0xff;
+}
+
+#else
 // inline main functions
 #pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
 static inline uint8_t actor_is_in_current_room(uint8_t actor_id)

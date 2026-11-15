@@ -207,18 +207,6 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
   return allocated_page;
 }
 
-void res_provide_music(uint8_t id)
-{
-  if (music_res_loaded == id) {
-    return;
-  }
-  SAVE_CS_AUTO_RESTORE
-  MAP_CS_DISKIO
-  uint16_t chunk_size = diskio_start_resource_loading(RES_TYPE_SOUND, id);
-  diskio_continue_resource_loading(HUGE_U8_PTR(MUSIC_DATA));
-  music_res_loaded = id;
-}
-
 #else
 /**
   * @brief Ensure a resource is available in memory
@@ -308,7 +296,22 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
 
   return allocated_page;
 }
+#endif /* GAME_MM */
 
+#ifdef GAME_MM
+void res_provide_music(uint8_t id)
+{
+  if (music_res_loaded == id) {
+    return;
+  }
+  SAVE_CS_AUTO_RESTORE
+  MAP_CS_DISKIO
+  uint16_t chunk_size = diskio_start_resource_loading(RES_TYPE_SOUND, id);
+  diskio_continue_resource_loading(HUGE_U8_PTR(MUSIC_DATA));
+  music_res_loaded = id;
+}
+
+#else
 /**
  * @brief Pre-caches a resource by doing a dummy load on it
  *
