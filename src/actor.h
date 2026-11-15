@@ -133,9 +133,7 @@ void actor_start_talking(uint8_t actor_id);
 void actor_stop_talking(uint8_t actor_id);
 uint8_t actor_invert_direction(uint8_t dir);
 void actor_change_direction(uint8_t local_id, uint8_t dir);
-#ifndef GAME_MM
 uint8_t actor_get_walkbox(uint8_t actor_id);
-#endif
 
 // inline main functions
 #ifndef _CMOC_VERSION_
