@@ -258,7 +258,7 @@ Historical profiling informed the work below. Recent optimisations used static c
     - Safe IRQ Windowing: Keep the 60 Hz vsync ISR self-contained inside fixed Slot 3 ($6000–$7FFF) and Slot 7 ($E000–$FDFF), saving and restoring any temporary MMU mappings it touches so standard blitters can run with IRQs enabled.
     - Strip-Chunked Blitting: For fast assembly routines that hijack the S stack pointer (PULS/PSHU block copies) and must disable IRQs, break rendering into 16- or 32-scanline strips and briefly unmask IRQs (or poll the GIME IRQENR vsync flag) between strips to service the audio driver.
     - FDC Disk Loads: Raw WD1793 sector transfers must keep interrupts disabled to avoid losing NMI/HALT-timed bytes; music cleanly mutes or pauses during floppy reads and resumes immediately afterward.
-  - Progressive room decode: Spread initial room RLE decoding across frames or strips where practical to reduce transition latency.
+  - Progressive room decode: cooperative background and mask slices are implemented, with cursor service between slices and sound interrupts left enabled. Hardware validation remains open; this does not claim faster decoding or a hard per-frame time limit. See [progressive room decoding](tools/coco3/PROGRESSIVE_ROOMS.md).
 
 ## M9 – Sound
 
