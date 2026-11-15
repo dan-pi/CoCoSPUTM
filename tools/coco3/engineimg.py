@@ -8,7 +8,8 @@ loader puts in place:
     slot 0  $0000-$1FFF  low code and data                   -> block $39
     slot 3  $6000-$7FFF  fixed code                          -> block $3B
     slot 7  $E000-$FDFF  data (the constant page is left alone) -> block $3F
-    bank n  $2000-$5FFF  banked code                        -> blocks $18+2n, +1
+    banks 0-4 $2000-$5FFF banked code                      -> blocks $18+2n, +1
+    bank 5: v2 xSID at $3D-$3E; bank 6: v3 auxiliaries at $3C-$3D
 
 Blocks $39, $3B and $3F are Disk BASIC's own; the loader runs from $3A and
 never returns to BASIC. Uninitialised data (bss) is not in the file: the
@@ -114,7 +115,7 @@ def build(bin_path, map_path):
               ("data", DATA_BLOCK, bytes(data))]
     for b in order:
         used = max(bank_len[b], 1)
-        images.append((f"bank{b}", 0x3D if b == 5 else FIRST_BANK_BLOCK + 2 * b, bytes(banks[b][:used])))
+        images.append((f"bank{b}", 0x3D if b == 5 else 0x3C if b == 6 else FIRST_BANK_BLOCK + 2 * b, bytes(banks[b][:used])))
     return images, entry
 
 

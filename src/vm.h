@@ -335,6 +335,7 @@ uint8_t vm_is_script_running(uint8_t script_id);
 void vm_update_bg(void);
 void vm_update_flashlight(void);
 void vm_update_actors(void);
+void vm_update_verbs(void);
 void vm_update_sentence(void);
 void vm_update_inventory(void);
 struct object_code *vm_get_object_hdr(uint16_t global_object_id);
