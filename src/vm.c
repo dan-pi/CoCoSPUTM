@@ -72,7 +72,7 @@ uint16_t  bootflags;
 
 #ifdef GAME_MM
 struct vm vm_state;
-uint8_t reset_game;
+uint8_t vm_flags;
 uint8_t proc_res_slot[NUM_SCRIPT_SLOTS];
 uint8_t proc_exec_count[NUM_SCRIPT_SLOTS];
 uint8_t lang;
@@ -454,11 +454,11 @@ __task void vm_mainloop(void)
   gfx_start();
   UNMAP_CS
 
-  reset_game = RESET_RESTART;
+  vm_flags |= VM_FLAGS_RESET_RESTART;
 
   while (1) {
-    if (reset_game == RESET_RESTART) {
-      reset_game = 0;
+    if (vm_flags & VM_FLAGS_RESET_RESTART) {
+      vm_flags &= ~VM_FLAGS_RESET_RESTART;
       UNMAP_ALL
       MAP_CS_SOUND
       if (use_sid_sounds) {
@@ -529,15 +529,15 @@ __task void vm_mainloop(void)
       if (active_script_slot != 0xff && vm_state.proc_state[active_script_slot] == PROC_STATE_RUNNING) {
         script_execute_slot(active_script_slot);
       }
-      if (reset_game == RESET_LOADED_GAME) {
+      if (vm_flags & VM_FLAGS_RESET_LOADED_GAME) {
         break;
       }
       ++proc_slot_table_exec;
     }
 
-    if (reset_game == RESET_LOADED_GAME) {
+    if (vm_flags & VM_FLAGS_RESET_LOADED_GAME) {
       wait_for_jiffy(); // this resets the elapsed jiffies timer
-      reset_game = 0;
+      vm_flags &= ~VM_FLAGS_RESET_LOADED_GAME;
       continue; // restart game loop if new game was loaded
     }
 
@@ -2303,7 +2303,7 @@ uint8_t vm_load_game(uint8_t slot)
   UNMAP_CS
   script_break();
 
-  reset_game = RESET_LOADED_GAME;
+  vm_flags |= VM_FLAGS_RESET_LOADED_GAME;
 
   return 0;
 }
@@ -2965,7 +2965,7 @@ static void handle_input(void)
       while (1) {
         if (input_key_pressed) {
           if (input_key_pressed == restart_key_yes) {
-            reset_game = RESET_RESTART;
+            vm_flags |= VM_FLAGS_RESET_RESTART;
             break;
           }
           else {
