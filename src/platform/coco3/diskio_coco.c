@@ -139,16 +139,19 @@ static const uint8_t seg_blk[] = {
 #endif
   BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_VIEW_MASK, BLK_ROOM_BITMAP + 7, BLK_ROOM_MASK + 1,
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2, BLK_SOUND_AREA + 3,
-  BLK_SOUND_AREA + 4, BLK_SOUND_AREA + 5
+  BLK_SOUND_AREA + 4
+#ifdef SCUMM_V3
+  , BLK_SOUND_AREA + 5
+#endif
 };
 #if XSID
-static const uint8_t seg_first[] = { 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
+static const uint8_t seg_first[] = { 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
 #define SEG_SOUND    6                     /* the first sound area segment */
-#define BASE_PAGES   (2 * 32 + 24 + 4 + 16 + 4 + 6 * 32)
+#define BASE_PAGES   (2 * 32 + 24 + 4 + 16 + 4 + BLK_SOUND_COUNT * 32)
 #else
-static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
+static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
 #define SEG_SOUND    8                     /* the first sound area segment */
-#define BASE_PAGES   (4 * 32 + 24 + 4 + 16 + 4 + 6 * 32)
+#define BASE_PAGES   (4 * 32 + 24 + 4 + 16 + 4 + BLK_SOUND_COUNT * 32)
 #endif
 #define SEG_N        ((uint8_t)sizeof seg_blk)
 #define CACHE_PAGES  c_total

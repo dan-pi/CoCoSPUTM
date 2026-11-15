@@ -13,6 +13,8 @@
 
 #include "sound.h"
 #include "gime.h"
+#include "gamedisk.h"
+#include "memmap.h"
 
 #ifndef SSC_MUSIC
 #define SSC_MUSIC 0
@@ -275,6 +277,7 @@ static uint8_t sound_ssc_here;          /* a Speech/Sound Cartridge answered */
 static uint8_t fx_priority;             /* the PCjr effect playing's priority */
 #endif
 static uint8_t music_priority;          /* the music playing's */
+uint8_t pj_ok;                          /* the PCjr player is loaded and has a chip */
 #ifdef SCUMM_V3
 uint8_t sound_midi;                     /* a MIDI Maestro (for an MT-32) */
 uint8_t sound_fm_here;                  /* a SuperSprite FM+ (for the AdLib music) */
@@ -311,9 +314,21 @@ uint8_t sound_init(uint8_t bank_block)
   }
 #endif
 #if PCJR_MUSIC
-  sound_gmc = gmc_detect();             /* the PCjr music on it, preferred */
-  if (sound_gmc) {
-    gmc_slot = sound_gmc - 1;
+#ifdef SCUMM_V3
+  pj_ok = 1;                            /* (resident) */
+#else
+  /* the PCjr player is DRV_PCJR.BIN, after the C64 entry: loaded into its
+   * block, it finds the GMC (and mutes it: xSID or not) */
+  pj_ok = gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1), BLK_PCJR_DRV, 0) == GAMEDISK_OK;
+#endif
+  if (pj_ok) {
+    sound_gmc = gmc_detect();           /* the PCjr music on it, preferred */
+    if (sound_gmc) {
+      gmc_slot = sound_gmc - 1;
+    }
+    else if (!(SSC_MUSIC && sound_ssc_here)) {
+      pj_ok = 0;                        /* nothing to play it on */
+    }
   }
 #endif
 #ifdef SCUMM_V3
@@ -432,7 +447,7 @@ void sound_play(uint8_t id)
     music_priority = h[0];
     sound_music_dev = dev;
 #if PCJR_MUSIC
-    if (dev == MUSIC_SSC && (h[13] | h[14] | h[15])) {
+    if (dev == MUSIC_SSC && pj_ok && (h[13] | h[14] | h[15])) {
       /* the DOS version's PCjr music, converted as it plays */
       pj_dev = 0;
       pcjr_hw_start(bank, h[13], ((uint16_t)h[14] << 8) | h[15]);
@@ -452,7 +467,7 @@ void sound_play(uint8_t id)
       uint16_t a = lo + i;
       h[i] = bank_byte(e[0] + (a < lo), a);
     }
-    if (!gmc && !(SSC_MUSIC && sound_ssc_here)) {
+    if (!pj_ok || (!gmc && !(SSC_MUSIC && sound_ssc_here))) {
       return;                       /* no chip for it */
     }
     if (pcjr_fx_on && h[0] < fx_priority) {
