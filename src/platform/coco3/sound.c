@@ -240,6 +240,20 @@ static uint8_t sid_detect(void)
   return changes >= 4;
 }
 
+/* Probe the xSID only where it can't be the disk controller: through a
+ * Multi-Pak (its $FF7F reads back what's written; the CTS bits, 4-5, are
+ * the ones tried: we run from RAM) and in a slot other than the one Disk
+ * BASIC left selected for $FF40-$FF5F, the controller's. Without that, the
+ * probe's writes would land on the controller. $FF7F is put back. */
+static uint8_t sid_safe(void)
+{
+  uint8_t saved = MPAK_SEL, ok;
+  MPAK_SEL = (uint8_t)(saved ^ 0x30);
+  ok = ((MPAK_SEL ^ saved) & 0x33) == 0x30;
+  MPAK_SEL = saved;
+  return ok && (saved & 3) != XSID_SLOT;
+}
+
 static void sid_init(void)
 {
   uint8_t r;
@@ -257,22 +271,24 @@ uint8_t sound_init(uint8_t bank_block)
   sound_current_id = SOUND_NONE;
   sound_music_id = SOUND_NONE;
   music_hw_stop();
-#if SUPERSPRITE_VM
-  if (fm_detect()) {
-    sound_music_device = MUSIC_FM;
-    fm_init();
-  }
-  else
-#endif
+  /* Preference: xSID, then the Speech/Sound Cartridge, then the
+   * SuperSprite FM+, else the DAC. (Both cartridges answer at $FF7C-$FF7E;
+   * neither probe upsets the other.) */
   if (ssc_init() && SSC_MUSIC) {        /* (ssc_init silences the AY either way) */
     sound_music_device = MUSIC_SSC;
   }
+#if SUPERSPRITE_VM
+  else if (fm_detect()) {
+    sound_music_device = MUSIC_FM;
+    fm_init();
+  }
+#endif
   else {
     sound_music_device = MUSIC_NONE;    /* music on the DAC where there is a DAC version */
   }
 #if XSID
   sound_music_alt = sound_music_device;
-  if (sid_detect()) {
+  if (sid_safe() && sid_detect()) {
     sid_init();
     sound_music_device = MUSIC_SID;     /* preferred; the other for the rest */
   }
