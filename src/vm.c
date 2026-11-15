@@ -2358,24 +2358,17 @@ static uint8_t match_parent_object_state(uint8_t parent, uint8_t expected_state)
 
 static void update_script_timers(uint8_t elapsed_jiffies)
 {
-#ifdef GAME_MM
-  if (!ntsc) {
-    ++elapsed_jiffies;
-  }
-#endif
+  // elapsed_jiffies is already the platform's logical tick count, including
+  // PAL compensation. Do not apply a second, game-specific adjustment.
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot)
   {
     // checking for equality will also make sure we won't update slots that are frozen
     if (vm_state.proc_state[slot] == PROC_STATE_WAITING_FOR_TIMER)
     {
       vm_state.proc_wait_timer[slot] += elapsed_jiffies;
-#ifdef GAME_MM
-      //uint8_t timer_msb = (uint8_t)((uintptr_t)(vm_state.proc_wait_timer[slot]) >> 24);
-      //if (timer_msb == 0)
-      if (vm_state.proc_wait_timer[slot] > 0)
-#else
+      // This port stores N = -delay - 1. ScummVM resumes when delay < 0;
+      // with our increasing counter, the equivalent boundary is N >= 0.
       if (vm_state.proc_wait_timer[slot] >= 0)
-#endif
       {
         set_proc_state(slot, PROC_STATE_RUNNING);
       }
