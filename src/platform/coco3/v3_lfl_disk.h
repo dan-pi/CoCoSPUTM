@@ -7,6 +7,9 @@
  * reader; a disk builder must place the unchanged files and provide entries. */
 typedef struct { uint8_t disk; uint16_t first_sector; uint32_t length; } v3_lfl_extent;
 typedef struct { const v3_lfl_extent *entries; uint16_t count; } v3_lfl_disk;
+/* Parse one seven-byte big-endian on-disk directory entry. A zero disk
+ * is an unused slot. The caller owns and retains the destination table. */
+uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent);
 /* Match v3_lfl_locate's callbacks: reads return XOR-decoded bytes. Destination
  * must be outside MMU slot 4. Scratch uses physical block $3a offset 0. */
 uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
