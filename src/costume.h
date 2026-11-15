@@ -72,6 +72,4 @@ struct costume_cel{
   int16_t move_y;
 };
 
-#ifndef GAME_MM
 #define MAPPED_COSTUME ((struct costume_header *)RES_MAPPED)
-#endif /* GAME_MM */

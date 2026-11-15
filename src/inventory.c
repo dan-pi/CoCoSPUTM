@@ -155,22 +155,6 @@ void inv_remove_object(uint8_t position)
   vm_state.inv_objects[position] = NULL;
 }
 
-#ifdef GAME_MM
-struct object_code *inv_get_object_by_id(uint16_t global_object_id)
-{
-  UNMAP_DS
-
-  for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    struct object_code * obj_hdr = vm_state.inv_objects[i];
-    if (obj_hdr && OBJ_ID(obj_hdr) == global_object_id) {
-      return obj_hdr;
-    }
-  }
-
-  return NULL;
-}
-
-#else
 struct object_code *inv_get_object_by_id(uint16_t global_object_id)
 {
   UNMAP_DS
@@ -184,7 +168,6 @@ struct object_code *inv_get_object_by_id(uint16_t global_object_id)
 
   return NULL;
 }
-#endif /* GAME_MM */
 
 uint8_t inv_object_available(uint16_t global_object_id)
 {
@@ -204,89 +187,6 @@ uint16_t inv_get_global_object_id(uint8_t position)
   return OBJ_ID(vm_state.inv_objects[position]);
 }
 
-#ifdef GAME_MM
-uint8_t inv_get_position_by_id(uint16_t global_object_id)
-{
-  UNMAP_DS
-
-  for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    struct object_code * obj_hdr = vm_state.inv_objects[i];
-    if (obj_hdr && OBJ_ID(obj_hdr) == global_object_id) {
-      return i;
-    }
-  }
-
-  return 0xff;
-}
-
-/**
-  * @brief Updates the inventory items to be displayed on screen.
-  *
-  * This function will update inv_ui_entries with items that should be displayed
-  * on the screen. It filters the inventory starting at inventory item inventory_pos for entries
-  * that match the actor in VAR_SELECTED_ACTOR.
-  *
-  * It also fills the inv_ui_entries structure with the previous and next ids that match
-  * VAR_SELECTED_ACTOR. If no previous or next entries are available, the corresponding id will be
-  * set to 0xff. This information can be used to hide or display the inventory scroll buttons.
-  *
-  * Code section: code_main
-  */
-void inv_update_displayed_inventory(void)
-{
-  UNMAP_DS
-
-  uint8_t actor_id            = VAR_DIRECT8(VAR_SELECTED_ACTOR);
-  uint8_t owner_inventory_pos = 0;
-  uint8_t num_objects         = vm_state.inv_num_objects;
-
-  inv_ui_entries.num_entries = 0;
-  inv_ui_entries.prev_id     = 0xff;
-  inv_ui_entries.next_id     = 0xff;
-
-  do {
-    uint8_t inv_obj_processed = 0;
-    for (uint8_t i = 0; i < MAX_INVENTORY && inv_obj_processed < vm_state.inv_num_objects; ++i) {
-      struct object_code * object_ptr = vm_state.inv_objects[i];
-      
-      if (!object_ptr) {
-        continue;
-      }
-
-      ++inv_obj_processed;
-
-      uint16_t object_id    = OBJ_ID(object_ptr);
-      uint8_t  object_owner = vm_state.global_game_objects[object_id] & 0x0f;
-      
-      if (object_owner == actor_id) {
-        if (owner_inventory_pos < inventory_pos) {
-          inv_ui_entries.prev_id = i;
-        }
-        else if (inv_ui_entries.num_entries < 4) {
-          inv_ui_entries.displayed_ids[inv_ui_entries.num_entries] = i;
-          ++inv_ui_entries.num_entries;
-        }
-        else {
-          inv_ui_entries.next_id = i;
-          break;
-        }
-        ++owner_inventory_pos;
-      }
-    }
-
-    if (inv_ui_entries.num_entries == 0) {
-      if (inventory_pos == 0) {
-        return;
-      }
-      inv_ui_entries.prev_id = 0xff;
-      inventory_pos = 0;
-      owner_inventory_pos = 0;
-    }
-  }
-  while (inv_ui_entries.num_entries == 0);
-}
-
-#else
 uint8_t inv_get_position_by_id(uint16_t global_object_id)
 {
   UNMAP_DS
@@ -367,6 +267,5 @@ void inv_update_displayed_inventory(void)
   }
   while (inv_ui_entries.num_entries == 0);
 }
-#endif /* GAME_MM */
 
 ///@} inv_public
