@@ -33,9 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef GAME_MM
-
-#else
+#ifndef GAME_MM
 #pragma clang section bss="zzpage"
 
 uint8_t __zpage cel_arrays_cur_actor;
@@ -43,39 +41,13 @@ uint8_t * __attribute__((zpage)) cel_level_animation;
 uint8_t * __attribute__((zpage)) cel_level_cmd_offs;
 uint8_t * __attribute__((zpage)) cel_level_first_cmd_offs;
 uint8_t * __attribute__((zpage)) cel_level_num_cmd_offs;
-#endif /* GAME_MM */
+#endif
 
 #pragma clang section data="data_main" rodata="cdata_main" bss="zdata"
 
 actors_t actors;
 local_actors_t local_actors;
 
-#ifdef GAME_MM
-static uint16_t            level_pos_x[16];
-static uint8_t             level_pos_y[16];
-static struct costume_cel *cel_data[16];
-
-// private functions
-static uint8_t get_free_local_id(void);
-static void activate_costume(uint8_t actor_id);
-static void deactivate_costume(uint8_t actor_id);
-static void start_walking(uint8_t local_id);
-static void do_step(uint8_t actor_id, uint8_t local_id);
-static uint8_t is_walk_to_done(uint8_t actor_id, uint8_t local_id);
-static uint8_t is_next_walk_to_point_reached(uint8_t actor_id, uint8_t local_id);
-static uint8_t is_point_reached(uint8_t local_id, uint8_t x, uint8_t y);
-static void stop_walking(uint8_t local_id);
-static void calculate_next_box_point(uint8_t local_id);
-static void calculate_step(uint8_t local_id);
-static void add_local_actor(uint8_t actor_id);
-static void remove_local_actor(uint8_t actor_id);
-static void reset_animation(uint8_t local_id);
-static void update_walk_direction(uint8_t local_id);
-static uint8_t turn_to_target_direction(uint8_t local_id);
-static uint8_t turn_to_direction(uint8_t local_id, uint8_t target_dir);
-static void turn(uint8_t local_id);
-
-#else
 static uint16_t            level_pos_x[CEL_LEVELS];
 static uint8_t             level_pos_y[CEL_LEVELS];
 static struct costume_cel *cel_data[CEL_LEVELS];
@@ -96,11 +68,16 @@ static void add_local_actor(uint8_t actor_id);
 static void remove_local_actor(uint8_t actor_id);
 static void reset_animation(uint8_t local_id);
 static void update_walk_direction(uint8_t local_id);
+#ifdef GAME_MM
+static uint8_t turn_to_target_direction(uint8_t local_id);
+#else
 static uint8_t correct_direction(uint8_t local_id, uint8_t dir);
+#endif
 static uint8_t turn_to_direction(uint8_t local_id, uint8_t target_dir);
 static void turn(uint8_t local_id);
+#ifndef GAME_MM
 static void set_cel_arrays(uint8_t local_id);
-#endif /* GAME_MM */
+#endif
 
 //-----------------------------------------------------------------------------------------------
 
@@ -110,7 +87,6 @@ static void set_cel_arrays(uint8_t local_id);
   */
 #pragma clang section text="code_init" data="data_init" rodata="cdata_init" bss="bss_init"
 
-#ifdef GAME_MM
 void actor_init(void)
 {
   for (uint8_t i = 0; i < NUM_ACTORS; ++i) {
@@ -119,21 +95,10 @@ void actor_init(void)
       local_actors.global_id[i] = 0xff;
     }
   }
-}
-
-#else
-void actor_init(void)
-{
-  for (uint8_t i = 0; i < NUM_ACTORS; ++i) {
-    actors.local_id[i] = 0xff;
-    if (i < MAX_LOCAL_ACTORS) {
-      local_actors.global_id[i] = 0xff;
-    }
-  }
-
+#ifndef GAME_MM
   cel_arrays_cur_actor = 0xff;
+#endif
 }
-#endif /* GAME_MM */
 
 /// @} // actor_init
 
@@ -145,44 +110,6 @@ void actor_init(void)
   */
 #pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
 
-#ifdef GAME_MM
-/**
-  * @brief Map a palette from one index to another for the given actor.
-  *
-  * This function maps a palette entry for the given actor. A new custom palette is created if the
-  * if the actor is not yet using one, as a copy of the default palette for actors. The palette index
-  * dest_idx will be overwritten with the default palette entry at src_idx.
-  *
-  * Actors are using a slightly different palette than the background and object rendering, as index
-  * zero needs to stay reserved for the transparent color. The default palette for actors is using
-  * index 1 for black, so the color at index 1 (blue for EGA and Amiga style rendering) is not
-  * available for actors. Therefore, actors that need blue in their costume need to map blue to one
-  * of the other palette entries (eg. for Dave in MM).
-  *
-  * @param actor_id The id of the actor to map the palette for.
-  * @param dest_idx The destination palette index to map the source palette to.
-  * @param src_idx The source palette index to map to the destination index.
-  */
-void actor_map_palette(uint8_t actor_id, uint8_t dest_idx, uint8_t src_idx)
-{
-  uint8_t actor_palette = actors.palette_idx[actor_id];
-  if (actor_palette == 1) {
-    // actor not yet using custom palette
-    if (vm_state.num_actor_palettes == 14) {
-      fatal_error(ERR_TOO_MANY_ACTOR_PALETTES);
-    }
-    actor_palette = ++vm_state.num_actor_palettes;
-    actors.palette_idx[actor_id] = actor_palette;
-  }
-
-  SAVE_CS_AUTO_RESTORE
-  MAP_CS_GFX
-  uint8_t r, g, b;
-  gfx_get_palette(0, src_idx, &r, &g, &b);
-  gfx_set_palette(actor_palette, dest_idx, r, g, b);
-}
-
-#else
 /**
   * @brief Map a palette from one index to another for the given actor.
   *
@@ -195,7 +122,8 @@ void actor_map_palette(uint8_t actor_id, uint8_t dest_idx, uint8_t src_idx)
   * available for actors. Therefore, actors that need blue in their costume need to map blue to one
   * of the other palette entries (eg. for Dave in MM).
   *
-  * The palette of the actor will be reset to default again when calling actor_change_costume.
+  * Zak resets the palette when changing costumes. MM allocates custom actor palettes
+  * on demand and keeps its palette index in the actor state.
   *
   * @param actor_id The id of the actor to map the palette for.
   * @param dest_idx The destination palette index to map the source palette to.
@@ -203,38 +131,35 @@ void actor_map_palette(uint8_t actor_id, uint8_t dest_idx, uint8_t src_idx)
   */
 void actor_map_palette(uint8_t actor_id, uint8_t dest_idx, uint8_t src_idx)
 {
+#ifdef GAME_MM
+  uint8_t actor_palette = actors.palette_idx[actor_id];
+  if (actor_palette == 1) {
+    // actor not yet using custom palette
+    if (vm_state.num_actor_palettes == 14) {
+      fatal_error(ERR_TOO_MANY_ACTOR_PALETTES);
+    }
+    actor_palette = ++vm_state.num_actor_palettes;
+    actors.palette_idx[actor_id] = actor_palette;
+  }
+#endif
   SAVE_CS_AUTO_RESTORE
   MAP_CS_GFX
+#ifdef GAME_MM
+  uint8_t r, g, b;
+  gfx_get_palette(0, src_idx, &r, &g, &b);
+  gfx_set_palette(actor_palette, dest_idx, r, g, b);
+#else
   uint8_t palette_idx = actor_id + 1;
   gfx_copy_palette(palette_idx, src_idx, dest_idx);
-}
-#endif /* GAME_MM */
-
-#ifdef GAME_MM
-void actor_put_in_room(uint8_t actor_id, uint8_t room_no)
-{
-  if (actors.room[actor_id] == room_no) {
-    return;
-  }
-
-  if (actor_is_in_current_room(actor_id)) {
-    remove_local_actor(actor_id);
-    vm_update_actors();
-  }
-
-  actors.room[actor_id] = room_no;
-  if (room_no == VAR_DIRECT8(VAR_SELECTED_ROOM)) {
-    add_local_actor(actor_id);
-    vm_update_actors();
-  }
+#endif
 }
 
-#else
 void actor_put_in_room(uint8_t actor_id, uint8_t room_no)
 {
+#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
-
+#endif
   if (actors.room[actor_id] == room_no) {
     return;
   }
@@ -250,7 +175,6 @@ void actor_put_in_room(uint8_t actor_id, uint8_t room_no)
     vm_update_actors();
   }
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 void actor_room_changed(void)
@@ -278,7 +202,6 @@ void actor_room_changed(void)
     }
   }
 }
-
 #else
 void actor_remove_all(void)
 {
@@ -318,47 +241,34 @@ void actor_new_room(void)
     }
   }
 }
-#endif /* GAME_MM */
+#endif
 
-#ifdef GAME_MM
 void actor_change_costume(uint8_t actor_id, uint8_t costume_id)
 {
-  uint8_t local_id = actors.local_id[actor_id];
-  if (local_id != 0xff) {
-    deactivate_costume(actor_id);
-    actors.costume[actor_id] = costume_id;
-    activate_costume(actor_id);
-    reset_animation(local_id);
-    vm_update_actors();
-  }
-  else {
-    actors.costume[actor_id] = costume_id;
-  }
-}
-
-#else
-void actor_change_costume(uint8_t actor_id, uint8_t costume_id)
-{
+#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
-
+#endif
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id != 0xff) {
     deactivate_costume(actor_id);
     actors.costume[actor_id] = costume_id;
     activate_costume(actor_id);
+#ifndef GAME_MM
     actor_place_at(actor_id, actors.x[actor_id], actors.y[actor_id]);
+#endif
     reset_animation(local_id);
     vm_update_actors();
   }
   else {
     actors.costume[actor_id] = costume_id;
   }
+#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_GFX
   gfx_reset_actor_palette(actor_id + 1);
+#endif
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Find the actor at the given position.
@@ -393,48 +303,17 @@ uint8_t actor_find(uint8_t x, uint8_t y)
   return 0;
 }
 
-#ifdef GAME_MM
 void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
 {
-  uint8_t local_id = actors.local_id[actor_id];
-  if (local_id != 0xff) {
-    uint8_t cur_box = walkbox_correct_position_to_closest_box(actor_id, &x, &y);
-    local_actors.walk_to_box[local_id] = cur_box;
-    local_actors.cur_box[local_id]     = cur_box;
-    local_actors.next_box[local_id]    = cur_box;
-    local_actors.walk_to_x[local_id]   = x;
-    local_actors.walk_to_y[local_id]   = y;
-    local_actors.next_x[local_id]      = x;
-    local_actors.next_y[local_id]      = y;
-    local_actors.walk_step_x[local_id] = 0;
-    local_actors.walk_step_y[local_id] = 0;
-    local_actors.masking[local_id]     = walkbox_get_box_masking(cur_box);
-    local_actors.walking[local_id]     = WALKING_STATE_STOPPED;
-    
-    update_walk_direction(local_id);
-    
-    actors.x[actor_id]                 = local_actors.walk_to_x[local_id];
-    actors.y[actor_id]                 = local_actors.walk_to_y[local_id];
-    actors.dir[actor_id]               = local_actors.walk_dir[local_id];
-  
-    vm_update_actors();
-  }
-  else {
-    actors.x[actor_id] = x;
-    actors.y[actor_id] = y;
-  }
-}
-
-#else
-void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
-{
+#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
-
+#endif
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id != 0xff) {
+#ifndef GAME_MM
     uint8_t prev_walking_state = local_actors.walking[local_id];
-
+#endif
     uint8_t cur_box = walkbox_correct_position_to_closest_box(actor_id, &x, &y);
     local_actors.walk_to_box[local_id] = cur_box;
     local_actors.cur_box[local_id]     = cur_box;
@@ -447,17 +326,20 @@ void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
     local_actors.walk_step_y[local_id] = 0;
     local_actors.masking[local_id]     = walkbox_get_box_masking(cur_box);
     local_actors.walking[local_id]     = WALKING_STATE_STOPPED;
+#ifndef GAME_MM
     local_actors.sound_count[local_id] = 0;
+#endif
     
     update_walk_direction(local_id);
     
     actors.x[actor_id]                 = local_actors.walk_to_x[local_id];
     actors.y[actor_id]                 = local_actors.walk_to_y[local_id];
     actors.dir[actor_id]               = local_actors.walk_dir[local_id];
-  
+#ifndef GAME_MM
     if (prev_walking_state != WALKING_STATE_STOPPED) {
       actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
     }
+#endif
 
     vm_update_actors();
   }
@@ -466,41 +348,13 @@ void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
     actors.y[actor_id] = y;
   }
 }
-#endif /* GAME_MM */
 
-#ifdef GAME_MM
 void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
 {
-  if (!actor_is_in_current_room(actor_id)) {
-    actors.x[actor_id] = x;
-    actors.y[actor_id] = y;
-    if (target_dir != 0xff) {
-      actors.dir[actor_id] = target_dir;
-    }
-    return;
-  }
-
-  uint8_t local_id = actors.local_id[actor_id];
-  local_actors.walk_to_box[local_id] = walkbox_correct_position_to_closest_box(actor_id, &x, &y);
-  local_actors.walk_to_x[local_id]   = x;
-  local_actors.walk_to_y[local_id]   = y;
-  local_actors.target_dir[local_id]  = target_dir;
-  
-  if (is_walk_to_done(actor_id, local_id)) {
-    local_actors.walking[local_id] = WALKING_STATE_CONTINUE;
-    stop_walking(local_id);
-  }
-  else {
-    local_actors.walking[local_id] |= WALKING_STATE_RESTART;
-  }
-}
-
-#else
-void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
-{
+#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
-
+#endif
   if (!actor_is_in_current_room(actor_id)) {
     actors.x[actor_id] = x;
     actors.y[actor_id] = y;
@@ -517,11 +371,13 @@ void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
   local_actors.target_dir[local_id]  = target_dir;
   
   if (is_walk_to_done(actor_id, local_id)) {
+#ifndef GAME_MM
     if (local_actors.walking[local_id] == WALKING_STATE_STOPPED && 
         (target_dir == 0xff || actors.dir[actor_id] == target_dir))
     {
       return;
     }
+#endif
     local_actors.walking[local_id] = WALKING_STATE_CONTINUE;
     stop_walking(local_id);
   }
@@ -529,7 +385,6 @@ void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
     local_actors.walking[local_id] |= WALKING_STATE_RESTART;
   }
 }
-#endif /* GAME_MM */
 
 void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
 {
@@ -553,38 +408,21 @@ void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
   actor_walk_to(actor_id, x, y, obj_actor_dir);
 }
 
-#ifdef GAME_MM
 void actor_stop_and_turn(uint8_t actor_id, uint8_t dir)
 {
-  uint8_t local_id = actors.local_id[actor_id];
-  if (local_id == 0xff) {
-    actors.dir[actor_id] = dir;
-    return;
-  }
-
-  actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
-
-  uint8_t cur_box                    = local_actors.cur_box[local_id];
-  local_actors.walk_to_box[local_id] = cur_box;
-  local_actors.next_box[local_id]    = cur_box;
-  local_actors.walking[local_id]     = WALKING_STATE_STOPPING;
-  local_actors.walk_to_x[local_id]   = actors.x[actor_id];
-  local_actors.walk_to_y[local_id]   = actors.y[actor_id];
-  local_actors.target_dir[local_id]  = dir;
-}
-
-#else
-void actor_stop_and_turn(uint8_t actor_id, uint8_t dir)
-{
+#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV  // needed for private stop_walking() function
-
+#endif
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id == 0xff) {
     actors.dir[actor_id] = dir;
     return;
   }
 
+#ifdef GAME_MM
+  actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
+#else
   uint8_t walk_state = local_actors.walking[local_id];
   if (walk_state != WALKING_STATE_STOPPING && 
       walk_state != WALKING_STATE_FINISHED && 
@@ -592,6 +430,7 @@ void actor_stop_and_turn(uint8_t actor_id, uint8_t dir)
   {
     stop_walking(local_id);
   }
+#endif
 
   uint8_t cur_box                    = local_actors.cur_box[local_id];
   local_actors.walk_to_box[local_id] = cur_box;
@@ -601,61 +440,17 @@ void actor_stop_and_turn(uint8_t actor_id, uint8_t dir)
   local_actors.walk_to_y[local_id]   = actors.y[actor_id];
   local_actors.target_dir[local_id]  = dir;
 }
-#endif /* GAME_MM */
 
-#ifdef GAME_MM
 void actor_next_step(uint8_t local_id)
 {
   if (local_actors.walking[local_id] == WALKING_STATE_STOPPED) {
     return;
   }
 
-  uint8_t actor_id = local_actors.global_id[local_id];
-  vm_update_actors();
-
-  if (is_walk_to_done(actor_id, local_id)) {
-    stop_walking(local_id);
-    return;
-  }
-
-  uint8_t old_walk_dir = local_actors.walk_dir[local_id];
-
-  if (local_actors.walking[local_id] & WALKING_STATE_RESTART) {
-    start_walking(local_id);
-  }
-  else if (is_next_walk_to_point_reached(actor_id, local_id)) {
-    local_actors.cur_box[local_id] = local_actors.next_box[local_id];
-    start_walking(local_id);
-  }
-
-  if (local_actors.walk_dir[local_id] != old_walk_dir) {
-    return;
-  }
-
-  update_walk_direction(local_id);
-  if (local_actors.walk_dir[local_id] != old_walk_dir) {
-    return;
-  }
-
-  if (actors.dir[actor_id] != local_actors.walk_dir[local_id]) {
-    //debug_out("turn");
-    turn_to_direction(local_id, local_actors.walk_dir[local_id]);
-    return;
-  }
-
-  do_step(actor_id, local_id);
-}
-
-#else
-void actor_next_step(uint8_t local_id)
-{
-  if (local_actors.walking[local_id] == WALKING_STATE_STOPPED) {
-    return;
-  }
-
+#ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
-
+#endif
   uint8_t actor_id = local_actors.global_id[local_id];
   vm_update_actors();
 
@@ -675,8 +470,6 @@ void actor_next_step(uint8_t local_id)
   }
 
   if (local_actors.walk_dir[local_id] != old_walk_dir) {
-    // If any of the start_walking calls changed the walk direction, we stop here as the turning shall only begin the following frame.
-    // This behavior was validated with the original interpreter.
     return;
   }
 
@@ -690,28 +483,32 @@ void actor_next_step(uint8_t local_id)
     turn_to_direction(local_id, local_actors.walk_dir[local_id]);
     return;
   }
-
+#ifndef GAME_MM
   // make sure we reset the walking state if no turning is happening, otherwise a stale walking state of a turn might trigger a 
   // restart of anmiation at the next box boundary (when start_walking is triggered again)
   local_actors.walking[local_id] = WALKING_STATE_CONTINUE;
+#endif
 
   do_step(actor_id, local_id);
 }
-#endif /* GAME_MM */
 
-#ifdef GAME_MM
 void actor_start_animation(uint8_t local_id, uint8_t animation)
 {
   switch (animation & 0xfc) {
     case 0xf4: {
-      // stop and turn actor to new direction (as ScummVM's v2, and Zak's)
+      // stop and turn actor to new direction
+#ifdef GAME_MM
       actor_stop_and_turn(local_actors.global_id[local_id], animation & 0x03);
+#else
+      uint8_t actor_id = local_actors.global_id[local_id];
+      uint8_t new_dir = animation & 0x03;
+      actor_stop_and_turn(actor_id, new_dir);
+#endif
       return;
     }
     case 0xf8: {
       uint8_t new_dir = animation & 0x03;
-      // keep animation but just change direction
-      //debug_out(" changing direction: state %d cur dir %d new dir %d", local_actors.walking[local_id], local_actors.walk_dir[local_id], new_dir);
+      // keep animation and just change direction (but immediately, no turning)
       if (local_actors.walking[local_id] == WALKING_STATE_FINISHED) {
         local_actors.walking[local_id] = WALKING_STATE_STOPPED;
       }
@@ -722,6 +519,7 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
     case 0xfc:
       // stop walk-to animation
       local_actors.target_dir[local_id] = 0xff;   // keep direction as is when stopping
+#ifdef GAME_MM
       stop_walking(local_id);
       return;
   }
@@ -740,61 +538,7 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
     return;
   }
   uint8_t * anim_ptr = NEAR_U8_PTR(RES_MAPPED + costume_hdr->animation_offsets[animation]);
-  uint16_t cel_level_mask = *((uint16_t *)anim_ptr);
-  anim_ptr += 2;
-  for (int8_t level = 0; level < 16; ++level) {
-    if (cel_level_mask & 0x8000) {
-      uint8_t cmd_offset = *anim_ptr++;
-      //debug_out("  cel level: %d", level);
-      //debug_out("    cmd offset: %x", cmd_offset);
-      //debug_out("    prev anim: %x", *cel_anim);
-      if (cmd_offset == 0xff) {
-        *cel_level_cur_cmd  = 0xff;
-        *cel_level_cmd_ptr  = 0;
-        *cel_level_last_cmd = 0;
-      }
-      else {
-        *cel_level_cur_cmd  = 0;
-        *cel_level_cmd_ptr  = NEAR_U8_PTR(RES_MAPPED + costume_hdr->animation_commands_offset + cmd_offset);
-        *cel_level_last_cmd = *anim_ptr++;
-      }
-      *cel_anim = animation;
-      //debug_out("    cur %d last %d cmd_ptr %x", *cel_level_cur_cmd, *cel_level_last_cmd, (uint16_t)*cel_level_cmd_ptr);
-    }  
-    cel_level_mask <<= 1;
-    ++cel_anim;
-    ++cel_level_cur_cmd;
-    ++cel_level_cmd_ptr;
-    ++cel_level_last_cmd;
-  }
-
-  vm_update_actors();
-}
-
 #else
-void actor_start_animation(uint8_t local_id, uint8_t animation)
-{
-  switch (animation & 0xfc) {
-    case 0xf4: {
-      // stop and turn actor to new direction
-      uint8_t actor_id = local_actors.global_id[local_id];
-      uint8_t new_dir = animation & 0x03;
-      actor_stop_and_turn(actor_id, new_dir);
-      return;
-    }
-    case 0xf8: {
-      uint8_t new_dir = animation & 0x03;
-      // keep animation and just change direction (but immediately, no turning)
-      if (local_actors.walking[local_id] == WALKING_STATE_FINISHED) {
-        local_actors.walking[local_id] = WALKING_STATE_STOPPED;
-      }
-      actor_change_direction(local_id, new_dir);
-      local_actors.walk_dir[local_id] = new_dir;
-      return;
-    }
-    case 0xfc:
-      // stop walk-to animation
-      local_actors.target_dir[local_id] = 0xff;   // keep direction as is when stopping
       // Stop walking will make the actor stop in this cycle already, but will only set
       // the walking state to WALKING_STATE_STOPPING, as it needs to finish turning the
       // character to its target direction in following steps. As we want to stop immediately
@@ -823,8 +567,35 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
     return;
   }
   uint8_t *anim_ptr = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_offsets[animation]);
+#endif
   uint16_t cel_level_mask = *((uint16_t *)anim_ptr);
   anim_ptr += 2;
+#ifdef GAME_MM
+  for (int8_t level = 0; level < CEL_LEVELS; ++level) {
+    if (cel_level_mask & 0x8000) {
+      uint8_t cmd_offset = *anim_ptr++;
+      //debug_out("  cel level: %d", level);
+      //debug_out("    cmd offset: %x", cmd_offset);
+      //debug_out("    prev anim: %x", *cel_anim);
+      if (cmd_offset == 0xff) {
+        *cel_level_cur_cmd  = 0xff;
+        *cel_level_cmd_ptr  = 0;
+        *cel_level_last_cmd = 0;
+      }
+      else {
+        *cel_level_cur_cmd  = 0;
+        *cel_level_cmd_ptr  = NEAR_U8_PTR(RES_MAPPED + costume_hdr->animation_commands_offset + cmd_offset);
+        *cel_level_last_cmd = *anim_ptr++;
+      }
+      *cel_anim = animation;
+      //debug_out("    cur %d last %d cmd_ptr %x", *cel_level_cur_cmd, *cel_level_last_cmd, (uint16_t)*cel_level_cmd_ptr);
+    }
+    cel_level_mask <<= 1;
+    ++cel_anim;
+    ++cel_level_cur_cmd;
+    ++cel_level_cmd_ptr;
+    ++cel_level_last_cmd;
+#else
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     if (cel_level_mask & 0x8000) {
       uint8_t cmd_offset = *anim_ptr;
@@ -847,21 +618,27 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
       //debug_out("    cur %d last %d cmd_ptr %x", *cel_level_cur_cmd, *cel_level_last_cmd, (uint16_t)*cel_level_cmd_ptr);
     }  
     cel_level_mask <<= 1;
+#endif
   }
 
   vm_update_actors();
 }
-#endif /* GAME_MM */
 
-#ifdef GAME_MM
 void actor_update_animation(uint8_t local_id)
 {
+#ifndef GAME_MM
+  uint8_t global_id = local_actors.global_id[local_id];
+  if (actors.costume[global_id] == 0) {
+    return;
+  }
+#endif
   uint8_t redraw_needed = 0;
 
   map_ds_resource(local_actors.res_slot[local_id]);
+#ifdef GAME_MM
   uint8_t * cel_level_cur_cmd  = local_actors.cel_level_cur_cmd[local_id];
   uint8_t * cel_level_last_cmd = local_actors.cel_level_last_cmd[local_id];
-  for (uint8_t level = 0; level < 16; ++level) {
+  for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     uint8_t cmd_offset = *cel_level_cur_cmd;
     if (cmd_offset != 0xff) {
       while (1) {
@@ -886,24 +663,7 @@ void actor_update_animation(uint8_t local_id)
     }
     ++cel_level_cur_cmd;
     ++cel_level_last_cmd;
-  }
-  
-  if (redraw_needed) {
-    vm_update_actors();
-  }
-}
-
 #else
-void actor_update_animation(uint8_t local_id)
-{
-  uint8_t global_id = local_actors.global_id[local_id];
-  if (actors.costume[global_id] == 0) {
-    return;
-  }
-
-  uint8_t redraw_needed = 0;
-
-  map_ds_resource(local_actors.res_slot[local_id]);
   uint8_t *anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
 
   set_cel_arrays(local_id);
@@ -951,13 +711,13 @@ void actor_update_animation(uint8_t local_id)
         break;
       }
     }
+#endif
   }
   
   if (redraw_needed) {
     vm_update_actors();
   }
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Sorts all local actors by their y position and draws them to the backbuffer.
@@ -1031,7 +791,6 @@ void actor_sort_and_draw_all(void)
   gfx_finalize_actor_drawing();
 }
 
-#ifdef GAME_MM
 /**
   * @brief Draw the actor with the given local id.
   * 
@@ -1064,6 +823,7 @@ void actor_draw(uint8_t local_id)
   int16_t max_y   = 0;
 
   map_ds_resource(local_actors.res_slot[local_id]);
+#ifdef GAME_MM
   struct costume_header * hdr = (struct costume_header *)RES_MAPPED;
   uint8_t ** cel_level_cmd_ptr = local_actors.cel_level_cmd_ptr[local_id];
   uint8_t * cel_level_cur_cmd = local_actors.cel_level_cur_cmd[local_id];
@@ -1071,136 +831,7 @@ void actor_draw(uint8_t local_id)
 
   // step 1: determine bounding box, relative position and image pointers for all cels
   uint8_t mirror = actors.dir[global_id] == 0 && !(hdr->disable_mirroring_and_format & 0x80);
-  int16_t dx = -72;
-  int16_t dy = -100;
-
-  for (uint8_t level = 0; level < 16; ++level) {
-    //debug_out("level %d", level);
-    
-    uint8_t cmd_offset = *cel_level_cur_cmd;
-    cel_data[level] = NULL;
-
-    if (cmd_offset != 0xff) {
-      uint8_t *cmd_ptr = *cel_level_cmd_ptr;
-      uint8_t cmd = cmd_ptr[cmd_offset];
-
-      if (cmd < 0x79) {
-        uint16_t * cel_ptrs_for_cur_level = NEAR_U16_PTR(RES_MAPPED + *cel_level_table_offset);
-        struct costume_cel * cur_cel_data = (struct costume_cel *)(RES_MAPPED + cel_ptrs_for_cur_level[cmd]);
-        cel_data[level] = cur_cel_data;
-
-        // calculate scene x position in pixels for this actor cel image
-        int16_t cel_x    = pos_x;
-        int16_t dx_level = dx + cur_cel_data->offset_x;
-        if (mirror) {
-          cel_x -= dx_level + cur_cel_data->width - 16;
-        }
-        else {
-          cel_x += dx_level + 8;
-        }
-
-        // calculate scene y position in pixels for this actor cel image
-        int16_t dy_level = dy + cur_cel_data->offset_y;
-        int16_t cel_y    = pos_y + dy_level;
-        
-        // adjust bounding box for all cels
-        //debug_out("min_y %d, cel_y %d, max_y %d", min_y, cel_y, max_y);
-        min_x = min(min_x, cel_x);
-        min_y = min(min_y, cel_y);
-        max_x = max(max_x, cel_x + (int16_t)cur_cel_data->width);
-        max_y = max(max_y, cel_y + (int16_t)cur_cel_data->height);
-
-        // remember position for this cel level
-        level_pos_x[level] = cel_x;
-        level_pos_y[level] = cel_y;
-
-        // adjust actor global cel offsets (for offsetting subsequent cels)
-        dx += cur_cel_data->move_x;
-        dy -= cur_cel_data->move_y;
-      }
-
-    }
-    ++cel_level_cmd_ptr;
-    ++cel_level_cur_cmd;
-    ++cel_level_table_offset;
-  }
-
-  uint8_t width  = max_x - min_x;
-  uint8_t height = max_y - min_y;
-
-  local_actors.bounding_box_x[local_id]      = min_x >> 3;
-  local_actors.bounding_box_y[local_id]      = min_y >> 1;
-  local_actors.bounding_box_width[local_id]  = (width + 7) >> 3;
-  local_actors.bounding_box_height[local_id] = (max_y - min_y + 1) >> 1;
-
-  // step 2: allocate an empty canvas for the actor 
-  //debug_out("prepare min_x %d, min_y %d, width %d, height %d", min_x, min_y, width, height);
-  uint8_t palette;
-  if (VAR_DIRECT8(VAR_CURRENT_LIGHTS) >= 11) {
-    palette = actors.palette_idx[global_id];
-  }
-  else {
-    palette = 15; // palette 15 is used for actor drawing in dark rooms
-  }
-  if (!gfx_prepare_actor_drawing(min_x, min_y, width, height, palette)) {
-    // actor is outside of screen
-    return;
-  }
-
-  // step 3: draw all cels to the allocated canvas
-  for (uint8_t level = 0; level < 16; ++level) {
-    if (cel_data[level] != NULL) {
-      uint8_t x = level_pos_x[level] - min_x;
-      uint8_t y = level_pos_y[level] - min_y;
-      gfx_draw_actor_cel(x, y, cel_data[level], mirror);
-    }
-  }
-
-  // step 4: apply background and object maskings to actor canvas
-#ifdef _CMOC_VERSION_
-  // (the CoCo also finishes the actor here: it may reuse last frame's canvas)
-  gfx_apply_actor_masking(min_x, min_y, masking);
 #else
-  if (masking) {
-    gfx_apply_actor_masking(min_x, min_y, masking);
-  }
-#endif
-  //debug_out("actor done");
-}
-
-#else
-/**
-  * @brief Draw the actor with the given local id.
-  * 
-  * This function draws the actor with the given local id to the backbuffer, allocating a canvas
-  * of character data for the actor. The actor is drawn at its current position, using the current
-  * cel animation for each cel level. The actor is drawn with the current direction and masking.
-  *
-  * Drawing the actor is done in the following steps:
-  * 1. Determine the bounding box for all cels of the actor, relative to the actor's position.
-  * 2. Allocate an empty canvas for the actor, if the actor is visible on screen.
-  * 3. Draw all cels to the allocated canvas.
-  * 4. Apply background and object maskings to the actor canvas.
-  * 
-  * @param local_id The local id of the actor to draw.
-  */
-void actor_draw(uint8_t local_id)
-{
-  uint8_t global_id = local_actors.global_id[local_id];
-  
-  uint16_t pos_x = actors.x[global_id];
-  pos_x <<= 3; // convert to pixel position
-
-  uint8_t pos_y = actors.y[global_id] - actors.elevation[global_id];
-  pos_y <<= 1; // convert to pixel position
-
-  uint8_t masking = local_actors.masking[local_id];
-  int16_t min_x   = 0x7fff;
-  int16_t min_y   = 0xff;
-  int16_t max_x   = 0;
-  int16_t max_y   = 0;
-
-  map_ds_resource(local_actors.res_slot[local_id]);
   uint8_t *anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
 
   uint8_t *cmd_offsets = local_actors.cel_level_cmd_offs[local_id];
@@ -1208,16 +839,29 @@ void actor_draw(uint8_t local_id)
 
   // step 1: determine bounding box, relative position and image pointers for all cels
   uint8_t mirror = actors.dir[global_id] == 0 && !(MAPPED_COSTUME->disable_mirroring_and_format & 0x80);
+#endif
   int16_t dx = -72;
   int16_t dy = -100;
 
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     //debug_out("level %d", level);
     
+#ifdef GAME_MM
+    uint8_t cmd_offset = *cel_level_cur_cmd;
+#else
     uint8_t cmd_offset = cmd_offsets[level];
+#endif
     cel_data[level] = NULL;
 
     if (cmd_offset != 0xff) {
+#ifdef GAME_MM
+      uint8_t *cmd_ptr = *cel_level_cmd_ptr;
+      uint8_t cmd = cmd_ptr[cmd_offset];
+
+      if (cmd < 0x79) {
+        uint16_t * cel_ptrs_for_cur_level = NEAR_U16_PTR(RES_MAPPED + *cel_level_table_offset);
+        struct costume_cel * cur_cel_data = (struct costume_cel *)(RES_MAPPED + cel_ptrs_for_cur_level[cmd]);
+#else
       uint8_t cmd = anim_cmds[cmd_offset] & 0x7f;
 
       uint16_t *cel_ptrs_for_cur_level = NEAR_U16_PTR(RES_MAPPED + cel_level_table_offset[level]);
@@ -1225,6 +869,7 @@ void actor_draw(uint8_t local_id)
       uint16_t cel_offs = cel_ptrs_for_cur_level[cmd];
 
       struct costume_cel *cur_cel_data = (struct costume_cel*)(RES_MAPPED + cel_offs);
+#endif
       cel_data[level] = cur_cel_data;
 
       // calculate scene x position in pixels for this actor cel image
@@ -1255,8 +900,14 @@ void actor_draw(uint8_t local_id)
       // adjust actor global cel offsets (for offsetting subsequent cels)
       dx += cur_cel_data->move_x;
       dy -= cur_cel_data->move_y;
+    }
+#ifdef GAME_MM
 
     }
+    ++cel_level_cmd_ptr;
+    ++cel_level_cur_cmd;
+    ++cel_level_table_offset;
+#endif
   }
 
   uint8_t width  = max_x - min_x;
@@ -1264,19 +915,33 @@ void actor_draw(uint8_t local_id)
 
   local_actors.bounding_box_x[local_id]      = min_x >> 3;
   local_actors.bounding_box_y[local_id]      = min_y >> 1;
+#ifdef GAME_MM
+  local_actors.bounding_box_width[local_id]  = (width + 7) >> 3;
+  local_actors.bounding_box_height[local_id] = (max_y - min_y + 1) >> 1;
+#else
   local_actors.bounding_box_width[local_id]  = U8(width + 7) >> 3;         // rounding up to next multiple of 8 pixels
   local_actors.bounding_box_height[local_id] = U8(height + 1) >> 1; // rounding up to next multiple of 2 pixels
+#endif
 
   // step 2: allocate an empty canvas for the actor 
   //debug_out("prepare min_x %d, min_y %d, width %d, height %d", min_x, min_y, width, height);
   uint8_t palette;
   if (VAR_DIRECT8(VAR_CURRENT_LIGHTS) >= 11) {
+#ifdef GAME_MM
+    palette = actors.palette_idx[global_id];
+  }
+  else {
+    palette = 15; // palette 15 is used for actor drawing in dark rooms
+  }
+  if (!gfx_prepare_actor_drawing(min_x, min_y, width, height, palette)) {
+#else
     palette = global_id + 1;
   }
   else {
     palette = 15; // palette 15 is used for actor drawing in dark rooms
   }
   if (!gfx_prepare_actor_drawing(local_id, min_x, min_y, width, height, palette)) {
+#endif
     // actor is outside of screen
     return;
   }
@@ -1301,7 +966,6 @@ void actor_draw(uint8_t local_id)
 #endif
   //debug_out("actor done");
 }
-#endif /* GAME_MM */
 
 void actor_start_talking(uint8_t actor_id)
 {
@@ -1337,42 +1001,31 @@ uint8_t actor_invert_direction(uint8_t dir)
   return dir_invert[dir];
 }
 
-#ifdef GAME_MM
 void actor_change_direction(uint8_t local_id, uint8_t dir)
 {
   uint8_t actor_id = local_actors.global_id[local_id];
   actors.dir[actor_id] = dir;
 
+#ifdef GAME_MM
   uint8_t * cel_anim = local_actors.cel_anim[local_id];
-  for (uint8_t level = 0; level < 16; ++level) {
+  for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     if (cel_anim[level] != 0xff) {
       uint8_t cur_anim = cel_anim[level];
       if ((cur_anim & 3) != dir) {
         uint8_t new_anim = (cel_anim[level] & 0xfc) | dir;
-        actor_start_animation(local_id, new_anim);
-      }
-    }
-  }
-}
-
 #else
-void actor_change_direction(uint8_t local_id, uint8_t dir)
-{
-  uint8_t actor_id = local_actors.global_id[local_id];
-  actors.dir[actor_id] = dir;
-
   uint8_t *cel_level_animation = local_actors.cel_level_animation[local_id];
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     uint8_t cur_anim = cel_level_animation[level];
     if (cur_anim != 0xff) {
       if ((cur_anim & 3) != dir) {
         uint8_t new_anim = (cur_anim & 0xfc) | dir;
+#endif
         actor_start_animation(local_id, new_anim);
       }
     }
   }
 }
-#endif /* GAME_MM */
 
 #ifndef GAME_MM
 uint8_t actor_get_walkbox(uint8_t actor_id)
@@ -1383,7 +1036,7 @@ uint8_t actor_get_walkbox(uint8_t actor_id)
   }
   return 0xff;
 }
-#endif /* GAME_MM */
+#endif
 
 /// @} // actor_public
 
@@ -1394,10 +1047,7 @@ uint8_t actor_get_walkbox(uint8_t actor_id)
   * @{
   */
 
-#ifdef GAME_MM
-
-#else
-
+#ifndef GAME_MM
 /**
  * @brief Updates the cel array pointers in zero page
  * 
@@ -1427,7 +1077,7 @@ static void set_cel_arrays(uint8_t local_id)
 
 
 #pragma clang section text="code_main_private" rodata="cdata_main_private" data="code_main_private"
-#endif /* GAME_MM */
+#endif
 
 static uint8_t get_free_local_id(void)
 {
@@ -1459,13 +1109,17 @@ static void deactivate_costume(uint8_t actor_id)
   }
 }
 
-#ifdef GAME_MM
 static void start_walking(uint8_t local_id)
 {
   uint8_t actor_id    = local_actors.global_id[local_id];
+#ifdef GAME_MM
   uint8_t walk_to_box = local_actors.walk_to_box[local_id];
 
   for (;;) {
+#else
+  for (;;) {
+    uint8_t walk_to_box = local_actors.walk_to_box[local_id];
+#endif
     if (local_actors.cur_box[local_id] == walk_to_box) {
       local_actors.next_x[local_id]   = local_actors.walk_to_x[local_id];
       local_actors.next_y[local_id]   = local_actors.walk_to_y[local_id];
@@ -1482,10 +1136,12 @@ static void start_walking(uint8_t local_id)
 
   if (is_walk_to_done(actor_id, local_id)) {
     stop_walking(local_id);
+#ifdef GAME_MM
     if (local_id == 0xff) {
       local_actors.walking[local_id]  = WALKING_STATE_STOPPED;
       local_actors.walk_dir[local_id] = actors.dir[actor_id];
     }
+#endif
     return;
   }
   else {
@@ -1506,51 +1162,6 @@ static void start_walking(uint8_t local_id)
     local_actors.walking[local_id] = walking;
   }
 }
-
-#else
-static void start_walking(uint8_t local_id)
-{
-  uint8_t actor_id    = local_actors.global_id[local_id];
-
-  for (;;) {
-    uint8_t walk_to_box = local_actors.walk_to_box[local_id];
-    if (local_actors.cur_box[local_id] == walk_to_box) {
-      local_actors.next_x[local_id]   = local_actors.walk_to_x[local_id];
-      local_actors.next_y[local_id]   = local_actors.walk_to_y[local_id];
-      local_actors.next_box[local_id] = walk_to_box;
-      break;
-    }
-    calculate_next_box_point(local_id);
-    if (!is_next_walk_to_point_reached(actor_id, local_id)) {
-      break;
-    }
-    local_actors.cur_box[local_id] = local_actors.next_box[local_id];
-  }
-  local_actors.masking[local_id] = walkbox_get_box_masking(local_actors.cur_box[local_id]);
-
-  if (is_walk_to_done(actor_id, local_id)) {
-    stop_walking(local_id);
-    return;
-  }
-  else {
-    calculate_step(local_id);
-    uint8_t actor_dir = actors.dir[actor_id];
-    uint8_t walk_dir  = local_actors.walk_dir[local_id];
-    uint8_t walking   = local_actors.walking[local_id];
-    walking &= ~WALKING_STATE_RESTART;
-    if (walking != WALKING_STATE_CONTINUE) {
-      actor_start_animation(local_id, ANIM_WALKING + actors.dir[actor_id]);
-    }
-    if (actor_dir != walk_dir) {
-      walking = WALKING_STATE_TURNING;
-    }
-    else {
-      walking = WALKING_STATE_CONTINUE;
-    }
-    local_actors.walking[local_id] = walking;
-  }
-}
-#endif /* GAME_MM */
 
 /**
   * @brief Update position of the actor during walking.
@@ -1599,7 +1210,6 @@ static uint8_t is_point_reached(uint8_t actor_id, uint8_t x, uint8_t y)
   return (actors.x[actor_id] == x && actors.y[actor_id] == y);
 }
 
-#ifdef GAME_MM
 static void stop_walking(uint8_t local_id)
 {
   uint8_t actor_id   = local_actors.global_id[local_id];
@@ -1610,6 +1220,9 @@ static void stop_walking(uint8_t local_id)
     local_actors.walking[local_id] = WALKING_STATE_STOPPING;
     actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
     uint8_t cur_box = local_actors.cur_box[local_id];
+#ifndef GAME_MM
+    local_actors.target_dir[local_id]  = correct_direction(local_id, local_actors.target_dir[local_id]);
+#endif
     local_actors.walk_to_box[local_id] = cur_box;
     local_actors.next_box[local_id]    = cur_box;
     local_actors.walk_to_x[local_id]   = actors.x[actor_id];
@@ -1621,61 +1234,25 @@ static void stop_walking(uint8_t local_id)
   if (local_actors.walking[local_id] == WALKING_STATE_FINISHED) {
     //debug_out(" stopped");
     local_actors.walking[local_id] = WALKING_STATE_STOPPED;
+#ifdef GAME_MM
     actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
+#endif
     return;
   }
 
   if (target_dir != 0xff) {
     local_actors.walk_dir[local_id] = target_dir;
   }
+#ifdef GAME_MM
   update_walk_direction(local_id);
   if (actors.dir[actor_id] != local_actors.walk_dir[local_id]) {
     //debug_out(" turning to %d", target_dir);
     
     if (!turn_to_target_direction(local_id)) {
-      local_actors.walking[local_id] = WALKING_STATE_STOPPING;
-    }
-    else {
-      local_actors.walking[local_id] = WALKING_STATE_FINISHED;
-    }
-  }
-  else {
-    //debug_out(" stopping");
-    local_actors.walking[local_id] = WALKING_STATE_FINISHED;
-  }
-}
-
 #else
-static void stop_walking(uint8_t local_id)
-{
-  uint8_t actor_id   = local_actors.global_id[local_id];
-  uint8_t target_dir = local_actors.target_dir[local_id];
-  uint8_t walk_state = local_actors.walking[local_id];
-
-  if (walk_state != WALKING_STATE_STOPPING && walk_state != WALKING_STATE_FINISHED) {
-    local_actors.walking[local_id] = WALKING_STATE_STOPPING;
-    actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
-    uint8_t cur_box = local_actors.cur_box[local_id];
-    local_actors.target_dir[local_id]  = correct_direction(local_id, local_actors.target_dir[local_id]);
-    local_actors.walk_to_box[local_id] = cur_box;
-    local_actors.next_box[local_id]    = cur_box;
-    local_actors.walk_to_x[local_id]   = actors.x[actor_id];
-    local_actors.walk_to_y[local_id]   = actors.y[actor_id];
-    local_actors.masking[local_id]     = walkbox_get_box_masking(cur_box);
-    return;
-  }
-
-  if (local_actors.walking[local_id] == WALKING_STATE_FINISHED) {
-    //debug_out(" stopped");
-    local_actors.walking[local_id] = WALKING_STATE_STOPPED;
-    return;
-  }
-
-  if (target_dir != 0xff) {
-    local_actors.walk_dir[local_id] = target_dir;
-  }
   if (actors.dir[actor_id] != local_actors.walk_dir[local_id]) {
     if (!turn_to_direction(local_id, local_actors.walk_dir[local_id])) {
+#endif
       local_actors.walking[local_id] = WALKING_STATE_STOPPING;
     }
     else {
@@ -1687,7 +1264,6 @@ static void stop_walking(uint8_t local_id)
     local_actors.walking[local_id] = WALKING_STATE_FINISHED;
   }
 }
-#endif /* GAME_MM */
 
 static void calculate_next_box_point(uint8_t local_id)
 {
@@ -1748,7 +1324,6 @@ static void calculate_next_box_point(uint8_t local_id)
   RESTORE_DS
 }
 
-#ifdef GAME_MM
 /**
   * @brief Calculate the parameters needed for actor walking steps.
   *
@@ -1759,8 +1334,8 @@ static void calculate_next_box_point(uint8_t local_id)
   * The line steps are calculated using a typical Bresenham algorithm with x_accum and y_accum
   * variables to accumulate the step size for each axis. Analysing the original game behavior, the
   * actors always reach the axis with the smaller diff one step before the end of the walk. To
-  * reflect this, we start with the accum variables initialized with the diff already, so we
-  * are basically one step ahead.
+  * MM starts the accumulators at the full difference; Zak starts at half the difference.
+  * Keep each game's existing stepping convention.
   *
   * @param local_id The local id of the actor.
   */
@@ -1777,58 +1352,17 @@ static void calculate_step(uint8_t local_id)
   uint8_t abs_x_diff = abs8(x_diff);
   uint8_t abs_y_diff = abs8(y_diff);
 
+#ifdef GAME_MM
   local_actors.x_accum[local_id]     = abs_x_diff;
   local_actors.x_inc[local_id]       = abs_x_diff;
   local_actors.y_accum[local_id]     = abs_y_diff;
   local_actors.y_inc[local_id]       = abs_y_diff;
-  local_actors.walk_step_x[local_id] = x_diff < 0 ? -1 : 1;
-  local_actors.walk_step_y[local_id] = y_diff < 0 ? -1 : 1;
-
-  if (abs_x_diff < abs_y_diff) {
-    local_actors.walk_dir[local_id]  = (y_diff < 0) ? FACING_BACK : FACING_FRONT;
-    local_actors.walk_diff[local_id] = abs_y_diff;
-  }
-  else {
-    local_actors.walk_dir[local_id]  = (x_diff < 0) ? FACING_LEFT : FACING_RIGHT;
-    local_actors.walk_diff[local_id] = abs_x_diff;
-  }
-
-  //debug_out("Actor %d step: %ld, %ld direction: %d", actor_id, x_step, y_step, local_actors.walk_dir[actor_id]);
-}
-
 #else
-/**
-  * @brief Calculate the parameters needed for actor walking steps.
-  *
-  * This function calculates the parameters needed for actor walking steps. The function calculates
-  * the step size and direction for walking to the next position. The function also calculates the
-  * direction the actor should face to walk to the target position.
-  *
-  * The line steps are calculated using a typical Bresenham algorithm with x_accum and y_accum
-  * variables to accumulate the step size for each axis. Analysing the original game behavior, the
-  * actors always reach the axis with the smaller diff one step before the end of the walk. To
-  * reflect this, we start with the accum variables initialized with the diff already, so we
-  * are basically one step ahead.
-  *
-  * @param local_id The local id of the actor.
-  */
-static void calculate_step(uint8_t local_id)
-{
-  uint8_t actor_id = local_actors.global_id[local_id];
-  uint8_t x        = actors.x[actor_id];
-  uint8_t y        = actors.y[actor_id];
-  uint8_t next_x   = local_actors.next_x[local_id];
-  uint8_t next_y   = local_actors.next_y[local_id];
-
-  int8_t x_diff  = next_x - x;
-  int8_t y_diff  = next_y - y;
-  uint8_t abs_x_diff = abs8(x_diff);
-  uint8_t abs_y_diff = abs8(y_diff);
-
   local_actors.x_inc[local_id]       = abs_x_diff;
   local_actors.x_accum[local_id]     = abs_x_diff / 2;
   local_actors.y_inc[local_id]       = abs_y_diff;
   local_actors.y_accum[local_id]     = abs_y_diff / 2;
+#endif
   local_actors.walk_step_x[local_id] = x_diff < 0 ? -1 : 1;
   local_actors.walk_step_y[local_id] = y_diff < 0 ? -1 : 1;
 
@@ -1843,29 +1377,15 @@ static void calculate_step(uint8_t local_id)
 
   //debug_out("Actor %d step: %ld, %ld direction: %d", actor_id, x_step, y_step, local_actors.walk_dir[actor_id]);
 }
-#endif /* GAME_MM */
 
-#ifdef GAME_MM
-static void add_local_actor(uint8_t actor_id)
-{
-  uint8_t local_id                 = get_free_local_id();
-  actors.local_id[actor_id]        = local_id;
-  local_actors.global_id[local_id] = actor_id;
-
-  activate_costume(actor_id);
-  
-  actor_place_at(actor_id, actors.x[actor_id], actors.y[actor_id]);
-
-  reset_animation(local_id);
-}
-
-#else
 static void add_local_actor(uint8_t actor_id)
 {
   uint8_t local_id                   = get_free_local_id();
   actors.local_id[actor_id]          = local_id;
   local_actors.global_id[local_id]   = actor_id;
+#ifndef GAME_MM
   local_actors.walking[local_id]     = WALKING_STATE_STOPPED;
+#endif
 
   activate_costume(actor_id);
   
@@ -1873,7 +1393,6 @@ static void add_local_actor(uint8_t actor_id)
 
   reset_animation(local_id);
 }
-#endif /* GAME_MM */
 
 static void remove_local_actor(uint8_t actor_id)
 {
@@ -1883,7 +1402,6 @@ static void remove_local_actor(uint8_t actor_id)
   //debug_out("Actor %d is no longer in current room", actor_id);
 }
 
-#ifdef GAME_MM
 static void reset_animation(uint8_t local_id)
 {
   uint8_t global_id = local_actors.global_id[local_id];
@@ -1892,6 +1410,7 @@ static void reset_animation(uint8_t local_id)
     return;
   }
 
+#ifdef GAME_MM
   uint8_t * cel_anim          = local_actors.cel_anim[local_id];
   uint8_t * cel_level_cur_cmd = local_actors.cel_level_cur_cmd[local_id];
   uint8_t dir = actors.dir[global_id];
@@ -1899,46 +1418,34 @@ static void reset_animation(uint8_t local_id)
   for (uint8_t i = 0; i < 16; ++i) {
     cel_anim[i]          = 0xff;
     cel_level_cur_cmd[i] = 0xff;
-  }
-  actor_start_animation(local_id, ANIM_STANDING   + dir);
-  actor_start_animation(local_id, ANIM_HEAD       + dir);
-  actor_start_animation(local_id, ANIM_MOUTH_SHUT + dir);
-}
-
 #else
-static void reset_animation(uint8_t local_id)
-{
-  uint8_t global_id = local_actors.global_id[local_id];
-  
-  if (!actors.costume[global_id]) {
-    return;
-  }
-
   set_cel_arrays(local_id);
   uint8_t dir = actors.dir[global_id];
 
   for (uint8_t i = 0; i < CEL_LEVELS; ++i) {
     cel_level_animation[i] = 0xff;
     cel_level_cmd_offs[i]  = 0xff;
+#endif
   }
   actor_start_animation(local_id, ANIM_STANDING   + dir);
   actor_start_animation(local_id, ANIM_HEAD       + dir);
   actor_start_animation(local_id, ANIM_MOUTH_SHUT + dir);
 }
-#endif /* GAME_MM */
 
-#ifdef GAME_MM
 /**
   * @brief Update the walk direction of the actor.
   *
-  * This function updates the walk direction of the actor. The function determines the target
-  * direction the actor should face based on the current walk direction and the walk box direction.
-  * The function will update the walk direction of the actor to face the target direction.
+  * This function updates the local actor's walk direction if needed.
+  *
+  * If the actor's current walkbox forces a specific direction, the walk direction is overriden.
+  * If the actor is not currently walking, the walk direction is set to the actor's current direction.
+  * Otherwise the walk direction remains unchanged.
   *
   * @param local_id The local id of the actor.
   */
 static void update_walk_direction(uint8_t local_id)
 {
+#ifdef GAME_MM
   uint8_t target_dir = local_actors.walk_dir[local_id];
   uint8_t walk_box_direction = walkbox_get_box_classes(local_actors.cur_box[local_id]) & 0x07;
   
@@ -1954,25 +1461,10 @@ static void update_walk_direction(uint8_t local_id)
   }
 
   local_actors.walk_dir[local_id] = target_dir;
-}
-
 #else
-/**
-  * @brief Update the walk direction of the actor.
-  *
-  * This function updates the local actor's walk direction if needed.
-  *
-  * If the actor's current walkbox forces a specific direction, the walk direction is overriden.
-  * If the actor is not currently walking, the walk direction is set to the actor's current direction.
-  * Otherwise the walk direction remains unchanged.
-  *
-  * @param local_id The local id of the actor.
-  */
-static void update_walk_direction(uint8_t local_id)
-{
   local_actors.walk_dir[local_id] = correct_direction(local_id, local_actors.walk_dir[local_id]);
+#endif
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 static uint8_t turn_to_target_direction(uint8_t local_id)
@@ -1980,7 +1472,6 @@ static uint8_t turn_to_target_direction(uint8_t local_id)
   update_walk_direction(local_id);
   return turn_to_direction(local_id, local_actors.walk_dir[local_id]);
 }
-
 #else
 static uint8_t correct_direction(uint8_t local_id, uint8_t dir)
 {
@@ -2030,7 +1521,7 @@ static uint8_t correct_direction(uint8_t local_id, uint8_t dir)
 
   return dir;
 }
-#endif /* GAME_MM */
+#endif
 
 /**
   * @brief Turn the actor to face the target direction.
@@ -2070,3 +1561,4 @@ static void turn(uint8_t local_id)
 /// @} // actor_private
 
 //-----------------------------------------------------------------------------------------------
+

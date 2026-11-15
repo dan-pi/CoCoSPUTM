@@ -39,10 +39,14 @@ enum res_type_flags_t {
 // code_init functions
 void res_init(void);
 
-#ifdef GAME_MM
 // code_main functions
 uint8_t res_provide(uint8_t type_and_flags, uint8_t id, uint8_t hint);
+#ifdef GAME_MM
 void res_provide_music(uint8_t id);
+#else
+void res_precache(uint8_t type, uint8_t id);
+void res_load_sound(uint8_t id, uint8_t __huge *dest);
+#endif
 void res_deactivate_and_unlock_all(void);
 uint8_t __huge *res_get_huge_ptr(uint8_t slot);
 void res_reset(void);
@@ -59,24 +63,3 @@ uint16_t res_get_type_and_index(uint8_t slot);
 uint8_t res_reserve_heap(uint8_t size_blocks);
 void res_free_heap(uint8_t slot);
 
-#else
-// code_main functions
-uint8_t res_provide(uint8_t type_and_flags, uint8_t id, uint8_t hint);
-void res_precache(uint8_t type, uint8_t id);
-void res_load_sound(uint8_t id, uint8_t __huge *dest);
-void res_deactivate_and_unlock_all(void);
-uint8_t __huge *res_get_huge_ptr(uint8_t slot);
-void res_reset(void);
-void res_lock(uint8_t type, uint8_t id, uint8_t hint);
-void res_unlock(uint8_t type, uint8_t id, uint8_t hint);
-void res_activate(uint8_t type, uint8_t id, uint8_t hint);
-void res_deactivate(uint8_t type, uint8_t id, uint8_t hint);
-void res_activate_slot(uint8_t slot);
-void res_deactivate_slot(uint8_t slot);
-uint8_t res_get_locked_resources(uint16_t *locked_resources, uint8_t max_entries);
-uint8_t res_get_flags(uint8_t slot);
-uint8_t res_get_num_locked(void);
-uint16_t res_get_type_and_index(uint8_t slot);
-uint8_t res_reserve_heap(uint8_t size_blocks);
-void res_free_heap(uint8_t slot);
-#endif /* GAME_MM */
