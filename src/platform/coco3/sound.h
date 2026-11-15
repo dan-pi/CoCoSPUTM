@@ -100,6 +100,8 @@ uint8_t gmc_detect(void);           /* the GMC's Multi-Pak slot + 1, or 0 */
 void adlib_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
 void mt32_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
 uint8_t midi_detect(void);          /* a MIDI Maestro's ACIA answers (and is set up) */
+extern uint8_t sound_midi;          /* an MT-32 can be played (MIDI Maestro) */
+extern uint8_t sound_fm_here;       /* AdLib music can be played (SuperSprite FM+) */
 #endif
 extern uint8_t pj_dev;              /* the PCjr player's output: 0 AY, 1 GMC */
 extern uint8_t gmc_slot;
