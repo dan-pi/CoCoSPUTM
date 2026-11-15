@@ -1090,20 +1090,7 @@ uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id)
 
 uint8_t vm_is_script_running(uint8_t script_id)
 {
-#ifdef GAME_MM
   return vm_get_first_script_slot_by_script_id(script_id) != 0xff;
-#else
-  for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot)
-  {
-    if (vm_state.proc_script_or_object_id[slot] == script_id &&
-        vm_state.proc_type[slot] == PROC_TYPE_GLOBAL &&
-        vm_state.proc_state[slot] != PROC_STATE_FREE)
-    {
-      return 1;
-    }
-  }
-  return 0;
-#endif
 }
 
 /**
@@ -1149,7 +1136,6 @@ void vm_update_inventory(void)
   screen_update_needed |= SCREEN_UPDATE_INVENTORY;
 }
 
-#ifndef GAME_MM
 /**
  * @brief Provides pointer to an object header
  *
@@ -1173,7 +1159,6 @@ struct object_code *vm_get_object_hdr(uint16_t global_object_id)
   }
   return obj_hdr;
 }
-#endif
 
 struct object_code *vm_get_room_object_hdr(uint16_t global_object_id)
 {
@@ -1474,11 +1459,7 @@ void vm_print_sentence(void)
     add_string_to_sentence(vm_state.verbs.name[verb_slot], 0);
   }
 
-#ifdef GAME_MM
-  uint16_t noun1 = vm_read_var(VAR_SENTENCE_NOUN1);
-#else
   uint16_t noun1 = VAR_DIRECT(VAR_SENTENCE_NOUN1);
-#endif
   if (noun1) {
     const char *noun1_name = get_object_name(noun1);
     if (noun1_name) {
@@ -1497,11 +1478,7 @@ void vm_print_sentence(void)
     }
   }
 
-#ifdef GAME_MM
-  uint16_t noun2 = vm_read_var(VAR_SENTENCE_NOUN2);
-#else
   uint16_t noun2 = VAR_DIRECT(VAR_SENTENCE_NOUN2);
-#endif
   if (noun2) {
     const char *noun2_name = get_object_name(noun2);
     if (noun2_name) {
@@ -2771,19 +2748,11 @@ static void update_inventory_highlighting(void)
   if (cur_inventory != prev_inventory_highlighted) {
     MAP_CS_GFX
     if (prev_inventory_highlighted != 0xff) {
-#ifdef GAME_MM
       uint8_t style = (prev_inventory_highlighted & 4) ? TEXT_STYLE_INVENTORY_ARROW : TEXT_STYLE_INVENTORY;
-#else
-      uint8_t col = (prev_inventory_highlighted & 4) ? TEXT_STYLE_INVENTORY_ARROW : TEXT_STYLE_INVENTORY;
-#endif
       gfx_change_interface_text_style(inventory_ui_pos_to_x(prev_inventory_highlighted), 
                                       inventory_ui_pos_to_y(prev_inventory_highlighted), 
                                       prev_inventory_highlighted & 4 ? 4 : 18, 
-#ifdef GAME_MM
                                       style);
-#else
-                                      col);
-#endif
     }
     if (cur_inventory != 0xff) {
       gfx_change_interface_text_style(inventory_ui_pos_to_x(cur_inventory), 
