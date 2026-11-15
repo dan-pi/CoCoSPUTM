@@ -308,6 +308,8 @@ $(BUILD)/font/font_data.asm: $(TOOLS)/mkfont.py src/charset.c $(CHARGEN)
 # might use it (a stale object with an old struct layout corrupts memory).
 E_HDRS  = $(wildcard $(PLAT)/*.h $(PLAT)/include/*.h src/*.h)
 
+$(M5E)/s/walk_box.s: $(LOGIC)/walk_box_v3.inc
+
 $(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)
 	@mkdir -p $(dir $@)
 	rm -f $@ $(@:.s=.o)

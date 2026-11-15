@@ -57,7 +57,11 @@ struct room_header {
   uint16_t unused3;
   uint16_t unused4;
   uint8_t  num_objects;
+#ifdef SCUMM_V3
+  uint16_t walk_boxes_offset;
+#else
   uint8_t  walk_boxes_offset;
+#endif
   uint8_t  num_sounds;
   uint8_t  num_scripts;
   uint16_t exit_script_offset;
@@ -931,7 +935,11 @@ void vm_begin_override(void)
 /// V2 player actors use variables 42 through 43 in both games.
 uint8_t vm_is_player(uint8_t actor_id)
 {
+#ifdef SCUMM_V3
+  return v3_obj_class(actor_id, 23);      /* old-header player class */
+#else
   return actor_id >= VAR_DIRECT8(42) && actor_id <= VAR_DIRECT8(43);
+#endif
 }
 
 /**
@@ -2793,6 +2801,9 @@ static void reset_game_state(void)
 static void read_walk_boxes(void)
 {
   struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
+#ifdef SCUMM_V3
+  walkbox_load_v3(room_hdr->walk_boxes_offset, room_hdr->bg_data_offset, room_hdr->chunk_size);
+#else
   uint8_t *box_ptr = NEAR_U8_PTR(RES_MAPPED + room_hdr->walk_boxes_offset);
   num_walk_boxes = *box_ptr++;
   walk_boxes = (struct walk_box *)box_ptr;
@@ -2814,6 +2825,7 @@ static void read_walk_boxes(void)
     box_ptr += sizeof(struct walk_box);
   }
   walk_box_matrix = box_ptr;
+#endif
   /*
   for (uint8_t i = 0; i < num_walk_boxes; ++i) {
     debug_out("  row offset %d = %d", i, *box_ptr++);
