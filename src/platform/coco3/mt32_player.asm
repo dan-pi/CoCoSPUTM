@@ -45,9 +45,16 @@ midi_tick       EXPORT
 midi_drain      EXPORT
 midi_silence    EXPORT
         IFDEF   MIDI_FIRQ_QUEUE
+        IFDEF   DRV_OVERLAY
+        INCLUDE "syms.inc"              ; (the engine's, from its map: an overlay)
+q_head          EQU     q_head_AT
+q_tail          EQU     q_tail_AT
+queue           EQU     queue_AT
+        ELSE
 q_head          IMPORT
 q_tail          IMPORT
 queue           IMPORT
+        ENDC
         ENDC
 
 ; ---- the ACIA ------------------------------------------------------------------
