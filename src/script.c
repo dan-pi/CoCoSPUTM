@@ -51,11 +51,7 @@
 #endif
 
 // private functions
-#ifdef GAME_MM
 static uint8_t run_active_slot(void);
-#else
-static uint8_t run_active_slot();
-#endif
 static uint8_t run_slot_stacked(uint8_t slot);
 static void run_script_first_time(uint8_t slot);
 static uint8_t find_free_script_slot(void);
@@ -77,8 +73,8 @@ static uint16_t resolve_next_param16(void);
 static void read_null_terminated_string(char *dest);
 #ifndef GAME_MM
 static char read_encoded_string_null_terminated(char *dest);
-static void jump_if_or_if_not_class_set(uint8_t class);
 #endif
+static void jump_if_or_if_not_class_set(uint8_t class);
 
 static void stop_or_break(void);
 static void put_actor(void);
@@ -2100,23 +2096,7 @@ static void sleep_for_or_wait_for_message(void)
 
 static void jump_if_or_if_not_locked(void)
 {
-#ifdef GAME_MM
-  uint16_t obj_id = resolve_next_param16();
-  int16_t offset = read_word();
-
-  if (opcode & 0x40) {
-    if (!(vm_state.global_game_objects[obj_id] & OBJ_CLASS_LOCKED)) {
-      pc += offset;
-    }
-  }
-  else {
-    if (vm_state.global_game_objects[obj_id] & OBJ_CLASS_LOCKED) {
-      pc += offset;
-    }
-  }
-#else
   jump_if_or_if_not_class_set(OBJ_CLASS_LOCKED);
-#endif
 }
 
 static void set_box(void)
@@ -2409,23 +2389,7 @@ static void actor_elevation(void)
 
 static void jump_if_or_if_not_pickupable(void)
 {
-#ifdef GAME_MM
-  uint16_t obj_id = resolve_next_param16();
-  int16_t  offset = read_word();
-
-  if (opcode & 0x40) {
-    if (!(vm_state.global_game_objects[obj_id] & OBJ_CLASS_PICKUPABLE)) {
-      pc += offset;
-    }
-  }
-  else {
-    if (vm_state.global_game_objects[obj_id] & OBJ_CLASS_PICKUPABLE) {
-      pc += offset;
-    }
-  }
-#else
   jump_if_or_if_not_class_set(OBJ_CLASS_PICKUPABLE);
-#endif
 }
 
 
@@ -2883,16 +2847,7 @@ static void preposition(void)
 
   SAVE_DS_AUTO_RESTORE
   uint8_t preposition = 0xff;
-#ifdef GAME_MM
-  struct object_code *obj_hdr = inv_get_object_by_id(obj_id);
-  if (obj_hdr == NULL) {
-    obj_hdr = vm_get_room_object_hdr(obj_id);
-  }
-
-#else
-
   struct object_code *obj_hdr = vm_get_object_hdr(obj_id);
-#endif
   if (obj_hdr != NULL) {
     preposition = obj_hdr->walk_to_y_and_preposition >> 5;
   }
