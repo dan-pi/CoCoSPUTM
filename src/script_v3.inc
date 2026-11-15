@@ -97,7 +97,7 @@ static void put_actor_v3(void)
   uint8_t actor_id = resolve_next_param8();
   uint16_t x = resolve_next_param16();
   uint16_t y = resolve_next_param16();
-  actor_place_at(actor_id, (uint8_t)(x >> 3), (uint8_t)(y >> 1));
+  actor_place_pixels_v3(actor_id, (int16_t)x, (int16_t)y);
 }
 
 static void walk_to_v3(void)
@@ -105,7 +105,7 @@ static void walk_to_v3(void)
   uint8_t actor_id = resolve_next_param8();
   uint16_t x = resolve_next_param16();
   uint16_t y = resolve_next_param16();
-  actor_walk_to(actor_id, (uint8_t)(x >> 3), (uint8_t)(y >> 1), 0xff);
+  actor_walk_pixels_v3(actor_id, (int16_t)x, (int16_t)y, 0xff);
 }
 
 /* Old-bundle drawObject uses word operands, but its coordinates are
@@ -160,8 +160,9 @@ static void actor_ops_v3(void)
     case 0: resolve_next_param8(); break;       /* original dummy fields */
     case 1: actor_change_costume(actor_id, resolve_next_param8()); break;
     case 2:
-      actor->speed_x = resolve_next_param8();
-      actor->speed_y = resolve_next_param8();
+      a = resolve_next_param8();
+      b = resolve_next_param8();
+      actor_speed_v3(actor_id, a, b);
       break;
     case 3: actors.sound[actor_id] = resolve_next_param8(); break;
     case 4: actor->walk_frame = resolve_next_param8(); break;
@@ -210,7 +211,7 @@ static void actor_ops_v3(void)
       actor->scale_y = resolve_next_param8();
       break;
     case 20:
-      actor->ignore_boxes = 1;
+      actor_ignore_boxes_v3(actor_id);
       break;
     default:
       fatal_error(ERR_UNKNOWN_OPCODE);
@@ -457,14 +458,14 @@ static void actor_x_v3(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  WRITE_VAR(var_idx, (uint16_t)actors.x[actor_id] << 3);
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].x);
 }
 
 static void actor_y_v3(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  WRITE_VAR(var_idx, (uint16_t)actors.y[actor_id] << 1);
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].y);
 }
 
 /* startScript: the script, then its arguments (its locals). (Opcode bits

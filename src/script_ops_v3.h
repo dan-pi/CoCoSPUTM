@@ -149,9 +149,15 @@
   opcode_jump_table[0x2d] = &put_actor_in_room_v3;
   opcode_jump_table[0x6d] = &put_actor_in_room_v3;
   opcode_jump_table[0x01] = &put_actor_v3;
+  opcode_jump_table[0x21] = &put_actor_v3;
+  opcode_jump_table[0x41] = &put_actor_v3;
+  opcode_jump_table[0x61] = &put_actor_v3;
   opcode_jump_table[0x0a] = &start_script_v3;
   opcode_jump_table[0x12] = &camera_pan_to_v3;
   opcode_jump_table[0x1e] = &walk_to_v3;
+  opcode_jump_table[0x3e] = &walk_to_v3;
+  opcode_jump_table[0x5e] = &walk_to_v3;
+  opcode_jump_table[0x7e] = &walk_to_v3;
   opcode_jump_table[0x23] = &actor_y_v3;
   opcode_jump_table[0x32] = &camera_at_v3;
   opcode_jump_table[0x42] = &chain_script_v3;
