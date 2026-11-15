@@ -2213,7 +2213,7 @@ static void put_actor_at_object(void)
     y = 60;
   }
   else {
-    walkbox_correct_position_to_closest_box(&x, &y);
+    walkbox_correct_position_to_closest_box(actor_id, &x, &y);
   }
 
   actor_place_at(actor_id, x, y);
@@ -2941,18 +2941,6 @@ static void jump_if_or_if_not_locked(void)
 }
 #endif /* GAME_MM */
 
-#ifdef GAME_MM
-static void set_box(void)
-{
-  uint8_t box_id = resolve_next_param8();
-  uint8_t class  = read_byte();
-  //debug_out("set-box %d to %d", box_id, class);
-  SAVE_DS_AUTO_RESTORE
-  map_ds_resource(room_res_slot);
-  walk_boxes[box_id].classes = class;
-}
-
-#else
 static void set_box(void)
 {
   uint8_t box_id = resolve_next_param8();
@@ -2960,7 +2948,6 @@ static void set_box(void)
   //debug_out("set-box %d to %d", box_id, class);
   walk_box_classes[box_id] = class;
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Opcode 0x31: assign from bit variable

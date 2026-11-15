@@ -398,7 +398,7 @@ void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
 {
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id != 0xff) {
-    uint8_t cur_box = walkbox_correct_position_to_closest_box(&x, &y);
+    uint8_t cur_box = walkbox_correct_position_to_closest_box(actor_id, &x, &y);
     local_actors.walk_to_box[local_id] = cur_box;
     local_actors.cur_box[local_id]     = cur_box;
     local_actors.next_box[local_id]    = cur_box;
@@ -481,7 +481,7 @@ void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
   }
 
   uint8_t local_id = actors.local_id[actor_id];
-  local_actors.walk_to_box[local_id] = walkbox_correct_position_to_closest_box(&x, &y);
+  local_actors.walk_to_box[local_id] = walkbox_correct_position_to_closest_box(actor_id, &x, &y);
   local_actors.walk_to_x[local_id]   = x;
   local_actors.walk_to_y[local_id]   = y;
   local_actors.target_dir[local_id]  = target_dir;
@@ -548,7 +548,7 @@ void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
   uint8_t y             = (object_hdr->walk_to_y_and_preposition & 0x1f) << 2;
   uint8_t obj_actor_dir = object_hdr->height_and_actor_dir & 0x03;
 
-  walkbox_correct_position_to_closest_box(&x, &y);
+  walkbox_correct_position_to_closest_box(actor_id, &x, &y);
   actor_walk_to(actor_id, x, y, obj_actor_dir);
 }
 
@@ -1712,53 +1712,6 @@ static void stop_walking(uint8_t local_id)
 }
 #endif /* GAME_MM */
 
-#ifdef GAME_MM
-static void calculate_next_box_point(uint8_t local_id)
-{
-  // no auto-restore as this functions gets inlined
-  SAVE_DS
-  // need to map in room data for walkbox access
-  map_ds_resource(room_res_slot);
-
-  uint8_t cur_box    = local_actors.cur_box[local_id];
-  uint8_t target_box = local_actors.walk_to_box[local_id];
-  uint8_t next_box   = walkbox_get_next_box(cur_box, target_box);
-  
-  // There are boxes you can't reach (either locked or no transition to them).
-  // In case of no transition, we will be told to stay in the current box.
-  // Go to the closest point to the target that we can find in the current box.
-  if (next_box == cur_box || walk_boxes[next_box].classes & WALKBOX_CLASS_BOX_LOCKED) {
-    uint8_t target_x = local_actors.walk_to_x[local_id];
-    uint8_t target_y = local_actors.walk_to_y[local_id];
-
-    walkbox_find_closest_box_point(cur_box, &target_x, &target_y);
-    
-    local_actors.walk_to_x[local_id] = target_x;
-    local_actors.next_x[local_id]    = target_x;
-    local_actors.walk_to_y[local_id] = target_y;
-    local_actors.next_y[local_id]    = target_y;
-    local_actors.next_box[local_id]  = cur_box;
-
-    RESTORE_DS
-    return;
-  }
-
-  uint8_t actor_id   = local_actors.global_id[local_id];
-  uint8_t next_box_x = actors.x[actor_id];
-  uint8_t next_box_y = actors.y[actor_id];
-
-  //debug_out("Cur %d Next %d Target %d", cur_box, next_box, target_box);
-  walkbox_find_closest_box_point(next_box, &next_box_x, &next_box_y);
-  walkbox_find_closest_box_point(cur_box, &next_box_x, &next_box_y);
-  //debug_out("Next box point %d, %d", next_box_x, next_box_y);
-  local_actors.next_x[local_id]   = next_box_x;
-  local_actors.next_y[local_id]   = next_box_y;
-  local_actors.next_box[local_id] = next_box;
-
-  RESTORE_DS
-}
-
-#else
 static void calculate_next_box_point(uint8_t local_id)
 {
   // no auto-restore as this functions gets inlined
@@ -1817,7 +1770,6 @@ static void calculate_next_box_point(uint8_t local_id)
 
   RESTORE_DS
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 /**

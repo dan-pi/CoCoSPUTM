@@ -1370,14 +1370,16 @@ void vm_begin_override(void)
   vm_state.cs_override_pc = script_get_current_pc();
 }
 
-#ifdef GAME_MM
-
-#else
+/// Is the actor a player? (ScummVM's Actor_v2::isPlayer: Maniac Mansion's is
+/// the current kid; Zak's are the actors from variable 42 to 43.)
 uint8_t vm_is_player(uint8_t actor_id)
 {
+#ifdef GAME_MM
+  return actor_id == VAR_DIRECT8(VAR_SELECTED_ACTOR);
+#else
   return actor_id >= VAR_DIRECT8(42) && actor_id <= VAR_DIRECT8(43);
+#endif
 }
-#endif /* GAME_MM */
 
 #ifdef GAME_MM
 /**
@@ -1770,7 +1772,7 @@ uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object
     // if object1 is an actor and object2 is an object, we need to correct the walk-to position
     // of the object to be in the closest box (seems walk-to positions are often outside of
     // walk boxes, eg. the doorbell in MM)
-    walkbox_correct_position_to_closest_box(&x2, &y2);
+    walkbox_correct_position_to_closest_box(actor_or_object_id1, &x2, &y2);
   }
 
   // calculate the distance between the two objects
@@ -4321,41 +4323,6 @@ static void cleanup_slot_table()
 #else
 #endif /* GAME_MM */
 
-#ifdef GAME_MM
-static void read_walk_boxes(void)
-{
-  struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
-  uint8_t * box_ptr = NEAR_U8_PTR(RES_MAPPED + room_hdr->walk_boxes_offset);
-  num_walk_boxes = *box_ptr++;
-  walk_boxes = (struct walk_box *)box_ptr;
-  //debug_out("Reading %d walk boxes", num_walk_boxes);
-  for (uint8_t i = 0; i < num_walk_boxes; ++i) {
-    struct walk_box * box = (struct walk_box *)box_ptr;
-    box_ptr += sizeof(struct walk_box);
-    //debug_out("Walk box %d:", i);
-    //debug_out("  uy:  %d", box->top_y);
-    //debug_out("  ly:  %d", box->bottom_y);
-    //debug_out("  ulx: %d", box->topleft_x);
-    //debug_out("  urx: %d", box->topright_x);
-    //debug_out("  llx: %d", box->bottomleft_x);
-    //debug_out("  lrx: %d", box->bottomright_x);
-    //debug_out("  mask: %x", box->mask);
-    //debug_out("  classes: %x", box->classes);
-  }
-  walk_box_matrix = box_ptr;
-  /*
-  for (uint8_t i = 0; i < num_walk_boxes; ++i) {
-    debug_out("  row offset %d = %d", i, *box_ptr++);
-  }
-  for (uint8_t src_box = 0; src_box < num_walk_boxes; ++src_box) {
-    for (uint8_t dst_box = 0; dst_box < num_walk_boxes; ++dst_box) {
-      uint8_t next_box = *box_ptr++;
-      debug_out("  box matrix[%d][%d] = %d", src_box, dst_box, next_box);
-    }
-  }*/
-}
-
-#else
 static void read_walk_boxes(void)
 {
   struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
@@ -4391,7 +4358,6 @@ static void read_walk_boxes(void)
     }
   }*/
 }
-#endif /* GAME_MM */
 
 /**
   * @brief Clears state of objects matching position and size
