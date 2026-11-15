@@ -130,6 +130,18 @@
   opcode_jump_table[0x7f] = &jump_if_or_if_not_pickupable;
 
   /* v3 overrides of v2 */
+  opcode_jump_table[0x40] = &cut_scene_v3;
+  opcode_jump_table[0x58] = &override_v3;
+  opcode_jump_table[0x04] = &compare_v3;
+  opcode_jump_table[0x38] = &compare_v3;
+  opcode_jump_table[0x44] = &compare_v3;
+  opcode_jump_table[0x78] = &compare_v3;
+  opcode_jump_table[0x05] = &draw_object_v3;
+  opcode_jump_table[0x25] = &draw_object_v3;
+  opcode_jump_table[0x45] = &draw_object_v3;
+  opcode_jump_table[0x65] = &draw_object_v3;
+  opcode_jump_table[0x2d] = &put_actor_in_room_v3;
+  opcode_jump_table[0x6d] = &put_actor_in_room_v3;
   opcode_jump_table[0x01] = &put_actor_v3;
   opcode_jump_table[0x0a] = &start_script_v3;
   opcode_jump_table[0x12] = &camera_pan_to_v3;
@@ -148,3 +160,4 @@
   opcode_jump_table[0x6b] = &debug_v3;
   opcode_jump_table[0x1d] = &if_class_of_is_v3;
   opcode_jump_table[0x5d] = &set_class_v3;
+

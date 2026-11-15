@@ -108,6 +108,113 @@ static void walk_to_v3(void)
   actor_walk_to(actor_id, (uint8_t)(x >> 3), (uint8_t)(y >> 1), 0xff);
 }
 
+/* Old-bundle drawObject uses word operands, but its coordinates are
+ * eight-pixel units (unlike putActor's pixels). $00FF keeps both axes.
+ * Consume all three operands even when the object is not in this room. */
+static void draw_object_v3(void)
+{
+  uint16_t obj = resolve_next_param16();
+  uint16_t x = resolve_next_param16();
+  uint16_t y = resolve_next_param16();
+  uint8_t local_id = vm_get_local_object_id(obj);
+  if (local_id != 0xff) {
+    vm_draw_object(local_id, (uint8_t)x, (uint8_t)y);
+  }
+}
+
+static void put_actor_in_room_v3(void)
+{
+  uint8_t actor_id = resolve_next_param8();
+  uint8_t room_id = resolve_next_param8();
+  actor_put_in_room(actor_id, room_id);
+  if (!room_id) {
+    actor_place_at(actor_id, 0, 0);
+  }
+}
+
+/* ScummVM o5_isLess and its siblings compare signed words and jump on
+ * a false condition. Express the resulting branch directly, as v2 does.
+ * The opcode names compare the second operand against the variable. */
+static void compare_v3(void)
+{
+  varref_t ref = read_varref();
+  int16_t a = (int16_t)READ_VAR(ref);
+  int16_t b = (int16_t)resolve_next_param16();
+  int16_t offset = (int16_t)read_word();
+  uint8_t branch = 0;
+  switch (opcode & 0x7f) {
+  case 0x04: branch = b < a;  break;  /* isGreaterEqual */
+  case 0x38: branch = b > a;  break;  /* isLessEqual */
+  case 0x44: branch = b >= a; break;  /* isLess */
+  case 0x78: branch = b <= a; break;  /* isGreater */
+  }
+  if (branch) {
+    pc += offset;
+  }
+}
+
+extern uint16_t v3_cutscene_arg[5];
+extern uint16_t v3_cutscene_pc[5];
+extern uint8_t v3_cutscene_slot[5];
+extern uint8_t v3_cutscene_depth;
+
+static void override_v3(void)
+{
+  if (opcode & 0x80) {
+    say_line_with_actor((uint8_t)v3_read_var(1)); /* printEgo */
+  }
+  else if (read_byte()) {
+    vm_begin_override();
+    pc += 3;                                  /* the following jump */
+  }
+  else {
+    vm_state.cs_override_pc = 0;
+    vm_state.cs_proc_slot = 0xff;
+    v3_write_var(5, 0);
+  }
+}
+
+/* v3 globals 35/36 select the game's cutscene start/end scripts.
+ * Keep the enclosing override so nested cutscenes cannot overwrite it. */
+static void cut_scene_v3(void)
+{
+  uint8_t depth, script_id;
+  if (!(opcode & 0x80)) {
+    read_word_vararg();
+    depth = v3_cutscene_depth;
+    if (depth == 5) {
+      fatal_error(ERR_SCRIPT_RECURSION);
+      return;
+    }
+    v3_cutscene_arg[depth] = v3_args_n ? v3_args[0] : (uint16_t)0;
+    v3_cutscene_pc[depth] = vm_state.cs_override_pc;
+    v3_cutscene_slot[depth] = vm_state.cs_proc_slot;
+    ++v3_cutscene_depth;
+    vm_state.cs_override_pc = 0;
+    vm_state.cs_proc_slot = 0xff;
+    script_id = (uint8_t)v3_read_var(35);
+  }
+  else {
+    if (!v3_cutscene_depth) {
+      fatal_error(ERR_UNKNOWN_OPCODE);
+      return;
+    }
+    depth = --v3_cutscene_depth;
+    v3_args[0] = v3_cutscene_arg[depth];
+    v3_args_n = 1;
+    vm_state.cs_override_pc = v3_cutscene_pc[depth];
+    vm_state.cs_proc_slot = v3_cutscene_slot[depth];
+    v3_write_var(5, 0);                      /* VAR_OVERRIDE */
+    script_id = (uint8_t)v3_read_var(36);
+  }
+  if (script_id) {
+    script_start(script_id);
+  }
+  /* A missing/already-running hook must not leak arguments to the next
+   * script started by an unrelated opcode. */
+  v3_args_n = 0;
+}
+
 static void camera_at_v3(void)
 {
   vm_camera_at((uint8_t)(resolve_next_param16() >> 3));
@@ -277,3 +384,4 @@ static void chain_script_v3(void)
   v3_take_args(active_script_slot);
   pc = NEAR_U8_PTR(RES_MAPPED) + vm_state.proc_pc[active_script_slot];
 }
+
