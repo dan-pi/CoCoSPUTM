@@ -22,7 +22,7 @@ worst takes the user slot.
 
   python3 adlibsound.py DIR        (a v3 game or demo: 00.LFL ...)
   python3 adlibsound.py --tables src/platform/coco3/opll_notes.asm
-  python3 adlibsound.py --disk DIR TITLE OUT.DSK   (make adlibdemo first)
+  python3 adlibsound.py --disk DIR[,DIR...] TITLE OUT.DSK   (make adlibdemo first)
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -431,8 +431,13 @@ def make_disk(gamedir, title, out):
     import subprocess
     import tempfile
     tracks, seen = [], set()
-    loom = not gamedir.upper().endswith(".LEC")
-    for sid, a in sorted(load_adlib(gamedir).items()):
+    paths = gamedir.split(",")                # (several game disks: a,b,...)
+    found = []
+    for d, path in enumerate(paths, 1):
+        for sid, a in sorted(load_adlib(path).items()):
+            found.append((f"D{d} {sid}" if len(paths) > 1 else str(sid), a,
+                          not path.upper().endswith(".LEC")))
+    for sid, a, loom in found:
         res = convert(a, loom)
         if not res or len(res) > TRACK_MAX or res in seen:
             continue
@@ -457,7 +462,7 @@ def make_disk(gamedir, title, out):
                         res + bytes([0xFF, 0, 0, TRACK_AT >> 8, TRACK_AT & 0xFF]))
             files.append(f"T{k}.BIN={path}")
             length = "LOOPS" if res[2] else f"{secs:.0f}S"
-            lines.append(f"{n} PRINT \"{k:2d} SOUND {sid:3d} {length}\"")
+            lines.append(f"{n} PRINT \"{k:2d} SOUND {sid:>5} {length}\"")
             n += 10
         lines += [f"{n} PRINT:INPUT \"TRACK (0 QUITS)\";T",
                   f"{n + 10} IF T<1 OR T>{len(tracks)} THEN END",
