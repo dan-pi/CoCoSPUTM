@@ -84,6 +84,8 @@ extern uint8_t num_objects_drawn;
 #endif
 
 
+void fwd_gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx);
+
 #ifndef GAME_MM
 // code_init functions
 void gfx_init(void);

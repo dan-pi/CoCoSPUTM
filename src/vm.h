@@ -197,11 +197,7 @@ struct object_code {
   uint8_t  unused1;
   uint8_t  unused2;
   uint16_t id;
-#ifdef GAME_MM
-  uint8_t  unused3;
-#else
   uint8_t  classes;
-#endif
   uint8_t  pos_x;
   uint8_t  pos_y_and_parent_state;
   uint8_t  width;
@@ -256,11 +252,9 @@ struct vm
   // verb data
   struct verb verbs;
 
-#ifndef GAME_MM
   // mapping of pseudo rooms
   uint8_t pseudo_room_map[128];
 
-#endif
   uint8_t             inv_num_objects;
   struct object_code *inv_objects[MAX_INVENTORY];
 #ifdef GAME_MM
@@ -278,10 +272,8 @@ struct vm
 extern struct vm        vm_state;
 extern uint8_t          vm_flags;
 extern char             message_buffer[256];
-#ifndef GAME_MM
 extern char            *print_message_ptr;
 extern uint8_t          room_width_chars;
-#endif
 extern volatile uint8_t script_watchdog;
 extern uint8_t          ui_state;
 extern uint16_t         camera_x;

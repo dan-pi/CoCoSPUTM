@@ -133,7 +133,7 @@ uint8_t last_selected_actor;
 uint8_t use_sid_sounds;
 
 #ifdef GAME_MM
-static const uint8_t savegame_magic[] = {'M', '6', '5', 'M', 'C', 'M', 'N'};
+static const uint8_t savegame_magic[] = {'M', '6', '5', 'M', 'C', 'M', 'P'};  /* (P: with the pseudo-room map) */
 static char savegame_file[] = "MM.SAV.0";
 #else
 #define SAVEGAME_VERSION 3

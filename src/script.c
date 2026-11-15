@@ -80,9 +80,7 @@ static void assign_array(void);
 static void jump_if_equal(void);
 static void face_towards(void);
 static void assign_variable_indirect(void);
-#ifndef GAME_MM
 static void set_preposition(void);
-#endif
 static void state_of(void);
 static void resource_cmd(void);
 static void walk_to_actor(void);
@@ -100,9 +98,7 @@ static void do_sentence(void);
 static void assign_variable(void);
 static void assign_bit_variable(void);
 static void start_sound(void);
-#ifndef GAME_MM
 static void jump_if_not_class_of(void);
-#endif
 static void walk_to(void);
 static void savegame_operation(void);
 static void actor_y(void);
@@ -110,17 +106,13 @@ static void come_out_door(void);
 static void jump_if_or_if_not_equal_zero(void);
 static void set_owner_of(void);
 static void sleep_for_variable(void);
-#ifndef GAME_MM
 static void blank_else_draw_sentence(void);
-#endif
 static void put_actor_in_room(void);
 static void subtract(void);
 static void wait_for_actor(void);
 static void stop_sound(void);
 static void actor_elevation(void);
-#ifndef GAME_MM
 static void jump_if_or_if_not_untouchable(void);
-#endif
 static void jump_if_or_if_not_pickupable(void);
 static void add(void);
 static void sleep_for_or_wait_for_message(void);
@@ -128,9 +120,7 @@ static void jump_if_or_if_not_locked(void);
 static void set_box(void);
 static void assign_from_bit_variable(void);
 static void camera_at(void);
-#ifndef GAME_MM
 static void update_room(void);
-#endif
 static void proximity(void);
 static void get_object_at_position(void);
 static void walk_to_object(void);
@@ -144,9 +134,7 @@ static void jump_if_smaller_or_equal(void);
 static void increment_or_decrement(void);
 static void jump_if_not_equal(void);
 static void chain_script(void);
-#ifndef GAME_MM
 static void wait_for_sentence_else_psuedo_room(void);
-#endif
 static void jump_if_object_active_or_not_active(void);
 static void pick_up_object(void);
 static void camera_follows_actor(void);
@@ -162,9 +150,7 @@ static void script_running(void);
 static void preposition(void);
 static void no_operation(void);
 static void lights(void);
-#ifndef GAME_MM
 static void actor_costume(void);
-#endif
 static void current_room(void);
 static void jump_if_greater_or_equal(void);
 static void verb(void);
@@ -303,9 +289,7 @@ void script_init(void)
   opcode_jump_table[0x08] = &jump_if_equal;
   opcode_jump_table[0x09] = &face_towards;
   opcode_jump_table[0x0a] = &assign_variable_indirect;
-#ifndef GAME_MM
   opcode_jump_table[0x0b] = &set_preposition;
-#endif
   opcode_jump_table[0x0c] = &resource_cmd;
   opcode_jump_table[0x0d] = &walk_to_actor;
   opcode_jump_table[0x0e] = &put_actor_at_object;
@@ -323,13 +307,9 @@ void script_init(void)
   opcode_jump_table[0x1a] = &assign_variable;
   opcode_jump_table[0x1b] = &assign_bit_variable;
   opcode_jump_table[0x1c] = &start_sound;
-#ifdef GAME_MM
-  opcode_jump_table[0x1e] = &walk_to;
-#else
   opcode_jump_table[0x1d] = &jump_if_not_class_of;
   opcode_jump_table[0x1e] = &walk_to;
   opcode_jump_table[0x1f] = &jump_if_or_if_not_untouchable;
-#endif
   opcode_jump_table[0x20] = &stop_or_break;
   opcode_jump_table[0x21] = &put_actor;
   opcode_jump_table[0x22] = &savegame_operation;
@@ -340,24 +320,16 @@ void script_init(void)
   opcode_jump_table[0x27] = &lock_or_unlock;
   opcode_jump_table[0x28] = &jump_if_or_if_not_equal_zero;
   opcode_jump_table[0x29] = &set_owner_of;
-#ifdef GAME_MM
-  opcode_jump_table[0x2b] = &sleep_for_variable;
-#else
   opcode_jump_table[0x2a] = &add_or_sub_var_indirect;
   opcode_jump_table[0x2b] = &sleep_for_variable;
   opcode_jump_table[0x2c] = &blank_else_draw_sentence;
-#endif
   opcode_jump_table[0x2d] = &put_actor_in_room;
   opcode_jump_table[0x2e] = &sleep_for_or_wait_for_message;
   opcode_jump_table[0x2f] = &jump_if_or_if_not_locked;
   opcode_jump_table[0x30] = &set_box;
   opcode_jump_table[0x31] = &assign_from_bit_variable;
   opcode_jump_table[0x32] = &camera_at;
-#ifdef GAME_MM
-  opcode_jump_table[0x3e] = &walk_to;
-#else
   opcode_jump_table[0x33] = &update_room;
-#endif
   opcode_jump_table[0x34] = &proximity;
   opcode_jump_table[0x35] = &get_object_at_position;
   opcode_jump_table[0x36] = &walk_to_object;
@@ -368,9 +340,7 @@ void script_init(void)
   opcode_jump_table[0x3b] = &wait_for_actor;
   opcode_jump_table[0x3c] = &stop_sound;
   opcode_jump_table[0x3d] = &actor_elevation;
-#ifndef GAME_MM
   opcode_jump_table[0x3e] = &walk_to;
-#endif
   opcode_jump_table[0x3f] = &jump_if_or_if_not_pickupable;
   opcode_jump_table[0x40] = &cut_scene;
   opcode_jump_table[0x41] = &put_actor;
@@ -383,10 +353,8 @@ void script_init(void)
   opcode_jump_table[0x48] = &jump_if_not_equal;
   opcode_jump_table[0x49] = &face_towards;
   opcode_jump_table[0x4a] = &chain_script;
-#ifndef GAME_MM
   opcode_jump_table[0x4b] = &set_preposition;
   opcode_jump_table[0x4c] = &wait_for_sentence_else_psuedo_room;
-#endif
   opcode_jump_table[0x4d] = &walk_to_actor;
   opcode_jump_table[0x4e] = &put_actor_at_object;
   opcode_jump_table[0x4f] = &jump_if_object_active_or_not_active;
@@ -402,13 +370,9 @@ void script_init(void)
   opcode_jump_table[0x59] = &do_sentence;
   opcode_jump_table[0x5a] = &add;
   opcode_jump_table[0x5b] = &assign_bit_variable;
-#ifdef GAME_MM
-  opcode_jump_table[0x5e] = &walk_to;
-#else
   opcode_jump_table[0x5d] = &jump_if_not_class_of;
   opcode_jump_table[0x5e] = &walk_to;
   opcode_jump_table[0x5f] = &jump_if_or_if_not_untouchable;
-#endif
   opcode_jump_table[0x60] = &cursor;
   opcode_jump_table[0x61] = &put_actor;
   opcode_jump_table[0x62] = &stop_script;
@@ -418,21 +382,15 @@ void script_init(void)
   opcode_jump_table[0x67] = &lock_or_unlock;
   opcode_jump_table[0x68] = &script_running;
   opcode_jump_table[0x69] = &set_owner_of;
-#ifndef GAME_MM
   opcode_jump_table[0x6a] = &add_or_sub_var_indirect;
-#endif
   opcode_jump_table[0x6c] = &preposition;
   opcode_jump_table[0x6d] = &put_actor_in_room;
   opcode_jump_table[0x6e] = &no_operation;
   opcode_jump_table[0x6f] = &jump_if_or_if_not_locked;
   opcode_jump_table[0x70] = &lights;
-#ifdef GAME_MM
-  opcode_jump_table[0x72] = &current_room;
-#else
   opcode_jump_table[0x71] = &actor_costume;
   opcode_jump_table[0x72] = &current_room;
   opcode_jump_table[0x73] = &update_room;
-#endif
   opcode_jump_table[0x74] = &proximity;
   opcode_jump_table[0x75] = &get_object_at_position;
   opcode_jump_table[0x76] = &walk_to_object;
@@ -440,14 +398,9 @@ void script_init(void)
   opcode_jump_table[0x78] = &jump_if_greater_or_equal;
   opcode_jump_table[0x79] = &do_sentence;
   opcode_jump_table[0x7a] = &verb;
-#ifdef GAME_MM
-  opcode_jump_table[0x7c] = &sound_running;
-  opcode_jump_table[0x3d] = &actor_elevation;
-#else
   opcode_jump_table[0x7b] = &actor_box;
   opcode_jump_table[0x7c] = &sound_running;
   opcode_jump_table[0x7d] = &actor_elevation;
-#endif
   opcode_jump_table[0x7e] = &walk_to;
   opcode_jump_table[0x7f] = &jump_if_or_if_not_pickupable;
 }
@@ -1220,7 +1173,6 @@ static void assign_variable_indirect(void)
   vm_write_var(var_idx, value);
 }
 
-#ifndef GAME_MM
 static void set_preposition(void)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1233,7 +1185,6 @@ static void set_preposition(void)
     obj_hdr->walk_to_y_and_preposition = (obj_hdr->walk_to_y_and_preposition & 0x1f) | (preposition << 5);
   }
 }
-#endif
 
 /**
   * @brief Opcode 0x07: state-of
@@ -1594,14 +1545,12 @@ static void assign_variable(void)
   vm_write_var(var_idx, value);
 }
 
-#ifndef GAME_MM
 static void jump_if_or_if_not_untouchable(void)
 {
   // Set bit 0 to indicate this jump uses inverted logic compared to the other 
   // class-related jump opcodes
   jump_if_or_if_not_class_set(OBJ_CLASS_UNTOUCHABLE | 1);
 }
-#endif
 
 static void assign_bit_variable(void)
 {
@@ -1636,7 +1585,6 @@ static void start_sound(void)
   }
 }
 
-#ifndef GAME_MM
 static void jump_if_not_class_of(void)
 {
   uint16_t obj_id = resolve_next_param16();
@@ -1649,7 +1597,6 @@ static void jump_if_not_class_of(void)
     pc += offset;
   }
 }
-#endif
 
 static void walk_to(void)
 {
@@ -1828,7 +1775,6 @@ static void set_owner_of(void)
   vm_update_inventory();
 }
 
-#ifndef GAME_MM
 static void add_or_sub_var_indirect(void)
 {
   uint8_t var_idx = read_byte();
@@ -1838,7 +1784,6 @@ static void add_or_sub_var_indirect(void)
   value = (opcode & 0x40) ? value - diff : value + diff;
   vm_write_var(var_idx, value);
 }
-#endif
 
 /**
   * @brief Opcode 0x2B: sleep-for using value from a variable
@@ -1857,14 +1802,12 @@ static void sleep_for_variable(void)
   vm_set_script_wait_timer(negative_ticks);
 }
 
-#ifndef GAME_MM
 static void blank_else_draw_sentence(void)
 {
   if (opcode & 0x80) {
     vm_print_sentence();
   }
 }
-#endif
 
 /**
   * @brief Opcode 0x2D: put-actor a in-room r
@@ -1967,7 +1910,6 @@ static void camera_at(void)
   vm_set_camera_to(new_camera_x);
 }
 
-#ifndef GAME_MM
 static void update_room(void)
 {
   uint8_t var1 = resolve_next_param8();
@@ -1996,7 +1938,6 @@ static void update_room(void)
     break;
   }
 }
-#endif
 
 static void proximity(void)
 {
@@ -2387,7 +2328,6 @@ void chain_script(void)
   break_script = 1;
 }
 
-#ifndef GAME_MM
 /**
   * @brief Opcode 0x4C: wait-for-sentence or pseudo-room
   */
@@ -2413,7 +2353,6 @@ static void wait_for_sentence_else_psuedo_room(void)
     }
   }
 }
-#endif
 
 /**
   * @brief Opcode 0x4F: Jump if object not active
@@ -2706,14 +2645,12 @@ static void lights(void)
   }
 }
 
-#ifndef GAME_MM
 static void actor_costume(void)
 {
   uint8_t var_idx = read_byte();
   uint8_t actor_id = resolve_next_param8();
   vm_write_var(var_idx, actors.costume[actor_id]);
 }
-#endif
 
 /**
   * @brief Opcode 0x72: current-room
@@ -2782,14 +2719,12 @@ static void verb(void)
   vm_verb_new(slot, verb_id, x, y, name);
 }
 
-#ifndef GAME_MM
 static void actor_box(void)
 {
   uint8_t var_idx = read_byte();
   uint8_t actor_id = resolve_next_param8();
   vm_write_var(var_idx, actor_get_walkbox(actor_id));
 }
-#endif
 
 static void sound_running(void)
 {
