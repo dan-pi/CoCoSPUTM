@@ -85,6 +85,8 @@ DEV_SID         EQU     3               ; xSID (XSID=1): a SID at XSID_BASE
 MPAK_SEL        EQU     $FF7F           ; Multi-Pak: bits 0-1 pick the slot
                                         ; that answers at $FF40-$FF5F
 DEV_FM          EQU     2
+DEV_MT32        EQU     5               ; (SCUMM_V3) an MT-32 on the MIDI Maestro
+ACIA_ST         EQU     $FF6E
 GIME_INIT0      EQU     $FF90
 GIME_INIT1      EQU     $FF91
 GIME_FIRQENR    EQU     $FF93
@@ -160,6 +162,20 @@ _pj_dev         IMPORT
 q_pair          EXPORT
         ENDC
 _sound_music_on         EXPORT
+        IFDEF   SCUMM_V3
+; the v3 games' AdLib music on the SuperSprite FM+ (opll_player.asm) and
+; Roland MT-32 music on the MIDI Maestro (mt32_player.asm)
+_adlib_hw_start         EXPORT
+_mt32_hw_start          EXPORT
+_midi_detect            EXPORT
+adlib_begin     IMPORT
+adlib_tick      IMPORT
+adlib_silence   IMPORT
+midi_init       IMPORT
+midi_begin      IMPORT
+midi_tick       IMPORT
+midi_silence    IMPORT
+        ENDC
 _sound_music_dev        EXPORT
 _sound_mux              IMPORT
 _gime_init0     IMPORT
@@ -240,6 +256,10 @@ timer_maybe_stop
         LDA     _sound_music_dev
         CMPA    #DEV_SSC
         BEQ     tm_out                  ; cartridge music needs the FIRQ
+        IFDEF   SCUMM_V3
+        CMPA    #DEV_MT32
+        BEQ     tm_out                  ; (and MT-32 music, to send its bytes)
+        ENDC
 tm_q    LDA     q_rd
         CMPA    q_wr
         BNE     tm_out
@@ -1011,6 +1031,15 @@ music_off
         LDA     _sound_music_on
         LBEQ    mo_out
         CLR     _sound_music_on
+        IFDEF   SCUMM_V3
+        CLR     m_adlib                 ; (AdLib: the FM keys off below)
+        TST     m_mt32
+        BEQ     mo_nmt
+        CLR     m_mt32
+        LBSR    midi_silence            ; every channel's notes off
+        BRA     mo_mux
+mo_nmt
+        ENDC
         IFNE    PCJR_MUSIC
         TST     m_pcjr
         BEQ     mo_npj
@@ -1142,6 +1171,10 @@ mg_out  RTS
 music_tick
         LDA     _sound_music_on
         BEQ     mt_rts
+        IFDEF   SCUMM_V3
+        LBSR    v3_music_tick           ; C set: v3 music, its tick done
+        BCS     mt_rts
+        ENDC
         IFNE    PCJR_MUSIC
         TST     m_pcjr
         BEQ     mt_stream
@@ -1237,6 +1270,85 @@ mt_done
         STA     MMU_SLOT6
         RTS
 
+        IFDEF   SCUMM_V3
+; ---- adlib_hw_start / mt32_hw_start(bank_block, res_hi, res_lo) --------------
+; Music as the v3 game's AdLib track (adlibsound.py's form) on the YM2413,
+; or its Roland track (rolandsound.py's form, ending 00) for the MT-32.
+; Stack as music_hw_start's.
+_adlib_hw_start
+        PSHS    Y,U
+        ORCC    #$50
+        LBSR    music_off
+        LDA     7,S
+        STA     bank_blk
+        LDB     9,S
+        LDX     10,S
+        LBSR    bank_addr               ; A = block, X = offset in block
+        LBSR    adlib_begin
+        LDA     #1
+        STA     m_adlib
+        STA     _sound_music_on
+        LDA     _sound_state            ; an effect has the speaker until it ends
+        BNE     ah_out
+        LBSR    mux_cart
+ah_out  ANDCC   #$AF
+        PULS    Y,U,PC
+
+_mt32_hw_start
+        PSHS    Y,U
+        ORCC    #$50
+        LBSR    music_off
+        LDA     7,S
+        STA     bank_blk
+        LDB     9,S
+        LDX     10,S
+        LBSR    bank_addr
+        LDY     #$FFFF                  ; (the track ends with its 00)
+        LBSR    midi_begin
+        LDA     #1
+        STA     m_mt32
+        STA     _sound_music_on
+        LBSR    timer_start             ; the FIRQ sends the MIDI bytes
+        ANDCC   #$AF
+        PULS    Y,U,PC
+
+; v3_music_tick: the AdLib or MT-32 player's tick, C set if one runs (and
+; the music turned off when it ends); C clear for the other music
+v3_music_tick
+        TST     m_adlib
+        BEQ     vt_nad
+        LBSR    adlib_tick              ; Z when it's over
+        BRA     vt_end
+vt_nad  TST     m_mt32
+        BEQ     vt_no
+        LBSR    midi_tick
+vt_end  BNE     vt_yes
+        PSHS    CC
+        ORCC    #$50
+        LBSR    music_off
+        PULS    CC
+vt_yes  ORCC    #$01
+        RTS
+vt_no   ANDCC   #$FE
+        RTS
+
+; midi_detect: B = 1 if a MIDI Maestro's 6850 answers at $FF6E (after a
+; master reset: transmit register empty, nothing received), else 0
+_midi_detect
+        LDA     #$03
+        STA     ACIA_ST
+        LDA     ACIA_ST
+        ANDA    #$03
+        CMPA    #$02
+        BNE     md_no
+        LBSR    midi_init
+        LDB     #1
+        RTS
+md_no   CLRB
+        RTS
+        ENDC
+
+
 ; Tables used only by this code and sound.c: in the engine they live in
 ; the sound bank with the code (RAM, filled by sound.c), not in the
 ; crowded always-mapped data.
@@ -1287,6 +1399,10 @@ m_off           RMB     2
 m_lblk          RMB     1
 m_loff          RMB     2
 m_pcjr          RMB     1               ; the music is a PCjr resource
+        IFDEF   SCUMM_V3
+m_adlib         RMB     1               ; ... the v3 game's AdLib track
+m_mt32          RMB     1               ; ... its Roland MT-32 track
+        ENDC
 
         ENDSECTION
 

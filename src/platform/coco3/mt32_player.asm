@@ -31,6 +31,11 @@ WIN_END         EQU     $C000
 ACIA_ST         EQU     $FF6E
 ACIA_DATA       EQU     $FF6F
 TPF             EQU     4               ; ticks a frame
+        IFDEF   MIDI_FIRQ_QUEUE
+QMASK           EQU     $3F             ; (the engine: 64 bytes in sound_firq.asm,
+        ELSE                            ;  sent by its FIRQ as the ACIA takes them)
+QMASK           EQU     $FF
+        ENDC
 
         SECTION code
 
@@ -39,6 +44,11 @@ midi_begin      EXPORT
 midi_tick       EXPORT
 midi_drain      EXPORT
 midi_silence    EXPORT
+        IFDEF   MIDI_FIRQ_QUEUE
+q_head          IMPORT
+q_tail          IMPORT
+queue           IMPORT
+        ENDC
 
 ; ---- the ACIA ------------------------------------------------------------------
 midi_init
@@ -56,7 +66,10 @@ midi_init
 
 ; midi_drain: as many queued bytes out as the ACIA takes now
 midi_drain
-        PSHS    A,B,X
+        PSHS    CC,A,B,X
+        IFDEF   MIDI_FIRQ_QUEUE
+        ORCC    #$40                    ; (the FIRQ drains it too: not both at once)
+        ENDC
 md_lp   LDB     q_tail
         CMPB    q_head
         BEQ     md_out
@@ -66,14 +79,17 @@ md_lp   LDB     q_tail
         LDX     #queue
         LDA     B,X
         STA     ACIA_DATA
-        INC     q_tail
+        INCB
+        ANDB    #QMASK
+        STB     q_tail
         BRA     md_lp
-md_out  PULS    A,B,X,PC
+md_out  PULS    CC,A,B,X,PC
 
 ; put: B into the queue (a full queue is sent from first)
 put     PSHS    A,B,X
 pu_full LDA     q_head
         INCA
+        ANDA    #QMASK
         CMPA    q_tail
         BNE     pu_ok
         BSR     midi_drain
@@ -82,7 +98,9 @@ pu_ok   LDX     #queue
         LDA     q_head
         LDB     1,S
         STB     A,X
-        INC     q_head
+        INCA
+        ANDA    #QMASK
+        STA     q_head
         PULS    A,B,X,PC
 
 ; ---- mapping ------------------------------------------------------------------
@@ -300,8 +318,10 @@ i_run           RMB     1               ; the track's last status
 o_run           RMB     1               ; the last status sent
 t_st            RMB     1
 m_chans         RMB     16
+        IFNDEF  MIDI_FIRQ_QUEUE
 q_head          RMB     1
 q_tail          RMB     1
 queue           RMB     256
+        ENDC
 
         ENDSECTION

@@ -269,6 +269,10 @@ static void sid_init(void)
 #define PCJR_MUSIC 1
 #endif
 uint8_t sound_gmc;                      /* a Games Master Cartridge: slot + 1 */
+#ifdef SCUMM_V3
+uint8_t sound_midi;                     /* a MIDI Maestro (for an MT-32) */
+uint8_t sound_fm_here;                  /* a SuperSprite FM+ (for the AdLib music) */
+#endif
 
 uint8_t sound_init(uint8_t bank_block)
 {
@@ -303,6 +307,16 @@ uint8_t sound_init(uint8_t bank_block)
   if (sound_gmc) {
     gmc_slot = sound_gmc - 1;
   }
+#endif
+#ifdef SCUMM_V3
+  /* the v3 games: MT-32 music first, then AdLib on the FM+, then PCjr */
+  sound_midi = midi_detect();
+#if SUPERSPRITE_VM
+  sound_fm_here = sound_music_device == MUSIC_FM || fm_detect();
+  if (sound_fm_here && sound_music_device != MUSIC_FM) {
+    fm_init();
+  }
+#endif
 #endif
   current_priority = 0;
   sound_hw_stop();
@@ -357,12 +371,18 @@ void sound_play(uint8_t id)
   lo = ((uint16_t)e[1] << 8) | e[2];
   if (e[3] == KIND_MUSIC) {
     /* header: priority, AY stream, FM stream, DAC script, SID stream,
-     * PCjr resource (u24 each) */
-    uint8_t h[16];
+     * PCjr resource (u24 each); the v3 games then their AdLib and Roland
+     * MT-32 tracks (u24 each: 22 bytes) */
+#ifdef SCUMM_V3
+#define MUSIC_HDR 22
+#else
+#define MUSIC_HDR 16
+#endif
+    uint8_t h[MUSIC_HDR];
     uint8_t i, dev = sound_music_device, at;
     uint8_t hi;
     uint16_t slo;
-    for (i = 0; i < 16; ++i) {
+    for (i = 0; i < MUSIC_HDR; ++i) {
       uint16_t a = lo + i;
       h[i] = bank_byte(e[0] + (a < lo), a);     /* carry into the top byte */
     }
@@ -374,6 +394,22 @@ void sound_play(uint8_t id)
     at = dev == MUSIC_SID ? 10 : dev == MUSIC_FM ? 4 : dev == MUSIC_SSC ? 1 : 7;
     hi = h[at];
     slo = ((uint16_t)h[at + 1] << 8) | h[at + 2];
+#ifdef SCUMM_V3
+    if (sound_midi && (h[19] | h[20] | h[21])) {
+      music_hw_stop();              /* the Roland version, on an MT-32 */
+      sound_music_id = id;
+      sound_music_dev = MUSIC_MT32;
+      mt32_hw_start(bank, h[19], ((uint16_t)h[20] << 8) | h[21]);
+      return;
+    }
+    if (sound_fm_here && (h[16] | h[17] | h[18])) {
+      music_hw_stop();              /* the AdLib version, on the YM2413 */
+      sound_music_id = id;
+      sound_music_dev = MUSIC_FM;
+      adlib_hw_start(bank, h[16], ((uint16_t)h[17] << 8) | h[18]);
+      return;
+    }
+#endif
 #if PCJR_MUSIC
     if (sound_gmc && (h[13] | h[14] | h[15])) {
       music_hw_stop();              /* the DOS version's PCjr music, on its own chip */
