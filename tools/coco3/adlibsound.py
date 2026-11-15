@@ -278,7 +278,8 @@ NOTES = note_table()
 def convert(a, loom=True):
     """A music block in the CoCo's form, or None. loom: Loom's tempo
     (125000/ticks us a tick); else the v4 games' (ScummVM: 500000 * 256 /
-    ticks us a quarter at ppqn 480, 266667/ticks us a tick)."""
+    ticks us a quarter at ppqn 480, 266667/ticks us a tick); "indy3": Indy 3's
+    (500000 * 256 / 473 / ticks us a tick)."""
     m = parse_music(a)
     if not m:
         return None
@@ -288,7 +289,8 @@ def convert(a, loom=True):
     for ch, k, _dist, _p in rows:
         if 0 <= ch < 16:
             chan[ch] = k << 4
-    step = min(0xFFFF, round(ticks * 256 * (2 / 15 if loom else 1 / 16)))
+    tick_us = {True: 125000, False: 266667, "indy3": 500000 * 256 / 473}[loom] / ticks
+    step = min(0xFFFF, round(256 * 1e6 / 60 / tick_us))
     return (struct.pack(">HB", step, 1 if loops else 0) + (user or bytes(8)) +
             bytes(chan) + track)
 
@@ -435,8 +437,9 @@ def make_disk(gamedir, title, out):
     found = []
     for d, path in enumerate(paths, 1):
         for sid, a in sorted(load_adlib(path).items()):
-            found.append((f"D{d} {sid}" if len(paths) > 1 else str(sid), a,
-                          not path.upper().endswith(".LEC")))
+            tempo = (False if path.upper().endswith(".LEC") else
+                     "indy3" if os.path.exists(os.path.join(path, "INDY3.EXE")) else True)
+            found.append((f"D{d} {sid}" if len(paths) > 1 else str(sid), a, tempo))
     for sid, a, loom in found:
         res = convert(a, loom)
         if not res or len(res) > TRACK_MAX or res in seen:
