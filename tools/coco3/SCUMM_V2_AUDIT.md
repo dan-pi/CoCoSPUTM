@@ -66,13 +66,16 @@ The existing native/static suites are also run. Both games compile, link,
 pass map checks and package with default audio, real xSID and SSC music with
 FM+ disabled. No emulator or full playthrough was used.
 
-Next merging work should address the scheduler as one complete algorithm:
-start/stop/chain, nested caller identity, slot reuse, first-yield ordering,
-freeze-resistant scripts and room exit/entry traces. Before removing MM's
-serialized scheduler fields, define save compatibility or a migration/version
-change. Then address actor movement/direction and a common costume runtime.
-V3 should reuse the shared engine with version-specific opcode and behaviour
-choices, rather than inherit a second MM fork.
+The scheduler, classic costume runtime, walking/direction helpers and core room
+transition paths are now shared. See V2_SCHEDULER.md, V2_COSTUMES.md and
+V2_WALKING_ROOMS.md for changes and focused validation. MM's serialized
+scheduler fields remain for save compatibility. Progressive room decoding is
+also retained for both games.
+
+Remaining game branches include palette/presentation, resource/opcode formats,
+Zak pseudo-rooms and save profiles. These need individual classification before
+further removal; sharing these V2 paths does not establish complete V3 support.
+Gameplay validation of walking, room changes and music is still outstanding.
 
 ## Pinned reference entry points
 
