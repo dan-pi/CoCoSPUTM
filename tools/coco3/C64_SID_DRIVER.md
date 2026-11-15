@@ -55,3 +55,45 @@ pairs used with `(zp),Y` are stored high byte first. The relocation becomes
 fixed: the vectors hold the translated routines, the trampoline is an
 indirect jump, $48D4 calls the translated handleMusicBuffer; the resource
 tables give the C64 sound blob's addresses in the data window.
+
+## Zak McKracken's driver (a different, older version)
+
+Zak's C64 engine (`AA` on disk 1 side A, loaded at $0400) has its own
+player. It is the same family as Maniac Mansion's (the same channel/stream
+logic, the same `BIT flag / LSR / BVC` decoding of a step's command bits),
+but it was assembled from older source: the code, addresses, variables and
+music code resource all differ, so it needs its own translation.
+
+* **Core** at about $3CDF-$4332 in `AA`, variables and tables $4353-$4505.
+  Entry points (from the engine's calls):
+  * $4081 init (SID cleared, volume $0F, every channel stopped); from $7F85.
+  * $3E52 stopSound (A = id); from $579D/$57CF.
+  * $3FCE queue a sound (A = id, up to 10 in $43FB); from $57DD. The engine's
+    startSound ($57BC) sets bit 7 of $FC31, calls $3E52 then $3FCE, clears
+    the bit.
+  * $3FE0 the tick, from the raster IRQ at $1345: it copies a full shadow of
+    the SID registers ($439F.., $43DE/$43DF) to $D400-$D418 *every* tick,
+    runs the queue when $FC32 is set (calling $3CDF = start a sound), steps
+    the channels, and calls the music code at $C395 when $43E8 is set.
+    The IRQ calls it once a frame and a second time every 5th frame
+    (6 calls per 5 PAL frames = 60 Hz), skipped while $FC31 is non-zero or
+    $F0C2 bit 1 is set. On the CoCo: once per 60 Hz interrupt.
+  * $4332 stopMusic; from $5E94.
+* **Music code resource**: sound 1 (1,078 bytes) is 6502 code assembled for
+  a fixed address - its length word at $C300, startMusic at $C304 (A = song
+  id; from $57B1), the music step routine at $C395. No relocation.
+* **Resource tables**: $7441,X high byte, $74C0,X low byte, $753F,X lock
+  count. Resources 3, 4 and 5 are the music's three channel buffers, 45
+  bytes each *inside the driver's data* at $4406, $4433, $4460 (the engine
+  points the table at them at $04F6). Maniac Mansion does the same with
+  $53CD, $53FA, $5427 (MM1 $04D9).
+* **Zero page**: pointers $A7/$A8, $A9/$AA, $AC/$AD (used as `(zp),Y`).
+* **Sounds**: header byte 4 = $07 marks music (95, 102, 103, 104); for effects
+  bits 0-6 are the priority and bit 7 a flag; byte 5 holds the voice/mode
+  bits. Not the same layout as Maniac Mansion's. ScummVM has no player for
+  Zak's C64 sound, so the only reference is the original code itself, run
+  in py65.
+* **Cost** (6502 instructions per tick, from py65): Zak effects 190-280
+  average, up to 1,200; music about 800 average, up to 2,200 (its full SID
+  copy every tick is part of that). Maniac Mansion: music 500-560 average,
+  up to 2,600.
