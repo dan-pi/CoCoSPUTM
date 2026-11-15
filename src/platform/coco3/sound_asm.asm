@@ -1009,7 +1009,7 @@ _music_hw_stop
 ; Interrupts masked.
 music_off
         LDA     _sound_music_on
-        BEQ     mo_out
+        LBEQ    mo_out
         CLR     _sound_music_on
         IFNE    PCJR_MUSIC
         TST     m_pcjr
