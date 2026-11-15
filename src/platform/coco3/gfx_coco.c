@@ -360,7 +360,7 @@ void gfx_print_dialog(uint8_t color, const char *text, uint8_t num_chars)
 
 #ifdef GAME_MM
 /* Maniac Mansion's engine names text styles instead of colours. */
-static uint8_t style_colour(enum text_style style)
+static uint8_t style_colour(uint8_t style)
 {
   switch (style) {
     case TEXT_STYLE_HIGHLIGHTED:     return 0x0e;
@@ -370,7 +370,7 @@ static uint8_t style_colour(enum text_style style)
     default:                         return 0x02;
   }
 }
-#define TEXT_COLOUR_PARAM enum text_style style
+#define TEXT_COLOUR_PARAM uint8_t style
 #define TEXT_COLOUR       style_colour(style)
 #else
 #define TEXT_COLOUR_PARAM uint8_t color
@@ -1367,8 +1367,6 @@ void gfx_update_cursor(uint8_t snail_override)
  * caller turns them off for the MEGA65's mapping), then blanks what it
  * wrote. The caller redraws everything after. */
 
-void __enable_interrupts(void);
-void __disable_interrupts(void);
 
 
 static uint8_t help_scr;
@@ -1454,3 +1452,4 @@ void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uin
   }
 }
 #endif
+
