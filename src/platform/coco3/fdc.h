@@ -28,6 +28,13 @@ uint8_t fdc_read_run(uint8_t track, uint8_t side, uint8_t sector, uint8_t count,
 
 void fdc_motor_off(void);
 
+/* The drive (0 or 1) reads and writes use from now on, and whether the
+ * selected one has a disk turning (check before reading a drive that may
+ * not be there: such a read would never end). */
+void fdc_select(uint8_t drive);
+uint8_t fdc_ready(void);
+extern uint8_t fdc_drive;
+
 extern uint8_t fdc_last;      /* the controller status after the last command */
 
 /* Write one 256-byte sector from physical memory block:offset. 0 = ok,

@@ -45,6 +45,13 @@ typedef struct {
 extern uint8_t gamedisk_game;          /* 'Z' or 'M' */
 extern uint8_t gamedisk_count;         /* disks in the set */
 extern uint8_t gamedisk_current;       /* disk now in the drive, 0 unknown */
+
+/* Two drives: the one not in use, if it holds disk n (check: or says so),
+ * becomes the one in use (1). gamedisk_forget after asking for a swap;
+ * gamedisk_note: what the drive in use holds. */
+uint8_t gamedisk_other_drive(uint8_t n, uint8_t (*check)(void));
+void gamedisk_forget(void);
+void gamedisk_note(uint8_t n);
 extern uint8_t gamedisk_wanted;        /* disk being asked for, 0 none */
 extern uint8_t gamedisk_costumes;      /* costume entries */
 extern uint8_t gamedisk_scripts;       /* script entries */

@@ -452,12 +452,17 @@ static void need_save_disk(void)
   if (gamedisk_current == SAVE_DISK) {
     return;                             /* checked, and no game disk asked for since */
   }
+  if (gamedisk_other_drive(SAVE_DISK, is_save_disk)) {
+    return;                             /* in the other drive */
+  }
   gamedisk_current = SAVE_DISK;
   while (!is_save_disk()) {
     fdc_motor_off();
     gamedisk_wanted = SAVE_DISK;        /* (for test scripts, as for game disks) */
     engine_prompt("Insert the save disk and press a key");
+    gamedisk_forget();
   }
+  gamedisk_note(SAVE_DISK);
   gamedisk_wanted = 0;
 }
 
