@@ -76,6 +76,9 @@ static uint8_t correct_direction(uint8_t local_id, uint8_t dir);
 static uint8_t turn_to_direction(uint8_t local_id, uint8_t target_dir);
 static void turn(uint8_t local_id);
 static void set_cel_arrays(uint8_t local_id);
+#ifdef SCUMM_V3
+static void decode_animation_v3(uint8_t local_id, uint16_t animation);
+#endif
 
 //-----------------------------------------------------------------------------------------------
 
@@ -337,7 +340,12 @@ void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
     actors.dir[actor_id]               = local_actors.walk_dir[local_id];
 #ifndef GAME_MM
     if (prev_walking_state != WALKING_STATE_STOPPED) {
-      actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
+      
+#ifdef SCUMM_V3
+    actor_start_frame_v3(local_id, 58);
+#else
+    actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
+#endif
     }
 #endif
 
@@ -511,6 +519,43 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
       return;
   }
 
+#ifdef SCUMM_V3
+  decode_animation_v3(local_id, animation);
+}
+
+/* ScummVM ClassicCostumeLoader::costumeDecodeData: the frame is a
+ * chore number, and the costume table is indexed by frame * 4 + facing.
+ * This path must bypass animateActor's F4/F8/FC command interpretation. */
+void actor_start_frame_v3(uint8_t local_id, uint8_t frame)
+{
+  uint8_t actor_id = local_actors.global_id[local_id];
+  actor_v3_t *a = &actors.v3[actor_id];
+  switch (frame) {
+    case 56: frame = a->init_frame; break;
+    case 57: frame = a->walk_frame; break;
+    case 58: frame = a->stand_frame; break;
+    case 59: frame = a->talk_start; break;
+    case 60: frame = a->talk_stop; break;
+  }
+  if (!actors.costume[actor_id]) return;
+  if (frame == a->init_frame) {
+    uint8_t i;
+    set_cel_arrays(local_id);
+    cel_stopped[local_id] = 0;
+    for (i = 0; i < CEL_LEVELS; ++i) {
+      cel_level_animation[i] = 0xff;
+      cel_level_cmd_offs[i] = 0xffff;
+      cel_level_first_cmd_offs[i] = 0;
+      cel_level_num_cmd_offs[i] = 0;
+    }
+  }
+  cel_anim_counter[local_id] = 0;
+  decode_animation_v3(local_id, ((uint16_t)frame << 2) + actors.dir[actor_id]);
+}
+
+static void decode_animation_v3(uint8_t local_id, uint16_t animation)
+{
+#endif
   uint8_t actor_id = local_actors.global_id[local_id];
   if (actors.costume[actor_id] == 0) {
     return;
@@ -810,7 +855,12 @@ void actor_start_talking(uint8_t actor_id)
 {
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id != 0xff) {
+    
+#ifdef SCUMM_V3
+    actor_start_frame_v3(local_id, 59);
+#else
     actor_start_animation(local_id, ANIM_TALKING + actors.dir[actor_id]);
+#endif
   }
 }
 
@@ -821,14 +871,24 @@ void actor_stop_talking(uint8_t actor_id)
     if (local_id == 0xff) {
       return;
     }
+    
+#ifdef SCUMM_V3
+    actor_start_frame_v3(local_id, 60);
+#else
     actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
+#endif
   }
   else {
     // stop talking animation for all local actors
     for (uint8_t local_id = 0; local_id < MAX_LOCAL_ACTORS; ++local_id) {
       actor_id = local_actors.global_id[local_id];
       if (actor_id != 0xff) {
-        actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
+        
+#ifdef SCUMM_V3
+    actor_start_frame_v3(local_id, 60);
+#else
+    actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
+#endif
       }
     }
   }
@@ -851,7 +911,11 @@ void actor_change_direction(uint8_t local_id, uint8_t dir)
     if (cur_anim != 0xff) {
       if ((cur_anim & 3) != dir) {
         uint8_t new_anim = (cur_anim & 0xfc) | dir;
+#ifdef SCUMM_V3
+        decode_animation_v3(local_id, new_anim);
+#else
         actor_start_animation(local_id, new_anim);
+#endif
       }
     }
   }
@@ -963,7 +1027,12 @@ static void start_walking(uint8_t local_id)
     uint8_t walking   = local_actors.walking[local_id];
     walking &= U8(~WALKING_STATE_RESTART);
     if (walking != WALKING_STATE_CONTINUE) {
-      actor_start_animation(local_id, ANIM_WALKING + actors.dir[actor_id]);
+      
+#ifdef SCUMM_V3
+    actor_start_frame_v3(local_id, 57);
+#else
+    actor_start_animation(local_id, ANIM_WALKING + actors.dir[actor_id]);
+#endif
     }
     if (actor_dir != walk_dir) {
       walking = WALKING_STATE_TURNING;
@@ -1030,7 +1099,12 @@ static void stop_walking(uint8_t local_id)
 
   if (walk_state != WALKING_STATE_STOPPING && walk_state != WALKING_STATE_FINISHED) {
     local_actors.walking[local_id] = WALKING_STATE_STOPPING;
+    
+#ifdef SCUMM_V3
+    actor_start_frame_v3(local_id, 58);
+#else
     actor_start_animation(local_id, ANIM_STANDING + actors.dir[actor_id]);
+#endif
     uint8_t cur_box = local_actors.cur_box[local_id];
     local_actors.target_dir[local_id]  = correct_direction(local_id, local_actors.target_dir[local_id]);
     local_actors.walk_to_box[local_id] = cur_box;
@@ -1201,15 +1275,21 @@ static void reset_animation(uint8_t local_id)
   set_cel_arrays(local_id);
   cel_stopped[local_id] = 0;
   cel_anim_counter[local_id] = 0;
+#ifndef SCUMM_V3
   uint8_t dir = actors.dir[global_id];
+#endif
 
   for (uint8_t i = 0; i < CEL_LEVELS; ++i) {
     cel_level_animation[i] = 0xff;
     cel_level_cmd_offs[i]  = 0xffff;
   }
+#ifdef SCUMM_V3
+  actor_start_frame_v3(local_id, 56);
+#else
   actor_start_animation(local_id, ANIM_STANDING   + dir);
   actor_start_animation(local_id, ANIM_HEAD       + dir);
   actor_start_animation(local_id, ANIM_MOUTH_SHUT + dir);
+#endif
 }
 
 /**

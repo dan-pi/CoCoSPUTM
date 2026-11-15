@@ -131,6 +131,8 @@
 
   /* v3 overrides of v2 */
   opcode_jump_table[0x13] = &actor_ops_v3;
+  opcode_jump_table[0x11] = &animate_actor_v3;
+  opcode_jump_table[0x51] = &animate_actor_v3;
   opcode_jump_table[0x53] = &actor_ops_v3;
   opcode_jump_table[0x6c] = &actor_width_v3;
   opcode_jump_table[0x7a] = &verb_ops_v3;

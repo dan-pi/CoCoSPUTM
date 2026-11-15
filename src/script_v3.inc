@@ -231,6 +231,29 @@ static void actor_width_v3(void)
   WRITE_VAR(ref, actors.v3[actor_id].width);
 }
 
+/* o5_animateActor uses an unshifted frame for ordinary v3 animations;
+ * only F4..FF encode turn/direction/stop commands in their low bits. */
+static void animate_actor_v3(void)
+{
+  uint8_t actor_id = resolve_next_param8();
+  uint8_t animation = resolve_next_param8();
+  uint8_t local_id;
+  if (actor_id >= NUM_ACTORS) {
+    fatal_error(ERR_UNKNOWN_OPCODE);
+    return;
+  }
+  local_id = actors.local_id[actor_id];
+  if (animation < 0xf4) {
+    if (local_id != 0xff) actor_start_frame_v3(local_id, animation);
+  }
+  else if (local_id != 0xff) {
+    actor_start_animation(local_id, animation);
+  }
+  else if ((animation & 0xfc) == 0xf8) {
+    actors.dir[actor_id] = animation & 3;
+  }
+}
+
 /* Text verb operations. Image verbs and string-resource names need the
  * corresponding resource/rendering support; reject them explicitly
  * rather than executing a v2 opcode on their remaining operands. */
