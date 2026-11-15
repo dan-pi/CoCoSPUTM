@@ -375,6 +375,12 @@ void sound_stop(uint8_t sound_id)
     sound_hw_stop();
     effect_id = SOUND_NONE;
   }
+#if PCJR_MUSIC
+  if (sound_id == effect_id && pcjr_fx_on) {
+    pcjr_fx_stop();                      /* a PCjr effect (no DAC sound) */
+    effect_id = SOUND_NONE;
+  }
+#endif
   if (sound_id == music_id && sound_music_on) {
     music_hw_stop();
     music_id = SOUND_NONE;
@@ -403,6 +409,11 @@ uint8_t sound_is_playing(uint8_t sound_id)
   if (SID_HAS(sound_id)) {
     return psid_playing(sound_id);
   }
+#if PCJR_MUSIC
+  if (sound_id == effect_id && pcjr_fx_on) {
+    return 1;                            /* a PCjr effect, still playing */
+  }
+#endif
   return (sound_id == effect_id && sound_state && !effect_looped) ||
          (sound_id == music_id && sound_music_on);
 }
@@ -414,6 +425,9 @@ void sound_reset(void)
   }
   sound_hw_stop();
   music_hw_stop();
+#if PCJR_MUSIC
+  pcjr_fx_stop();
+#endif
   effect_id = music_id = SOUND_NONE;
 }
 
