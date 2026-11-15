@@ -126,6 +126,7 @@ class Translator:
         self.calls_after = set()     # instruction addresses following a JSR
         self.out = []
         self.uniq = 0
+        self.xreg = None             # the 6809's X holds sd_rx ("rx"), sd_ry ("ry")
 
     # -- memory --
     def in_res(self, a):
@@ -272,6 +273,55 @@ class Translator:
                     changed = True
         self.live_in = live_in
 
+    @staticmethod
+    def xreg_after(i, s):
+        """What the 6809's X holds after i (the operand's LDX, then what
+        the instruction changes); s before it."""
+        if i is None:
+            return None
+        if i.mode in ("abx", "zpx"):
+            s = "rx"
+        elif i.mode in ("aby", "zpy"):
+            s = "ry"
+        elif i.mode == "iny":
+            s = None
+        if i.mnem in ("LDX", "INX", "DEX", "TAX") and s == "rx":
+            s = None
+        if i.mnem in ("LDY", "INY", "DEY", "TAY") and s == "ry":
+            s = None
+        if i.mnem in ("JSR", "RTS", "RTI", "PLP"):
+            s = None
+        return s
+
+    def xreg_flow(self):
+        """At each label, what the 6809's X holds whichever way it's
+        reached (None: not known), so a loop keeps its index loaded."""
+        TOP = "top"
+        st = {a: TOP for a in self.ins}
+        for r in self.roots | self.calls_after:
+            st[r] = None
+        changed = True
+        while changed:
+            changed = False
+            for a in sorted(self.ins):
+                i = self.ins[a]
+                if i is None or st[a] == TOP:
+                    continue
+                out = self.xreg_after(i, st[a])
+                succ = [] if i.mnem in ("RTS", "RTI") else self.succ(i)
+                if i.mnem == "JSR":
+                    succ = []        # (its return point is None)
+                for t in succ:
+                    if t not in st:
+                        continue
+                    new = out if st[t] == TOP else (st[t] if st[t] == out else None)
+                    if t in self.roots or t in self.calls_after:
+                        new = None
+                    if new != st[t]:
+                        st[t] = new
+                        changed = True
+        self.xreg_in = {a: (None if v == TOP else v) for a, v in st.items()}
+
     def plp_after(self, a):
         """The instruction after the PLP matching the PHP at a."""
         for b in range(a + 1, a + 48):
@@ -328,12 +378,15 @@ class Translator:
             return [], f"#${i.arg:02X}"
         if m in ("abs", "zpg"):
             return [], self.data(i.arg)
-        if m in ("abx", "zpx"):
-            return ["LDX sd_rx"], f"{self.data(i.arg)},X"
-        if m in ("aby", "zpy"):
-            return ["LDX sd_ry"], f"{self.data(i.arg)},X"
+        if m in ("abx", "zpx", "aby", "zpy"):
+            # (the 6809's X still holds the index from before: not reloaded)
+            r = "rx" if m in ("abx", "zpx") else "ry"
+            pre = [] if self.xreg == r else [f"LDX sd_{r}"]
+            self.xreg = r
+            return pre, f"{self.data(i.arg)},X"
         if m == "iny":
             p = self.zp((i.arg + 1) & 0xFF)          # (the pair, high byte first)
+            self.xreg = None
             return [f"LDX {p}", "LDB sd_ry+1", "ABX"], ",X"
         raise SystemExit(f"{i}: addressing mode not handled")
 
@@ -375,6 +428,8 @@ class Translator:
         prev_flow = True             # the previous instruction falls through
         for a in sorted(self.ins):
             i = self.ins[a]
+            if a in self.labels or not prev_flow:
+                self.xreg = self.xreg_in.get(a)   # (what the 6809's X holds)
             if a in self.labels:
                 if prev_flow and inv and C in self.live_in[a]:
                     out.extend("        " + x if not x.startswith("X") else x for x in self.carry_to_normal())
@@ -388,7 +443,9 @@ class Translator:
                 prev_flow = False
                 continue
             live = self.live_out(i)
+            before = self.xreg
             lines, inv, nzsrc, ok = self.emit(i, inv, nzsrc, live)
+            self.xreg = self.xreg_after(i, before)
             out.append(f"* {i!r}")
             out.extend(("        " + x) if not x.startswith("X") else x for x in lines)
             prev_flow = i.mnem not in ("RTS", "RTI", "JMP", "BRA")
@@ -748,6 +805,7 @@ def main():
     t = Translator(img, res, MMLayout)
     t.walk()
     t.liveness()
+    t.xreg_flow()
     t.translate()
     t.emit_data()
     write_if_changed(a.files[2], t.text("Maniac Mansion's C64 sound driver, for the 6809"))
