@@ -1,0 +1,24 @@
+#include "v3_lfl_locate.h"
+uint8_t v3_lfl_locate(const uint8_t *index, uint16_t index_len,
+                      uint8_t kind, uint8_t id, void *context,
+                      v3_lfl_read_fn read, v3_lfl_length_fn length,
+                      v3_lfl_location *result)
+{
+  uint8_t file,header[4];
+  uint16_t target,chunk;
+  uint32_t file_size,at=0;
+  if (!read || !length || !result ||
+      !v3_lfl_index_find(index,index_len,kind,id,&file,&target) ||
+      !length(context,file,&file_size)) return 0;
+  while(at <= target) {
+    if(at > file_size || file_size-at < 4 ||
+       !read(context,file,at,header,4) ||
+       !v3_lfl_resource_size(header,file_size-at,&chunk)) return 0;
+    if(at==target) {
+      result->file=file;result->offset=target;result->length=chunk;
+      return 1;
+    }
+    at+=chunk;
+  }
+  return 0;
+}
