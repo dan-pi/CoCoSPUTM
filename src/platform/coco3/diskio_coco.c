@@ -137,6 +137,23 @@ void diskio_motor_used(void)
  * (diskio_cache_drop_block). 82K in all on a 512K CoCo 3; with a RAM
  * expansion (1MB or 2MB: the MMU takes block numbers past $3F), every
  * block past the first 512K is cache too, up to 1.5MB more. */
+/* Full-height v3 uses $0e-$17 for composite/room strips and $2a-$2c
+ * for masks. The former view mask in screen A's tail moves to $2c; its
+ * tail from page 8 is therefore available to the cache. Enable this map
+ * only alongside the full-height renderer, never with the old renderer. */
+#if defined(SCUMM_V3_FULLHEIGHT)
+#if !defined(SCUMM_V3) || XSID
+#error SCUMM_V3_FULLHEIGHT requires v3 and no xSID
+#endif
+static const uint8_t seg_blk[] = {
+  BLK_NEAR_DATA + 2, BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_SCREEN_A + SCREEN_BLOCKS - 1,
+  BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
+  BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4, BLK_SOUND_AREA + 5
+};
+static const uint8_t seg_first[] = { 0, 8, 8, 0, 0, 0, 0, 0, 0 };
+#define SEG_SOUND 3
+#define BASE_PAGES (32 + 24 + 24 + 6 * 32)
+#else
 static const uint8_t seg_blk[] = {
 #if XSID
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST,      /* ($3D-$3E: the C64 sound driver) */
@@ -164,6 +181,7 @@ static const uint8_t seg_first[] = { 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
 static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
 #define SEG_SOUND    8                     /* the first sound area segment */
 #define BASE_PAGES   (4 * 32 + 24 + 4 + 16 + 4 + BLK_SOUND_COUNT * 32)
+#endif
 #endif
 #define SEG_N        ((uint8_t)sizeof seg_blk)
 #define CACHE_PAGES  c_total
