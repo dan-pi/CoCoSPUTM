@@ -317,6 +317,53 @@ static void current_room_v3(void)
 }
 #endif
 
+/* verbOps (0x7A): the verb by its id, then sub-ops until $FF (ScummVM
+ * o5_verbOps; the sub-op's own parameter bits). Text verbs are drawn;
+ * image verbs (1, 22: a distaff note, a scroll arrow) and the colours, keys
+ * and centring are read and set aside for now. */
+static void verb_ops_v3(void)
+{
+  uint8_t verb = resolve_next_param8();
+  uint8_t slot = vm_verb_find(verb);
+  uint8_t sub, save_op = opcode, save_mask = param_mask;
+  char name[80];
+  while ((sub = read_byte()) != 0xFF) {
+    opcode = sub;
+    param_mask = 0x80;
+    switch (sub & 0x1F) {
+    case 2:                                   /* name (inline) */
+      read_null_terminated_string(name);
+      if (slot != 0xff) vm_verb_set_name(slot, name);
+      break;
+    case 5: {                                 /* at x, y (pixels) */
+      uint16_t x = resolve_next_param16();
+      uint16_t y = resolve_next_param16();
+      if (slot != 0xff) vm_verb_set_xy(slot, (uint8_t)(x >> 3), (uint8_t)(y >> 3));
+      break;
+    }
+    case 6:  if (slot != 0xff) vm_verb_set_state(slot, 1); vm_update_verbs(); break;
+    case 7:  if (slot != 0xff) vm_verb_set_state(slot, 0); vm_update_verbs(); break;
+    case 8:  if (slot != 0xff) { vm_verb_delete(slot); slot = 0xff; } break;
+    case 9:  slot = vm_verb_create(verb); break;
+    case 17: if (slot != 0xff) vm_verb_set_state(slot, 2); vm_update_verbs(); break;
+    case 1: case 20:                          /* image / name string: a word */
+      resolve_next_param16();
+      break;
+    case 22:                                  /* image in a room: word, byte */
+      resolve_next_param16();
+      resolve_next_param8();
+      break;
+    case 19:                                  /* centre */
+      break;
+    default:                                  /* colours, key: a byte */
+      resolve_next_param8();
+      break;
+    }
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
 /* wait (0xAE): sub-op 1 actor, 2 message, 3 camera, 4 sentence. Until the
  * condition clears the opcode reruns next cycle. (Camera and sentence waits
  * pass for now.) */

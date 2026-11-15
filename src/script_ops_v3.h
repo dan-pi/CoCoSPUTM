@@ -158,6 +158,7 @@
   opcode_jump_table[0x3b] = &wait_for_actor_v3;
   opcode_jump_table[0x72] = &current_room_v3;
 #endif
+  opcode_jump_table[0x7a] = &verb_ops_v3;
   opcode_jump_table[0x2e] = &delay_or_wait_v3;   /* 0x2E delay, 0xAE wait */
   opcode_jump_table[0x07] = &set_state_v3;
   opcode_jump_table[0x47] = &set_state_v3;
