@@ -769,40 +769,27 @@ void vm_set_current_room(uint8_t room_no)
 #endif
   vm_write_var(VAR_CAMERA_MIN, 20);
   vm_write_var(VAR_CAMERA_MAX, 0xff);
-#ifndef GAME_MM
   actor_remove_all();
-#endif
 
   if (room_no == 0) {
     MAP_CS_GFX
 #ifdef GAME_MM
     room_width = 40;
+#endif
     room_width_chars = 120;
-    vm_set_camera_to(20);
     gfx_clear_bg_image();
-    actor_room_changed();
     num_objects = 0;
   }
   else {
-    //debug_out("Activating new room %d", room_no);
-    // activate new room data
+#ifdef GAME_MM
     load_room(room_no);
-    camera_x = 20;
-    vm_write_var(VAR_CAMERA_X, camera_x);
-    actor_room_changed();
 #else
-    room_width_chars = 120;
-    gfx_clear_bg_image();
-    num_objects = 0;
-  }
-  else {
-    //debug_out("Activating new room %d", room_no);
-    // activate new room data - note this will also map room_res_slot to DS
     load_room(VAR_DIRECT8(VAR_REAL_SELECTED_ROOM));
+#endif
+    /* V2 preserves the horizontal camera, constrained by the new room. */
     camera_x = clamp_camera_x(U8(camera_x));
     vm_write_var(VAR_CAMERA_X, camera_x);
     actor_new_room();
-#endif
   
     // run entry script
     room_hdr = (struct room_header *)RES_MAPPED;   // (load_room left the room mapped)
@@ -822,10 +809,7 @@ void vm_set_current_room(uint8_t room_no)
   vm_update_bg();
   vm_print_sentence();
   UNMAP_CS
-#ifndef GAME_MM
-
-  script_start(5);
-#endif
+  if (room_no != 0) script_start(5);
 }
 
 uint8_t vm_get_room_object_script_offset(uint8_t verb, uint8_t local_object_id, uint8_t is_inventory)
@@ -944,11 +928,7 @@ void vm_begin_override(void)
 /// the current kid; Zak's are the actors from variable 42 to 43.)
 uint8_t vm_is_player(uint8_t actor_id)
 {
-#ifdef GAME_MM
-  return actor_id == VAR_DIRECT8(VAR_SELECTED_ACTOR);
-#else
   return actor_id >= VAR_DIRECT8(42) && actor_id <= VAR_DIRECT8(43);
-#endif
 }
 
 /**
@@ -2338,25 +2318,18 @@ static void load_room(uint8_t room_no)
   res_activate_slot(room_res_slot);
   map_ds_resource(room_res_slot);
   room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
-#ifdef GAME_MM
-  room_width = room_hdr->bg_width;
-  room_width_chars = U8(room_width / 8);
-#else
   uint16_t room_width_px = room_hdr->bg_width;
-  room_width_chars = U8(room_width_px / 8);
+#ifdef GAME_MM
+  room_width = room_width_px;
 #endif
+  room_width_chars = U8(room_width_px / 8);
   uint16_t bg_data_offset = room_hdr->bg_data_offset;
   uint16_t bg_masking_offset = room_hdr->bg_attr_offset;
 
   MAP_CS_GFX
   uint8_t __huge* bg_data = res_get_huge_ptr(room_res_slot) + bg_data_offset;
-#ifdef GAME_MM
-  gfx_decode_bg_image(bg_data, room_width);
-  gfx_decode_masking_buffer(bg_masking_offset, room_width);
-#else
   gfx_decode_bg_image(bg_data, room_width_px);
   gfx_decode_masking_buffer(bg_masking_offset, room_width_px);
-#endif
 
   map_ds_resource(room_res_slot);
 
