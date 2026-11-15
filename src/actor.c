@@ -31,6 +31,7 @@
 #include "walk_box.h"
 #ifdef SCUMM_V3
 #include "actor_scale.h"
+#include "objects_v3.h"
 #endif
 #include <stdint.h>
 #include <stdlib.h>
@@ -74,7 +75,9 @@ static uint8_t is_walk_to_done(uint8_t actor_id, uint8_t local_id);
 static uint8_t is_next_walk_to_point_reached(uint8_t actor_id, uint8_t local_id);
 static uint8_t is_point_reached(uint8_t local_id, uint8_t x, uint8_t y);
 static void stop_walking(uint8_t local_id);
+#ifndef SCUMM_V3
 static void calculate_next_box_point(uint8_t local_id);
+#endif
 static void calculate_step(uint8_t local_id);
 static void add_local_actor(uint8_t actor_id);
 static void remove_local_actor(uint8_t actor_id);
@@ -91,10 +94,13 @@ static uint8_t actor_box_mask_v3(uint8_t actor_id, uint8_t box);
 typedef struct {
   int16_t next_x, next_y, dx, dy;
   uint16_t step_x, threshold, xfrac, yfrac, xadd, yadd;
+  int16_t second_x, second_y;
+  uint8_t exact_next, has_second, gate_box;
 } walk_v3_t;
 static walk_v3_t walk_v3[MAX_LOCAL_ACTORS];
 static void calculate_step_v3(uint8_t local_id);
 static void do_step_v3(uint8_t actor_id, uint8_t local_id);
+static uint8_t choose_leg_v3(uint8_t local_id);
 #endif
 
 //-----------------------------------------------------------------------------------------------
@@ -137,6 +143,7 @@ void actor_defaults_v3(uint8_t actor_id)
   a->scale_x = a->scale_y = 255;
   a->ignore_boxes = 0;
   a->anim_speed = 0;
+  a->last_box_x = a->last_box_y = 0;
   actors.elevation[actor_id] = 0;
   a->elevation = 0;
   actors.talk_color[actor_id] = 15;
@@ -155,35 +162,67 @@ void actor_ignore_boxes_v3(uint8_t actor_id)
   actor_place_pixels_v3(actor_id, actors.v3[actor_id].x, actors.v3[actor_id].y);
 }
 
-/* Scripts and walking retain pixel precision; graphics and the existing
- * room walkbox graph receive a projection into their v2 coordinate units. */
+/* Scripts, placement and navigation use pixel coordinates. Only the
+ * compatibility view of actor positions remains in v2 display units. */
 void actor_place_pixels_v3(uint8_t actor_id, int16_t x, int16_t y)
 {
   actor_v3_t *a = &actors.v3[actor_id];
-  uint8_t gx = (uint8_t)(x >> 3), gy = (uint8_t)(y >> 1);
-  actor_place_at(actor_id, gx, gy);
-  if (actors.x[actor_id] == gx) a->x = x;
-  if (actors.y[actor_id] == gy) a->y = y;
-  a->dest_x = a->x;
-  a->dest_y = a->y;
+  uint8_t local_id = actors.local_id[actor_id];
+  if (local_id != 0xff) {
+    uint8_t box = walkbox_correct_pixels(actor_id, &x, &y);
+    local_actors.cur_box[local_id] = box;
+    local_actors.next_box[local_id] = box;
+    local_actors.walk_to_box[local_id] = box;
+    local_actors.walking[local_id] = WALKING_STATE_STOPPED;
+    local_actors.walk_dir[local_id] = actors.dir[actor_id];
+    local_actors.walk_to_x[local_id] = local_actors.next_x[local_id] = (uint8_t)(x >> 3);
+    local_actors.walk_to_y[local_id] = local_actors.next_y[local_id] = (uint8_t)(y >> 1);
+    local_actors.masking[local_id] = actor_box_mask_v3(actor_id, box);
+    walk_v3[local_id].has_second = 0;
+    walk_v3[local_id].exact_next = 0;
+    update_walk_direction(local_id);
+    actors.dir[actor_id] = local_actors.walk_dir[local_id];
+    vm_update_actors();
+  }
+  a->x = a->dest_x = x;
+  a->y = a->dest_y = y;
+  actors.x[actor_id] = (uint8_t)(x >> 3);
+  actors.y[actor_id] = (uint8_t)(y >> 1);
 }
 
 void actor_walk_pixels_v3(uint8_t actor_id, int16_t x, int16_t y, uint8_t dir)
 {
   actor_v3_t *a = &actors.v3[actor_id];
-  uint8_t gx = (uint8_t)(x >> 3), gy = (uint8_t)(y >> 1);
-  uint8_t local_id = actors.local_id[actor_id];
-  actor_walk_to(actor_id, gx, gy, dir);
+  uint8_t local_id = actors.local_id[actor_id], box;
   if (local_id == 0xff) {
-    a->x = a->dest_x = x;
-    a->y = a->dest_y = y;
+    a->x = a->dest_x = x; a->y = a->dest_y = y;
+    actors.x[actor_id] = (uint8_t)(x >> 3);
+    actors.y[actor_id] = (uint8_t)(y >> 1);
+    if (dir != 255) actors.dir[actor_id] = dir;
     return;
   }
-  if (local_actors.walk_to_x[local_id] == gx) a->dest_x = x;
-  if (local_actors.walk_to_y[local_id] == gy) a->dest_y = y;
-  if (a->x != a->dest_x || a->y != a->dest_y) {
-    local_actors.walking[local_id] |= WALKING_STATE_RESTART;
+  if (a->ignore_boxes) {
+    box = 255;
+    local_actors.cur_box[local_id] = 255;
   }
+  else {
+    box = local_actors.walk_to_box[local_id];
+    if (!walkbox_contains_pixels(box, x, y)) box = walkbox_correct_pixels(actor_id, &x, &y);
+    if (local_actors.cur_box[local_id] == 255) actor_place_pixels_v3(actor_id, a->x, a->y);
+    if (local_actors.walking[local_id] != WALKING_STATE_STOPPED && a->dest_x == x &&
+        a->dest_y == y && local_actors.target_dir[local_id] == dir) return;
+  }
+  if (a->x == x && a->y == y) {
+    if (dir != 255 && dir != actors.dir[actor_id]) actor_stop_and_turn(actor_id, dir);
+    return;
+  }
+  a->dest_x = x; a->dest_y = y;
+  local_actors.walk_to_box[local_id] = box;
+  local_actors.walk_to_x[local_id] = (uint8_t)(x >> 3);
+  local_actors.walk_to_y[local_id] = (uint8_t)(y >> 1);
+  local_actors.target_dir[local_id] = dir;
+  walk_v3[local_id].has_second = 0;
+  local_actors.walking[local_id] |= WALKING_STATE_RESTART;
 }
 
 void actor_speed_v3(uint8_t actor_id, uint8_t x, uint8_t y)
@@ -388,6 +427,9 @@ uint8_t actor_find(uint8_t x, uint8_t y)
 
 void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
 {
+#ifdef SCUMM_V3
+  actor_place_pixels_v3(actor_id, (int16_t)x << 3, (int16_t)y << 1);
+#else
 #ifndef GAME_MM
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
@@ -447,10 +489,14 @@ void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
   actors.v3[actor_id].x = actors.v3[actor_id].dest_x = (int16_t)actors.x[actor_id] << 3;
   actors.v3[actor_id].y = actors.v3[actor_id].dest_y = (int16_t)actors.y[actor_id] << 1;
 #endif
+#endif
 }
 
 void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
 {
+#ifdef SCUMM_V3
+  actor_walk_pixels_v3(actor_id, (int16_t)x << 3, (int16_t)y << 1, target_dir);
+#else
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
   if (!actor_is_in_current_room(actor_id)) {
@@ -498,6 +544,7 @@ void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir)
   else {
     local_actors.walking[local_id] |= WALKING_STATE_RESTART;
   }
+#endif
 }
 
 void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
@@ -1172,6 +1219,9 @@ static void deactivate_costume(uint8_t actor_id)
 static void start_walking(uint8_t local_id)
 {
   uint8_t actor_id    = local_actors.global_id[local_id];
+#ifdef SCUMM_V3
+  if (!choose_leg_v3(local_id)) { stop_walking(local_id); return; }
+#else
   for (;;) {
     uint8_t walk_to_box = local_actors.walk_to_box[local_id];
     if (local_actors.cur_box[local_id] == walk_to_box) {
@@ -1186,6 +1236,8 @@ static void start_walking(uint8_t local_id)
     }
     local_actors.cur_box[local_id] = local_actors.next_box[local_id];
   }
+#endif
+
 #ifdef SCUMM_V3
   local_actors.masking[local_id] = actor_box_mask_v3(actor_id, local_actors.cur_box[local_id]);
 #else
@@ -1258,14 +1310,26 @@ static void do_step(uint8_t actor_id, uint8_t local_id)
 
 static uint8_t is_walk_to_done(uint8_t actor_id, uint8_t local_id)
 {
+#ifdef SCUMM_V3
+  (void)local_id;
+  return actors.v3[actor_id].x == actors.v3[actor_id].dest_x &&
+         actors.v3[actor_id].y == actors.v3[actor_id].dest_y;
+#else
   return is_point_reached(actor_id, local_actors.walk_to_x[local_id], local_actors.walk_to_y[local_id]);
+#endif
 }
 
 static uint8_t is_next_walk_to_point_reached(uint8_t actor_id, uint8_t local_id)
 {
+#ifdef SCUMM_V3
+  return actors.v3[actor_id].x == walk_v3[local_id].next_x &&
+         actors.v3[actor_id].y == walk_v3[local_id].next_y;
+#else
   return is_point_reached(actor_id, local_actors.next_x[local_id], local_actors.next_y[local_id]);
+#endif
 }
 
+#ifndef SCUMM_V3
 static uint8_t is_point_reached(uint8_t actor_id, uint8_t x, uint8_t y)
 {
 #ifdef SCUMM_V3
@@ -1281,6 +1345,7 @@ static uint8_t is_point_reached(uint8_t actor_id, uint8_t x, uint8_t y)
   return (actors.x[actor_id] == x && actors.y[actor_id] == y);
 #endif
 }
+#endif
 
 static void stop_walking(uint8_t local_id)
 {
@@ -1337,6 +1402,7 @@ static void stop_walking(uint8_t local_id)
   }
 }
 
+#ifndef SCUMM_V3
 static void calculate_next_box_point(uint8_t local_id)
 {
   // no auto-restore as this functions gets inlined
@@ -1395,6 +1461,7 @@ static void calculate_next_box_point(uint8_t local_id)
 
   RESTORE_DS
 }
+#endif
 
 /**
   * @brief Calculate the parameters needed for actor walking steps.
@@ -1448,6 +1515,67 @@ static void calculate_step(uint8_t local_id)
 #ifdef SCUMM_V3
 /* ScummVM Actor_v3::calcMovementFactor, in pixel units. Keep the
  * engine's box/leg scheduler, but use v3's axis divisors and threshold. */
+static uint8_t choose_leg_v3(uint8_t local_id)
+{
+  uint8_t id = local_actors.global_id[local_id];
+  actor_v3_t *a = &actors.v3[id];
+  walk_v3_t *w = &walk_v3[local_id];
+  uint8_t from, next, final = local_actors.walk_to_box[local_id];
+  uint16_t attempts = 0;
+  walk_point_v3_t p2, p3;
+again:
+  if (++attempts > (uint16_t)num_walk_boxes * 2 + 2) return 0;
+  if (w->has_second) {
+    w->next_x = w->second_x; w->next_y = w->second_y;
+    local_actors.next_box[local_id] = w->gate_box;
+    w->has_second = 0;
+    goto ready;
+  }
+  from = local_actors.cur_box[local_id];
+  if (from == 255 || from == final || a->ignore_boxes) {
+    w->next_x = a->dest_x; w->next_y = a->dest_y;
+    local_actors.next_box[local_id] = final;
+    goto ready;
+  }
+  next = walkbox_get_next_box(from, final);
+  if (next == 255 || next == from) return 0;
+  if (!walkbox_gate_pixels(from, next, final, a->x, a->y, a->dest_x, a->dest_y, &p2, &p3)) return 0;
+  if (p2.x != 32000 && (p2.x != a->x || p2.y != a->y)) {
+    w->next_x = p2.x; w->next_y = p2.y;
+    local_actors.next_box[local_id] = from;
+    if (p3.x != 32000) {
+      w->second_x = p3.x; w->second_y = p3.y;
+      w->gate_box = next; w->has_second = 1;
+    }
+    goto ready;
+  }
+  if (p3.x != 32000 && (p3.x != a->x || p3.y != a->y)) {
+    w->next_x = p3.x; w->next_y = p3.y;
+    local_actors.next_box[local_id] = next;
+    goto ready;
+  }
+  /* No intermediate gate: v3 walks straight through to the final box. */
+  if (p3.x == 32000) {
+    w->next_x = a->dest_x; w->next_y = a->dest_y;
+    local_actors.next_box[local_id] = final;
+    goto ready;
+  }
+  local_actors.cur_box[local_id] = next;
+  goto again;
+ready:
+  /* ScummVM's v3-only short-intermediate-leg rule (#1052) avoids
+   * turning towards a gate which is already within one pixel step. */
+  if ((w->next_x != a->dest_x || w->next_y != a->dest_y) &&
+      abs(w->next_x - a->x) < a->speed_x && abs(w->next_y - a->y) < a->speed_y) {
+    if (!w->has_second) local_actors.cur_box[local_id] = local_actors.next_box[local_id];
+    goto again;
+  }
+  local_actors.next_x[local_id] = (uint8_t)(w->next_x >> 3);
+  local_actors.next_y[local_id] = (uint8_t)(w->next_y >> 1);
+  w->exact_next = 1;
+  return 1;
+}
+
 static void calculate_step_v3(uint8_t local_id)
 {
   uint8_t id = local_actors.global_id[local_id];
@@ -1456,11 +1584,13 @@ static void calculate_step_v3(uint8_t local_id)
   int16_t dx, dy;
   uint16_t ax, ay;
   uint8_t nx = local_actors.next_x[local_id], ny = local_actors.next_y[local_id];
+  if (!w->exact_next) {
   w->next_x = (int16_t)nx << 3;
   w->next_y = (int16_t)ny << 1;
   if ((uint8_t)(a->dest_x >> 3) == nx && (uint8_t)(a->dest_y >> 1) == ny) {
     w->next_x = a->dest_x;
     w->next_y = a->dest_y;
+  }
   }
   dx = w->next_x - a->x;
   dy = w->next_y - a->y;
@@ -1500,6 +1630,11 @@ static void do_step_v3(uint8_t actor_id, uint8_t local_id)
       if (a->y != w->next_y) a->y += w->dy;
       w->yfrac -= w->threshold;
     }
+  }
+  if (local_actors.cur_box[local_id] != local_actors.next_box[local_id] &&
+      walkbox_contains_pixels(local_actors.next_box[local_id], a->x, a->y)) {
+    local_actors.cur_box[local_id] = local_actors.next_box[local_id];
+    local_actors.masking[local_id] = actor_box_mask_v3(actor_id, local_actors.cur_box[local_id]);
   }
   actors.x[actor_id] = (uint8_t)(a->x >> 3);
   actors.y[actor_id] = (uint8_t)(a->y >> 1);
@@ -1578,6 +1713,37 @@ static void update_walk_direction(uint8_t local_id)
 
 static uint8_t correct_direction(uint8_t local_id, uint8_t dir)
 {
+#ifdef SCUMM_V3
+  uint8_t id = local_actors.global_id[local_id];
+  uint8_t flags = walkbox_get_box_classes(local_actors.cur_box[local_id]);
+  uint8_t state = local_actors.walking[local_id] & (uint8_t)~WALKING_STATE_RESTART;
+  uint8_t moving = state == WALKING_STATE_CONTINUE || state == WALKING_STATE_TURNING;
+  uint8_t flip_x = local_actors.walk_step_x[local_id] > 0;
+  uint8_t flip_y = local_actors.walk_step_y[local_id] > 0;
+  if (dir == 255) return dir;
+  /* Actor::remapDirection: old-header class 19 X-flip, 18 Y-flip. */
+  if ((flags & 8) || v3_obj_class(id, 19)) {
+    if (dir == FACING_LEFT) dir = FACING_RIGHT;
+    else if (dir == FACING_RIGHT) dir = FACING_LEFT;
+    flip_x = !flip_x;
+  }
+  if ((flags & 16) || v3_obj_class(id, 18)) {
+    if (dir == FACING_FRONT) dir = FACING_BACK;
+    else if (dir == FACING_BACK) dir = FACING_FRONT;
+    flip_y = !flip_y;
+  }
+  switch (flags & 7) {
+    case 1: return moving ? (flip_x ? FACING_RIGHT : FACING_LEFT) :
+                           (dir == FACING_RIGHT ? FACING_RIGHT : FACING_LEFT);
+    case 2: return moving ? (flip_y ? FACING_FRONT : FACING_BACK) :
+                           (dir == FACING_BACK ? FACING_BACK : FACING_FRONT);
+    case 3: return FACING_LEFT;
+    case 4: return FACING_RIGHT;
+    case 5: return FACING_BACK;
+    case 6: return FACING_FRONT;
+  }
+  return dir;
+#else
   /* V2 uses the same direction tables for both games. */
   static const uint8_t quadrant_map[32] = {
     4,1,2,0,1,2,3,0, 6,1,3,0,1,2,3,0,
@@ -1605,6 +1771,7 @@ static uint8_t correct_direction(uint8_t local_id, uint8_t dir)
     return moving_map[dir * 8 + quadrant_map[quadrant * 8 + flags]];
   }
   return standing_map[dir * 8 + flags];
+#endif
 }
 
 /**

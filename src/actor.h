@@ -42,6 +42,7 @@ typedef struct {
   uint8_t width, scale_x, scale_y, ignore_boxes, anim_speed;
   int16_t x, y, dest_x, dest_y;             /* logical v3 pixel positions */
   int16_t elevation;
+  int16_t last_box_x, last_box_y;
 } actor_v3_t;
 #endif
 
