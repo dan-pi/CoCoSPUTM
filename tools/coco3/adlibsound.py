@@ -177,8 +177,10 @@ def parse_music(a):
     return ticks, not once, inst, a[151:]
 
 
-def note_counts(track):
-    """Note-ons per MIDI channel in the track (for picking the user slot)."""
+def note_counts(track, native=True):
+    """Note-ons per MIDI channel in the track (for picking the user slot), at
+    most 127 each. The track is an event, then (delay, event) pairs, as the
+    player reads it; native tracks (Loom, Indy 3) take every 9x as a note on."""
     count, i, run = {}, 0, 0
     def vlq():
         nonlocal i
@@ -190,8 +192,7 @@ def note_counts(track):
             if not b & 0x80:
                 break
         return v
-    while i < len(track):
-        vlq()
+    for _ in range(0xFFFF):
         if i >= len(track):
             break
         st = track[i]
@@ -209,29 +210,37 @@ def note_counts(track):
             i += ln
             if t == 0x2F:
                 break
-        elif st in (0xF0, 0xF7):
-            i += vlq()
+        elif st >= 0xF0:
+            ln = vlq()
+            i += ln
         elif hi in (0xC0, 0xD0):
             i += 1
         else:
-            if hi == 0x90 and track[i + 1]:
-                count[st & 15] = count.get(st & 15, 0) + 1
+            if hi == 0x90 and (native or track[i + 1]):
+                count[st & 15] = min(127, count.get(st & 15, 0) + 1)
             i += 2
+        vlq()
     return count
 
 
-def map_instruments(inst, track):
+def map_instruments(inst, track, native=True):
     """[(channel, rom index 1-15 or 0 for the user slot, distance, Patch)],
-    and the user instrument's 8 bytes (or None)."""
-    use = note_counts(track)
+    and the user instrument's 8 bytes (or None). The user slot goes to the
+    instrument with the biggest distance x notes (the first of equals), if
+    that is not 0; distances count at most 255 (the 6809 does the same)."""
+    use = note_counts(track, native)
     best = []
     for ch, p in inst:
         o = p.to_opll()
         k, dist = min(((k, distance(o, r)) for k, (_, r) in enumerate(OPLL_ROM)),
                       key=lambda t: t[1])
-        best.append([ch, k + 1, dist, p])
-    user = max(best, key=lambda t: t[2] * use.get(t[0], 0), default=None)
-    if user and use.get(user[0], 0):
+        best.append([ch, k + 1, min(dist, 255), p])
+    user, key = None, 0
+    for b in best:
+        k = b[2] * use.get(b[0], 0)
+        if k > key:
+            user, key = b, k
+    if user:
         user[1] = 0
         return [tuple(b) for b in best], user[3].to_opll()
     return [tuple(b) for b in best], None
@@ -296,7 +305,12 @@ NATIVE_TRANSPOSE = 12     # Player_AD's note 31 is 24.3 Hz: MIDI's note 19
 
 
 def _native_step(speed, loom):
-    return min(0xFFFF, round(256 * 472 * speed / ((473 if loom else 256) * 60)))
+    """Steps per 1/60 s frame x 256 for Player_AD's speed (472 calls a
+    second, 473 or 256 to a step): 4.2578 or 7.8672 x speed as the 6809 does it,
+    by shifts (within 0.01%), at most $FFFF."""
+    if loom:
+        return min(0xFFFF, 4 * speed + (speed >> 2) + (speed >> 7))
+    return 0xFFFF if speed >= 8192 else 8 * speed - (speed >> 3) - (speed >> 7)
 
 
 def _midi_step(us_per_quarter):
@@ -323,8 +337,8 @@ def convert(a, game="loom"):
     if not m:
         return None
     ticks, loops, inst, track = m
-    rows, user = map_instruments(inst, track)
     native = game in ("loom", "indy3")
+    rows, user = map_instruments(inst, track, native)
     loom = game == "loom"
     chan = [PIANO << 4] * 16
     drum = [0] * 16
@@ -337,7 +351,7 @@ def convert(a, game="loom"):
     drums = 4 if any(drum) else 0
     if native:
         step = _native_step(ticks * (2 if loom else 1), loom)
-        track = _patch_tempos(track, lambda v: _native_step(0x73000 // max(1, v >> 8), loom))
+        track = _patch_tempos(track, lambda v: 0xFFFF if max(1, v >> 8) < 31 else _native_step(0x73000 // (v >> 8), loom))
         loop_at = struct.unpack_from("<H", a, 9)[0] if loops else 0
         hdr = struct.pack(">HBBBHB", step, (1 if loops else 0) | 2 | drums, 2 if loom else 1, 40,
                           loop_at, 0)

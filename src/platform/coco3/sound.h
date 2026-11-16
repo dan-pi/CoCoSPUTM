@@ -105,6 +105,7 @@ uint8_t gmc_detect(void);           /* the GMC's Multi-Pak slot + 1, or 0 */
 #ifdef SCUMM_V3
 /* the v3 games' AdLib (YM2413) and Roland MT-32 (MIDI Maestro) music */
 void adlib_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
+uint8_t adlib_native_start(uint8_t bank_block);   /* the game's own AdLib resource */
 void mt32_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
 void v3_drv_init(void);          /* the loaded driver overlay's init */
 uint8_t midi_detect(void);          /* a MIDI Maestro's ACIA answers (and is set up) */
