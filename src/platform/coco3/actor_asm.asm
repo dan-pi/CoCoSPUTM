@@ -762,10 +762,9 @@ cr_nr   STA     cr_slot
         LBSR    scr_open
         LDA     14,S                    ; rows
         STA     n
-cr_row  LDD     ,U++                    ; (small rectangles: no 6309 variant)
+cr_row  PULU    D,Y                     ; the 4 bytes in one go (as comp_rows.asm)
         STD     ,X
-        LDD     ,U++
-        STD     2,X
+        STY     2,X
         LEAX    256,X
         CMPX    #$E000
         BLO     cr_k
