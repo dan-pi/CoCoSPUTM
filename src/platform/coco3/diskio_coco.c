@@ -40,6 +40,7 @@
 #include "v3_lfl_index_load.h"
 #include "v3_lfl_locate.h"
 #include "v3_lfl_index.h"
+#include "v3_room_normalize.h"
 #include "objects_v3.h"
 #ifndef SCUMM_V3_LFL_DISK
 #error SCUMM_V3_NATIVE_LFL requires SCUMM_V3_LFL_DISK
@@ -47,6 +48,7 @@
 extern v3_lfl_disk native_lfl_disk;
 extern v3_lfl_location native_pending;
 extern uint16_t native_tables_size;
+extern uint8_t native_pending_kind;
 #endif
 
 void engine_prompt(const char *msg);
@@ -161,6 +163,7 @@ uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
     fatal_error(ERR_RESOURCE_NOT_FOUND);
     return 0;
   }
+  native_pending_kind=kind;
   return native_pending.length;
 #else
   gamedisk_entry_t e;
@@ -533,6 +536,12 @@ void diskio_continue_resource_loading_page(uint8_t page)
     }
     MAP_MMU(SLOT_DATA0)=saved;
     done+=n;
+  }
+  if (native_pending_kind == V3_LFL_ROOM &&
+      !v3_room_normalize(BLK_HEAP_FIRST+(page >> 5),
+                         (uint16_t)(page & 31)*256,native_pending.length)) {
+    fatal_error(ERR_READ_TRACK_FAILED);
+    return;
   }
   motor_ticks=0;
 #else

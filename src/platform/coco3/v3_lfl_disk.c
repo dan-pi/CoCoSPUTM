@@ -14,18 +14,20 @@ uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent)
   if (!extent->disk) return extent->first_sector==0 && extent->length==0;
   return extent->disk>=2 && extent->first_sector!=0 && extent->length!=0;
 }
+#define V3_LFL_SECTOR_OFFSET 0x0f00u
 #define V3_LFL_DIRECTORY_OFFSET 0x1000u
 #define V3_LFL_DIRECTORY_BYTES (256u*7u)
 uint8_t v3_lfl_disk_open(v3_lfl_disk *disk)
 {
   gamedisk_entry_t entry;
-  if (gamedisk_entries > V3_LFL_DIRECTORY_OFFSET / 8u) return 0;
+  if (gamedisk_entries > V3_LFL_SECTOR_OFFSET / 8u) return 0;
   gamedisk_entry(0,&entry);
   if (entry.disk != 1 || entry.length != V3_LFL_DIRECTORY_BYTES) return 0;
   if (gamedisk_load(0,BLK_DISK_DIR,V3_LFL_DIRECTORY_OFFSET) != GAMEDISK_OK) return 0;
   disk->directory_block=BLK_DISK_DIR;
   disk->directory_offset=V3_LFL_DIRECTORY_OFFSET;
   disk->count=256;
+  disk->sector_valid=0;
   return 1;
 }
 static uint8_t v3_lfl_disk_entry(v3_lfl_disk *disk,uint8_t file,v3_lfl_extent *extent)
@@ -66,10 +68,18 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
     uint16_t pos=(uint16_t)(at & 255), n=256-pos, i;
     if(n>count)n=count;
     sector=(uint32_t)entry->first_sector+(at >> 8);
-    if(!gamedisk_lfl_sector(entry->disk,(uint16_t)sector,BLK_DISK_SCRATCH,0)) return 0;
+    if(!disk->sector_valid || disk->sector_disk!=entry->disk ||
+       disk->sector_number!=(uint16_t)sector) {
+      disk->sector_valid=0;
+      if(!gamedisk_lfl_sector(entry->disk,(uint16_t)sector,
+                               BLK_DISK_DIR,V3_LFL_SECTOR_OFFSET)) return 0;
+      disk->sector_disk=entry->disk;
+      disk->sector_number=(uint16_t)sector;
+      disk->sector_valid=1;
+    }
     saved=MAP_MMU(SLOT_DATA0);
-    MAP_MMU(SLOT_DATA0)=BLK_DISK_SCRATCH;
-    for(i=0;i<n;++i) dst[i]=V3_LFL_SCRATCH_READ(pos+i)^0xff;
+    MAP_MMU(SLOT_DATA0)=BLK_DISK_DIR;
+    for(i=0;i<n;++i) dst[i]=V3_LFL_SCRATCH_READ(V3_LFL_SECTOR_OFFSET+pos+i)^0xff;
     MAP_MMU(SLOT_DATA0)=saved;
     at+=n; dst+=n; count-=n;
   }
