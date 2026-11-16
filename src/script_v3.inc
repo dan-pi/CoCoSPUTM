@@ -727,3 +727,340 @@ static void chain_script_v3(void)
 }
 
 
+
+/* ---- v3 opcodes whose byte means something else than in v2 ------------
+ * (ScummVM's script_v5.cpp / script_v4.cpp; V3_OPCODES.md lists them.) */
+
+/* and (0x17), multiply (0x1B), or (0x57), divide (0x5B): the result
+ * variable, then a value; the variable becomes variable OP value. */
+static void arith_v3(void)
+{
+  varref_t ref = read_varref();
+  int16_t v = (int16_t)resolve_next_param16();
+  int16_t a = (int16_t)READ_VAR(ref);
+  switch (opcode & 0x7f) {
+  case 0x17: a &= v; break;
+  case 0x57: a |= v; break;
+  case 0x1b: a = (int16_t)(a * v); break;
+  default:   a = v ? (int16_t)(a / v) : 0; break;   /* (ScummVM: an error) */
+  }
+  WRITE_VAR(ref, (uint16_t)a);
+}
+
+/* ifState (0x0F) and ifNotState (0x2F): an object, a state, a jump taken
+ * when the test fails (ScummVM's jumpRelative). */
+static void if_state_v3(void)
+{
+  uint16_t obj = resolve_next_param16();
+  uint8_t b = resolve_next_param8();
+  int16_t offset = (int16_t)read_word();
+  uint8_t st = (uint8_t)(v3_obj_byte(obj, V3_OBJ_OWNER_STATE) >> 4);
+  uint8_t eq;
+  eq = (uint8_t)(st == b);
+  if ((opcode & 0x7f) == 0x2f || (opcode & 0x7f) == 0x6f) {
+    eq = (uint8_t)!eq;
+  }
+  if (!eq) {
+    pc += offset;
+  }
+}
+
+/* startObject (0x37): an object, a verb, arguments (its locals) - the
+ * object's verb script runs as if clicked, without a sentence. */
+static void start_object_v3(void)
+{
+  uint16_t obj = resolve_next_param16();
+  uint8_t verb = resolve_next_param8();
+  read_word_vararg();
+  v3_args_n = 0;                          /* (object scripts take no locals yet) */
+  script_execute_object_script(verb, obj, 0);
+}
+
+/* stopObjectScript (0x6E): every script of that object stops. */
+static void stop_object_script_v3(void)
+{
+  uint16_t obj = resolve_next_param16();
+  uint8_t slot;
+  if (!obj) return;
+  for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
+    if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
+        vm_state.proc_type[slot] != PROC_TYPE_GLOBAL &&
+        (uint16_t)(vm_state.proc_script_or_object_id[slot] |
+                   ((uint16_t)vm_state.proc_object_id_msb[slot] << 8)) == obj) {
+      script_stop_slot(slot);
+    }
+  }
+}
+
+/* freezeScripts (0x60): a non-zero value freezes the other scripts, zero
+ * lets them go (ScummVM also counts; here it is one level). */
+static void freeze_scripts_v3(void)
+{
+  uint8_t scr = resolve_next_param8();
+  vm_change_ui_flags(scr ? (uint8_t)(UI_FLAGS_APPLY_FREEZE | UI_FLAGS_ENABLE_FREEZE)
+                         : (uint8_t)UI_FLAGS_APPLY_FREEZE);
+}
+
+/* isActorInBox (0x1F): an actor, a box; the jump is taken when it is not in it. */
+static void is_actor_in_box_v3(void)
+{
+  uint8_t actor_id = resolve_next_param8();
+  uint8_t box = resolve_next_param8();
+  int16_t offset = (int16_t)read_word();
+  if (!walkbox_contains_pixels(box, actors.v3[actor_id].x, actors.v3[actor_id].y)) {
+    pc += offset;
+  }
+}
+
+/* getInventoryCount (0x31) and findInventory (0x3D): over the inventory
+ * list, the objects an owner has. */
+static void get_inventory_count_v3(void)
+{
+  varref_t ref = read_varref();
+  uint8_t owner = resolve_next_param8();
+  uint8_t i, n = 0;
+  for (i = 0; i < MAX_INVENTORY; ++i) {
+    if (vm_state.inv_objects[i] &&
+        (v3_obj_byte(inv_get_global_object_id(i), V3_OBJ_OWNER_STATE) & 0x0F) == owner) {
+      ++n;
+    }
+  }
+  WRITE_VAR(ref, n);
+}
+
+static void find_inventory_v3(void)
+{
+  varref_t ref = read_varref();
+  uint8_t owner = resolve_next_param8();
+  uint8_t idx = resolve_next_param8();
+  uint8_t i, n = 1;
+  uint16_t found = 0;
+  for (i = 0; i < MAX_INVENTORY && !found; ++i) {
+    if (vm_state.inv_objects[i]) {
+      uint16_t o = inv_get_global_object_id(i);
+      if ((v3_obj_byte(o, V3_OBJ_OWNER_STATE) & 0x0F) == owner && n++ == idx) {
+        found = o;
+      }
+    }
+  }
+  WRITE_VAR(ref, found);
+}
+
+/* getVerbEntrypoint (0x0B): where an object's verb script starts (0: it
+ * has none); the scripts only test for that. */
+static void get_verb_entrypoint_v3(void)
+{
+  varref_t ref = read_varref();
+  uint16_t obj = resolve_next_param16();
+  uint16_t verb = resolve_next_param16();
+  uint8_t id = vm_get_local_object_id(obj), inv = 0, off = 0;
+  if (id == 0xff) {
+    id = inv_get_position_by_id(obj);
+    inv = 1;
+  }
+  if (id != 0xff && verb < 0x100) {
+    off = vm_get_room_object_script_offset((uint8_t)verb, id, inv);
+  }
+  WRITE_VAR(ref, off);
+}
+
+/* An inline string, as print has them: to its 0, a $FF escape taking a code
+ * byte and, for codes 1, 2, 3 and 8, two more. */
+static void skip_inline_string(void)
+{
+  uint8_t c;
+  while ((c = read_byte()) != 0) {
+    if (c == 0xFF) {
+      c = read_byte();
+      if (c == 1 || c == 2 || c == 3 || c == 8) {
+        read_byte();
+        read_byte();
+      }
+    }
+  }
+}
+
+/* stringOps (0x27): the operands are read so that the script goes on; the
+ * strings themselves are not kept yet (verb names come from verbOps). */
+static void string_ops_v3(void)
+{
+  uint8_t save_op = opcode, save_mask = param_mask;
+  uint8_t sub = read_byte();
+  opcode = sub;
+  param_mask = 0x80;
+  switch (sub & 0x1F) {
+  case 1:                                 /* load: id, the string inline */
+    (void)resolve_next_param8();
+    skip_inline_string();
+    break;
+  case 2:                                 /* copy: to, from */
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    break;
+  case 3:                                 /* set char: id, index, value */
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    break;
+  case 4: {                               /* get char: result, id, index */
+    varref_t ref = read_varref();
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    WRITE_VAR(ref, 0);
+    break;
+  }
+  case 5:                                 /* create: id, length */
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    break;
+  default:
+    break;
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
+/* getStringWidth (0x67): result, string id (and the charset); no strings
+ * are kept yet, so 0. */
+static void get_string_width_v3(void)
+{
+  varref_t ref = read_varref();
+  (void)resolve_next_param8();
+  (void)resolve_next_param8();
+  WRITE_VAR(ref, 0);
+}
+
+/* drawBox (0x3F): x, y, then a second opcode byte whose bits say how x2,
+ * y2 and the colour are given. Parsed; nothing drawn yet. */
+static void draw_box_v3(void)
+{
+  uint8_t save_op = opcode, save_mask = param_mask;
+  (void)resolve_next_param16();
+  (void)resolve_next_param16();
+  opcode = read_byte();
+  param_mask = 0x80;
+  (void)resolve_next_param16();
+  (void)resolve_next_param16();
+  (void)resolve_next_param8();
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
+/* oldRoomEffect (0x5C): a sub-op byte, with an effect number when it is 3
+ * (a fade, which the screen does not do yet). */
+static void old_room_effect_v3(void)
+{
+  uint8_t save_op = opcode, save_mask = param_mask;
+  uint8_t sub = read_byte();
+  if ((sub & 0x1F) == 3) {
+    opcode = sub;
+    param_mask = 0x80;
+    (void)resolve_next_param16();
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
+/* 0x2C: cursorCommand, and, with bit 7 (0xAC), expression. */
+static int8_t v3_cursor_state;
+static void expression_v3(void)
+{
+  int16_t stack[8];
+  uint8_t sp = 0, sub;
+  int16_t i;
+  uint8_t save_op = opcode, save_mask = param_mask;
+  varref_t dst = read_varref();
+  while ((sub = read_byte()) != 0xFF) {
+    opcode = sub;
+    param_mask = 0x80;
+    switch (sub & 0x1F) {
+    case 1:
+      if (sp < 8) stack[sp++] = (int16_t)resolve_next_param16();
+      break;
+    case 2:
+      if (sp >= 2) { i = stack[--sp]; stack[sp - 1] = (int16_t)(stack[sp - 1] + i); }
+      break;
+    case 3:
+      if (sp >= 2) { i = stack[--sp]; stack[sp - 1] = (int16_t)(stack[sp - 1] - i); }
+      break;
+    case 4:
+      if (sp >= 2) { i = stack[--sp]; stack[sp - 1] = (int16_t)(stack[sp - 1] * i); }
+      break;
+    case 5:
+      if (sp >= 2) { i = stack[--sp]; stack[sp - 1] = i ? (int16_t)(stack[sp - 1] / i) : 0; }
+      break;
+    case 6: {                             /* a whole opcode, its result in variable 0 */
+      uint8_t op = read_byte();
+      opcode = op;
+      param_mask = 0x80;
+      exec_opcode(op);
+      if (sp < 8) stack[sp++] = (int16_t)v3_read_var(0);
+      break;
+    }
+    default:
+      break;
+    }
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+  WRITE_VAR(dst, sp ? (uint16_t)stack[sp - 1] : (uint16_t)0);
+}
+
+static void cursor_or_expression_v3(void)
+{
+  uint8_t save_op = opcode, save_mask = param_mask, sub;
+  if (opcode & 0x80) {
+    expression_v3();
+    return;
+  }
+  sub = read_byte();
+  opcode = sub;
+  param_mask = 0x80;
+  switch (sub & 0x1F) {
+  case 1: case 5:                         /* cursor on, soft on */
+    v3_cursor_state = (sub & 0x1F) == 1 ? 1 : (int8_t)(v3_cursor_state + 1);
+    break;
+  case 2: case 6:                         /* cursor off, soft off */
+    v3_cursor_state = (sub & 0x1F) == 2 ? 0 : (int8_t)(v3_cursor_state - 1);
+    break;
+  case 10:                                /* cursor image: number, charset letter */
+  case 14:                                /* (v3) charset init: two values */
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    break;
+  case 11:                                /* hotspot: cursor, x, y */
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    break;
+  case 12: case 13:                       /* set cursor, set charset */
+    (void)resolve_next_param8();
+    break;
+  default:                                /* 3, 4, 7, 8: userPut (input on/off) */
+    break;
+  }
+  if ((sub & 0x1F) == 1 || (sub & 0x1F) == 2 || (sub & 0x1F) == 5 || (sub & 0x1F) == 6) {
+    vm_change_ui_flags(v3_cursor_state > 0 ? (uint8_t)(UI_FLAGS_APPLY_CURSOR | UI_FLAGS_ENABLE_CURSOR)
+                                           : (uint8_t)UI_FLAGS_APPLY_CURSOR);
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
+/* pickupObject (0x50): the v2 handler, and the object's v3 owner, state
+ * and untouchable class. */
+static void pick_up_object_v3(void)
+{
+  uint8_t *start = pc;
+  uint8_t save_op = opcode, save_mask = param_mask;
+  uint16_t obj = resolve_next_param16();     /* (read once here, again below) */
+  pc = start;
+  opcode = save_op;
+  param_mask = save_mask;
+  pick_up_object();
+  if (obj && obj != 0xffff && inv_object_available(obj)) {
+    v3_obj_set_byte(obj, V3_OBJ_OWNER_STATE,
+                    (uint8_t)((1 << 4) | (VAR_DIRECT8(VAR_SELECTED_ACTOR) & 0x0F)));
+    v3_obj_put_class(obj, 24, 1);
+  }
+}
