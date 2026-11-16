@@ -18,14 +18,11 @@
 ; (at your option) any later version.
 
 COMP_FIRST      EQU     $0E             ; V3_FH_COMPOSITE_FIRST
-VIEW_MASK       EQU     $2C             ; V3_FH_VIEW_MASK
-MMU_SLOT4       EQU     $FFA4
 MMU_SLOT5       EQU     $FFA5
 
         SECTION code
 
 _v3_composite_object_strip      EXPORT
-_v3_object_mask_apply           EXPORT
 
 ; locals: 0 saved slot 5; 1 rows; 2,3 temp; 4,5 first / lb; 6,7 sy0; 8,9 sy1;
 ; 10,11 the source. Arguments then: slot 19, y 20, height 23, image 24,
@@ -211,66 +208,5 @@ tr_2    LDA     ,S
         LEAY    -1,Y
         BNE     tr_lp
         RTS
-
-; the mask: args strip 6, y 8, height 11, mask 12, combine_or 15
-_v3_object_mask_apply
-        PSHS    U,Y
-        LDA     11,S
-        BEQ     om_one
-        LDD     6,S
-        CMPD    #40
-        BHS     om_one
-        LDD     8,S
-        BPL     om_pos
-        COMA
-        COMB
-        ADDD    #1
-        TSTA
-        BNE     om_one
-        CMPB    11,S
-        BHS     om_one
-        ADDD    12,S
-        TFR     D,U
-        LDY     #0
-        BRA     om_ck
-om_pos  CMPD    #200
-        BHS     om_one
-        TFR     D,Y
-        LDU     12,S
-om_ck   LDD     8,S
-        ADDB    11,S
-        ADCA    #0
-        CMPD    #200
-        BLS     om_n
-        LDD     #200
-om_n    PSHS    Y
-        SUBD    ,S++
-        PSHS    B                       ; the rows (args now 1 on)
-        LDA     8,S
-        LDB     #200
-        MUL
-        LEAX    D,Y
-        LEAX    $8000,X
-        LDA     MMU_SLOT4
-        PSHS    A                       ; (args 2 on)
-        LDA     #VIEW_MASK
-        STA     MMU_SLOT4
-        TST     17,S
-        BNE     om_or
-om_cp   LDA     ,U+
-        STA     ,X+
-        DEC     1,S
-        BNE     om_cp
-        BRA     om_end
-om_or   LDA     ,U+
-        ORA     ,X
-        STA     ,X+
-        DEC     1,S
-        BNE     om_or
-om_end  PULS    A
-        STA     MMU_SLOT4
-        LEAS    1,S
-om_one  LDB     #1
-        PULS    U,Y,PC
 
         ENDSECTION
