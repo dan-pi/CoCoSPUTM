@@ -75,6 +75,11 @@ uint8_t sound_coco_wanted;               /* last id asked for (test scripts) */ 
 
 void diskio_motor_used(void);
 void diskio_cache_drop_block(uint8_t block);
+uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
+
+#if defined(SCUMM_V3) && defined(SCUMM_V3_NATIVE_LFL)
+static void v3_driver(void);
+#endif
 
 void sound_coco_init(void)
 {
@@ -96,6 +101,9 @@ void sound_coco_init(void)
     }
     diskio_motor_used();
   }
+#endif
+#if defined(SCUMM_V3) && defined(SCUMM_V3_NATIVE_LFL)
+  v3_driver();                           /* from the boot disk, while it is in */
 #endif
   sound_coco_ready = 1;
 }
@@ -281,8 +289,12 @@ static void v3_driver(void)
     return;
   }
   k = sound_midi ? 1 : 0;
+#ifdef SCUMM_V3_NATIVE_LFL
+  if (gamedisk_load((uint16_t)(1 + k), 0x3E, 0x1000) != GAMEDISK_OK) {   /* boot disk entries 1, 2 */
+#else
   if (gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1 + 2 * gamedisk_sounds + k),
                     0x3E, 0x1000) != GAMEDISK_OK) {
+#endif
     sound_midi = sound_fm_here = 0;
     return;
   }
@@ -290,6 +302,66 @@ static void v3_driver(void)
   v3_drv_init();
 }
 
+#if defined(SCUMM_V3_NATIVE_LFL) && !defined(GAME_LOOM)
+static uint8_t v3_play(uint8_t id)
+{
+  (void)id;
+  v3_driver();
+  return 0;                              /* (Indy 3: no MT-32; AdLib is not native yet) */
+}
+#elif defined(SCUMM_V3_NATIVE_LFL)
+/* Native: the sound's resource straight from the game's own LFL files. Only
+ * the MT-32 (Loom's Roland sounds: size u16, 2 bytes, C8 00, the track,
+ * which the player takes from the 00 before it) plays so far. */
+static uint8_t v3_play(uint8_t id)
+{
+  uint8_t blk, i, i2, n, at;
+  uint16_t len;
+  if (!v3_drv) {
+    v3_driver();
+  }
+  if (!sound_midi || id >= 0x7F) {
+    return 0;
+  }
+  for (i = 0; i < LOADED_MAX && l_id[i] != (uint8_t)(0x80 | id); ++i) {
+  }
+  if (i < LOADED_MAX) {
+    blk = (uint8_t)(BLK_SOUND_AREA + l_blk[i]);
+  }
+  else {
+    n = BLK_SOUND_COUNT;
+    at = place(n);
+    if (at == 0xFF) {
+      return 1;
+    }
+    for (i = 0; i < LOADED_MAX && l_id[i] != SOUND_NONE; ++i) {
+    }
+    if (i == LOADED_MAX) {
+      i = 0;
+    }
+    for (i2 = 0; i2 < n; ++i2) {
+      diskio_cache_drop_block((uint8_t)(BLK_SOUND_AREA + at + i2));
+    }
+    len = diskio_native_sound(id, (uint8_t)(BLK_SOUND_AREA + at), (uint8_t)(BLK_SOUND_COUNT - at));
+    diskio_motor_used();
+    if (len < 8) {
+      return 1;                          /* Loom with an MT-32: silent */
+    }
+    n = (uint8_t)((len + 0x1FFF) >> 13);
+    l_id[i] = (uint8_t)(0x80 | id);
+    l_blk[i] = at;
+    l_n[i] = n;
+    blk = (uint8_t)(BLK_SOUND_AREA + at);
+  }
+  music_hw_stop();
+  music_id = id;
+  music_v3 = 1;
+  sound_music_id = id;
+  sound_music_dev = MUSIC_MT32;
+  mt32_hw_start(blk, 0, 5);
+  return 1;
+}
+#else
 static uint8_t v3_play(uint8_t id)
 {
   uint8_t set, blk;
@@ -325,6 +397,7 @@ static uint8_t v3_play(uint8_t id)
   }
   return 1;
 }
+#endif
 #endif
 
 /* For the resource cache (diskio_coco.c), which uses the sound area's
