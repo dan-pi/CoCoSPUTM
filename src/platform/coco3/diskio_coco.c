@@ -48,6 +48,7 @@
 uint8_t v3_costume_normalize(uint8_t block,uint16_t offset,uint16_t length);
 #endif
 #include "objects_v3.h"
+void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 #ifndef SCUMM_V3_LFL_DISK
 #error SCUMM_V3_NATIVE_LFL requires SCUMM_V3_LFL_DISK
 #endif
@@ -200,7 +201,7 @@ static uint8_t native_copy(uint8_t base, uint16_t start)
     dest &= 0x1fff;
     saved=MAP_MMU(SLOT_DATA0);
     MAP_MMU(SLOT_DATA0)=block;
-    for(i=0;i<n;++i) ((uint8_t *)0x8000)[dest++]=scratch[i];
+    fastcopy((uint8_t *)0x8000+dest,scratch,n);
     MAP_MMU(SLOT_DATA0)=saved;
     done+=n;
   }
@@ -624,7 +625,7 @@ uint16_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t co
       orcc #$10
     }
     MAP_MMU(SLOT_DATA0)=block;
-    for(k=0;k<n;++k) dst[k]=((const uint8_t *)0x8000)[off+offset+k];
+    fastcopy(dst,(const uint8_t *)0x8000+off+offset,n);
     MAP_MMU(SLOT_DATA0)=saved;
     asm {
       lda _diskio_copy_cc
@@ -685,7 +686,7 @@ void diskio_lfl_cache_prefetch(uint8_t file)
       orcc #$10
     }
     MAP_MMU(SLOT_DATA0)=block;
-    for(k=0;k<n;++k)((uint8_t *)0x8000)[off+k]=buffer[k];
+    fastcopy((uint8_t *)0x8000+off,buffer,n);
     MAP_MMU(SLOT_DATA0)=saved;
     asm {
       lda _diskio_copy_cc

@@ -19,6 +19,7 @@
 _comp_rows      EXPORT
 _fastcopy       EXPORT
 _fastzero       EXPORT
+_fastcopy_inv   EXPORT
 _mask_clear     EXPORT
 _comp_rows
         PSHS    U,Y
@@ -69,6 +70,33 @@ fc_by   LDB     ,U+
         DECA
         BNE     fc_by
 fc_out  PULS    Y,U,PC
+
+; void fastcopy_inv(void *dst, const void *src, uint16_t n): n (at most 511)
+; bytes, complemented on the way (the LFL disk sectors are stored inverted)
+_fastcopy_inv
+        PSHS    U,Y
+        LDX     6,S                     ; dst
+        LDU     8,S                     ; src
+        LDD     10,S                    ; n
+        LSRA
+        RORB                            ; pairs; carry: one more byte
+        PSHS    CC
+        TSTB
+        PSHS    B                       ; (the count: PULU takes D)
+        BEQ     fi_rem
+fi_lp   PULU    D
+        COMA
+        COMB
+        STD     ,X++
+        DEC     ,S
+        BNE     fi_lp
+fi_rem  LEAS    1,S
+        PULS    CC
+        BCC     fi_out
+        LDA     ,U
+        COMA
+        STA     ,X
+fi_out  PULS    Y,U,PC
 
 ; void fastzero(void *dst, uint16_t n)
 _fastzero
