@@ -18,12 +18,14 @@ ovl_start       EXPORT
 adlib_begin     IMPORT
 adlib_tick      IMPORT
 adlib_silence   IMPORT
+adlib_native    IMPORT
 
 ovl_start
         LBRA    no_init                 ; +0 init (nothing to set up)
         LBRA    adlib_begin             ; +3 begin
         LBRA    adlib_tick              ; +6 tick
         LBRA    adlib_silence           ; +9 silence
+        LBRA    adlib_native            ; +12 begin, the game's own AdLib resource
 no_init RTS
 
         ENDSECTION

@@ -166,17 +166,13 @@ void diskio_load_game_objects(void)
 #endif
 }
 
-uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
-{
 #ifdef SCUMM_V3_NATIVE_LFL
-  uint8_t kind, file, saved, found;
+/* A resource of `kind` in the original LFL files: its length (it is native_pending
+ * now), 0 if there is none. */
+static uint16_t native_find(uint8_t kind, uint8_t id)
+{
+  uint8_t file, saved, found;
   uint16_t offset;
-  switch(type) {
-    case RES_TYPE_ROOM: kind=V3_LFL_ROOM; break;
-    case RES_TYPE_COSTUME: kind=V3_LFL_COSTUME; break;
-    case RES_TYPE_SCRIPT: kind=V3_LFL_SCRIPT; break;
-    default: return 0;
-  }
   saved=MAP_MMU(SLOT_DATA0);
   MAP_MMU(SLOT_DATA0)=BLK_DISK_DIR;
   found=v3_lfl_tables_find((const uint8_t *)0x9700,native_tables_size,kind,id,&file,&offset);
@@ -185,17 +181,75 @@ uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
   if (found && kind==V3_LFL_ROOM && !sound_music_on) diskio_lfl_cache_prefetch(file);
 #endif
   if (!found || !v3_lfl_locate_offset(file,offset,&native_lfl_disk,
-                                       v3_lfl_disk_read,v3_lfl_disk_length,&native_pending)) {
-    fatal_error(ERR_RESOURCE_NOT_FOUND);
-    return 0;
+                                       v3_lfl_disk_read,v3_lfl_disk_length,&native_pending)) return 0;
+  return native_pending.length;
+}
+
+/* native_pending into the blocks from `base`, from byte `start` on; 0 if it won't read */
+static uint8_t native_copy(uint8_t base, uint16_t start)
+{
+  uint8_t scratch[64], saved, block;
+  uint16_t done=0, n, i, dest;
+  while(done<native_pending.length) {
+    n=native_pending.length-done;
+    if(n>sizeof scratch)n=sizeof scratch;
+    if(!v3_lfl_disk_read(&native_lfl_disk,native_pending.file,
+                         (uint32_t)native_pending.offset+done,scratch,n)) return 0;
+    dest=start+done;
+    block=base+(uint8_t)(dest >> 13);
+    dest &= 0x1fff;
+    saved=MAP_MMU(SLOT_DATA0);
+    MAP_MMU(SLOT_DATA0)=block;
+    for(i=0;i<n;++i) ((uint8_t *)0x8000)[dest++]=scratch[i];
+    MAP_MMU(SLOT_DATA0)=saved;
+    done+=n;
   }
+  return 1;
+}
+
+/* Sound `id` into the sound area's `max` blocks from `block`; its length, 0 if
+ * there is no such sound or it does not fit. */
+uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
+{
+  uint16_t len, limit=(uint16_t)max<<13;
+  if (block + max == BLK_SOUND_AREA + BLK_SOUND_COUNT) limit+=SOUND_SPILL;
+  len=native_find(V3_LFL_SOUND,id);
+  if (!len || len>limit || !native_copy(block,0)) return 0;
+  return len;
+}
+
+#ifdef GAME_LOOM
+/* 1 if the sound resource in `block` is a Roland one (size, 2 bytes, C8 00) */
+uint8_t v3_native_roland(uint8_t block)
+{
+  uint8_t saved=MAP_MMU(SLOT_DATA0), r;
+  MAP_MMU(SLOT_DATA0)=block;
+  r=((uint8_t *)0x8000)[4]==0xC8 && ((uint8_t *)0x8000)[5]==0;
+  MAP_MMU(SLOT_DATA0)=saved;
+  return r;
+}
+#endif
+#endif
+
+uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
+{
+#ifdef SCUMM_V3_NATIVE_LFL
+  uint8_t kind;
+  uint16_t len;
+  switch(type) {
+    case RES_TYPE_ROOM: kind=V3_LFL_ROOM; break;
+    case RES_TYPE_COSTUME: kind=V3_LFL_COSTUME; break;
+    case RES_TYPE_SCRIPT: kind=V3_LFL_SCRIPT; break;
+    default: return 0;
+  }
+  len=native_find(kind,id);
   /* resource.c's uint8 page count cannot represent 256 pages. */
-  if (native_pending.length > 0xff00u) {
+  if (!len || len > 0xff00u) {
     fatal_error(ERR_RESOURCE_NOT_FOUND);
     return 0;
   }
   native_pending_kind=kind;
-  return native_pending.length;
+  return len;
 #else
   gamedisk_entry_t e;
   switch (type) {
@@ -649,31 +703,10 @@ void diskio_lfl_cache_prefetch(uint8_t file)
 void diskio_continue_resource_loading_page(uint8_t page)
 {
 #ifdef SCUMM_V3_NATIVE_LFL
-  uint8_t scratch[64], saved, block;
-  uint16_t done=0, n, i, dest;
-  if ((uint32_t)page*256 + native_pending.length > 0x10000UL) {
+  if ((uint32_t)page*256 + native_pending.length > 0x10000UL ||
+      !native_copy(BLK_HEAP_FIRST,(uint16_t)page*256)) {
     fatal_error(ERR_READ_TRACK_FAILED);
     return;
-  }
-  while(done<native_pending.length) {
-    n=native_pending.length-done;
-    if(n>sizeof scratch)n=sizeof scratch;
-    if(!v3_lfl_disk_read(&native_lfl_disk,native_pending.file,
-                         (uint32_t)native_pending.offset+done,scratch,n)) {
-      fatal_error(ERR_READ_TRACK_FAILED);
-      return;
-    }
-    dest=(uint16_t)page*256+done;
-    block=BLK_HEAP_FIRST+(uint8_t)(dest >> 13);
-    dest &= 0x1fff;
-    saved=MAP_MMU(SLOT_DATA0);
-    MAP_MMU(SLOT_DATA0)=block;
-    for(i=0;i<n;++i) {
-      ((uint8_t *)0x8000)[dest++]=scratch[i];
-      if(dest==0x2000 && i+1<n) {dest=0; MAP_MMU(SLOT_DATA0)=++block;}
-    }
-    MAP_MMU(SLOT_DATA0)=saved;
-    done+=n;
   }
   if (native_pending_kind == V3_LFL_ROOM &&
       !v3_room_normalize(BLK_HEAP_FIRST+(page >> 5),

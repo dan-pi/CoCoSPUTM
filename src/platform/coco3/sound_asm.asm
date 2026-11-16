@@ -176,6 +176,7 @@ _sound_music_on         EXPORT
 ; Roland MT-32 music on the MIDI Maestro (mt32_player.asm)
 ; (overlays: only the one for the hardware found is loaded, ovl_*.asm)
 _adlib_hw_start         EXPORT
+_adlib_native_start     EXPORT
 _mt32_hw_start          EXPORT
 _midi_detect            EXPORT
 _v3_drv_init            EXPORT
@@ -1309,6 +1310,44 @@ _adlib_hw_start
 ah_out  ANDCC   #$AF
         PULS    Y,U,PC
 
+; adlib_native_start(block): the AdLib music in the game's own resource, in
+; the sound area from `block`, converted by the driver as it starts; 1 if it
+; plays (B), 0 if that sound is not AdLib music.
+_adlib_native_start
+        PSHS    Y,U
+        ORCC    #$50
+        LDA     7,S
+        STA     bank_blk
+        CLRB
+        LDX     #0
+        LBSR    bank_addr               ; A = block, X = offset in block
+        PSHS    A,X
+        CLRB                            ; first: is it AdLib music?
+        LBSR    adlib_native
+        TSTA
+        PULS    A,X
+        BEQ     an_no
+        ORCC    #$50
+        PSHS    A,X
+        LBSR    music_off
+        PULS    A,X
+        LDB     #1
+        LBSR    adlib_native
+        TSTA
+        BEQ     an_no
+        LDA     #1
+        STA     m_adlib
+        STA     _sound_music_on
+        LDA     _sound_state
+        BNE     an_ok
+        LBSR    mux_cart
+an_ok   ANDCC   #$AF
+        LDB     #1
+        PULS    Y,U,PC
+an_no   ANDCC   #$AF
+        CLRB
+        PULS    Y,U,PC
+
 _mt32_hw_start
         PSHS    Y,U
         ORCC    #$50
@@ -1358,6 +1397,10 @@ adlib_begin
 midi_begin
         PSHS    X
         LDX     #OVL_AT+3
+        BRA     ovl_go
+adlib_native
+        PSHS    X
+        LDX     #OVL_AT+12
         BRA     ovl_go
 adlib_tick
 midi_tick

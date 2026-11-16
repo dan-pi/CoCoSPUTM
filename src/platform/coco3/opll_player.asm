@@ -528,6 +528,678 @@ as_lp   TFR     Y,D
 rsetup          FCB     $16,$20,$17,$50,$18,$C0,$26,$05,$27,$05
                 FCB     $28,$01,$36,$02,$37,$22,$38,$22,$0E,$20
 
+        IFDEF   DRV_OVERLAY
+; ---- adlib_native: the game's own AdLib resource, converted as it starts ------
+; A = block, X = offset of the SOUND RESOURCE (as loaded from the LFL file:
+; the PCjr block, whose first word is its size, then the AdLib block).
+; Does adlibsound.convert's work in place (the reference; its header and
+; mapping are the spec): the OPL2 patches (+23, 16 bytes each, 8 at most) go
+; to nb_pt, the track (+151) is walked once to count each MIDI channel's
+; notes and to rewrite its tempo events, each instrument gets the nearest of
+; the YM2413's 15 ROM instruments, the user slot goes to the worst-matching
+; most-used one, and the 48-byte header is written over the patches, just
+; before the track (+103). The block's +6 becomes $81 (converted: played
+; again as it is). Then adlib_begin. A = 1 if it plays, else 0 (not music).
+; B = 0 on the way in: only whether it is music (A = 1 or 0), nothing done.
+        IFDEF   GAME_LOOM
+SHIFT           EQU     2
+        ELSE
+SHIFT           EQU     1
+        ENDC
+adlib_native    EXPORT
+adlib_native
+        PSHS    Y,U
+        STB     nb_dry
+        STA     ad_blk
+        TFR     X,D
+        ANDA    #$1F
+        ADDD    #WIN
+        TFR     D,X
+        LBSR    map_in
+        LBSR    norm
+        LDB     ,X                      ; past the PCjr block (little-endian size)
+        LDA     1,X
+        LEAX    D,X
+        LBSR    norm
+        LDA     ad_blk
+        STA     nb_ablk
+        STX     nb_ax
+        LDA     6,X
+        CMPA    #$80
+        BEQ     nb_t1
+        CMPA    #$81
+        LBNE    nb_fail                 ; not music
+nb_t1   TST     nb_dry                  ; (B = 0 on the way in: only ask)
+        BNE     nb_t2
+        LBSR    map_out
+        LDA     #1
+        PULS    Y,U,PC
+nb_t2   LDA     6,X
+        CMPA    #$81
+        LBEQ    nb_pos                  ; done before
+        LDA     7,X
+        STA     nb_ticks
+        LDA     8,X
+        STA     nb_once
+        LDD     9,X                     ; the loop's start (little-endian) -> big
+        EXG     A,B
+        STD     nb_lp
+        LDB     14,X
+        CMPB    #8
+        BLS     nb_n8
+        LDB     #8
+nb_n8   STB     nb_n
+        LDU     #nb_cnt                 ; no notes yet
+        LDB     #16
+nb_z    CLR     ,U+
+        DECB
+        BNE     nb_z
+        TST     nb_n
+        BEQ     nb_walk
+        LEAU    15,X                    ; the instruments' MIDI channels (-1)
+        LDY     #nb_pch
+        LDB     nb_n
+nb_c1   LDA     ,U+
+        DECA
+        STA     ,Y+
+        DECB
+        BNE     nb_c1
+        LEAU    23,X                    ; their patches
+        LDY     #nb_pt
+        LDA     nb_n
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        TFR     A,B
+nb_c2   LDA     ,U+
+        STA     ,Y+
+        DECB
+        BNE     nb_c2
+; -- the track: events then delays; notes counted, tempos rewritten
+nb_walk LEAX    151,X
+        LBSR    norm
+        CLR     nb_run
+        LDD     #0
+        STD     nb_ev
+nw_lp   LBSR    norm
+        LDB     ,X
+        BPL     nw_rs
+        LEAX    1,X
+        CMPB    #$F0
+        BHS     nw_sys
+        STB     nb_run
+        BRA     nw_go
+nw_rs   LDB     nb_run
+nw_go   TFR     B,A
+        ANDA    #$F0
+        ANDB    #$0F
+        CMPA    #$90
+        BNE     nw_n9
+        LDU     #nb_cnt                 ; (native: every 9x is a note on)
+        LDA     B,U
+        CMPA    #127
+        BHS     nw_2
+        INCA
+        STA     B,U
+nw_2    LEAX    2,X
+        BRA     nw_dl
+nw_n9   CMPA    #$C0
+        BEQ     nw_1
+        CMPA    #$D0
+        BEQ     nw_1
+        BRA     nw_2
+nw_1    LEAX    1,X
+nw_dl   LBSR    vlq                     ; the delay
+        LDD     nb_ev
+        ADDD    #1
+        STD     nb_ev
+        BNE     nw_lp                   ; (65535 events: a runaway)
+        BRA     nw_done
+nw_sys  CMPB    #$FF
+        BNE     nw_sx
+        LDA     ,X+                     ; meta: type, length, data
+        PSHS    A
+        LBSR    vlq
+        PSHS    D
+        LDA     2,S
+        CMPA    #$51
+        BNE     nw_m1
+        LDD     ,S
+        CMPD    #3
+        BNE     nw_m1
+        LBSR    nb_tempo
+nw_m1   PULS    D
+        LEAX    D,X
+        PULS    A
+        CMPA    #$2F
+        BEQ     nw_done
+        BRA     nw_dl
+nw_sx   LBSR    vlq                     ; sysex
+        LEAX    D,X
+        BRA     nw_dl
+nw_done
+; -- each instrument's nearest YM2413 ROM instrument
+        CLR     nb_i
+nm_lp   LDA     nb_i
+        CMPA    nb_n
+        LBHS    nm_end
+        LBSR    nb_pp                   ; Y -> its patch
+        LBSR    nb_opll
+        LDD     #$FFFF
+        STD     nb_best
+        CLR     nb_k
+nm_k    LDX     #nb_o
+        LDA     nb_k
+        LDB     #8
+        MUL
+        LDY     #opll_rom
+        LEAY    D,Y
+        LBSR    nb_dist
+        CMPD    nb_best
+        BHS     nm_nx
+        STD     nb_best
+        LDA     nb_k
+        STA     nb_bkk
+nm_nx   INC     nb_k
+        LDA     nb_k
+        CMPA    #15
+        BNE     nm_k
+        LDB     nb_i
+        LDX     #nb_bk
+        LDA     nb_bkk
+        INCA
+        STA     B,X
+        LDD     nb_best
+        TSTA
+        BEQ     nm_d
+        LDB     #255
+nm_d    LDX     #nb_bd
+        LDA     nb_i
+        EXG     A,B
+        STA     B,X                     ; (A = the distance, B = the index)
+        INC     nb_i
+        BRA     nm_lp
+nm_end
+; -- the user slot: most notes x worst fit
+        CLR     nb_user
+        LDD     #0
+        STD     nb_bkey
+        CLR     nb_i
+nu_lp   LDA     nb_i
+        CMPA    nb_n
+        BHS     nu_dn
+        LDB     nb_i
+        LDX     #nb_pch
+        LDA     B,X
+        CMPA    #16
+        BHS     nu_nx
+        LDX     #nb_cnt
+        LDA     A,X
+        PSHS    A
+        LDB     nb_i
+        LDX     #nb_bd
+        LDA     B,X
+        PULS    B
+        MUL
+        CMPD    nb_bkey
+        BLS     nu_nx
+        STD     nb_bkey
+        LDA     nb_i
+        INCA
+        STA     nb_user
+nu_nx   INC     nb_i
+        BRA     nu_lp
+nu_dn
+; -- the header, over the patches
+        LDA     nb_ablk
+        STA     ad_blk
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LBSR    nb_where
+        IFDEF   GAME_LOOM
+        LDB     nb_ticks                ; Loom: the speed is doubled
+        CLRA
+        ASLB
+        ROLA
+        ELSE
+        LDB     nb_ticks
+        CLRA
+        ENDC
+        LBSR    stepf
+        STD     ,X
+        LDA     #2                      ; native, +1 loops
+        TST     nb_once
+        BNE     nh_nl
+        LDA     #3
+nh_nl   STA     2,X
+        LDA     #SHIFT
+        STA     3,X
+        LDA     #40
+        STA     4,X
+        CLR     5,X
+        CLR     6,X
+        CLR     7,X
+        TST     nb_once
+        BNE     nh_nlp
+        LDD     nb_lp
+        STD     5,X
+nh_nlp  LDA     nb_user
+        BEQ     nh_nu
+        DECA
+        LDB     #16
+        MUL
+        LDY     #nb_pt
+        LEAY    D,Y
+        LBSR    nb_opll
+        LDY     #nb_o
+        LEAU    8,X
+        LDB     #8
+nh_cu   LDA     ,Y+
+        STA     ,U+
+        DECB
+        BNE     nh_cu
+        BRA     nh_ch
+nh_nu   LEAU    8,X
+        LDB     #8
+nh_zu   CLR     ,U+
+        DECB
+        BNE     nh_zu
+nh_ch   LEAU    16,X                    ; every channel the piano, no drum
+        LDB     #16
+        LDA     #$30
+nh_pi   STA     ,U+
+        DECB
+        BNE     nh_pi
+        LDB     #16
+nh_dz   CLR     ,U+
+        DECB
+        BNE     nh_dz
+        CLR     nb_i
+        CLR     nb_dr
+nh_lp   LDA     nb_i
+        CMPA    nb_n
+        BHS     nh_end
+        LDB     nb_i
+        LDY     #nb_pch
+        LDA     B,Y
+        CMPA    #16
+        BHS     nh_nx
+        STA     nb_ch
+        LBSR    nb_pp
+        LDA     9,Y                     ; its volume: the carrier's level >> 2
+        ANDA    #63
+        LSRA
+        LSRA
+        STA     nb_v
+        LDB     nb_i
+        LDU     #nb_bk
+        LDA     B,U
+        INCB
+        CMPB    nb_user
+        BNE     nh_k
+        CLRA                            ; (the user slot)
+nh_k    ASLA
+        ASLA
+        ASLA
+        ASLA
+        ORA     nb_v
+        LEAU    16,X
+        LDB     nb_ch
+        STA     B,U
+        LDA     13,Y                    ; a drum: its bit
+        BEQ     nh_nx
+        CMPA    #5
+        BHI     nh_nx
+        LDU     #drumtab
+        LDA     A,U
+        STA     nb_dr
+        LEAU    32,X
+        LDB     nb_ch
+        STA     B,U
+nh_nx   INC     nb_i
+        BRA     nh_lp
+nh_end  TST     nb_dr
+        BEQ     nh_nd
+        LDA     2,X
+        ORA     #4
+        STA     2,X
+nh_nd   LDA     nb_ablk                 ; converted: marked (in the block's own window)
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDX     nb_ax
+        LDA     #$81
+        STA     6,X
+        BRA     nb_go
+nb_pos  LBSR    nb_where
+nb_go   LBSR    map_out
+        LDA     nb_hblk
+        LDX     nb_hx
+        PSHS    A
+        TFR     X,D
+        SUBD    #WIN
+        TFR     D,X
+        PULS    A
+        LBSR    adlib_begin
+        LDA     #1
+        PULS    Y,U,PC
+nb_fail LBSR    map_out
+        CLRA
+        PULS    Y,U,PC
+
+; nb_where: the window on the block, X (and nb_hx) at the header (+103)
+nb_where
+        LDA     nb_ablk
+        STA     ad_blk
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDX     nb_ax
+        LEAX    103,X
+        LBSR    norm
+        STX     nb_hx
+        LDA     ad_blk
+        STA     nb_hblk
+        RTS
+
+; nb_pp: Y -> the patch nb_i
+nb_pp   LDA     nb_i
+        LDB     #16
+        MUL
+        LDY     #nb_pt
+        LEAY    D,Y
+        RTS
+
+; nb_tempo: X -> a tempo event's data: its step (16.8, as the track's other
+; one) goes in, with a 0 after; X kept
+nb_tempo
+        PSHS    X
+        LDD     ,X                      ; (the first two bytes: 0x73000 / this)
+        BNE     nt_nz
+        LDD     #1
+nt_nz   CMPD    #31
+        BHS     nt_div
+        LDD     #$FFFF                  ; (a speed past the step's range)
+        BRA     nt_st
+nt_div  LBSR    nb_div
+        LBSR    stepf
+nt_st   LDX     ,S
+        STD     ,X
+        CLR     2,X
+        PULS    X,PC
+
+; nb_div: D = $73000 / D (D >= 31)
+nb_div  STD     nb_dv
+        LDD     #0
+        STD     nb_r
+        STD     nb_q
+        LDA     #$07
+        STA     nb_d2
+        LDA     #$30
+        STA     nb_d1
+        CLR     nb_d0
+        LDA     #24
+        STA     nb_cn
+dv_lp   ASL     nb_d0
+        ROL     nb_d1
+        ROL     nb_d2
+        ROL     nb_r+1
+        ROL     nb_r
+        BCS     dv_sub
+        LDD     nb_r
+        CMPD    nb_dv
+        BLO     dv_no
+dv_sub  LDD     nb_r
+        SUBD    nb_dv
+        STD     nb_r
+        ORCC    #1
+        BRA     dv_q
+dv_no   ANDCC   #$FE
+dv_q    ROL     nb_q+1
+        ROL     nb_q
+        DEC     nb_cn
+        BNE     dv_lp
+        LDD     nb_q
+        RTS
+
+; stepf: D = a speed (Loom's doubled) -> the track's step per frame (x256):
+; Loom 4.2578 x (4 + 1/4 + 1/128), Indy 3 7.8672 x (8 - 1/8 - 1/128)
+; (adlibsound.py: 256 x 472 x speed / (473 or 256) / 60), at most $FFFF
+stepf   STD     nb_s
+        IFDEF   GAME_LOOM
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        STD     nb_t
+        LDD     nb_s
+        LSRA
+        RORB
+        LSRA
+        RORB
+        ADDD    nb_t
+        STD     nb_t
+        LDD     nb_s
+        ASLB
+        ROLA
+        TFR     A,B
+        CLRA
+        ADDD    nb_t
+        RTS
+        ELSE
+        CMPD    #8192
+        BLO     sf_ok
+        LDD     #$FFFF
+        RTS
+sf_ok   ASLB
+        ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        STD     nb_t
+        LDD     nb_s
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB
+        STD     nb_u
+        LDD     nb_t
+        SUBD    nb_u
+        STD     nb_t
+        LDD     nb_s
+        ASLB
+        ROLA
+        TFR     A,B
+        CLRA
+        STD     nb_u
+        LDD     nb_t
+        SUBD    nb_u
+        RTS
+        ENDC
+
+; nb_opll: Y -> a patch: nb_o = its nearest YM2413 user instrument
+nb_opll LDA     3,Y
+        STA     nb_o
+        LDA     8,Y
+        STA     nb_o+1
+        LDA     4,Y
+        STA     nb_o+2
+        LDA     5,Y
+        STA     nb_o+4
+        LDA     10,Y
+        STA     nb_o+5
+        LDA     6,Y
+        STA     nb_o+6
+        LDA     11,Y
+        STA     nb_o+7
+        LDA     9,Y
+        ANDA    #$C0
+        LDB     12,Y
+        ANDB    #3
+        BEQ     no_w1
+        ORA     #$10
+no_w1   LDB     7,Y
+        ANDB    #3
+        BEQ     no_w2
+        ORA     #$08
+no_w2   LDB     2,Y
+        LSRB
+        ANDB    #7
+        PSHS    B
+        ORA     ,S+
+        STA     nb_o+3
+        RTS
+
+; absd: B = |A - B|
+absd    PSHS    B
+        SUBA    ,S+
+        BCC     ab_p
+        NEGA
+ab_p    TFR     A,B
+        RTS
+
+; nb_dist: D = how far the YM2413 instrument at X is from the one at Y
+; (adlibsound.distance)
+nb_dist PSHS    X,Y
+        LDD     #0
+        STD     nb_dd
+        LDA     #2
+        STA     nb_ct
+dd_k    LDA     ,X
+        ANDA    #15
+        LDB     ,Y
+        ANDB    #15
+        LBSR    absd
+        LDA     #3
+        MUL
+        ADDD    nb_dd
+        STD     nb_dd
+        LDA     ,X
+        EORA    ,Y
+        ANDA    #$20
+        BEQ     dd_n
+        LDD     nb_dd
+        ADDD    #4
+        STD     nb_dd
+dd_n    LEAX    1,X
+        LEAY    1,Y
+        DEC     nb_ct
+        BNE     dd_k
+        LDA     ,X                      ; modulation depth / 2
+        ANDA    #63
+        LDB     ,Y
+        ANDB    #63
+        LBSR    absd
+        LSRB
+        CLRA
+        ADDD    nb_dd
+        STD     nb_dd
+        LDA     1,X                     ; feedback x 2
+        ANDA    #7
+        LDB     1,Y
+        ANDB    #7
+        LBSR    absd
+        ASLB
+        CLRA
+        ADDD    nb_dd
+        STD     nb_dd
+        LEAX    2,X
+        LEAY    2,Y
+        LDA     #4
+        STA     nb_ct
+dd_r    LDA     ,X
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        LDB     ,Y
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        LBSR    absd
+        ASLB
+        CLRA
+        ADDD    nb_dd
+        STD     nb_dd
+        LDA     ,X
+        ANDA    #15
+        LDB     ,Y
+        ANDB    #15
+        LBSR    absd
+        CLRA
+        ADDD    nb_dd
+        STD     nb_dd
+        LEAX    1,X
+        LEAY    1,Y
+        DEC     nb_ct
+        BNE     dd_r
+        LDD     nb_dd
+        PULS    X,Y,PC
+
+drumtab         FCB     $00,$10,$08,$04,$02,$01
+; the YM2413's instruments 1-15 (emu2413's dump, as adlibsound.OPLL_ROM)
+opll_rom        FCB     $71,$61,$1E,$17,$D0,$78,$00,$17
+                FCB     $13,$41,$1A,$0D,$D8,$F7,$23,$13
+                FCB     $13,$01,$99,$00,$F2,$C4,$21,$23
+                FCB     $11,$61,$0E,$07,$8D,$64,$70,$27
+                FCB     $32,$21,$1E,$06,$E1,$76,$01,$28
+                FCB     $31,$22,$16,$05,$E0,$71,$00,$18
+                FCB     $21,$61,$1D,$07,$82,$81,$11,$07
+                FCB     $33,$21,$2D,$13,$B0,$70,$00,$07
+                FCB     $61,$61,$1B,$06,$64,$65,$10,$17
+                FCB     $41,$61,$0B,$18,$85,$F0,$81,$07
+                FCB     $33,$01,$83,$11,$EA,$EF,$10,$04
+                FCB     $17,$C1,$24,$07,$F8,$F8,$22,$12
+                FCB     $61,$50,$0C,$05,$D2,$F5,$40,$42
+                FCB     $01,$01,$55,$03,$E9,$90,$03,$02
+                FCB     $41,$41,$89,$03,$F1,$E4,$C0,$13
+
+nb_dry          RMB     1
+nb_ablk         RMB     1
+nb_ax           RMB     2
+nb_hx           RMB     2
+nb_hblk         RMB     1
+nb_ticks        RMB     1
+nb_once         RMB     1
+nb_lp           RMB     2
+nb_n            RMB     1
+nb_i            RMB     1
+nb_k            RMB     1
+nb_bkk          RMB     1
+nb_ch           RMB     1
+nb_v            RMB     1
+nb_dr           RMB     1
+nb_user         RMB     1
+nb_run          RMB     1
+nb_ev           RMB     2
+nb_best         RMB     2
+nb_bkey         RMB     2
+nb_dd           RMB     2
+nb_ct           RMB     1
+nb_s            RMB     2
+nb_t            RMB     2
+nb_u            RMB     2
+nb_dv           RMB     2
+nb_r            RMB     2
+nb_q            RMB     2
+nb_d0           RMB     1
+nb_d1           RMB     1
+nb_d2           RMB     1
+nb_cn           RMB     1
+nb_o            RMB     8
+nb_pch          RMB     8
+nb_bk           RMB     8
+nb_bd           RMB     8
+nb_cnt          RMB     16
+nb_pt           RMB     128
+        ENDC
+
 ; ---- state ---------------------------------------------------------------------
 sv5             RMB     1
 sv6             RMB     1
