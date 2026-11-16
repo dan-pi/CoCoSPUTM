@@ -64,6 +64,10 @@ SOUNDS ?= 1
 # and DAC music where there is no music cartridge). 0 (the default) leaves
 # it out: the engine plays nothing on the DAC, and the disks hold no samples.
 DAC_SOUND ?= 0
+# PERF_STATS=1: a debug build that shows, on the top line every 64 game cycles,
+# how many vsyncs each cycle took (1 2 3 4 5+), the longest, and the script
+# opcodes run. For reading the real frame rate on hardware or an emulator.
+PERF_STATS ?= 0
 # SOUND_EFFECTS: 0 leaves the sound effects off the game disks, so only the
 # music plays; 1 keeps them: with DAC_SOUND=0 as the DOS version's PCjr
 # effects (PCJRDIR), played on a Games Master Cartridge or the
@@ -357,7 +361,7 @@ endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco -DDAC_SOUND=$(DAC_SOUND) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
@@ -389,6 +393,10 @@ E_BANK3 += $(PLAT)/v3_lfl_index_load.c $(PLAT)/v3_lfl_disk.c $(PLAT)/v3_native_s
 E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(PLAT)/v3_lfl_locate.c
 E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
 E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
+endif
+ifeq ($(PERF_STATS),1)
+E_BANK0 += $(PLAT)/perf_stats.c
+E_BANK1 += $(PLAT)/perf_show.c
 endif
 E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
