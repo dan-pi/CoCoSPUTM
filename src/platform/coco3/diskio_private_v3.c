@@ -16,4 +16,5 @@ uint16_t c_head;                    /* next free page of the ring */
 v3_lfl_disk native_lfl_disk;
 v3_lfl_location native_pending;
 uint16_t native_tables_size;
+uint8_t native_pending_kind;
 #endif
