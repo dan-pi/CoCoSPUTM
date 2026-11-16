@@ -11,43 +11,7 @@ uint8_t v3_native_image_begin(v3_image_job *j, const uint8_t *src,
   return 1;
 }
 
-uint8_t v3_native_image_step(v3_image_job *j, uint16_t budget)
-{
-  if (!budget) return j->remaining ? 1 : 2;
-  while (j->remaining && budget) {
-    uint16_t at;
-    uint8_t c;
-    if (!j->count) {
-      uint8_t op;
-      if (j->pos >= j->len) return 0;
-      op=j->src[j->pos++];
-      j->mode=(op & 0x80) ? ((op & 0x40) ? 2 : 1) : 0;
-      j->count=j->mode ? (op & 0x3f) : (op >> 4);
-      j->color=op & 15; j->phase=0;
-      if (j->mode == 2) {
-        if (j->pos >= j->len) return 0;
-        j->pair=j->src[j->pos++];
-      }
-      if (!j->count) {
-        if (j->pos >= j->len) return 0;
-        j->count=j->src[j->pos++];
-        if (!j->count) return 0;
-      }
-    }
-    at=(uint16_t)j->y*4+(j->x >> 1); c=j->color;
-    if (j->mode == 2) c=(j->phase & 1) ? (j->pair & 15) : (j->pair >> 4);
-    else if (j->mode == 1) {
-      if (!j->x) c=0;
-      else if (j->x & 1) c=j->out[at] >> 4;
-      else c=j->out[at-1] & 15;
-    }
-    if (j->x & 1) j->out[at]=(j->out[at] & 0xf0) | c;
-    else j->out[at]=c << 4;
-    --j->count; --j->remaining; --budget; ++j->phase;
-    if (++j->y == j->height) { j->y=0; ++j->x; }
-  }
-  return j->remaining ? 1 : 2;
-}
+/* v3_native_image_step is native_img.asm (6809). */
 
 uint16_t v3_native_image(const uint8_t *src, uint16_t len, uint8_t height, uint8_t *out)
 {
