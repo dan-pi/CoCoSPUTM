@@ -96,19 +96,6 @@ uint8_t v3_lfl_strip_step(v3_lfl_strip_job *j, uint16_t budget)
   return 2;
 }
 
-uint8_t v3_lfl_decode_room_strip(uint8_t block, uint16_t offset, uint16_t len,
-                                 uint16_t strip, uint8_t *scratch, uint16_t capacity,
-                                 uint8_t *image, uint8_t *mask, uint8_t *height)
-{
-  v3_lfl_strip_job job;
-  uint8_t status;
-  if (!v3_lfl_strip_begin(&job,block,offset,len,strip,scratch,capacity,image,mask)) return 0;
-  do { status=v3_lfl_strip_step(&job,1600); } while (status == 1);
-  if (!status) return 0;
-  *height=job.height;
-  return 1;
-}
-
 uint8_t v3_lfl_object_mask(uint8_t block, uint16_t offset, uint16_t len,
                            uint16_t image_at, uint16_t width, uint8_t height,
                            uint16_t strip, uint8_t *scratch, uint16_t capacity,

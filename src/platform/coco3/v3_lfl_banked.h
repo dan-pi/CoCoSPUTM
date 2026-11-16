@@ -10,5 +10,4 @@
 uint8_t v3_lfl_copy(uint8_t block, uint16_t offset, uint8_t *dst, uint16_t len);
 /* XOR-decode in place once after a verified disk load, before caching.
  * Restores slot 4; resource blocks must be writable and not overlap code. */
-uint8_t v3_lfl_xor_inplace(uint8_t block, uint16_t offset, uint16_t len);
 #endif
