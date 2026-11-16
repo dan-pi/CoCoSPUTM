@@ -462,11 +462,16 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 # Prepared v3 disks: original PC EGA LFL directory, with host conversion.
 # Example: make -f Makefile.coco3 m5v3disks GAME=loom V3_GAMEDIR=/path/to/loom \
 #   V3_FULLHEIGHT_PROTOTYPE=1 V3_FULLHEIGHT_LIVE=1
-m5v3disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkv3disks.py
+# V3_SOUNDS=adlib,mt32 packs the music sets and the two player overlays
+# (make v3drivers): Loom's MT-32 set comes from V3_ROLAND_DIR (its Roland
+# upgrade rooms, default V3_GAMEDIR); Indy 3 has AdLib only.
+V3_SOUNDS ?=
+m5v3disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkv3disks.py $(if $(V3_SOUNDS),v3drivers)
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory"; exit 1; }
 	@test "$(V3_FULLHEIGHT_PROTOTYPE)$(V3_FULLHEIGHT_LIVE)" = 11 || { echo "enable V3_FULLHEIGHT_PROTOTYPE=1 V3_FULLHEIGHT_LIVE=1"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkv3disks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(GAME) --tracks $(DISK_TRACKS) \
-	    --boot SPUTM.BIN=$(M5)/SPUTM.BIN --engine $(M5E)/img/images.json
+	    --boot SPUTM.BIN=$(M5)/SPUTM.BIN --engine $(M5E)/img/images.json \
+	    $(if $(V3_SOUNDS),--sounds $(V3_SOUNDS) --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN $(if $(V3_ROLAND_DIR),--roland-dir $(V3_ROLAND_DIR)))
 
 # ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
 SIDT = $(BUILD)/sidtest
