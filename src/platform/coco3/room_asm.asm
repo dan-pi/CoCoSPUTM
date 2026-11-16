@@ -72,6 +72,7 @@ ROOM_STRIPS     EQU     120             ; 960 pixels: the blocks reserved
         IMPORT  scr_xoff_of
         IMPORT  scr_col
 
+        IFNDEF SCUMM_V3_FH_LIVE
 _room_decode            EXPORT
 _room_decode_begin      EXPORT
 _room_decode_step       EXPORT
@@ -79,10 +80,13 @@ _room_decode_mask_begin EXPORT
 _room_decode_mask_step  EXPORT
 _room_decode_mask       EXPORT
 _room_blit              EXPORT
+        ENDC
 _text_draw              EXPORT
+        IFNDEF SCUMM_V3_FH_LIVE
 _room_strip_sum         EXPORT
 _room_copy_strips       EXPORT
 _room_clear_strips      EXPORT
+        ENDC
 _room_block             EXPORT
         IFDEF   SCUMM_V3
 _room_blit_rows         EXPORT
@@ -124,6 +128,7 @@ restore_map
         STA     MMU_SLOT6
         RTS
 
+        IFNDEF SCUMM_V3_FH_LIVE
 ; src_open: A = block, D' (src_off on the caller's stack, passed in X) ->
 ; maps the source into slots 5-6 and leaves X pointing at it.
 src_open
@@ -751,6 +756,8 @@ mask_pix
         FDB     $0000,$000F,$00F0,$00FF,$0F00,$0F0F,$0FF0,$0FFF
         FDB     $F000,$F00F,$F0F0,$F0FF,$FF00,$FF0F,$FFF0,$FFFF
 
+        ENDC
+
 ; ---- text_draw(screen_block, col, row, s, fg, bg) ---------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 screen_block, 10 col, 12 row,
 ; 13-14 s, 16 fg, 18 bg.
@@ -888,6 +895,7 @@ td_out  LBSR    restore_map
         PULS    CC
         PULS    Y,U,PC
 
+        IFNDEF SCUMM_V3_FH_LIVE
 ; ---- room_strip_sum(strips) ---------------------------------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 strips.
 _room_strip_sum
@@ -1035,6 +1043,8 @@ cpuend_5
 cl_out  LBSR    restore_map
         PULS    CC
         PULS    Y,U,PC
+
+        ENDC
 
         ENDSECTION
 

@@ -95,9 +95,9 @@ uint8_t v3_native_room_strip(const uint8_t *room, uint16_t len, uint16_t strip,
 {
   uint16_t width, h, image, image_len, table, relative, mask;
   if (len < 12) return 0;
-  width = ((uint16_t)room[4]<<8)|room[5];
-  h = ((uint16_t)room[6]<<8)|room[7];
-  image = ((uint16_t)room[10]<<8)|room[11];
+  width = v3_le_word(room + 4);
+  h = v3_le_word(room + 6);
+  image = v3_le_word(room + 10);
   if (!width || (width & 7) || !h || h > 200 || strip >= (width >> 3)) return 0;
   if (image > len - 2) return 0;
   image_len = v3_le_word(room + image);
