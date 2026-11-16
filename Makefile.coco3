@@ -382,9 +382,6 @@ E_BANK1 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK1))
 E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
 E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
 E_BANK3 += $(PLAT)/v3_lfl_index_load.c $(PLAT)/v3_lfl_disk.c $(PLAT)/v3_native_strip.c
-ifeq ($(GAME),loom)
-E_BANK1 += $(PLAT)/v3_native_sound.c
-endif
 E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(PLAT)/v3_lfl_locate.c
 E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
 E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
@@ -530,7 +527,7 @@ $(OVL)/syms.inc: $(M5E)/engine.bin
 	@mkdir -p $(OVL)
 	sed -n 's/^Symbol: \(fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
 $(OVL)/%.o: $(PLAT)/%.asm $(OVL)/syms.inc
-	$(LWASM) $(LWASM_DEFS) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
+	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
 $(OVL)/ovl.ld:
 	@mkdir -p $(OVL)
 	printf 'section code load 9000\nsection bss\n' > $@
