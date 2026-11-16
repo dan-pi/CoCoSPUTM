@@ -1064,3 +1064,81 @@ static void pick_up_object_v3(void)
     v3_obj_put_class(obj, 24, 1);
   }
 }
+
+/* 0x18: jumpRelative, and with bit 7 (0x98) systemOps: restart, pause, quit. */
+static void jump_or_system_ops_v3(void)
+{
+  uint8_t sub;
+  if (!(opcode & 0x80)) {
+    pc += (int16_t)read_word();
+    return;
+  }
+  sub = read_byte();
+  if (sub == 1) {
+    vm_flags |= VM_FLAGS_RESET_RESTART;
+  }
+}
+
+/* 0x27: stringOps, and with bit 7 (0xA7) saveLoadVars: a byte, no more. */
+static void string_or_save_vars_v3(void)
+{
+  if (opcode & 0x80) {
+    (void)read_byte();
+    return;
+  }
+  string_ops_v3();
+}
+
+/* 0x2B: delayVariable, and with bit 7 (0xAB) saveRestoreVerbs: a sub-op,
+ * then the first and last verb and a save id. Only delete (3) is done:
+ * saving and restoring would need verb slots kept apart. */
+static void delay_var_or_save_verbs_v3(void)
+{
+  uint8_t sub, a, b, save_op = opcode, save_mask = param_mask;
+  if (!(opcode & 0x80)) {
+    sleep_for_variable();
+    return;
+  }
+  sub = read_byte();
+  opcode = sub;
+  param_mask = 0x80;
+  a = resolve_next_param8();
+  b = resolve_next_param8();
+  (void)resolve_next_param8();
+  if (sub == 3) {
+    for (; a <= b; ++a) {
+      uint8_t slot = vm_verb_find(a);
+      if (slot != 0xff) vm_verb_delete(slot);
+      if (a == 0xff) break;
+    }
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
+
+/* getActorElevation (0x06): result, actor. */
+static void get_actor_elevation_v3(void)
+{
+  varref_t ref = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  WRITE_VAR(ref, (uint16_t)actors.v3[actor_id].elevation);
+}
+
+/* resourceRoutines (0x0C): the sub-op comes FIRST, then the resource number
+ * (not for 17, clear heap), and a second operand for 20 (load object).
+ * Resources are loaded when used, so this only keeps the script in step. */
+static void resource_routines_v3(void)
+{
+  uint8_t save_op = opcode, save_mask = param_mask;
+  uint8_t sub = read_byte();
+  opcode = sub;
+  param_mask = 0x80;
+  if (sub != 17) {
+    (void)resolve_next_param8();
+    if ((sub & 0x3F) == 20) {
+      (void)resolve_next_param16();
+    }
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+}
