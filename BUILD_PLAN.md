@@ -490,3 +490,13 @@ remain distinct where needed. Six warning-free build/package combinations
 and fifteen static/native-host tests pass without an emulator. Linked code
 is 54 bytes smaller for Zak and 35 for MM; the xSID sound bank still has only
 7 bytes free. See the engine sharing notes for test boundaries.
+
+## Frame-rate counters (PERF_STATS=1)
+
+`make -f Makefile.coco3 GAME=... PERF_STATS=1 BUILD=...` builds a debug engine that
+counts, per game cycle, how many vsyncs it took (`src/platform/coco3/perf_stats.c`,
+called from `vm.c`), and every 64 cycles writes one line at the top of the screen
+(`perf_show.c`): `1:nnn 2:nnn 3:nnn 4:nnn 5:nnn Mnnn Onnn`. The first five are how many
+of the 64 cycles took 1, 2, 3, 4 and 5 or more vsyncs (60 / vsyncs is the updates a
+second), M the longest cycle, O the script opcodes run a cycle. A big M is a load or
+stall. Off by default; it is tight on bank space for the v3 games (3-66 bytes free).
