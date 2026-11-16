@@ -297,7 +297,7 @@ E_SC4   = $(PLAT)/sound_coco.c
 E_SND0  = $(PLAT)/engine_bank.c
 E_UC3   =
 E_CURA3 =
-E_COMPA3 = $(PLAT)/comp_rows.asm
+E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/native_img.asm
 E_CURA6 = $(PLAT)/cursor_asm.asm
 E_BANK6 += $(PLAT)/cursor.c
 # The native-loader link remains opt-in until the enlarged engine fits its
