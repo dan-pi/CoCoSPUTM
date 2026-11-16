@@ -33,6 +33,7 @@
 #include "memmap.h"
 #include "gamedisk.h"
 #include "fdc.h"
+void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 #if defined(SCUMM_V3_PACKED)
 #include "objects_v3.h"
 #endif
@@ -48,7 +49,6 @@
 uint8_t v3_costume_normalize(uint8_t block,uint16_t offset,uint16_t length);
 #endif
 #include "objects_v3.h"
-void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 #ifndef SCUMM_V3_LFL_DISK
 #error SCUMM_V3_NATIVE_LFL requires SCUMM_V3_LFL_DISK
 #endif
@@ -467,12 +467,12 @@ static void copy_pages(uint8_t from_cache, uint16_t cpage, uint8_t heap_blk, uin
     if (from_cache) {
       mmu_map(SLOT_DATA0, cblk);
       mmu_map(SLOT_DATA1, heap_blk);
-      memcpy((uint8_t *)0xA000 + heap_off, (uint8_t *)0x8000 + coff, n);
+      fastcopy((uint8_t *)0xA000 + heap_off, (uint8_t *)0x8000 + coff, n);
     }
     else {
       mmu_map(SLOT_DATA0, cblk);
       mmu_map(SLOT_DATA1, heap_blk);
-      memcpy((uint8_t *)0x8000 + coff, (uint8_t *)0xA000 + heap_off, n);
+      fastcopy((uint8_t *)0x8000 + coff, (uint8_t *)0xA000 + heap_off, n);
     }
     asm {
         lda     _diskio_copy_cc

@@ -269,7 +269,7 @@ E_UI1 = $(LOGIC)/ui_strings.c
 E_DC2 = $(PLAT)/diskio_coco.c
 E_VC3 = $(PLAT)/video_coco.c
 E_CURA3 = $(PLAT)/cursor_asm.asm
-E_COMPA3 =
+E_COMPA3 = $(PLAT)/comp_rows.asm
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c
 E_WB0   =
