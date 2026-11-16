@@ -523,9 +523,11 @@ void sound_stop_all(void)
   sound_music_id = SOUND_NONE;
 }
 
+#if !(defined(SPUTM_BANKLINK) && defined(SCUMM_V3))   /* (the v3 engine uses sound_coco.c's) */
 uint8_t sound_is_playing(uint8_t id)
 {
   return (sound_state != 0 && sound_current_id == id) ||
          (sound_music_on != 0 && sound_music_id == id);
 }
+#endif
 

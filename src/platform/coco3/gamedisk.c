@@ -315,6 +315,7 @@ uint8_t gamedisk_load(uint16_t n, uint8_t block, uint16_t offset)
   return sum == e.checksum ? GAMEDISK_OK : GAMEDISK_BAD_SUM;
 }
 
+#if !(defined(SPUTM_BANKLINK) && defined(SCUMM_V3))   /* (the v3 engine does not use it; M3/M4 do) */
 uint8_t gamedisk_load_room(uint8_t room, uint8_t first_block)
 {
   uint8_t r;
@@ -325,3 +326,4 @@ uint8_t gamedisk_load_room(uint8_t room, uint8_t first_block)
   fdc_motor_off();
   return r;
 }
+#endif
