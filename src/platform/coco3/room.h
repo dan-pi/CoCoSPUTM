@@ -65,7 +65,6 @@ void room_clear_strips(uint8_t block, uint8_t strip, uint8_t count);
  * first_strip may be negative (an object off the left edge). */
 #ifdef SCUMM_V3
 extern uint8_t room_blit_rows;   /* rows room_blit draws (ROOM_ROWS; 16 for a band) */
-extern uint8_t text_transp;      /* text_draw leaves the pixels around the letters alone */
 #endif
 extern uint8_t room_block;
 extern uint8_t room_strips;

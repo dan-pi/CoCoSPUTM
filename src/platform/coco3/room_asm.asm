@@ -72,6 +72,7 @@ ROOM_STRIPS     EQU     120             ; 960 pixels: the blocks reserved
         IMPORT  scr_xoff_of
         IMPORT  scr_col
 
+        IFNDEF SCUMM_V3_FH_LIVE
 _room_decode            EXPORT
 _room_decode_begin      EXPORT
 _room_decode_step       EXPORT
@@ -79,14 +80,16 @@ _room_decode_mask_begin EXPORT
 _room_decode_mask_step  EXPORT
 _room_decode_mask       EXPORT
 _room_blit              EXPORT
+        ENDC
 _text_draw              EXPORT
+        IFNDEF SCUMM_V3_FH_LIVE
 _room_strip_sum         EXPORT
 _room_copy_strips       EXPORT
 _room_clear_strips      EXPORT
+        ENDC
 _room_block             EXPORT
         IFDEF   SCUMM_V3
 _room_blit_rows         EXPORT
-_text_transp            EXPORT
         ENDC
 _room_strips            EXPORT
 _room_ring              EXPORT
@@ -125,6 +128,7 @@ restore_map
         STA     MMU_SLOT6
         RTS
 
+        IFNDEF SCUMM_V3_FH_LIVE
 ; src_open: A = block, D' (src_off on the caller's stack, passed in X) ->
 ; maps the source into slots 5-6 and leaves X pointing at it.
 src_open
@@ -752,6 +756,8 @@ mask_pix
         FDB     $0000,$000F,$00F0,$00FF,$0F00,$0F0F,$0FF0,$0FFF
         FDB     $F000,$F00F,$F0F0,$F0FF,$FF00,$FF0F,$FFF0,$FFFF
 
+        ENDC
+
 ; ---- text_draw(screen_block, col, row, s, fg, bg) ---------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 screen_block, 10 col, 12 row,
 ; 13-14 s, 16 fg, 18 bg.
@@ -860,13 +866,6 @@ td_asc  ANDB    #$7F
         LDA     #8
         STA     left
 td_line LDB     ,Y+
-        IFDEF   SCUMM_V3
-        TST     _text_transp
-        BEQ     td_opaque
-        LBSR    td_merge
-        BRA     td_next
-td_opaque
-        ENDC
         PSHS    B,U
         LDU     #nib_tab
         LSRB
@@ -882,7 +881,7 @@ td_opaque
         LDD     B,U
         STD     2,X
         PULS    B,U
-td_next LEAX    256,X
+        LEAX    256,X
         DEC     left
         BNE     td_line
         LDD     dst_ptr
@@ -896,57 +895,7 @@ td_out  LBSR    restore_map
         PULS    CC
         PULS    Y,U,PC
 
-        IFDEF   SCUMM_V3
-; One glyph row over what is on the screen: B = the 8 glyph bits, X = the 4
-; screen bytes. Where a bit is set the pixel is the colour (nib_tab, built
-; with a black background so the other pixels are 0), elsewhere the screen
-; stays. Keeps X, Y, U.
-td_merge
-        PSHS    B,U
-        LDU     #mask_pix
-        LSRB
-        LSRB
-        LSRB
-        LSRB
-        LSLB
-        LDD     B,U                     ; the left four pixels' mask
-        COMA
-        COMB
-        ANDA    ,X
-        ANDB    1,X
-        STD     tl_scr
-        LDB     ,S
-        LSRB
-        LSRB
-        LSRB
-        LSRB
-        LSLB
-        LDU     #nib_tab
-        LDD     B,U
-        ORA     tl_scr
-        ORB     tl_scr+1
-        STD     ,X
-        LDB     ,S                      ; the right four
-        ANDB    #$0F
-        LSLB
-        LDU     #mask_pix
-        LDD     B,U
-        COMA
-        COMB
-        ANDA    2,X
-        ANDB    3,X
-        STD     tl_scr
-        LDB     ,S
-        ANDB    #$0F
-        LSLB
-        LDU     #nib_tab
-        LDD     B,U
-        ORA     tl_scr
-        ORB     tl_scr+1
-        STD     2,X
-        PULS    B,U,PC
-        ENDC
-
+        IFNDEF SCUMM_V3_FH_LIVE
 ; ---- room_strip_sum(strips) ---------------------------------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 strips.
 _room_strip_sum
@@ -1095,13 +1044,14 @@ cl_out  LBSR    restore_map
         PULS    CC
         PULS    Y,U,PC
 
+        ENDC
+
         ENDSECTION
 
         SECTION rwdata
 _room_block     FCB     BLK_ROOM_BITMAP
         IFDEF   SCUMM_V3
 _room_blit_rows FCB     ROWS            ; room_blit's row count (a band: 16)
-_text_transp    FCB     0               ; text_draw leaves the background pixels alone
         ENDC
 _room_strips    FCB     ROOM_STRIPS
 _room_ring      FCB     0               ; 0, or the strips of a ring (the
@@ -1137,9 +1087,6 @@ altph           RMB     1
         ENDC
 colour          RMB     1
 left            RMB     1
-        IFDEF   SCUMM_V3
-tl_scr          RMB     2               ; a transparent glyph row's screen part
-        ENDC
 n               RMB     1
 mleft           RMB     2
 mblk            RMB     1
