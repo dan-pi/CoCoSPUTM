@@ -236,8 +236,49 @@ ac_step STD     colstep
 ac_col  LDY     colptr
         LDA     cel_h
         STA     rows
-ac_seg  LDD     runw                    ; a run (or what is left of it)
-        BNE     ac_have
+; The usual run: starts here (nothing left of the last one), is 1-15 long and
+; fits what is left of the column. A transparent one skips (LEAY); an opaque one
+; jumps into a row of stores (the BRA's offset is patched: 30 - 2 * length).
+ac_seg  LDD     runw
+        BNE     ac_have                 ; a run's rest: the general way
+        LDA     ,X+                     ; colour in the high nibble, length low
+        TFR     A,B
+        ANDB    #$0F
+        BEQ     ac_back                 ; a long run
+        CMPB    rows
+        BHI     ac_back                 ; more than the column has left
+        STB     seg_n
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        BEQ     ac_fskip
+        LDA     A,U                     ; remapped, marked opaque
+        ORA     #$10
+        ASLB
+        NEGB
+        ADDB    #30
+        STB     ac_fj+1
+ac_fj   BRA     ac_fe
+        STA     14,Y
+        STA     13,Y
+        STA     12,Y
+        STA     11,Y
+        STA     10,Y
+        STA     9,Y
+        STA     8,Y
+        STA     7,Y
+        STA     6,Y
+        STA     5,Y
+        STA     4,Y
+        STA     3,Y
+        STA     2,Y
+        STA     1,Y
+        STA     ,Y
+ac_fe   LDB     seg_n
+ac_fskip LEAY   B,Y
+        BRA     ac_rows
+ac_back LEAX    -1,X                    ; the general way, from the run's start
         LDA     ,X+                     ; colour in the high nibble, length low
         TFR     A,B
         LSRA
@@ -277,15 +318,15 @@ ac_adv  LDB     seg_n
         LDD     runw
         SUBD    ,S++
         STD     runw
-        LDA     rows
+ac_rows LDA     rows
         SUBA    seg_n
         STA     rows
-        BNE     ac_seg
-        LDD     colptr
+        LBNE    ac_seg
+ac_cend LDD     colptr
         ADDD    colstep
         STD     colptr
         DEC     cols
-        BNE     ac_col
+        LBNE    ac_col
 ac_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
