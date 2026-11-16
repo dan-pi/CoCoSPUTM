@@ -86,6 +86,7 @@ _room_clear_strips      EXPORT
 _room_block             EXPORT
         IFDEF   SCUMM_V3
 _room_blit_rows         EXPORT
+_text_transp            EXPORT
         ENDC
 _room_strips            EXPORT
 _room_ring              EXPORT
@@ -859,6 +860,13 @@ td_asc  ANDB    #$7F
         LDA     #8
         STA     left
 td_line LDB     ,Y+
+        IFDEF   SCUMM_V3
+        TST     _text_transp
+        BEQ     td_opaque
+        LBSR    td_merge
+        BRA     td_next
+td_opaque
+        ENDC
         PSHS    B,U
         LDU     #nib_tab
         LSRB
@@ -874,7 +882,7 @@ td_line LDB     ,Y+
         LDD     B,U
         STD     2,X
         PULS    B,U
-        LEAX    256,X
+td_next LEAX    256,X
         DEC     left
         BNE     td_line
         LDD     dst_ptr
@@ -887,6 +895,57 @@ td_line LDB     ,Y+
 td_out  LBSR    restore_map
         PULS    CC
         PULS    Y,U,PC
+
+        IFDEF   SCUMM_V3
+; One glyph row over what is on the screen: B = the 8 glyph bits, X = the 4
+; screen bytes. Where a bit is set the pixel is the colour (nib_tab, built
+; with a black background so the other pixels are 0), elsewhere the screen
+; stays. Keeps X, Y, U.
+td_merge
+        PSHS    B,U
+        LDU     #mask_pix
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        LSLB
+        LDD     B,U                     ; the left four pixels' mask
+        COMA
+        COMB
+        ANDA    ,X
+        ANDB    1,X
+        STD     tl_scr
+        LDB     ,S
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        LSLB
+        LDU     #nib_tab
+        LDD     B,U
+        ORA     tl_scr
+        ORB     tl_scr+1
+        STD     ,X
+        LDB     ,S                      ; the right four
+        ANDB    #$0F
+        LSLB
+        LDU     #mask_pix
+        LDD     B,U
+        COMA
+        COMB
+        ANDA    2,X
+        ANDB    3,X
+        STD     tl_scr
+        LDB     ,S
+        ANDB    #$0F
+        LSLB
+        LDU     #nib_tab
+        LDD     B,U
+        ORA     tl_scr
+        ORB     tl_scr+1
+        STD     2,X
+        PULS    B,U,PC
+        ENDC
 
 ; ---- room_strip_sum(strips) ---------------------------------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 strips.
@@ -1042,6 +1101,7 @@ cl_out  LBSR    restore_map
 _room_block     FCB     BLK_ROOM_BITMAP
         IFDEF   SCUMM_V3
 _room_blit_rows FCB     ROWS            ; room_blit's row count (a band: 16)
+_text_transp    FCB     0               ; text_draw leaves the background pixels alone
         ENDC
 _room_strips    FCB     ROOM_STRIPS
 _room_ring      FCB     0               ; 0, or the strips of a ring (the
@@ -1077,6 +1137,9 @@ altph           RMB     1
         ENDC
 colour          RMB     1
 left            RMB     1
+        IFDEF   SCUMM_V3
+tl_scr          RMB     2               ; a transparent glyph row's screen part
+        ENDC
 n               RMB     1
 mleft           RMB     2
 mblk            RMB     1
