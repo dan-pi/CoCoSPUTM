@@ -1076,7 +1076,12 @@ static void assign_array(void)
   uint8_t array_size = read_byte();
   //debug_scr("assign array at VAR[%d] (size=%d)", var_idx, array_size);
   do {
+#ifdef SCUMM_V3
+    /* ScummVM: a byte is signed (-1 is $FFFF) */
+    uint16_t value = (opcode & 0x80) ? read_word() : (uint16_t)(int16_t)(int8_t)read_byte();
+#else
     uint16_t value = (opcode & 0x80) ? read_word() : U16(read_byte());
+#endif
     WRITE_VAR(var_idx, value);
     ++var_idx;
   } 
