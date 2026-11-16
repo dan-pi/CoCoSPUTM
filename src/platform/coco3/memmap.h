@@ -79,6 +79,9 @@
 #define BLK_SOUND_COUNT  5     /* v2: the 6th block ($34) holds the PCjr     */
 #define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* player (DRV_PCJR.BIN, in slot 4) */
 #endif
+/* v3: a sound may run past the sound area into the first SOUND_SPILL bytes
+ * of $35 (heap_coco.h keeps the inventory heap off them) */
+#define SOUND_SPILL      0x600u
 #define BLK_NEAR_DATA    0x35  /* 3 blocks: what UNMAP_DS maps at $8000;     */
                                /*   the inventory heap is its first 16K      */
                                /*   (heap_coco.c); $37 is resource cache     */

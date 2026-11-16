@@ -348,6 +348,9 @@ static uint8_t v3_play(uint8_t id)
       return 1;                          /* Loom with an MT-32: silent */
     }
     n = (uint8_t)((len + 0x1FFF) >> 13);
+    if (at + n > BLK_SOUND_COUNT) {
+      n = (uint8_t)(BLK_SOUND_COUNT - at);   /* (the tail is in SOUND_SPILL) */
+    }
     l_id[i] = (uint8_t)(0x80 | id);
     l_blk[i] = at;
     l_n[i] = n;
