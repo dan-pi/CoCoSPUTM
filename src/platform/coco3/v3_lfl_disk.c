@@ -16,6 +16,7 @@ uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent)
   return extent->disk>=2 && extent->first_sector!=0 && extent->length!=0;
 }
 #define V3_LFL_SECTOR_OFFSET 0x0f00u
+extern uint8_t sound_music_on;
 #if defined(SCUMM_V3_FULLHEIGHT) && defined(SCUMM_V3_NATIVE_LFL)
 uint16_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t count);
 #endif
@@ -61,7 +62,7 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
   v3_lfl_extent value;
   const v3_lfl_extent *entry=&value;
   uint8_t saved;
-  uint32_t sector;
+  uint16_t sector, pos;
   if(!v3_lfl_disk_entry(disk,file,&value)) return 0;
   if(at>entry->length || (uint32_t)count>entry->length-at) return 0;
   if(!count) return 1;
@@ -73,25 +74,33 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
   }
 #endif
   /* No wrap in first sector plus the final requested sector. */
-  sector=(uint32_t)entry->first_sector+((at+count-1) >> 8);
-  if(sector>0xffffUL) return 0;
+  if((uint32_t)entry->first_sector+((at+count-1) >> 8)>0xffffUL) return 0;
+  sector=entry->first_sector+(uint16_t)(at >> 8);
+  pos=(uint16_t)at & 255;
   while(count) {
-    uint16_t pos=(uint16_t)(at & 255), n=256-pos, i;
+    uint16_t n=256-pos;
+    uint8_t k;
     if(n>count)n=count;
-    sector=(uint32_t)entry->first_sector+(at >> 8);
     if(!disk->sector_valid || disk->sector_disk!=entry->disk ||
-       disk->sector_number!=(uint16_t)sector) {
+       sector<disk->sector_number ||
+       sector-disk->sector_number>=disk->sector_count) {
+      uint8_t want=1;
+      /* (not with music: the interrupts stay off for the whole run) */
+      if(!sound_music_on &&
+         ((disk->sector_valid && disk->sector_disk==entry->disk &&
+           sector==disk->sector_number+disk->sector_count) || pos+count>256)) want=32;
       disk->sector_valid=0;
-      if(!gamedisk_lfl_sector(entry->disk,(uint16_t)sector,
-                               BLK_DISK_DIR,V3_LFL_SECTOR_OFFSET)) return 0;
+      k=gamedisk_lfl_run(entry->disk,sector,want,BLK_DISK_SCRATCH);
+      if(!k) return 0;
       disk->sector_disk=entry->disk;
-      disk->sector_number=(uint16_t)sector;
+      disk->sector_number=sector;
+      disk->sector_count=k;
       disk->sector_valid=1;
     }
-    saved=MAP_MMU(SLOT_DATA0);MAP_MMU(SLOT_DATA0)=BLK_DISK_DIR;
-    fastcopy_inv(dst,(const uint8_t *)0x8000+V3_LFL_SECTOR_OFFSET+pos,n);
+    saved=MAP_MMU(SLOT_DATA0);MAP_MMU(SLOT_DATA0)=BLK_DISK_SCRATCH;
+    fastcopy_inv(dst,(const uint8_t *)0x8000+((sector-disk->sector_number)<<8)+pos,n);
     MAP_MMU(SLOT_DATA0)=saved;
-    at+=n; dst+=n; count-=n;
+    dst+=n; count-=n; pos=0; ++sector;
   }
   return 1;
 }

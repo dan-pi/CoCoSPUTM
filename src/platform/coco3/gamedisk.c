@@ -258,10 +258,14 @@ static void want_disk(uint8_t n)
 }
 
 #ifdef SCUMM_V3_LFL_DISK
-uint8_t gamedisk_lfl_sector(uint8_t disk, uint16_t sector, uint8_t block, uint16_t offset)
+/* Read up to `max` sectors from `sector` on, to the end of its track at most, into
+ * block:0 (in the order they pass the head: a track about a revolution); how
+ * many came in, 0 if it won't read. */
+uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t block)
 {
   uint16_t total;
-  if (!disk || disk > gamedisk_count || block >= 0x40 || offset > 0x1f00) return 0;
+  uint8_t track, side, first, n;
+  if (!disk || disk > gamedisk_count || block >= 0x40) return 0;
   if (disk == 1) {
     if (raw_start >= TRACKS) return 0;
     total = (uint16_t)TRACKS*SECTORS + (uint16_t)(TRACKS-raw_start)*SECTORS;
@@ -269,7 +273,11 @@ uint8_t gamedisk_lfl_sector(uint8_t disk, uint16_t sector, uint8_t block, uint16
   } else total = (uint16_t)TRACKS*2*SECTORS;
   if (sector >= total) return 0;
   want_disk(disk);
-  return raw_read_many(disk == 1,sector,1,block,offset) == 0;
+  raw_place(disk == 1, sector, &track, &side, &first);
+  n = SECTORS + 1 - first;
+  if (n > max) n = max;
+  if (total - sector < n) n = (uint8_t)(total - sector);
+  return raw_read_many(disk == 1, sector, n, block, 0) == 0 ? n : 0;
 }
 #endif
 

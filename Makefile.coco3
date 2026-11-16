@@ -275,6 +275,7 @@ E_VC3 = $(PLAT)/video_coco.c
 E_CURA3 = $(PLAT)/cursor_asm.asm
 E_COMPA3 = $(PLAT)/comp_rows.asm
 E_COMPA0 =
+E_COMPA2 =
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c
 E_WB0   =
@@ -303,6 +304,7 @@ E_SND0  = $(PLAT)/engine_bank.c
 E_UC3   =
 E_CURA3 =
 E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/native_img.asm $(PLAT)/obj_asm.asm
+E_COMPA2 =
 E_COMPA0 = $(PLAT)/obj_mask.asm
 E_CURA6 = $(PLAT)/cursor_asm.asm
 E_BANK6 += $(PLAT)/cursor.c
@@ -431,13 +433,13 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(PLAT)/sound_asm.asm $(E_PJA) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(PLAT)/sound_asm.asm $(E_PJA) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
 	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
 	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
 	    --bank 0 $(call s_of,$(E_BANK0)) $(E_COMPA0) --bank 1 $(call s_of,$(E_BANK1)) \
-	    --bank 2 $(call s_of,$(E_BANK2)) --bank 3 $(call s_of,$(E_BANK3)) $(E_CURA3) $(E_COMPA3) \
+	    --bank 2 $(call s_of,$(E_BANK2)) $(E_COMPA2) --bank 3 $(call s_of,$(E_BANK3)) $(E_CURA3) $(E_COMPA3) \
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(E_PJA) \
 	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6)) \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
