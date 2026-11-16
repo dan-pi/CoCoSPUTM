@@ -29,9 +29,6 @@ BUILD  ?= build/coco3
 # DISK_TRACKS: the game disks' tracks per side, 80 (default) or 40. The
 # engine and the disk images must agree: rebuild both (clean first).
 DISK_TRACKS ?= 80
-ifeq ($(V3_NATIVE_LFL_PROTOTYPE),1)
-$(error Native LFL loading was removed; use prepared v3 resource disks)
-endif
 # Loom and Indy 3 use the full-height (144-row) renderer by default;
 # (the 128-row band-and-crop path was removed.)
 ifneq ($(filter loom indy3,$(GAME)),)
@@ -308,7 +305,7 @@ ifeq ($(V3_FULLHEIGHT_PROTOTYPE),1)
 LWASM_DEFS += --define=SCUMM_V3_FH_PROTOTYPE=1
 GAMEDEF += -DSCUMM_V3_FH_PROTOTYPE
 ifeq ($(V3_FULLHEIGHT_LIVE),1)
-GAMEDEF += -DSCUMM_V3_FULLHEIGHT -DSCUMM_V3_FH_LIVE -DSCUMM_V3_PACKED
+GAMEDEF += -DSCUMM_V3_FULLHEIGHT -DSCUMM_V3_FH_LIVE $(if $(filter 1,$(V3_NATIVE_LFL_PROTOTYPE)),,-DSCUMM_V3_PACKED)
 LWASM_DEFS += --define=SCUMM_V3_FH_LIVE=1
 E_PROTO4 += $(PLAT)/v3_live_state.c
 endif
@@ -335,7 +332,13 @@ E_PROTO1 += $(PLAT)/actor_scale_layout.c $(PLAT)/v3_composite_object.c
 endif
 E_PROTO4 += $(PLAT)/v3_object_strip.c
 E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
-
+ifeq ($(V3_NATIVE_LFL_PROTOTYPE),1)
+GAMEDEF += -DSCUMM_V3_NATIVE_LFL -DSCUMM_V3_LFL_DISK -DSCUMM_V3_FULLHEIGHT
+E_PROTO1 += $(PLAT)/v3_lfl_index.c $(PLAT)/v3_lfl_locate.c $(PLAT)/v3_lfl_index_load.c
+E_PROTO2 += $(PLAT)/v3_lfl_disk.c
+E_PROTO3 += $(PLAT)/v3_lfl_index_sink.c
+E_BANK6 += $(PLAT)/v3_room_normalize.c
+endif
 endif
 else
 E_INV1  = $(LOGIC)/inventory.c
@@ -368,6 +371,16 @@ E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_c
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
           $(PLAT)/sound_firq.asm
+# Use the low-memory space recovered from the old renderer for native loading.
+ifeq ($(V3_FULLHEIGHT_LIVE)$(V3_NATIVE_LFL_PROTOTYPE),11)
+E_BANK1 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK1))
+E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
+E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
+E_BANK3 += $(PLAT)/v3_lfl_index_load.c $(PLAT)/v3_lfl_disk.c $(PLAT)/v3_native_strip.c
+E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c
+E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
+E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
+endif
 E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 
@@ -412,10 +425,10 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(PLAT)/
 	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6)) \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
 	    --local-ptr $(M5E)/s/script.s \
-	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
+	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s \
 	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) \
-	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s)
+	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
 	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \
