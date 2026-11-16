@@ -33,6 +33,9 @@
 #include "memmap.h"
 #include "gamedisk.h"
 #include "fdc.h"
+#if defined(SCUMM_V3_PACKED)
+#include "objects_v3.h"
+#endif
 #include "map.h"
 #ifdef SCUMM_V3_NATIVE_LFL
 #include "v3_lfl_banked.h"
@@ -41,6 +44,9 @@
 #include "v3_lfl_locate.h"
 #include "v3_lfl_index.h"
 #include "v3_room_normalize.h"
+#ifdef SCUMM_V3_COSTUME_NORMALIZE
+uint8_t v3_costume_normalize(uint8_t block,uint16_t offset,uint16_t length);
+#endif
 #include "objects_v3.h"
 #ifndef SCUMM_V3_LFL_DISK
 #error SCUMM_V3_NATIVE_LFL requires SCUMM_V3_LFL_DISK
@@ -79,6 +85,8 @@ static uint8_t  motor_ticks;
 #endif
 
 #ifdef SCUMM_V3_NATIVE_LFL
+/* The first reset follows index loading before scripts can modify objects. */
+static uint8_t native_index_fresh;
 /* Original object records in $3e, compact resource tables in $38:$1700.
  * The script VM still keeps a v2-style owner/state mirror for drawing. */
 static uint8_t native_load_index(void)
@@ -113,6 +121,7 @@ uint8_t diskio_load_index(void)
   }
 #ifdef SCUMM_V3_NATIVE_LFL
   if (!v3_lfl_disk_open(&native_lfl_disk) || !native_load_index()) return 0;
+  native_index_fresh=1;
 #endif
   lang = LANG_EN;
   return 1;
@@ -120,7 +129,22 @@ uint8_t diskio_load_index(void)
 
 void diskio_load_game_objects(void)
 {
-#ifdef SCUMM_V3_NATIVE_LFL
+#if defined(SCUMM_V3_PACKED) && !defined(SCUMM_V3_NATIVE_LFL)
+  uint16_t i;
+  gamedisk_entry_t e;
+  gamedisk_entry(0,&e);
+  if(e.length != V3_NUM_OBJECTS*4 || gamedisk_load(0,BLK_V3_OBJECTS,0) != GAMEDISK_OK)
+    fatal_error(ERR_INDEX_LOAD_FAILED);
+  for(i=0;i<NUM_GAME_OBJECTS;++i) {
+    uint8_t owner_state=v3_obj_byte(i,V3_OBJ_OWNER_STATE);
+    uint8_t value=owner_state & 0x0f;
+    if(owner_state & 0xf0) value |= OBJ_STATE;
+    if(v3_obj_byte(i,2) & 0x80) value |= OBJ_CLASS_UNTOUCHABLE;
+    vm_state.global_game_objects[i]=value;
+  }
+  motor_ticks=0;
+#elif defined(SCUMM_V3_NATIVE_LFL)
+  if (native_index_fresh) { native_index_fresh=0; return; }
   if (!native_load_index()) fatal_error(ERR_INDEX_LOAD_FAILED);
 #else
   gamedisk_entry_t e;
@@ -657,6 +681,14 @@ void diskio_continue_resource_loading_page(uint8_t page)
     fatal_error(ERR_READ_TRACK_FAILED);
     return;
   }
+  #ifdef SCUMM_V3_COSTUME_NORMALIZE
+  if (native_pending_kind == V3_LFL_COSTUME &&
+      !v3_costume_normalize(BLK_HEAP_FIRST+(page >> 5),
+                            (uint16_t)(page & 31)*256,native_pending.length)) {
+    fatal_error(ERR_READ_TRACK_FAILED);
+    return;
+  }
+  #endif
   motor_ticks=0;
 #else
   uint8_t heap_blk = (uint8_t)(BLK_HEAP_FIRST + (page >> 5));

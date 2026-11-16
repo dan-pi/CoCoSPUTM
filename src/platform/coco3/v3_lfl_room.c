@@ -29,7 +29,7 @@ static uint8_t lfl_room_word(uint8_t block,uint16_t offset,uint16_t len,
 {
   uint8_t b[2];
   if(!lfl_read(block,offset,len,at,b,2)) return 0;
-#ifdef SCUMM_V3_NATIVE_LFL
+#if defined(SCUMM_V3_NATIVE_LFL) || defined(SCUMM_V3_FH_LIVE)
   *word=((uint16_t)b[0]<<8)|b[1];
 #else
   *word=(uint16_t)b[0]|((uint16_t)b[1]<<8);
