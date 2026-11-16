@@ -311,14 +311,16 @@ def entry_number(kind, rid, n_costumes, n_scripts=0):
 
 
 def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), share=True,
-          walk=True, c64=None):
+          walk=True, c64=None, extra=()):
     resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds)
     images = engine["images"] if engine else []
     # the entry after the sounds: the C64 versions' sounds (c64data.py
     # blob), for an xSID; empty (disk 0) without them
     c64_entry = ROOM_ENTRIES + n_costumes + n_scripts + n_sounds
-    n_entries = c64_entry + 1 + len(images)
-    first_image = c64_entry + 1
+    # `extra`: entries between the C64 one and the engine's images (None: not
+    # there). They go on every disk, as the shared costumes and scripts do.
+    n_entries = c64_entry + 1 + len(extra) + len(images)
+    first_image = c64_entry + 1 + len(extra)
     engine_res = []
     for i, img in enumerate(images):
         with open(img["file"], "rb") as f:
@@ -350,6 +352,12 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
                 placed[e] = (1, used, chunk)
                 shared.add(e)
                 used += -(-len(chunk) // SECTOR)
+    for i, chunk in enumerate(extra):
+        if chunk:
+            e = c64_entry + 1 + i
+            placed[e] = (1, used, chunk)
+            shared.add(e)
+            used += -(-len(chunk) // SECTOR)
     data_start = used                 # where data disks' own resources begin
     if c64:
         engine_res = engine_res + [(c64_entry, c64)]
