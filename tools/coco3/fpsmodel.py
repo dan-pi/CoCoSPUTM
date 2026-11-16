@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static frame-time model for docs/PERF_ESTIMATE.md (hand-counted 6809 cycles; no emulator)."""
+"""Static frame-time model for tools/coco3/PERF_ESTIMATE.md (hand-counted 6809 cycles; no emulator)."""
 F=1789773/60          # cycles per 1/60 s frame (CoCo 3, fast)
 def fr(c): return c/F
 def vs(c):             # vsyncs the update takes (flip is at vsync)
