@@ -220,13 +220,23 @@ void diskio_motor_used(void)
 #error SCUMM_V3_FULLHEIGHT requires v3 and no xSID
 #endif
 static const uint8_t seg_blk[] = {
-  BLK_NEAR_DATA + 2, BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_SCREEN_A + SCREEN_BLOCKS - 1,
+#ifndef SCUMM_V3_NATIVE_LFL
+  BLK_NEAR_DATA + 2,
+#endif
+  BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_SCREEN_A + SCREEN_BLOCKS - 1,
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
   BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4, BLK_SOUND_AREA + 5
 };
+#ifdef SCUMM_V3_NATIVE_LFL
+/* $37 holds one complete 18-sector LFL read-ahead track. */
+static const uint8_t seg_first[] = { 8, 8, 0, 0, 0, 0, 0, 0 };
+#define SEG_SOUND 2
+#define BASE_PAGES (24 + 24 + 6 * 32)
+#else
 static const uint8_t seg_first[] = { 0, 8, 8, 0, 0, 0, 0, 0, 0 };
 #define SEG_SOUND 3
 #define BASE_PAGES (32 + 24 + 24 + 6 * 32)
+#endif
 #else
 static const uint8_t seg_blk[] = {
 #if XSID
