@@ -23,6 +23,11 @@
 
 #include "costume.h"
 #include <stdint.h>
+#if defined(SCUMM_V3) && defined(_CMOC_VERSION_)
+typedef int16_t gfx_actor_y_t;
+#else
+typedef int8_t gfx_actor_y_t;
+#endif
 #ifdef SCUMM_V3
 void gfx_draw_actor_cel_scaled(uint8_t x, uint8_t y, struct costume_cel *cel,
     uint8_t mirror, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py);
@@ -59,13 +64,7 @@ void gfx_set_object_image(uint8_t __huge *src, uint8_t width, uint8_t height);
 void gfx_clear_dialog(void);
 void gfx_print_dialog(uint8_t color, const char *text, uint8_t num_chars);
 #ifdef SCUMM_V3
-/* A fixed room's top band (picture rows 0..15 of a 144-row v3 room, v3gfx.py
- * split_picture): decoded from src and shown under the dialog rows. A room
- * change (gfx_clear_bg_image) removes it. */
-void gfx_set_band(uint8_t __huge *src);
-/* Rows 128.. of a fixed room (its bottom band, `rows` of them), shown over
- * the interface while the game's screen(16, bottom) is a tall one. */
-void gfx_set_band_bottom(uint8_t __huge *src, uint8_t rows);
+/* The game's screen(top, bottom): where the room's picture goes, and how tall. */
 void gfx_set_screen(uint8_t top, uint8_t bottom);
 #endif
 void gfx_draw_bg(uint8_t lights);
@@ -73,9 +72,9 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x);
 void gfx_enable_flashlight(void);
 void gfx_disable_flashlight(void);
 void gfx_flashlight_irq_update(uint8_t enable);
-uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, int8_t screen_pos_y, uint8_t width, uint8_t height, uint8_t palette);
+uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, gfx_actor_y_t screen_pos_y, uint8_t width, uint8_t height, uint8_t palette);
 void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data, uint8_t mirror);
-void gfx_apply_actor_masking(int16_t xpos, int8_t ypos, uint8_t masking);
+void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking);
 void gfx_finalize_actor_drawing(void);
 void gfx_reset_actor_drawing(void);
 void gfx_update_main_screen(void);
@@ -130,9 +129,9 @@ void gfx_free_unused_objects(void);
 void gfx_enable_flashlight(void);
 void gfx_disable_flashlight(void);
 void gfx_flashlight_irq_update(uint8_t enable);
-uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, int8_t screen_pos_y, uint8_t width, uint8_t height, uint8_t palette);
+uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, gfx_actor_y_t screen_pos_y, uint8_t width, uint8_t height, uint8_t palette);
 void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data, uint8_t mirror);
-void gfx_apply_actor_masking(int16_t xpos, int8_t ypos, uint8_t masking);
+void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking);
 void gfx_finalize_actor_drawing(void);
 void gfx_reset_actor_drawing(void);
 void gfx_update_main_screen(void);

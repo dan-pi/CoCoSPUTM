@@ -33,7 +33,33 @@
 #include "memmap.h"
 #include "gamedisk.h"
 #include "fdc.h"
+#if defined(SCUMM_V3_PACKED)
+#include "objects_v3.h"
+#endif
 #include "map.h"
+#ifdef SCUMM_V3_NATIVE_LFL
+#include "v3_lfl_banked.h"
+#include "v3_lfl_disk.h"
+#include "v3_lfl_index_load.h"
+#include "v3_lfl_locate.h"
+#include "v3_lfl_index.h"
+#include "v3_room_normalize.h"
+#ifdef SCUMM_V3_COSTUME_NORMALIZE
+uint8_t v3_costume_normalize(uint8_t block,uint16_t offset,uint16_t length);
+#endif
+#include "objects_v3.h"
+#ifndef SCUMM_V3_LFL_DISK
+#error SCUMM_V3_NATIVE_LFL requires SCUMM_V3_LFL_DISK
+#endif
+extern v3_lfl_disk native_lfl_disk;
+extern v3_lfl_location native_pending;
+extern uint16_t native_tables_size;
+extern uint8_t native_pending_kind;
+#if defined(SCUMM_V3_FULLHEIGHT)
+extern uint8_t sound_music_on;
+void diskio_lfl_cache_prefetch(uint8_t file);
+#endif
+#endif
 
 void engine_prompt(const char *msg);
 
@@ -58,6 +84,32 @@ extern uint8_t  motor_ticks;
 static uint8_t  motor_ticks;
 #endif
 
+#ifdef SCUMM_V3_NATIVE_LFL
+/* The first reset follows index loading before scripts can modify objects. */
+static uint8_t native_index_fresh;
+/* Original object records in $3e, compact resource tables in $38:$1700.
+ * The script VM still keeps a v2-style owner/state mirror for drawing. */
+static uint8_t native_load_index(void)
+{
+  uint8_t scratch[64];
+  uint16_t objects, tables, i;
+  if (!v3_lfl_index_load(&native_lfl_disk, v3_lfl_disk_read, v3_lfl_disk_length,
+                         0, v3_lfl_index_sink, scratch, sizeof scratch,
+                         V3_NUM_OBJECTS, 0x800, &objects, &tables)) return 0;
+  if (objects != V3_NUM_OBJECTS) return 0;
+  native_tables_size=tables;
+  for(i=0;i<NUM_GAME_OBJECTS;++i) {
+    uint8_t owner_state=v3_obj_byte(i,V3_OBJ_OWNER_STATE);
+    uint8_t value=owner_state & 0x0f;
+    if(owner_state & 0xf0) value |= OBJ_STATE;
+    if(v3_obj_byte(i,2) & 0x80) value |= OBJ_CLASS_UNTOUCHABLE;
+    vm_state.global_game_objects[i]=value;
+  }
+  motor_ticks=0;
+  return 1;
+}
+#endif
+
 void diskio_init(void)
 {
 }
@@ -67,12 +119,34 @@ uint8_t diskio_load_index(void)
   if (gamedisk_open(BLK_DIRECTORY) != GAMEDISK_OK) {
     return 0;
   }
+#ifdef SCUMM_V3_NATIVE_LFL
+  if (!v3_lfl_disk_open(&native_lfl_disk) || !native_load_index()) return 0;
+  native_index_fresh=1;
+#endif
   lang = LANG_EN;
   return 1;
 }
 
 void diskio_load_game_objects(void)
 {
+#if defined(SCUMM_V3_PACKED) && !defined(SCUMM_V3_NATIVE_LFL)
+  uint16_t i;
+  gamedisk_entry_t e;
+  gamedisk_entry(0,&e);
+  if(e.length != V3_NUM_OBJECTS*4 || gamedisk_load(0,BLK_V3_OBJECTS,0) != GAMEDISK_OK)
+    fatal_error(ERR_INDEX_LOAD_FAILED);
+  for(i=0;i<NUM_GAME_OBJECTS;++i) {
+    uint8_t owner_state=v3_obj_byte(i,V3_OBJ_OWNER_STATE);
+    uint8_t value=owner_state & 0x0f;
+    if(owner_state & 0xf0) value |= OBJ_STATE;
+    if(v3_obj_byte(i,2) & 0x80) value |= OBJ_CLASS_UNTOUCHABLE;
+    vm_state.global_game_objects[i]=value;
+  }
+  motor_ticks=0;
+#elif defined(SCUMM_V3_NATIVE_LFL)
+  if (native_index_fresh) { native_index_fresh=0; return; }
+  if (!native_load_index()) fatal_error(ERR_INDEX_LOAD_FAILED);
+#else
   gamedisk_entry_t e;
   uint8_t saved = mmu_current(SLOT_DATA0);
   uint8_t *src;
@@ -89,10 +163,40 @@ void diskio_load_game_objects(void)
     vm_state.global_game_objects[i] = src[i];
   }
   mmu_map(SLOT_DATA0, saved);
+#endif
 }
 
 uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
 {
+#ifdef SCUMM_V3_NATIVE_LFL
+  uint8_t kind, file, saved, found;
+  uint16_t offset;
+  switch(type) {
+    case RES_TYPE_ROOM: kind=V3_LFL_ROOM; break;
+    case RES_TYPE_COSTUME: kind=V3_LFL_COSTUME; break;
+    case RES_TYPE_SCRIPT: kind=V3_LFL_SCRIPT; break;
+    default: return 0;
+  }
+  saved=MAP_MMU(SLOT_DATA0);
+  MAP_MMU(SLOT_DATA0)=BLK_DISK_DIR;
+  found=v3_lfl_tables_find((const uint8_t *)0x9700,native_tables_size,kind,id,&file,&offset);
+  MAP_MMU(SLOT_DATA0)=saved;
+#ifdef SCUMM_V3_FULLHEIGHT
+  if (found && kind==V3_LFL_ROOM && !sound_music_on) diskio_lfl_cache_prefetch(file);
+#endif
+  if (!found || !v3_lfl_locate_offset(file,offset,&native_lfl_disk,
+                                       v3_lfl_disk_read,v3_lfl_disk_length,&native_pending)) {
+    fatal_error(ERR_RESOURCE_NOT_FOUND);
+    return 0;
+  }
+  /* resource.c's uint8 page count cannot represent 256 pages. */
+  if (native_pending.length > 0xff00u) {
+    fatal_error(ERR_RESOURCE_NOT_FOUND);
+    return 0;
+  }
+  native_pending_kind=kind;
+  return native_pending.length;
+#else
   gamedisk_entry_t e;
   switch (type) {
     case RES_TYPE_ROOM:
@@ -112,6 +216,7 @@ uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
     fatal_error(ERR_RESOURCE_NOT_FOUND);
   }
   return e.length;
+#endif
 }
 
 /* A sound was just read (sound_coco.c): the motor goes off later as after
@@ -137,6 +242,24 @@ void diskio_motor_used(void)
  * (diskio_cache_drop_block). 82K in all on a 512K CoCo 3; with a RAM
  * expansion (1MB or 2MB: the MMU takes block numbers past $3F), every
  * block past the first 512K is cache too, up to 1.5MB more. */
+/* Full-height v3 uses $0e-$17 for composite/room strips and $2a-$2c
+ * for masks. The former view mask in screen A's tail moves to $2c; its
+ * tail from page 8 is therefore available to the cache. Enable this map
+ * only alongside the full-height renderer, never with the old renderer. */
+#if defined(SCUMM_V3_FULLHEIGHT)
+#if !defined(SCUMM_V3) || XSID
+#error SCUMM_V3_FULLHEIGHT requires v3 and no xSID
+#endif
+static const uint8_t seg_blk[] = {
+  BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_SCREEN_A + SCREEN_BLOCKS - 1,
+  BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
+  BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4, BLK_SOUND_AREA + 5
+};
+/* $37 is reserved for the full-height strip decoder's workspace. */
+static const uint8_t seg_first[] = { 8, 8, 0, 0, 0, 0, 0, 0 };
+#define SEG_SOUND 2
+#define BASE_PAGES (24 + 24 + 6 * 32)
+#else
 static const uint8_t seg_blk[] = {
 #if XSID
   BLK_NEAR_DATA + 2, BLK_FREE_FIRST,      /* ($3D-$3E: the C64 sound driver) */
@@ -164,6 +287,7 @@ static const uint8_t seg_first[] = { 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
 static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
 #define SEG_SOUND    8                     /* the first sound area segment */
 #define BASE_PAGES   (4 * 32 + 24 + 4 + 16 + 4 + BLK_SOUND_COUNT * 32)
+#endif
 #endif
 #define SEG_N        ((uint8_t)sizeof seg_blk)
 #define CACHE_PAGES  c_total
@@ -416,8 +540,157 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
   c_head = end;
 }
 
+#if defined(SCUMM_V3_NATIVE_LFL) && defined(SCUMM_V3_FULLHEIGHT)
+/* Cache a decoded prefix of one LFL under an entry namespace disjoint from
+ * resource entries. During fill it is unpublished; failures leave no hit.
+ * Shares the ordinary page allocator and sound-block invalidation rules. */
+static uint8_t lfl_cache_filling;
+#define LFL_CACHE_KEY(file) ((uint16_t)0x8000u+(file))
+uint16_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t count)
+{
+  uint8_t i, saved, seg;
+  uint16_t page, offset, n, off, k, copied;
+  uint32_t available;
+  if(lfl_cache_filling) return 0;
+  i=cache_find(LFL_CACHE_KEY(file));
+  if(i==0xff) return 0;
+  available=(uint32_t)c_pages[i]*256;
+  if(at>=available) return 0;
+  available-=at;
+  if(available<count) count=(uint16_t)available;
+  copied=count;
+  page=c_page[i]+(uint16_t)(at >> 8);offset=(uint16_t)at & 255;
+  saved=MAP_MMU(SLOT_DATA0);
+  while(count) {
+    uint8_t block=cache_loc(page,&off,&seg);
+    n=256-offset;if(n>count)n=count;
+    asm {
+      tfr cc,a
+      sta _diskio_copy_cc
+      orcc #$10
+    }
+    MAP_MMU(SLOT_DATA0)=block;
+    for(k=0;k<n;++k) dst[k]=((const uint8_t *)0x8000)[off+offset+k];
+    MAP_MMU(SLOT_DATA0)=saved;
+    asm {
+      lda _diskio_copy_cc
+      tfr a,cc
+    }
+    dst+=n;count-=n;++page;offset=0;
+  }
+  return copied;
+}
+void diskio_lfl_cache_prefetch(uint8_t file)
+{
+  uint32_t length,done=0;
+  uint16_t pages,start,end,p,off,n,k,low,high,mid;
+  uint8_t i,seg,last=0xff,saved,buffer[128];
+  if(sound_music_on || lfl_cache_filling || cache_find(LFL_CACHE_KEY(file))!=0xff) return;
+  if(!v3_lfl_disk_length(&native_lfl_disk,file,&length) || !length) return;
+  if(!x_checked) detect_xram();
+  /* The existing cache directory holds at most 255 pages per entry. */
+  if(length>0xff00UL) pages=255;
+  else pages=(uint16_t)((length+255)>>8);
+  if(pages>CACHE_PAGES) pages=CACHE_PAGES;
+  /* Find the largest contiguous sound-safe run, including fragmented RAM. */
+  low=0; high=pages;
+  while(low<high) {
+    mid=low+(high-low+1)/2;
+    if(cache_run(c_head,mid)!=CACHE_PAGES) low=mid;
+    else high=mid-1;
+  }
+  pages=low;
+  if(!pages) return;
+  start=cache_run(c_head,pages);
+  if(length>(uint32_t)pages*256) length=(uint32_t)pages*256;
+  end=start+pages;
+  for(i=0;i<CACHE_SLOTS;++i)
+    if(c_entry[i] && c_page[i]<end && c_page[i]+c_pages[i]>start) c_entry[i]=0;
+  for(p=start;p<end;++p) {
+    uint8_t block=cache_loc(p,&off,&seg);
+    if(seg>=SEG_SOUND && seg<SEG_N && block!=last) {sound_coco_release_block(block);last=block;}
+  }
+  i=c_next_slot;
+  if(c_entry[i]) {
+    uint8_t j;
+    for(j=0;j<CACHE_SLOTS;++j) if(!c_entry[j]) {i=j;break;}
+  }
+  c_entry[i]=0;
+  lfl_cache_filling=1;
+  while(done<length) {
+    uint8_t block;
+    n=sizeof buffer;
+    if(length-done < n) n=(uint16_t)(length-done);
+    if(!v3_lfl_disk_read(&native_lfl_disk,file,done,buffer,n)) {lfl_cache_filling=0;return;}
+    p=start+(uint16_t)(done >> 8);block=cache_loc(p,&off,&seg);
+    off+=(uint16_t)done & 255;
+    saved=MAP_MMU(SLOT_DATA0);
+    asm {
+      tfr cc,a
+      sta _diskio_copy_cc
+      orcc #$10
+    }
+    MAP_MMU(SLOT_DATA0)=block;
+    for(k=0;k<n;++k)((uint8_t *)0x8000)[off+k]=buffer[k];
+    MAP_MMU(SLOT_DATA0)=saved;
+    asm {
+      lda _diskio_copy_cc
+      tfr a,cc
+    }
+    done+=n;
+  }
+  lfl_cache_filling=0;
+  c_page[i]=start;c_pages[i]=(uint8_t)pages;c_entry[i]=LFL_CACHE_KEY(file)+1;
+  if(i==c_next_slot)c_next_slot=(uint8_t)((c_next_slot+1)%CACHE_SLOTS);
+  c_head=end;motor_ticks=0;
+}
+#endif
+
 void diskio_continue_resource_loading_page(uint8_t page)
 {
+#ifdef SCUMM_V3_NATIVE_LFL
+  uint8_t scratch[64], saved, block;
+  uint16_t done=0, n, i, dest;
+  if ((uint32_t)page*256 + native_pending.length > 0x10000UL) {
+    fatal_error(ERR_READ_TRACK_FAILED);
+    return;
+  }
+  while(done<native_pending.length) {
+    n=native_pending.length-done;
+    if(n>sizeof scratch)n=sizeof scratch;
+    if(!v3_lfl_disk_read(&native_lfl_disk,native_pending.file,
+                         (uint32_t)native_pending.offset+done,scratch,n)) {
+      fatal_error(ERR_READ_TRACK_FAILED);
+      return;
+    }
+    dest=(uint16_t)page*256+done;
+    block=BLK_HEAP_FIRST+(uint8_t)(dest >> 13);
+    dest &= 0x1fff;
+    saved=MAP_MMU(SLOT_DATA0);
+    MAP_MMU(SLOT_DATA0)=block;
+    for(i=0;i<n;++i) {
+      ((uint8_t *)0x8000)[dest++]=scratch[i];
+      if(dest==0x2000 && i+1<n) {dest=0; MAP_MMU(SLOT_DATA0)=++block;}
+    }
+    MAP_MMU(SLOT_DATA0)=saved;
+    done+=n;
+  }
+  if (native_pending_kind == V3_LFL_ROOM &&
+      !v3_room_normalize(BLK_HEAP_FIRST+(page >> 5),
+                         (uint16_t)(page & 31)*256,native_pending.length)) {
+    fatal_error(ERR_READ_TRACK_FAILED);
+    return;
+  }
+  #ifdef SCUMM_V3_COSTUME_NORMALIZE
+  if (native_pending_kind == V3_LFL_COSTUME &&
+      !v3_costume_normalize(BLK_HEAP_FIRST+(page >> 5),
+                            (uint16_t)(page & 31)*256,native_pending.length)) {
+    fatal_error(ERR_READ_TRACK_FAILED);
+    return;
+  }
+  #endif
+  motor_ticks=0;
+#else
   uint8_t heap_blk = (uint8_t)(BLK_HEAP_FIRST + (page >> 5));
   uint16_t heap_off = (uint16_t)(page & 0x1F) << 8;
   uint8_t r, i = cache_find(pending_entry);
@@ -439,6 +712,7 @@ void diskio_continue_resource_loading_page(uint8_t page)
   }
   gamedisk_entry(pending_entry, &e);
   cache_put(pending_entry, heap_blk, heap_off, e.length);
+#endif
 }
 
 void diskio_continue_resource_loading(uint8_t __huge *target_ptr)
