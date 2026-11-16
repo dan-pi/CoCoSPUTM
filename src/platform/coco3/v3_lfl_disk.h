@@ -14,8 +14,7 @@ uint8_t v3_lfl_disk_open(v3_lfl_disk *disk);
  * is an unused slot. The caller owns and retains the destination table. */
 uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent);
 /* Match v3_lfl_locate's callbacks: reads return XOR-decoded bytes. Destination
- * must be outside MMU slot 4. In full-height native builds, block $37 holds an 18-sector read-ahead track.
- * Other builds use the single-sector slot at $38:$0f00. */
+ * must be outside MMU slot 4. Uses the single-sector slot at $38:$0f00; $37 is renderer workspace. */
 uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
                           uint8_t *dst, uint16_t count);
 uint8_t v3_lfl_disk_length(void *context, uint8_t file, uint32_t *length);

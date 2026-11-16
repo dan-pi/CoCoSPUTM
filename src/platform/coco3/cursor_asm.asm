@@ -394,7 +394,11 @@ _ac_y           EXPORT
 _ac_mir         EXPORT
 _ak_canvas      RMB     2*DRAWN_MAX
 _ak_sx          RMB     2*DRAWN_MAX
+        IFDEF   SCUMM_V3
+_ak_sy          RMB     DRAWN_MAX*2
+        ELSE
 _ak_sy          RMB     DRAWN_MAX
+        ENDC
 _ak_w           RMB     DRAWN_MAX
 _ak_h           RMB     DRAWN_MAX
 _ak_pal         RMB     DRAWN_MAX

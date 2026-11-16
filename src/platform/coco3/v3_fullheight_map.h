@@ -12,6 +12,11 @@
 #define V3_FH_VIEW_MASK 0x2c
 #define V3_FH_ACTOR_FIRST 0x2d
 #define V3_FH_ACTOR_BLOCKS 2
+/* One private 8 KiB block, temporarily mapped at $c000 while decoding. */
+#define V3_FH_WORKSPACE 0x37
+#define V3_FH_SCRATCH_BYTES 4096u
+#define V3_FH_IMAGE_OFFSET 4096u
+#define V3_FH_MASK_OFFSET 4896u
 #define V3_FH_WINDOW_STRIPS 48
 #define V3_FH_VIEW_STRIPS 40
 #define V3_FH_ROWS 200

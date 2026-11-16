@@ -23,14 +23,17 @@ static uint8_t lfl_word(uint8_t block, uint16_t offset, uint16_t len,
   return 1;
 }
 
-/* Room's fixed header is normalised on load. Image and mask tables remain
- * little-endian, as in the original LFL compressed data. */
+/* The loader normalises room header words; image/mask tables stay little-endian. */
 static uint8_t lfl_room_word(uint8_t block,uint16_t offset,uint16_t len,
                              uint16_t at,uint16_t *word)
 {
   uint8_t b[2];
   if(!lfl_read(block,offset,len,at,b,2)) return 0;
+#ifdef SCUMM_V3_NATIVE_LFL
   *word=((uint16_t)b[0]<<8)|b[1];
+#else
+  *word=(uint16_t)b[0]|((uint16_t)b[1]<<8);
+#endif
   return 1;
 }
 

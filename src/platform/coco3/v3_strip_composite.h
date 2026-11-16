@@ -6,8 +6,12 @@
  * The current renderer and resource cache must not use these blocks while
  * this prototype map is active. Neither operation is reentrant. */
 uint8_t v3_composite_copy_strip(uint8_t room_slot, uint8_t composite_slot);
-/* Copy 40 mask strips from a 48-slot ring beginning at room_slot. */
-uint8_t v3_view_mask_copy(uint8_t room_slot);
+/* Overlay one decoded packed strip. transparent is a palette index 0..15,
+ * or 255 for opaque pixels. The input must be outside MMU slot 5. */
+uint8_t v3_composite_object_strip(uint8_t slot, int16_t y, uint8_t height,
+                                  const uint8_t *image, uint8_t transparent);
+/* Copy a single room-mask strip into a visible mask column. */
+uint8_t v3_view_mask_copy_strip(uint8_t room_slot, uint8_t column);
 /* Copy a visible strip rectangle to one screen's 256-byte virtual rows.
  * screen_block must be 0 or 7, xoff is the screen's byte offset, and
  * screen_y + rows must not exceed 200. */

@@ -762,7 +762,7 @@ void vm_set_current_room(uint8_t room_no)
 #endif
     map_ds_resource(room_res_slot);
     room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
-    uint16_t exit_script_offset = room_hdr->exit_script_offset;
+    uint16_t exit_script_offset = V3_RESOURCE_WORD(room_hdr->exit_script_offset);
     if (exit_script_offset) {
       UNMAP_CS
       script_execute_room_script(exit_script_offset);
@@ -812,7 +812,7 @@ void vm_set_current_room(uint8_t room_no)
   
     // run entry script
     room_hdr = (struct room_header *)RES_MAPPED;   // (load_room left the room mapped)
-    uint16_t entry_script_offset = room_hdr->entry_script_offset;
+    uint16_t entry_script_offset = V3_RESOURCE_WORD(room_hdr->entry_script_offset);
     if (entry_script_offset) {
       UNMAP_CS
       script_execute_room_script(entry_script_offset);
@@ -1936,7 +1936,7 @@ static void read_objects(void)
     // read object and image offsets
     uint8_t cur_obj_offset = obj_hdr_offset->lsb;
     uint8_t cur_obj_page = room_res_slot + obj_hdr_offset->msb;
-    uint16_t cur_image_offset = *image_offset;
+    uint16_t cur_image_offset = V3_RESOURCE_WORD(*image_offset);
     ++obj_hdr_offset;
     ++image_offset;
     obj_offset[i] = cur_obj_offset;
@@ -2322,13 +2322,13 @@ static void load_room(uint8_t room_no)
   res_activate_slot(room_res_slot);
   map_ds_resource(room_res_slot);
   room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
-  uint16_t room_width_px = room_hdr->bg_width;
+  uint16_t room_width_px = V3_RESOURCE_WORD(room_hdr->bg_width);
 #ifdef GAME_MM
   room_width = room_width_px;
 #endif
   room_width_chars = U8(room_width_px / 8);
-  uint16_t bg_data_offset = room_hdr->bg_data_offset;
-  uint16_t bg_masking_offset = room_hdr->bg_attr_offset;
+  uint16_t bg_data_offset = V3_RESOURCE_WORD(room_hdr->bg_data_offset);
+  uint16_t bg_masking_offset = V3_RESOURCE_WORD(room_hdr->bg_attr_offset);
 
   MAP_CS_GFX
   uint8_t __huge* bg_data = res_get_huge_ptr(room_res_slot) + bg_data_offset;
@@ -2847,7 +2847,9 @@ static void read_walk_boxes(void)
 {
   struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
 #ifdef SCUMM_V3
-  walkbox_load_v3(room_hdr->walk_boxes_offset, room_hdr->bg_data_offset, room_hdr->chunk_size);
+  walkbox_load_v3(V3_RESOURCE_WORD(room_hdr->walk_boxes_offset),
+                  V3_RESOURCE_WORD(room_hdr->bg_data_offset),
+                  V3_RESOURCE_WORD(room_hdr->chunk_size));
 #else
   uint8_t *box_ptr = NEAR_U8_PTR(RES_MAPPED + room_hdr->walk_boxes_offset);
   num_walk_boxes = *box_ptr++;

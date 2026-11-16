@@ -23,6 +23,11 @@
 
 #include "costume.h"
 #include <stdint.h>
+#if defined(SCUMM_V3) && defined(_CMOC_VERSION_)
+typedef int16_t gfx_actor_y_t;
+#else
+typedef int8_t gfx_actor_y_t;
+#endif
 #ifdef SCUMM_V3
 void gfx_draw_actor_cel_scaled(uint8_t x, uint8_t y, struct costume_cel *cel,
     uint8_t mirror, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py);
@@ -73,9 +78,9 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x);
 void gfx_enable_flashlight(void);
 void gfx_disable_flashlight(void);
 void gfx_flashlight_irq_update(uint8_t enable);
-uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, int8_t screen_pos_y, uint8_t width, uint8_t height, uint8_t palette);
+uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, gfx_actor_y_t screen_pos_y, uint8_t width, uint8_t height, uint8_t palette);
 void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data, uint8_t mirror);
-void gfx_apply_actor_masking(int16_t xpos, int8_t ypos, uint8_t masking);
+void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking);
 void gfx_finalize_actor_drawing(void);
 void gfx_reset_actor_drawing(void);
 void gfx_update_main_screen(void);
@@ -130,9 +135,9 @@ void gfx_free_unused_objects(void);
 void gfx_enable_flashlight(void);
 void gfx_disable_flashlight(void);
 void gfx_flashlight_irq_update(uint8_t enable);
-uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, int8_t screen_pos_y, uint8_t width, uint8_t height, uint8_t palette);
+uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t screen_pos_x, gfx_actor_y_t screen_pos_y, uint8_t width, uint8_t height, uint8_t palette);
 void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data, uint8_t mirror);
-void gfx_apply_actor_masking(int16_t xpos, int8_t ypos, uint8_t masking);
+void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking);
 void gfx_finalize_actor_drawing(void);
 void gfx_reset_actor_drawing(void);
 void gfx_update_main_screen(void);
