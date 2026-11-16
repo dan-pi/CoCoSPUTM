@@ -14,6 +14,7 @@
 
 /* comp_rows.asm: n rows of 4 bytes, src in the $8000 window, dst in the $A000 one */
 void comp_rows(uint16_t src, uint16_t dst, uint8_t n);
+void fastcopy(void *dst, const void *src, uint16_t n);
 
 static uint16_t upper(uint8_t strip) { return (uint16_t)(strip & 15)*512; }
 static uint16_t lower(uint8_t strip) { return (uint16_t)(strip >= 28 ? strip-28 : strip)*288; }
@@ -21,17 +22,14 @@ static uint16_t lower(uint8_t strip) { return (uint16_t)(strip >= 28 ? strip-28 
 uint8_t v3_composite_copy_strip(uint8_t room_slot, uint8_t composite_slot)
 {
   uint8_t save4,save5;
-  uint16_t src,dst,n;
   if (room_slot>=48 || composite_slot>=48) return 0;
   save4=MAP_MMU(SLOT_DATA0); save5=MAP_MMU(SLOT_DATA1);
   MAP_MMU(SLOT_DATA0)=V3_BITMAP+(room_slot >> 4);
   MAP_MMU(SLOT_DATA1)=V3_COMPOSITE+(composite_slot >> 4);
-  src=upper(room_slot); dst=upper(composite_slot);
-  for(n=0;n<512;++n) V3_COMP_WRITE(dst++,V3_COMP_READ(src++));
+  fastcopy((uint8_t *)0xa000+upper(composite_slot),(const uint8_t *)0x8000+upper(room_slot),512);
   MAP_MMU(SLOT_DATA0)=V3_BITMAP+3+(room_slot>=28);
   MAP_MMU(SLOT_DATA1)=V3_COMPOSITE+3+(composite_slot>=28);
-  src=lower(room_slot); dst=lower(composite_slot);
-  for(n=0;n<288;++n) V3_COMP_WRITE(dst++,V3_COMP_READ(src++));
+  fastcopy((uint8_t *)0xa000+lower(composite_slot),(const uint8_t *)0x8000+lower(room_slot),288);
   MAP_MMU(SLOT_DATA0)=save4; MAP_MMU(SLOT_DATA1)=save5;
   return 1;
 }
@@ -39,7 +37,7 @@ uint8_t v3_composite_copy_strip(uint8_t room_slot, uint8_t composite_slot)
 uint8_t v3_view_mask_copy_strip(uint8_t room_slot, uint8_t column)
 {
   uint8_t save4,save5,block;
-  uint16_t src,dst,row;
+  uint16_t src,dst,n;
   if (room_slot>=48 || column>=40) return 0;
   save4=MAP_MMU(SLOT_DATA0); save5=MAP_MMU(SLOT_DATA1);
   MAP_MMU(SLOT_DATA1)=V3_VIEW_MASK;
@@ -48,9 +46,12 @@ uint8_t v3_view_mask_copy_strip(uint8_t room_slot, uint8_t column)
   block=V3_MASK+(uint8_t)(src >> 13);
   src &= 0x1fff;
   MAP_MMU(SLOT_DATA0)=block;
-  for(row=0;row<200;++row) {
-    V3_COMP_WRITE(dst++,V3_COMP_READ(src++));
-    if(src==0x2000) {src=0;MAP_MMU(SLOT_DATA0)=++block;}
+  n=0x2000-src;                         /* (the strip may run on into the next block) */
+  if (n>200) n=200;
+  fastcopy((uint8_t *)0xa000+dst,(const uint8_t *)0x8000+src,n);
+  if (n<200) {
+    MAP_MMU(SLOT_DATA0)=block+1;
+    fastcopy((uint8_t *)0xa000+dst+n,(const uint8_t *)0x8000,200-n);
   }
   MAP_MMU(SLOT_DATA0)=save4; MAP_MMU(SLOT_DATA1)=save5;
   return 1;
