@@ -49,6 +49,10 @@ extern v3_lfl_disk native_lfl_disk;
 extern v3_lfl_location native_pending;
 extern uint16_t native_tables_size;
 extern uint8_t native_pending_kind;
+#if defined(SCUMM_V3_FULLHEIGHT)
+extern uint8_t sound_music_on;
+void diskio_lfl_cache_prefetch(uint8_t file);
+#endif
 #endif
 
 void engine_prompt(const char *msg);
@@ -153,6 +157,9 @@ uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
   MAP_MMU(SLOT_DATA0)=BLK_DISK_DIR;
   found=v3_lfl_tables_find((const uint8_t *)0x9700,native_tables_size,kind,id,&file,&offset);
   MAP_MMU(SLOT_DATA0)=saved;
+#ifdef SCUMM_V3_FULLHEIGHT
+  if (found && kind==V3_LFL_ROOM && !sound_music_on) diskio_lfl_cache_prefetch(file);
+#endif
   if (!found || !v3_lfl_locate_offset(file,offset,&native_lfl_disk,
                                        v3_lfl_disk_read,v3_lfl_disk_length,&native_pending)) {
     fatal_error(ERR_RESOURCE_NOT_FOUND);
@@ -517,6 +524,96 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
   copy_pages(0, c_head, heap_blk, heap_off, length);
   c_head = end;
 }
+
+#if defined(SCUMM_V3_NATIVE_LFL) && defined(SCUMM_V3_FULLHEIGHT)
+/* Cache one complete decoded LFL under an entry namespace disjoint from
+ * resource entries. During fill it is unpublished; failures leave no hit.
+ * Shares the ordinary page allocator and sound-block invalidation rules. */
+static uint8_t lfl_cache_filling;
+#define LFL_CACHE_KEY(file) ((uint16_t)0x8000u+(file))
+uint8_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t count)
+{
+  uint8_t i, saved, seg;
+  uint16_t page, offset, n, off, k;
+  if(lfl_cache_filling) return 0;
+  i=cache_find(LFL_CACHE_KEY(file));
+  if(i==0xff) return 0;
+  if(at+(uint32_t)count>(uint32_t)c_pages[i]*256) return 0;
+  page=c_page[i]+(uint16_t)(at >> 8);offset=(uint16_t)at & 255;
+  saved=MAP_MMU(SLOT_DATA0);
+  while(count) {
+    uint8_t block=cache_loc(page,&off,&seg);
+    n=256-offset;if(n>count)n=count;
+    asm {
+      tfr cc,a
+      sta _diskio_copy_cc
+      orcc #$10
+    }
+    MAP_MMU(SLOT_DATA0)=block;
+    for(k=0;k<n;++k) dst[k]=((const uint8_t *)0x8000)[off+offset+k];
+    MAP_MMU(SLOT_DATA0)=saved;
+    asm {
+      lda _diskio_copy_cc
+      tfr a,cc
+    }
+    dst+=n;count-=n;++page;offset=0;
+  }
+  return 1;
+}
+void diskio_lfl_cache_prefetch(uint8_t file)
+{
+  uint32_t length,done=0;
+  uint16_t pages,start,end,p,off,n,k;
+  uint8_t i,seg,last=0xff,saved,buffer[128];
+  if(sound_music_on || lfl_cache_filling || cache_find(LFL_CACHE_KEY(file))!=0xff) return;
+  if(!v3_lfl_disk_length(&native_lfl_disk,file,&length) || !length || length>0xff00UL) return;
+  pages=(uint16_t)((length+255)>>8);
+  if(!x_checked) detect_xram();
+  if(pages>CACHE_PAGES) return;
+  start=cache_run(c_head,pages);
+  if(start==CACHE_PAGES) return;
+  end=start+pages;
+  for(i=0;i<CACHE_SLOTS;++i)
+    if(c_entry[i] && c_page[i]<end && c_page[i]+c_pages[i]>start) c_entry[i]=0;
+  for(p=start;p<end;++p) {
+    uint8_t block=cache_loc(p,&off,&seg);
+    if(seg>=SEG_SOUND && seg<SEG_N && block!=last) {sound_coco_release_block(block);last=block;}
+  }
+  i=c_next_slot;
+  if(c_entry[i]) {
+    uint8_t j;
+    for(j=0;j<CACHE_SLOTS;++j) if(!c_entry[j]) {i=j;break;}
+  }
+  c_entry[i]=0;
+  lfl_cache_filling=1;
+  while(done<length) {
+    uint8_t block;
+    n=sizeof buffer;
+    if(length-done < n) n=(uint16_t)(length-done);
+    if(!v3_lfl_disk_read(&native_lfl_disk,file,done,buffer,n)) {lfl_cache_filling=0;return;}
+    p=start+(uint16_t)(done >> 8);block=cache_loc(p,&off,&seg);
+    off+=(uint16_t)done & 255;
+    saved=MAP_MMU(SLOT_DATA0);
+    asm {
+      tfr cc,a
+      sta _diskio_copy_cc
+      orcc #$10
+    }
+    MAP_MMU(SLOT_DATA0)=block;
+    for(k=0;k<n;++k)((uint8_t *)0x8000)[off+k]=buffer[k];
+    MAP_MMU(SLOT_DATA0)=saved;
+    asm {
+      lda _diskio_copy_cc
+      tfr a,cc
+    }
+    done+=n;
+  }
+  lfl_cache_filling=0;
+  c_page[i]=start;c_pages[i]=(uint8_t)pages;c_entry[i]=LFL_CACHE_KEY(file)+1;
+  if(i==c_next_slot)c_next_slot=(uint8_t)((c_next_slot+1)%CACHE_SLOTS);
+  c_head=end;motor_ticks=0;
+}
+#endif
 
 void diskio_continue_resource_loading_page(uint8_t page)
 {
