@@ -43,8 +43,3 @@ uint8_t v3_renderer_step(v3_fullheight_renderer *r, uint16_t budget)
   return 2;
 }
 
-uint8_t v3_renderer_draw(v3_fullheight_renderer *r, uint8_t screen_block,
-                         uint8_t xoff, uint8_t screen_y, uint8_t rows)
-{
-  return v3_renderer_restore(r,0,40,0,screen_y,rows,screen_block,xoff);
-}

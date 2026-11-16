@@ -20,9 +20,6 @@ uint8_t v3_lfl_strip_step(v3_lfl_strip_job *job, uint16_t budget);
  * bytes, mask needs height. Scratch exhaustion and malformed data return 0.
  * Mask offset detection follows the provisional v3data.room_masks convention.
  */
-uint8_t v3_lfl_decode_room_strip(uint8_t block, uint16_t offset, uint16_t len,
-                                 uint16_t strip, uint8_t *scratch, uint16_t capacity,
-                                 uint8_t *image, uint8_t *mask, uint8_t *height);
 /* Decode one original v3 object image strip from the loaded room resource.
  * image_at is resource-relative; image needs 4*height bytes. */
 uint8_t v3_lfl_object_strip(uint8_t block, uint16_t offset, uint16_t len,
