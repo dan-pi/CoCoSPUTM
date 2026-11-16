@@ -19,6 +19,13 @@ void actor_cel(uint16_t canvas_off, uint8_t canvas_h, uint8_t x, uint8_t y,
 void actor_mask(uint16_t canvas_off, uint8_t w, uint8_t h, int16_t sx, int16_t sy);
 void actor_put(uint16_t canvas_off, uint8_t w, uint8_t h, int16_t sx, int16_t sy,
                uint8_t screen_block);
+#ifdef SCUMM_V3_FH_PROTOTYPE
+/* Prototype: viewport starts at screen_top and spans viewport_rows, both in
+ * pixels. The caller must keep their sum at or below 200. */
+void actor_put_fullheight(uint16_t canvas_off, uint8_t w, uint8_t h,
+                          int16_t sx, int16_t sy, uint8_t screen_block,
+                          uint8_t screen_top, uint8_t viewport_rows);
+#endif
 void comp_restore(uint8_t strip0, uint8_t strips, uint8_t row0, uint8_t rows,
                   uint8_t screen_block);
 void screen_clear(uint8_t row0, uint8_t rows, uint8_t screen_block);

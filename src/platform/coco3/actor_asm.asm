@@ -80,6 +80,9 @@ _canvas_clear           EXPORT
 _actor_cel              EXPORT
 _actor_mask             EXPORT
 _actor_put              EXPORT
+        IFDEF   SCUMM_V3_FH_PROTOTYPE
+_actor_put_fullheight   EXPORT
+        ENDC
 _comp_restore           EXPORT
 _screen_clear           EXPORT
 _view_mask_copy         EXPORT
@@ -419,6 +422,28 @@ bit_tab FCB     $80,$40,$20,$10,$08,$04,$02,$01
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 7-8 canvas_off, 10 w, 12 h, 13-14 sx,
 ; 15-16 sy, 18 screen_block.
 _actor_put
+        IFDEF   SCUMM_V3_FH_PROTOTYPE
+        LDA     #ROWS
+        STA     put_rows
+        LDA     #SCREEN_ROW0
+        STA     put_top
+        BRA     ap_enter
+; Same arguments as actor_put, followed by byte screen_top and viewport_rows.
+_actor_put_fullheight
+        LDA     15,S
+        ADDA    17,S
+        BCS     ap_invalid
+        CMPA    #200
+        BHI     ap_invalid
+        LDA     15,S
+        STA     put_top
+        LDA     17,S
+        STA     put_rows
+        BRA     ap_enter
+ap_invalid
+        RTS
+ap_enter
+        ENDC
         PSHS    Y,U
         PSHS    CC
         LBSR    map_save_all
@@ -445,19 +470,38 @@ _actor_put
         LDD     #0
         STD     py
 ap_top  LDD     py                      ; rows past 127
+        IFDEF   SCUMM_V3_FH_PROTOTYPE
+        TSTA
+        LBNE    ap_out
+        CMPB    put_rows
+        LBHS    ap_out
+        ELSE
         CMPD    #ROWS
         LBGE    ap_out
+        ENDC
         LDB     py+1
         ADDB    rows
         BCS     ap_clip
+        IFDEF   SCUMM_V3_FH_PROTOTYPE
+        CMPB    put_rows
+        ELSE
         CMPB    #ROWS
+        ENDC
         BLS     ap_rows_ok
+        IFDEF   SCUMM_V3_FH_PROTOTYPE
+ap_clip LDA     put_rows
+        ELSE
 ap_clip LDA     #ROWS
+        ENDC
         SUBA    py+1
         STA     rows
 ap_rows_ok
         LDB     py+1                    ; first screen row
+        IFDEF   SCUMM_V3_FH_PROTOTYPE
+        ADDB    put_top
+        ELSE
         ADDB    #SCREEN_ROW0
+        ENDC
         STB     rowbase
         LDD     7,S
         ADDD    #CANVAS
@@ -860,6 +904,10 @@ zero_byte       FCB     0
         ENDSECTION
 
         SECTION bss
+        IFDEF   SCUMM_V3_FH_PROTOTYPE
+put_rows        RMB     1
+put_top         RMB     1
+        ENDC
 cols            RMB     1
 rows            RMB     1
 cel_h           RMB     1
