@@ -489,7 +489,7 @@ m5v3disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkv3disks.py $(if $(V
 	@test "$(V3_FULLHEIGHT_PROTOTYPE)$(V3_FULLHEIGHT_LIVE)" = 11 || { echo "enable V3_FULLHEIGHT_PROTOTYPE=1 V3_FULLHEIGHT_LIVE=1"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkv3disks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(GAME) --tracks $(DISK_TRACKS) \
 	    --boot SPUTM.BIN=$(M5)/SPUTM.BIN --engine $(M5E)/img/images.json \
-	    $(if $(V3_SOUNDS),--sounds $(V3_SOUNDS) --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(V3_ROLAND_DIR),--roland-dir $(V3_ROLAND_DIR)))
+	    $(if $(V3_SOUNDS),--sounds $(V3_SOUNDS) --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN $(if $(V3_ROLAND_DIR),--roland-dir $(V3_ROLAND_DIR)))
 
 # ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
 SIDT = $(BUILD)/sidtest
