@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Prototype data disks containing unchanged original v3 NN.LFL files.
 
-Writes data disks numbered from 2 and a separate 256-entry LFL directory.
-This does not produce a boot disk or install the directory in the engine.
+Writes data disks numbered from 2 and a separate 256-entry LFL directory;
+with --engine/--boot also the boot disk (the directory is its entry 0, then
+the music drivers if given, then the engine images).
 Each directory entry is >BHI: disk number (zero means missing), first raw
 sector, full 32-bit byte length. The first sector of each disk is its label;
 files occupy contiguous logical raw sectors, padded only at the end.
@@ -56,11 +57,11 @@ def build(files, game, tracks=80):
 
 
 
-def build_boot(directory, game, disk_count, engine, boot_files):
+def build_boot(directory, game, disk_count, engine, boot_files, extras=()):
     """Build a loader-compatible boot disk with directory as entry 0.
 
-    The engine's native LFL directory loading is not wired up yet. This disk
-    can load the supplied engine images, but does not make a playable game.
+    extras are entries 1.. (the music drivers: AdLib, then MT-32); the loader
+    finds the engine images as the last entries.
     """
     if len(directory) != 256 * ENTRY.size or not boot_files:
         raise ValueError('complete LFL directory and boot file required')
@@ -75,9 +76,9 @@ def build_boot(directory, game, disk_count, engine, boot_files):
     used = [mkdsk.granule_location(g)[0] for g in range(mkdsk.GRANULES) if fat[g] != 0xff]
     raw_start = max([1] + [t + 1 for t in used if t != mkdsk.DIR_TRACK])
     mkgamedisks.reserve_raw_tracks(disk, raw_start)
-    count = 1 + len(images)
+    count = 1 + len(extras) + len(images)
     dir_sectors = (count * mkgamedisks.ENTRY.size + 255) // 256
-    chunks = [directory] + [pathlib.Path(img['file']).read_bytes() for img in images]
+    chunks = [directory] + list(extras) + [pathlib.Path(img['file']).read_bytes() for img in images]
     encoded = bytearray(dir_sectors * 256)
     sector = 1 + dir_sectors
     for i, data in enumerate(chunks):
@@ -108,6 +109,8 @@ def main():
     p.add_argument('--tracks', type=int, choices=(40, 80), default=80)
     p.add_argument('--engine', type=pathlib.Path, help='optional engine images.json')
     p.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
+    p.add_argument('--drv-adlib', type=pathlib.Path, help='DRV_ADLIB.BIN (boot entry 1)')
+    p.add_argument('--drv-mt32', type=pathlib.Path, help='DRV_MT32.BIN (boot entry 2)')
     a = p.parse_args()
     if bool(a.engine) != bool(a.boot):
         p.error('--engine and at least one --boot must be given together')
@@ -133,7 +136,10 @@ def main():
                 p.error('--boot must have NAME=FILE form')
             boot_files.append((name, pathlib.Path(filename).read_bytes()))
         engine = json.loads(a.engine.read_text())
-        boot = build_boot(directory, a.game, len(disks)+1, engine, boot_files)
+        if bool(a.drv_adlib) != bool(a.drv_mt32):
+            p.error('--drv-adlib and --drv-mt32 go together')
+        extras = [a.drv_adlib.read_bytes(), a.drv_mt32.read_bytes()] if a.drv_adlib else []
+        boot = build_boot(directory, a.game, len(disks)+1, engine, boot_files, extras)
         (a.out_dir / 'lfl-boot.dsk').write_bytes(boot.image())
     for n, disk in enumerate(disks, 2):
         (a.out_dir / f'lfl-data-{n:02}.dsk').write_bytes(disk.image())
