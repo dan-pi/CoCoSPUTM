@@ -320,6 +320,7 @@ static void redraw_dialog(void)
   uint8_t y, x, k, colour;
   gfx_cursor_hide();
   band_paint();
+  text_transp = 1;                      /* the letters over the picture */
   for (y = 0; y < 2; ++y) {
     for (x = 0; x < TEXT_COLS;) {
       if (text_chr[y][x] == ' ') {
@@ -338,6 +339,7 @@ static void redraw_dialog(void)
       x += k;
     }
   }
+  text_transp = 0;
 }
 
 /* The rows past 127 of a room that does not scroll: rows of them. */
