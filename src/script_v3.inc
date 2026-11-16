@@ -1142,3 +1142,68 @@ static void resource_routines_v3(void)
   opcode = save_op;
   param_mask = save_mask;
 }
+
+/* getActorFacing (0x63): result, actor; in degrees (v2's 0..3 are left,
+ * right, up, down). */
+static void get_actor_facing_v3(void)
+{
+  static const uint16_t degrees[4] = { 270, 90, 0, 180 };
+  varref_t ref = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  WRITE_VAR(ref, degrees[actors.dir[actor_id] & 3]);
+}
+
+/* loadRoomWithEgo (0x24): the object, the room, and the pixel position to
+ * walk to (two signed words, -1 for none) - v2 has bytes. */
+static void load_room_with_ego_v3(void)
+{
+  SAVE_DS_AUTO_RESTORE
+
+  uint16_t arrive_at_object_id = resolve_next_param16();
+  uint8_t  new_room_id         = resolve_next_param8();
+  int16_t  walk_x              = (int16_t)read_word();
+  int16_t  walk_y              = (int16_t)read_word();
+  uint8_t  actor_id            = VAR_DIRECT8(VAR_SELECTED_ACTOR);
+
+  actor_put_in_room(actor_id, new_room_id);
+  /* (the room changes: no script bytes are read from here on) */
+  vm_set_current_room(new_room_id);
+  {
+    struct object_code *obj_hdr = vm_get_room_object_hdr(arrive_at_object_id);
+    uint8_t x = obj_hdr->walk_to_x;
+    uint8_t y = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
+    uint8_t dir = actor_invert_direction(obj_hdr->height_and_actor_dir & 0x03);
+    actor_place_at(actor_id, x, y);
+    actor_change_direction(actors.local_id[actor_id], dir);
+    actor_stop_and_turn(actor_id, dir);
+  }
+  vm_set_camera_to(actors.x[actor_id]);
+  vm_set_camera_follow_actor(actor_id);
+  vm_revert_sentence();
+  if (walk_x != -1) {
+    actor_walk_pixels_v3(actor_id, walk_x, walk_y, 0xff);
+  }
+}
+
+/* findObject (0x35): the mouse position is in pixels, in variables that
+ * hold more than a byte: read the operands wide, to the engine's units. */
+static uint16_t param_byte_wide(void)
+{
+  uint16_t v;
+  if (opcode & param_mask) {
+    v = v3_read_var(read_varref());
+  }
+  else {
+    v = read_byte();
+  }
+  param_mask >>= 1;
+  return v;
+}
+
+static void find_object_v3(void)
+{
+  varref_t ref = read_varref();
+  uint16_t x = param_byte_wide();
+  uint16_t y = param_byte_wide();
+  WRITE_VAR(ref, vm_get_object_at((uint8_t)(x >> 3), (uint8_t)(y >> 1)));
+}
