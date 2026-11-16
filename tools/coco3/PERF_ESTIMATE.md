@@ -48,8 +48,11 @@ compiled from C costs about 116 cycles a byte (counted from the generated code o
 `v3_composite_copy_strip`); a loop that touches a struct per pixel or uses `int32_t`
 costs several hundred. Assembly kernels: 5-10 cycles a byte.
 
-Done (comp_rows.asm, bank 3): background restore, composite strip copy, view-mask copy,
-strip window store, actor mask.
+Done (bank 3, asm): background restore, composite strip copy, view-mask copy, strip window
+store, actor mask (comp_rows.asm); room image decoder step (native_img.asm); disk read path
+and `v3_lfl_copy` (fastcopy, fastcopy_inv); object strip onto the composite and object mask
+apply (obj_asm.asm). Also the window cache's per-frame ready check no longer does a
+modulo a strip (about 12k cycles a frame saved). Left: `v3_native_mask`, bank 3 has 4 bytes free.
 
 Left, by size of the win (estimates):
 

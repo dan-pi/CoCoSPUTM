@@ -43,7 +43,13 @@ void v3_cache_view(v3_window_cache *c, uint16_t left)
 uint8_t v3_cache_view_ready(const v3_window_cache *c)
 {
   uint16_t i,end=view_end(c);
-  for(i=c->view_left;i<end;++i)if(c->tags[i%WINDOW_SIZE]!=i)return 0;
+  const uint16_t *t;
+  uint8_t slot=(uint8_t)(c->view_left%WINDOW_SIZE);
+  t=c->tags+slot;   /* (a running slot: no modulo a strip) */
+  for(i=c->view_left;i<end;++i) {
+    if(*t!=i)return 0;
+    if(++slot==WINDOW_SIZE){slot=0;t=c->tags;} else ++t;
+  }
   return 1;
 }
 uint8_t v3_cache_step(v3_window_cache *c, uint16_t budget)
@@ -63,8 +69,8 @@ uint8_t v3_cache_step(v3_window_cache *c, uint16_t budget)
   for(pass=0;pass<2;++pass) {
     first=pass ? start : c->view_left;
     last=pass ? end : view_end(c);
-    for(i=first;i<last;++i) {
-      slot=(uint8_t)(i%WINDOW_SIZE);
+    slot=(uint8_t)(first%WINDOW_SIZE);
+    for(i=first;i<last;++i,slot=(uint8_t)(slot+1==WINDOW_SIZE?0:slot+1)) {
       if(c->tags[slot]==i)continue;
       c->tags[slot]=INVALID_STRIP;
       if(!v3_window_begin(&c->job,c->block,c->offset,c->len,i,slot,
