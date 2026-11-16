@@ -23,6 +23,17 @@ static uint8_t lfl_word(uint8_t block, uint16_t offset, uint16_t len,
   return 1;
 }
 
+/* Room's fixed header is normalised on load. Image and mask tables remain
+ * little-endian, as in the original LFL compressed data. */
+static uint8_t lfl_room_word(uint8_t block,uint16_t offset,uint16_t len,
+                             uint16_t at,uint16_t *word)
+{
+  uint8_t b[2];
+  if(!lfl_read(block,offset,len,at,b,2)) return 0;
+  *word=((uint16_t)b[0]<<8)|b[1];
+  return 1;
+}
+
 uint8_t v3_lfl_strip_begin(v3_lfl_strip_job *j, uint8_t block, uint16_t offset,
                             uint16_t len, uint16_t strip, uint8_t *scratch,
                             uint16_t capacity, uint8_t *image, uint8_t *mask)
@@ -30,8 +41,8 @@ uint8_t v3_lfl_strip_begin(v3_lfl_strip_job *j, uint8_t block, uint16_t offset,
   uint16_t w,h,base,size,rel,plane,n,next;
   j->state=0;
   if (offset >= 0x2000 || !capacity || len < 12) return 0;
-  if (!lfl_word(block,offset,len,4,&w) || !lfl_word(block,offset,len,6,&h) ||
-      !lfl_word(block,offset,len,10,&base)) return 0;
+  if (!lfl_room_word(block,offset,len,4,&w) || !lfl_room_word(block,offset,len,6,&h) ||
+      !lfl_room_word(block,offset,len,10,&base)) return 0;
   if (!w || (w & 7) || !h || h > 200 || strip >= (w >> 3)) return 0;
   if (!lfl_word(block,offset,len,base,&size) || size < 2 || size > len - base) return 0;
   if (strip >= (size - 2)/2 || !lfl_word(block,offset,len,base+2+strip*2,&rel)) return 0;
