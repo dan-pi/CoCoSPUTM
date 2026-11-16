@@ -51,11 +51,32 @@ NVOICE          EQU     9
 adlib_begin     EXPORT
 adlib_tick      EXPORT
 adlib_silence   EXPORT
+        IFDEF   OPL_DRV
+; a YMF262 (or any OPL2/3) on the Multi-Pak interface: this overlay is the same
+; player with the OPL's registers (DRV_OPL.BIN). Ports: address (and status),
+; data. The two chips' registers, as the code below uses them:
+        IFNDEF  OPL_BASE
+OPL_BASE        EQU     $FF50
+        ENDC
+OPL_ADDR        EQU     OPL_BASE
+OPL_DATAP       EQU     OPL_BASE+1
+R_LO            EQU     $A0             ; F-number low
+R_KEY           EQU     $B0             ; key on, block, F-number high
+KEYBIT          EQU     $20
+RHY_REG         EQU     $BD
+RHY_OFF         EQU     $BD20
+        ELSE
         IFDEF   DRV_OVERLAY
         INCLUDE "syms.inc"              ; (the engine's, from its map: an overlay)
 fm_write        EQU     fm_write_AT
         ELSE
 fm_write        IMPORT
+        ENDC
+R_LO            EQU     $10             ; (the YM2413's)
+R_KEY           EQU     $20
+KEYBIT          EQU     $10
+RHY_REG         EQU     $0E
+RHY_OFF         EQU     $0E20
         ENDC
 adlib_notes     IMPORT
 
@@ -111,6 +132,227 @@ vq_lp   LDB     ,X+
         LDD     vq
         RTS
 
+        IFDEF   OPL_DRV
+; ---- adlib_begin (OPL): A = block, X = offset of the TRACK in it; the header
+; (adlibsound.convert's) is nb_hdr, from adlib_native ---------------------------
+adlib_begin
+        PSHS    Y,U
+        STA     ad_blk
+        TFR     X,D
+        ANDA    #$1F
+        ADDD    #WIN
+        TFR     D,X
+        LBSR    map_in
+        LBSR    norm
+        STX     ad_base
+        STX     ad_x
+        LDA     ad_blk
+        STA     ad_bblk
+        LDX     #nb_hdr
+        LDD     ,X
+        STD     ad_step
+        LDA     2,X
+        STA     ad_flags
+        LDA     3,X
+        STA     ad_shift
+        LDB     4,X
+        CLRA
+        STD     ad_rem
+        CLR     ad_rem+2
+        LDD     5,X
+        STD     ad_loop
+        LDA     7,X
+        STA     ad_llead
+        LDU     #ad_chan
+        LDB     #32
+ab_ch   LDA     16,X
+        STA     ,U+
+        LEAX    1,X
+        DECB
+        BNE     ab_ch
+        LDA     #$01                    ; waveform select on
+        LDB     #$20
+        JSR     fm_write
+        LDA     #$08
+        CLRB
+        JSR     fm_write
+        LDD     #RHY_REG*256            ; rhythm off, depths 0
+        JSR     fm_write
+        LDY     #0
+ab_v    TFR     Y,D                     ; every voice keyed off, no patch
+        TFR     B,A
+        ADDA    #R_KEY
+        CLRB
+        JSR     fm_write
+        LDA     #$FF
+        STA     vc_ch,Y
+        STA     vc_ins,Y
+        LEAY    1,Y
+        CMPY    #NVOICE
+        BNE     ab_v
+        CLR     ad_steal
+        CLR     ad_rhy
+        LDD     #NVOICE
+        STD     ad_nv
+        LDA     ad_flags
+        BITA    #4
+        BEQ     ab_nr
+        LDD     #6
+        STD     ad_nv
+        LBSR    opl_rhythm
+ab_nr   CLR     ad_run
+        CLR     ad_done
+        LBSR    map_out
+        PULS    Y,U,PC
+
+; fm_write: OPL register A = value B (3.3 us after the register, 23 us after
+; the value); trashes A
+fm_write
+        STA     OPL_ADDR
+        NOP
+        NOP
+        NOP
+        NOP
+        NOP
+        NOP
+        STB     OPL_DATAP
+        LDA     #20
+fw_wait DECA
+        BNE     fw_wait
+        RTS
+
+; opl_op: A = an operator's offset, Y -> its chr, ksl/tl, ar/dr, sl/rr, wave
+opl_op  STA     op_o
+        ADDA    #$20
+        LDB     ,Y
+        JSR     fm_write
+        LDA     op_o
+        ADDA    #$40
+        LDB     1,Y
+        JSR     fm_write
+        LDA     op_o
+        ADDA    #$60
+        LDB     2,Y
+        JSR     fm_write
+        LDA     op_o
+        ADDA    #$80
+        LDB     3,Y
+        JSR     fm_write
+        LDA     op_o
+        ADDA    #$E0
+        LDB     4,Y
+        JSR     fm_write
+        RTS
+
+; opl_inst: voice Y gets the patch of channel t_ch, unless it has it
+opl_inst
+        PSHS    X,Y
+        LDX     #ad_chan
+        LDB     t_ch
+        LDA     B,X
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        CMPA    vc_ins,Y
+        BEQ     oi_rt
+        STA     vc_ins,Y
+        LDB     #16
+        MUL
+        LDX     #nb_pt
+        LEAX    D,X                     ; X -> the patch
+        TFR     Y,D
+        STB     op_v
+        LDY     #opl_ops
+        LDA     B,Y                     ; the voice's modulator operator
+        STA     op_m
+        LEAY    3,X
+        LBSR    opl_op
+        LDA     op_m
+        ADDA    #3                      ; and its carrier
+        LEAY    8,X
+        LBSR    opl_op
+        LDA     op_v
+        ADDA    #$C0
+        LDB     2,X                     ; feedback, connection
+        JSR     fm_write
+oi_rt   PULS    X,Y,PC
+
+; opl_rhythm: the drums' voices (6-8) get their pitches, the mode goes on,
+; and each drum channel's patch its operator(s)
+opl_rhythm
+        LDX     #rh_setup
+or_lp   LDA     ,X+
+        LDB     ,X+
+        JSR     fm_write
+        CMPX    #rh_setup+14
+        BNE     or_lp
+        CLR     op_c
+or_ch   LDX     #ad_drum
+        LDB     op_c
+        LDA     B,X
+        LBEQ    or_nx
+        STA     op_b
+        LDX     #ad_chan
+        LDA     B,X
+        LSRA
+        LSRA
+        LSRA
+        LSRA
+        LDB     #16
+        MUL
+        LDX     #nb_pt
+        LEAY    D,X                     ; Y -> the patch
+        LDA     op_b
+        BITA    #$10                    ; bass drum: voice 6's two operators
+        BEQ     or_sd
+        LEAY    3,Y
+        LDA     #$10
+        LBSR    opl_op
+        LEAY    5,Y
+        LDA     #$13
+        LBSR    opl_op
+        LEAY    -8,Y
+        LDA     #$C6
+        LDB     2,Y
+        JSR     fm_write
+        BRA     or_nx
+or_sd   LDA     op_b
+        BITA    #$08                    ; snare: voice 7's carrier
+        BEQ     or_tm
+        LEAY    8,Y
+        LDA     #$14
+        LBSR    opl_op
+        BRA     or_nx
+or_tm   LDA     op_b
+        BITA    #$04                    ; tom: voice 8's modulator
+        BEQ     or_cy
+        LEAY    3,Y
+        LDA     #$12
+        LBSR    opl_op
+        BRA     or_nx
+or_cy   LDA     op_b
+        BITA    #$02                    ; cymbal: voice 8's carrier
+        BEQ     or_hh
+        LEAY    8,Y
+        LDA     #$15
+        LBSR    opl_op
+        BRA     or_nx
+or_hh   LEAY    3,Y                     ; hi-hat: voice 7's modulator
+        LDA     #$11
+        LBSR    opl_op
+or_nx   INC     op_c
+        LDA     op_c
+        CMPA    #16
+        LBNE    or_ch
+        RTS
+
+; each voice's modulator operator (its carrier is 3 on)
+opl_ops         FCB     $00,$01,$02,$08,$09,$0A,$10,$11,$12
+; the rhythm voices' pitches (not keyed), then rhythm mode on
+rh_setup        FCB     $A6,$50,$B6,$09,$A7,$C0,$B7,$09,$A8,$C0,$B8,$09,$BD,$20
+
+        ELSE
 ; ---- adlib_begin: A = block, X = offset of the resource ---------------------
 adlib_begin
         PSHS    Y,U
@@ -194,6 +436,8 @@ ab_nr
         LBSR    map_out
         PULS    Y,U,PC
 
+        ENDC
+
 ; ---- adlib_tick: one frame; Z set when the music is over ---------------------
 adlib_tick
         PSHS    Y,U
@@ -221,7 +465,7 @@ at_ev   LBSR    event
         BITA    #4
         BEQ     at_nd
         CLR     ad_rhy                  ; the drums off
-        LDD     #$0E20
+        LDD     #RHY_OFF
         JSR     fm_write
 at_nd   INC     ad_done
         BRA     at_out
@@ -342,7 +586,7 @@ note_on PSHS    X
         STA     ad_rhy
         ORA     #$20
         TFR     A,B
-        LDA     #$0E
+        LDA     #RHY_REG
         JSR     fm_write
         PULS    X,PC
 no_mel  LDA     ,X
@@ -389,10 +633,14 @@ no_got  LDA     vc_ch,Y
         BEQ     no_fr
         TFR     Y,D                     ; busy: key off first (restrike)
         TFR     B,A
-        ADDA    #$20
+        ADDA    #R_KEY
         CLRB
         JSR     fm_write
-no_fr   LDX     #ad_chan                ; instrument and volume
+no_fr
+        IFDEF   OPL_DRV
+        LBSR    opl_inst                ; its patch, if the voice has another
+        ELSE
+        LDX     #ad_chan                ; instrument and volume
         LDB     t_ch
         LDB     B,X
         ORB     t_vol
@@ -402,6 +650,7 @@ no_fr   LDX     #ad_chan                ; instrument and volume
         ADDA    #$30
         PULS    B
         JSR     fm_write
+        ENDC
         LBSR    pitch                   ; F-number, block
         CLRA
         LSLB
@@ -410,14 +659,14 @@ no_fr   LDX     #ad_chan                ; instrument and volume
         LEAX    D,X
         TFR     Y,D
         TFR     B,A
-        ADDA    #$10
+        ADDA    #R_LO
         LDB     1,X
         JSR     fm_write
         TFR     Y,D
         TFR     B,A
-        ADDA    #$20
+        ADDA    #R_KEY
         LDB     ,X
-        ORB     #$10
+        ORB     #KEYBIT
         JSR     fm_write
         LDA     t_ch
         STA     vc_ch,Y
@@ -454,7 +703,7 @@ note_off
         STA     ad_rhy
         ORA     #$20
         TFR     A,B
-        LDA     #$0E
+        LDA     #RHY_REG
         JSR     fm_write
 nf_out  PULS    X,PC
 
@@ -480,7 +729,7 @@ oo_got  LBSR    pitch
         PSHS    B
         TFR     X,D
         TFR     B,A
-        ADDA    #$20
+        ADDA    #R_KEY
         PULS    B
         JSR     fm_write
         LDA     #$FF
@@ -512,7 +761,7 @@ adlib_silence
         LDY     #0
 as_lp   TFR     Y,D
         TFR     B,A
-        ADDA    #$20
+        ADDA    #R_KEY
         CLRB
         JSR     fm_write
         LDA     #$FF
@@ -524,9 +773,11 @@ as_lp   TFR     Y,D
         STA     ad_done
         PULS    Y,PC
 
+        IFNDEF  OPL_DRV
 ; rhythm mode: the drums' pitches and volumes, then the mode on
 rsetup          FCB     $16,$20,$17,$50,$18,$C0,$26,$05,$27,$05
                 FCB     $28,$01,$36,$02,$37,$22,$38,$22,$0E,$20
+        ENDC
 
         IFDEF   DRV_OVERLAY
 ; ---- adlib_native: the game's own AdLib resource, converted as it starts ------
@@ -574,7 +825,52 @@ nb_t1   TST     nb_dry                  ; (B = 0 on the way in: only ask)
         LBSR    map_out
         LDA     #1
         PULS    Y,U,PC
-nb_t2   LDA     6,X
+nb_t2
+        IFDEF   OPL_DRV
+        LDA     7,X
+        STA     nb_ticks
+        LDA     8,X
+        STA     nb_once
+        LDD     9,X
+        EXG     A,B
+        STD     nb_lp
+        LDB     14,X
+        CMPB    #8
+        BLS     nb_n8
+        LDB     #8
+nb_n8   STB     nb_n
+        LBSR    nb_copy                 ; (every time: the patches are played from there)
+        LDA     6,X
+        CMPA    #$80
+        BNE     nb_hd                   ; its tempos done before
+        LEAX    151,X
+        LBSR    norm
+        LBSR    nb_walkrt
+        LDA     nb_ablk
+        STA     ad_blk
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDX     nb_ax
+        LDA     #$81
+        STA     6,X
+nb_hd   CLR     nb_user
+        LDX     #nb_hdr                 ; the header in the driver's own memory
+        LBSR    nb_mkhdr
+        LDA     nb_ablk
+        STA     ad_blk
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDX     nb_ax
+        LEAX    151,X                   ; the track
+        LBSR    norm
+        STX     nb_hx
+        LDA     ad_blk
+        STA     nb_hblk
+        LBRA    nb_go
+        ELSE
+        LDA     6,X
         CMPA    #$81
         LBEQ    nb_pos                  ; done before
         LDA     7,X
@@ -589,13 +885,21 @@ nb_t2   LDA     6,X
         BLS     nb_n8
         LDB     #8
 nb_n8   STB     nb_n
-        LDU     #nb_cnt                 ; no notes yet
+        LBSR    nb_copy
+; -- the track: events then delays; notes counted, tempos rewritten
+nb_walk LEAX    151,X
+        LBSR    norm
+        LBSR    nb_walkrt
+; -- each instrument's nearest YM2413 ROM instrument
+        LBRA    nm_start
+        ENDC
+nb_copy LDU     #nb_cnt                 ; no notes yet
         LDB     #16
 nb_z    CLR     ,U+
         DECB
         BNE     nb_z
         TST     nb_n
-        BEQ     nb_walk
+        BEQ     nc_rt
         LEAU    15,X                    ; the instruments' MIDI channels (-1)
         LDY     #nb_pch
         LDB     nb_n
@@ -616,9 +920,9 @@ nb_c2   LDA     ,U+
         STA     ,Y+
         DECB
         BNE     nb_c2
-; -- the track: events then delays; notes counted, tempos rewritten
-nb_walk LEAX    151,X
-        LBSR    norm
+nc_rt   RTS
+; nb_walkrt: X at the track's start
+nb_walkrt
         CLR     nb_run
         LDD     #0
         STD     nb_ev
@@ -678,8 +982,9 @@ nw_m1   PULS    D
 nw_sx   LBSR    vlq                     ; sysex
         LEAX    D,X
         BRA     nw_dl
-nw_done
-; -- each instrument's nearest YM2413 ROM instrument
+nw_done RTS
+        IFNDEF  OPL_DRV
+nm_start
         CLR     nb_i
 nm_lp   LDA     nb_i
         CMPA    nb_n
@@ -758,6 +1063,34 @@ nu_dn
         INCA
         STA     MMU_SLOT6
         LBSR    nb_where
+        LBSR    nb_mkhdr
+nh_nd   LDA     nb_ablk                 ; converted: marked (in the block's own window)
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDX     nb_ax
+        LDA     #$81
+        STA     6,X
+        BRA     nb_go
+nb_pos  LBSR    nb_where
+        ENDC
+nb_go   LBSR    map_out
+        LDA     nb_hblk
+        LDX     nb_hx
+        PSHS    A
+        TFR     X,D
+        SUBD    #WIN
+        TFR     D,X
+        PULS    A
+        LBSR    adlib_begin
+        LDA     #1
+        PULS    Y,U,PC
+nb_fail LBSR    map_out
+        CLRA
+        PULS    Y,U,PC
+
+; nb_mkhdr: X -> where the 48-byte header goes: written (adlibsound.convert's)
+nb_mkhdr
         IFDEF   GAME_LOOM
         LDB     nb_ticks                ; Loom: the speed is doubled
         CLRA
@@ -785,7 +1118,9 @@ nh_nl   STA     2,X
         BNE     nh_nlp
         LDD     nb_lp
         STD     5,X
-nh_nlp  LDA     nb_user
+nh_nlp
+        IFNDEF  OPL_DRV
+        LDA     nb_user
         BEQ     nh_nu
         DECA
         LDB     #16
@@ -801,6 +1136,7 @@ nh_cu   LDA     ,Y+
         DECB
         BNE     nh_cu
         BRA     nh_ch
+        ENDC
 nh_nu   LEAU    8,X
         LDB     #8
 nh_zu   CLR     ,U+
@@ -808,7 +1144,11 @@ nh_zu   CLR     ,U+
         BNE     nh_zu
 nh_ch   LEAU    16,X                    ; every channel the piano, no drum
         LDB     #16
+        IFDEF   OPL_DRV
+        CLRA                            ; (instrument 0)
+        ELSE
         LDA     #$30
+        ENDC
 nh_pi   STA     ,U+
         DECB
         BNE     nh_pi
@@ -820,12 +1160,12 @@ nh_dz   CLR     ,U+
         CLR     nb_dr
 nh_lp   LDA     nb_i
         CMPA    nb_n
-        BHS     nh_end
+        LBHS    nh_end
         LDB     nb_i
         LDY     #nb_pch
         LDA     B,Y
         CMPA    #16
-        BHS     nh_nx
+        LBHS    nh_nx
         STA     nb_ch
         LBSR    nb_pp
         LDA     9,Y                     ; its volume: the carrier's level >> 2
@@ -833,6 +1173,9 @@ nh_lp   LDA     nb_i
         LSRA
         LSRA
         STA     nb_v
+        IFDEF   OPL_DRV
+        LDA     nb_i                    ; (its own patch)
+        ELSE
         LDB     nb_i
         LDU     #nb_bk
         LDA     B,U
@@ -840,7 +1183,9 @@ nh_lp   LDA     nb_i
         CMPB    nb_user
         BNE     nh_k
         CLRA                            ; (the user slot)
-nh_k    ASLA
+nh_k
+        ENDC
+        ASLA
         ASLA
         ASLA
         ASLA
@@ -859,35 +1204,13 @@ nh_k    ASLA
         LDB     nb_ch
         STA     B,U
 nh_nx   INC     nb_i
-        BRA     nh_lp
+        LBRA    nh_lp
 nh_end  TST     nb_dr
-        BEQ     nh_nd
+        BEQ     nh_rt
         LDA     2,X
         ORA     #4
         STA     2,X
-nh_nd   LDA     nb_ablk                 ; converted: marked (in the block's own window)
-        STA     MMU_SLOT5
-        INCA
-        STA     MMU_SLOT6
-        LDX     nb_ax
-        LDA     #$81
-        STA     6,X
-        BRA     nb_go
-nb_pos  LBSR    nb_where
-nb_go   LBSR    map_out
-        LDA     nb_hblk
-        LDX     nb_hx
-        PSHS    A
-        TFR     X,D
-        SUBD    #WIN
-        TFR     D,X
-        PULS    A
-        LBSR    adlib_begin
-        LDA     #1
-        PULS    Y,U,PC
-nb_fail LBSR    map_out
-        CLRA
-        PULS    Y,U,PC
+nh_rt   RTS
 
 ; nb_where: the window on the block, X (and nb_hx) at the header (+103)
 nb_where
@@ -1022,6 +1345,7 @@ sf_ok   ASLB
         RTS
         ENDC
 
+        IFNDEF  OPL_DRV
 ; nb_opll: Y -> a patch: nb_o = its nearest YM2413 user instrument
 nb_opll LDA     3,Y
         STA     nb_o
@@ -1142,7 +1466,9 @@ dd_r    LDA     ,X
         LDD     nb_dd
         PULS    X,Y,PC
 
+        ENDC
 drumtab         FCB     $00,$10,$08,$04,$02,$01
+        IFNDEF  OPL_DRV
 ; the YM2413's instruments 1-15 (emu2413's dump, as adlibsound.OPLL_ROM)
 opll_rom        FCB     $71,$61,$1E,$17,$D0,$78,$00,$17
                 FCB     $13,$41,$1A,$0D,$D8,$F7,$23,$13
@@ -1159,6 +1485,8 @@ opll_rom        FCB     $71,$61,$1E,$17,$D0,$78,$00,$17
                 FCB     $61,$50,$0C,$05,$D2,$F5,$40,$42
                 FCB     $01,$01,$55,$03,$E9,$90,$03,$02
                 FCB     $41,$41,$89,$03,$F1,$E4,$C0,$13
+
+        ENDC
 
 nb_dry          RMB     1
 nb_ablk         RMB     1
@@ -1198,6 +1526,14 @@ nb_bk           RMB     8
 nb_bd           RMB     8
 nb_cnt          RMB     16
 nb_pt           RMB     128
+        IFDEF   OPL_DRV
+nb_hdr          RMB     48
+op_o            RMB     1
+op_m            RMB     1
+op_v            RMB     1
+op_c            RMB     1
+op_b            RMB     1
+        ENDC
         ENDC
 
 ; ---- state ---------------------------------------------------------------------
@@ -1216,6 +1552,9 @@ ad_chan         RMB     16
 ad_drum         RMB     16              ; (straight after ad_chan)
 vc_ch           RMB     NVOICE          ; per YM2413 channel: MIDI channel, $FF free
 vc_note         RMB     NVOICE
+        IFDEF   OPL_DRV
+vc_ins          RMB     NVOICE
+        ENDC
 t_ch            RMB     1
 t_note          RMB     1
 t_vol           RMB     1

@@ -300,7 +300,10 @@ static void v3_driver(void)
   }
   k = sound_midi ? 1 : 0;
 #ifdef SCUMM_V3_NATIVE_LFL
-  if (gamedisk_load((uint16_t)(1 + k), 0x3E, 0x1000) != GAMEDISK_OK) {   /* boot disk entries 1, 2 */
+  if (!sound_midi && sound_opl) {
+    k = 2;                              /* (the OPL before the FM+) */
+  }
+  if (gamedisk_load((uint16_t)(1 + k), 0x3E, 0x1000) != GAMEDISK_OK) {   /* boot disk entries 1-3 */
 #else
   if (gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1 + 2 * gamedisk_sounds + k),
                     0x3E, 0x1000) != GAMEDISK_OK) {
