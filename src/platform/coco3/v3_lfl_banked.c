@@ -1,5 +1,6 @@
 #include "v3_lfl_banked.h"
 #include "map.h"
+void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 
 #ifndef V3_READ
 #define V3_READ(offset) (((const uint8_t *)0x8000)[offset])
@@ -24,7 +25,11 @@ uint8_t v3_lfl_copy(uint8_t block, uint16_t offset, uint8_t *dst, uint16_t len)
     available = V3_BLOCK_SIZE - offset;
     n = len < available ? len : available;
     len -= n;
-    while (n--) *dst++ = V3_READ(offset++);
+    while (n) {
+      uint16_t k = n < 512u ? n : 512u;
+      fastcopy(dst, (const uint8_t *)0x8000 + offset, k);
+      dst += k; offset += k; n -= k;
+    }
     offset = 0;
     ++block;
   }
