@@ -27,7 +27,11 @@
 #include "map.h"
 #include "heap_coco.h"
 
+#ifdef SCUMM_V3
+#define HEAP_BASE ((uint8_t *)DATA_WINDOW_ADDR + INV_HEAP_SKIP)
+#else
 #define HEAP_BASE ((uint8_t *)DATA_WINDOW_ADDR)
+#endif
 #define HDR(at)   (*(uint16_t *)(HEAP_BASE + (at)))
 
 static uint8_t heap_ready;
