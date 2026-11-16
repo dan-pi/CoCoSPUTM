@@ -101,6 +101,9 @@
 #ifdef GAME_LOOM
   opcode_jump_table[0x3b] = &wait_for_actor_v3;
   opcode_jump_table[0x72] = &current_room_v3;
+#else
+  opcode_jump_table[0x3b] = &wait_for_actor;
+  opcode_jump_table[0x72] = &current_room;
 #endif
   opcode_jump_table[0x7a] = &verb_ops_v3;
   opcode_jump_table[0x2e] = &delay_or_wait_v3;   /* 0x2E delay, 0xAE wait */
@@ -129,10 +132,14 @@
   opcode_jump_table[0x7d] = &find_inventory_v3;
   opcode_jump_table[0x0b] = &get_verb_entrypoint_v3;
   opcode_jump_table[0x4b] = &get_verb_entrypoint_v3;
-  opcode_jump_table[0x27] = &string_ops_v3;
   opcode_jump_table[0x67] = &get_string_width_v3;
   opcode_jump_table[0x3f] = &draw_box_v3;
   opcode_jump_table[0x7f] = &draw_box_v3;
   opcode_jump_table[0x5c] = &old_room_effect_v3;
   opcode_jump_table[0x2c] = &cursor_or_expression_v3;   /* 0xAC: expression */
   opcode_jump_table[0x50] = &pick_up_object_v3;
+  opcode_jump_table[0x18] = &jump_or_system_ops_v3;
+  opcode_jump_table[0x27] = &string_or_save_vars_v3;
+  opcode_jump_table[0x2b] = &delay_var_or_save_verbs_v3;
+  opcode_jump_table[0x06] = &get_actor_elevation_v3;
+  opcode_jump_table[0x0c] = &resource_routines_v3;
