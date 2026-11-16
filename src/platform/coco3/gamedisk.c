@@ -271,14 +271,6 @@ uint8_t gamedisk_lfl_sector(uint8_t disk, uint16_t sector, uint8_t block, uint16
   want_disk(disk);
   return raw_read_many(disk == 1,sector,1,block,offset) == 0;
 }
-uint8_t gamedisk_lfl_track(uint8_t disk, uint16_t first_sector, uint8_t block)
-{
-  uint16_t total=(uint16_t)TRACKS*2*SECTORS;
-  if (disk<2 || disk>gamedisk_count || block>=0x40 ||
-      first_sector%SECTORS || first_sector>=total || total-first_sector<SECTORS) return 0;
-  want_disk(disk);
-  return raw_read_many(0,first_sector,SECTORS,block,0)==0;
-}
 #endif
 
 uint16_t gamedisk_last;                /* last entry loaded (test scripts) */

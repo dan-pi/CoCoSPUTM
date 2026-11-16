@@ -32,23 +32,3 @@ uint8_t v3_lfl_copy(uint8_t block, uint16_t offset, uint8_t *dst, uint16_t len)
   return 1;
 }
 
-uint8_t v3_lfl_xor_inplace(uint8_t block, uint16_t offset, uint16_t len)
-{
-  uint8_t saved;
-  uint32_t last;
-  if (block >= 0x40 || offset >= V3_BLOCK_SIZE) return 0;
-  if (!len) return 1;
-  last = (uint32_t)offset + len - 1;
-  if ((uint32_t)block + (last >> 13) >= 0x40) return 0;
-  saved = MAP_MMU(SLOT_DATA0);
-  MAP_MMU(SLOT_DATA0) = block;
-  while (len--) {
-    uint8_t value = V3_READ(offset) ^ 0xff;
-    V3_WRITE(offset,value);
-    if (++offset == V3_BLOCK_SIZE && len) {
-      offset=0; MAP_MMU(SLOT_DATA0)=++block;
-    }
-  }
-  MAP_MMU(SLOT_DATA0) = saved;
-  return 1;
-}

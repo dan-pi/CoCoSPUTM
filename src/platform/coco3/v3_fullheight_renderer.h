@@ -37,8 +37,6 @@ void v3_renderer_invalidate(v3_fullheight_renderer *r);
  * at most budget pixels or copies one strip and its mask. */
 uint8_t v3_renderer_step(v3_fullheight_renderer *r, uint16_t budget);
 /* Draw the ready background into one 256-byte-stride screen. */
-uint8_t v3_renderer_draw(v3_fullheight_renderer *r, uint8_t screen_block,
-                         uint8_t xoff, uint8_t screen_y, uint8_t rows);
 /* Restore a dirty rectangle from the composite. All row coordinates are
  * pixels, while first_column and columns count eight-pixel strips. */
 uint8_t v3_renderer_restore(v3_fullheight_renderer *r, uint8_t first_column,
