@@ -196,6 +196,13 @@ struct verb {
 #define OBJ_ID(o)    LE16((o)->id)
 #define OBJ_SIZE(o)  LE16((o)->chunk_size)
 
+/* Native LFL rooms are normalised by the loader. */
+#if defined(SCUMM_V3_FH_LIVE) && !defined(SCUMM_V3_NATIVE_LFL)
+#define V3_RESOURCE_WORD(v) LE16(v)
+#else
+#define V3_RESOURCE_WORD(v) ((uint16_t)(v))
+#endif
+
 struct object_code {
   uint16_t chunk_size;
   uint8_t  unused1;

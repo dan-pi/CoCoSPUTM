@@ -33,24 +33,21 @@ uint8_t v3_composite_copy_strip(uint8_t room_slot, uint8_t composite_slot)
   return 1;
 }
 
-uint8_t v3_view_mask_copy(uint8_t room_slot)
+uint8_t v3_view_mask_copy_strip(uint8_t room_slot, uint8_t column)
 {
-  uint8_t save4,save5,slot,col,block;
-  uint16_t src,dst=0,row;
-  if (room_slot>=48) return 0;
+  uint8_t save4,save5,block;
+  uint16_t src,dst,row;
+  if (room_slot>=48 || column>=40) return 0;
   save4=MAP_MMU(SLOT_DATA0); save5=MAP_MMU(SLOT_DATA1);
   MAP_MMU(SLOT_DATA1)=V3_VIEW_MASK;
-  slot=room_slot;
-  for(col=0;col<40;++col) {
-    src=(uint16_t)slot*200;
-    block=V3_MASK+(uint8_t)(src >> 13);
-    src &= 0x1fff;
-    MAP_MMU(SLOT_DATA0)=block;
-    for(row=0;row<200;++row) {
-      V3_COMP_WRITE(dst++,V3_COMP_READ(src++));
-      if(src==0x2000) {src=0;MAP_MMU(SLOT_DATA0)=++block;}
-    }
-    if(++slot==48) slot=0;
+  src=(uint16_t)room_slot*200;
+  dst=(uint16_t)column*200;
+  block=V3_MASK+(uint8_t)(src >> 13);
+  src &= 0x1fff;
+  MAP_MMU(SLOT_DATA0)=block;
+  for(row=0;row<200;++row) {
+    V3_COMP_WRITE(dst++,V3_COMP_READ(src++));
+    if(src==0x2000) {src=0;MAP_MMU(SLOT_DATA0)=++block;}
   }
   MAP_MMU(SLOT_DATA0)=save4; MAP_MMU(SLOT_DATA1)=save5;
   return 1;
