@@ -288,6 +288,7 @@ Four music configurations are described below. The listed order is the target po
 Target hardware-selection requirements (validate slot safety and priority on hardware):
 - Preserve and restore the Multi-Pak Interface (MPI) slot register ($FF7F) around non-disk slot probes, skipping the active FDC/CoCoSDC slot.
 - Check for xSID first; if absent, check for GMC (SN76489), then SSC (AY-3-8913), and finally SuperSprite FM+.
+- v3 games (native mode): MT-32 on a MIDI Maestro first (Loom), then an OPL2/OPL3 on the Multi-Pak (`$FF50`/`$FF51`, AdLib timer test; ports and `$FF7F` gating assumed, never run on the card), then the SuperSprite FM+ (YM2413).
 - If no supported music hardware is present, run with sound effects only (or silent if disabled).
 - Sound effects use the selected PSG/SID hardware where supported, falling back to the existing Amiga-derived 6-bit internal DAC routines.
 
@@ -295,6 +296,7 @@ Target hardware-selection requirements (validate slot safety and priority on har
 
 - Verify safe hardware detection, slot restoration, initialisation, playback, and fallback selection on both MAME and real CoCo 3 hardware (with and without a Multi-Pak Interface).
 - Verify clean audio pause/resume across floppy disk reads and disk-swap prompts.
+- v3 sound is checked without an emulator by `tests/coco3/test_adlib_native.py` (the OPLL driver's on-CoCo conversion against `adlibsound.convert`, 400 random resources per game, including 8K block crossings, replay and rejection of non-music) and `tests/coco3/test_opl_native.py` (the OPL driver against the OPLL one: same keyed voices and drums tick by tick, only OPL registers written), both run by `tests/coco3/sim6809.py`, a minimal 6809 interpreter (a test tool, not a machine emulator). Build the drivers first: `make -f Makefile.coco3 GAME=loom|indy3 V3_NATIVE_LFL_PROTOTYPE=1 BUILD=<dir> v3drivers`. `make -f Makefile.coco3 v2check` must report zak and mm unchanged.
 - Music and sound effects are subject to human listening and playtesting. No automated comparison or subjective ranking of different sound-generation methods is required.
 
 ## Side projects: PCjr/Tandy Audio Demos – Indiana Jones, Monkey Island and Loom
@@ -418,6 +420,17 @@ Loom demo instructions against v2 (tools/coco3/V3_OPCODES.md): 97 opcode bytes, 
 | Another instruction at the opcode in v2 | 19 bytes, ~15 instructions | new entries: move (segafix, 160 uses), startScript (79), wait (54), setClass (50), setState, stringOps, cursorCommand, freezeScripts, chainScript, startObject, stopObjectScript, and, getActorWidth, oldRoomEffect |
 Object verb scripts not counted yet; they may add a few instructions. Next: the v3 handler variants, then the new entries.
 Shared v2 engine: the initial merge brought both games into `src/`, selected by `GAME_MM` / `GAME_ZAK`, but retained duplicate function bodies. The follow-up consolidation gives the 73 previously duplicated functions one definition each, shares actor/VM structures and common declarations, and removes approximately 2,800 lines of duplication. Game-specific operations remain conditional inside the shared functions. Subsequent commits unify camera, walk boxes, dialogs, restart/load flags and sound interfaces. The initial merge commit reports byte-identical builds; subsequent behavioural changes require gameplay regression checks. V3 remains separate and should be rebased/reconciled with this shared engine before integration. See [engine sharing notes](tools/coco3/ENGINE_SHARING.md) for retained compatibility differences and verification.
+
+## SCUMM v3 sound and native mode (Loom, Indiana Jones 3)
+
+Status: built and unit-tested without an emulator; nothing has run on an emulator or hardware since the native changes. One source builds v2 (`GAME=zak|mm`) and v3 (`GAME=loom|indy3`).
+
+- **Native LFL mode** (`V3_NATIVE_LFL_PROTOTYPE=1`): the game's original LFL files are on the data disks and boot-disk entry 0 is the LFL directory; rooms, costumes, scripts and sounds are located with `v3_lfl_tables_find` and read from the disk (`diskio_coco.c`: `native_find`, `native_copy`, `diskio_native_sound`). Boot-disk entries after the directory are drivers (1 AdLib/OPLL, 2 MT-32, 3 OPL), then the engine images (`mklfldisks.py --drv-adlib --drv-mt32 [--drv-opl]`). Disks built before the driver entries must be rebuilt.
+- **Sound area**: six 8K blocks ($2F-$34) plus `SOUND_SPILL` (0x600 bytes of block $35, taken from the v3 heap: `INV_HEAP_SKIP`), so Loom's largest MT-32 sound (56) fits. No free MMU blocks remain.
+- **Music**: no Amiga conversion. MT-32 resources are sent as stored (Loom; MT-32 takes precedence over AdLib). AdLib resources are converted on the CoCo as the song starts, by the overlay driver (`opll_player.asm`, `adlib_native`): for the YM2413 each instrument maps to the nearest of the 15 ROM instruments (the worst-matching most-used one gets the user slot), tempo events are rewritten, and the block is marked converted (+6 = $81) so a replay skips the work. The OPL build (`OPL_DRV`, `DRV_OPL.BIN`, `opl_notes.asm`) loads the game's OPL2 patches as stored.
+- **Overlay**: the driver loads into block $3E at offset $1000 (linked at $9000, slot 4); entries: init, begin, tick, silence, adlib_native.
+- **Known limits**: the conversion masks interrupts for up to a few seconds at song start; OPL drums are best effort and ignore velocity; remaining v3 opcodes are approximations (see `tools/coco3/V3_OPCODES.md`); Indy 3 native disks not yet built; bank headroom is small (Loom bank 4: 47 bytes free, bank 6: 23).
+- **To validate on hardware**: native Loom and Indy 3 boot and play; MT-32 and OPLL playback; OPL detection and register layout on the Multi-Pak card; the song-start stall.
 
 ## Recent optimisation and validation record
 
