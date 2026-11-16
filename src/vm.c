@@ -329,6 +329,9 @@ void vm_init(void)
   *
   * Code section: code_main
   */
+#ifdef PERF_STATS
+void perf_cycle(uint8_t elapsed);
+#endif
 __task void vm_mainloop(void)
 {
   // (the MEGA65 resets its stack here; vm_mainloop is the CoCo's last call
@@ -1898,6 +1901,9 @@ static uint8_t wait_for_jiffy(void)
 #else
   uint8_t num_jiffies_elapsed = irq_wait_for_jiffy_timer();
   jiffy_quarters = 0;
+#ifdef PERF_STATS
+  perf_cycle(num_jiffies_elapsed);       /* perf_stats.c */
+#endif
 #endif
   return num_jiffies_elapsed;
 }

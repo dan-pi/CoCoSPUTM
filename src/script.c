@@ -255,6 +255,9 @@ uint8_t __attribute__((zpage)) parallel_script_count;
 static uint8_t __attribute__((zpage)) opcode;
 static uint8_t __attribute__((zpage)) param_mask;
 static uint8_t * __attribute__((zpage)) pc;
+#ifdef PERF_STATS
+extern uint16_t perf_ops;
+#endif
 
 //----------------------------------------------------------------------
 
@@ -626,6 +629,9 @@ static uint8_t run_active_slot(void)
          (vm_state.proc_state[frame.slot] & U8(~PROC_FLAGS_FROZEN)) == PROC_STATE_RUNNING &&
          !break_script) {
     opcode = *pc++;                     /* (inline: no call a byte) */
+#ifdef PERF_STATS
+    ++perf_ops;
+#endif
     param_mask = 0x80;
 #ifdef _CMOC_VERSION_
     opcode_jump_table[opcode & 0x7f]();
