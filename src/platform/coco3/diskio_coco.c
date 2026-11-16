@@ -526,19 +526,24 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
 }
 
 #if defined(SCUMM_V3_NATIVE_LFL) && defined(SCUMM_V3_FULLHEIGHT)
-/* Cache one complete decoded LFL under an entry namespace disjoint from
+/* Cache a decoded prefix of one LFL under an entry namespace disjoint from
  * resource entries. During fill it is unpublished; failures leave no hit.
  * Shares the ordinary page allocator and sound-block invalidation rules. */
 static uint8_t lfl_cache_filling;
 #define LFL_CACHE_KEY(file) ((uint16_t)0x8000u+(file))
-uint8_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t count)
+uint16_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t count)
 {
   uint8_t i, saved, seg;
-  uint16_t page, offset, n, off, k;
+  uint16_t page, offset, n, off, k, copied;
+  uint32_t available;
   if(lfl_cache_filling) return 0;
   i=cache_find(LFL_CACHE_KEY(file));
   if(i==0xff) return 0;
-  if(at+(uint32_t)count>(uint32_t)c_pages[i]*256) return 0;
+  available=(uint32_t)c_pages[i]*256;
+  if(at>=available) return 0;
+  available-=at;
+  if(available<count) count=(uint16_t)available;
+  copied=count;
   page=c_page[i]+(uint16_t)(at >> 8);offset=(uint16_t)at & 255;
   saved=MAP_MMU(SLOT_DATA0);
   while(count) {
@@ -558,20 +563,31 @@ uint8_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t cou
     }
     dst+=n;count-=n;++page;offset=0;
   }
-  return 1;
+  return copied;
 }
 void diskio_lfl_cache_prefetch(uint8_t file)
 {
   uint32_t length,done=0;
-  uint16_t pages,start,end,p,off,n,k;
+  uint16_t pages,start,end,p,off,n,k,low,high,mid;
   uint8_t i,seg,last=0xff,saved,buffer[128];
   if(sound_music_on || lfl_cache_filling || cache_find(LFL_CACHE_KEY(file))!=0xff) return;
-  if(!v3_lfl_disk_length(&native_lfl_disk,file,&length) || !length || length>0xff00UL) return;
-  pages=(uint16_t)((length+255)>>8);
+  if(!v3_lfl_disk_length(&native_lfl_disk,file,&length) || !length) return;
   if(!x_checked) detect_xram();
-  if(pages>CACHE_PAGES) return;
+  /* The existing cache directory holds at most 255 pages per entry. */
+  if(length>0xff00UL) pages=255;
+  else pages=(uint16_t)((length+255)>>8);
+  if(pages>CACHE_PAGES) pages=CACHE_PAGES;
+  /* Find the largest contiguous sound-safe run, including fragmented RAM. */
+  low=0; high=pages;
+  while(low<high) {
+    mid=low+(high-low+1)/2;
+    if(cache_run(c_head,mid)!=CACHE_PAGES) low=mid;
+    else high=mid-1;
+  }
+  pages=low;
+  if(!pages) return;
   start=cache_run(c_head,pages);
-  if(start==CACHE_PAGES) return;
+  if(length>(uint32_t)pages*256) length=(uint32_t)pages*256;
   end=start+pages;
   for(i=0;i<CACHE_SLOTS;++i)
     if(c_entry[i] && c_page[i]<end && c_page[i]+c_pages[i]>start) c_entry[i]=0;
