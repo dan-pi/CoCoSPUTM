@@ -16,6 +16,8 @@
 
         SECTION code
 
+        IMPORT  _cpu_is_6309            ; platform.c: 1 on a 6309 (native mode)
+
 _comp_rows      EXPORT
 _fastcopy       EXPORT
 _fastzero       EXPORT
@@ -47,7 +49,14 @@ _fastcopy
         PSHS    U,Y
         LDX     6,S                     ; dst
         LDU     8,S                     ; src
-        LDD     10,S                    ; n
+        TST     _cpu_is_6309
+        BEQ     fc_09
+        LDD     10,S                    ; 6309: a TFM block move, 3 cycles a byte
+        BEQ     fc_out
+        TFR     D,W
+        TFM     U+,X+
+        BRA     fc_out
+fc_09   LDD     10,S                    ; n
         PSHS    B                       ; n mod 4 follows the groups
         LSRA
         RORB
@@ -102,7 +111,16 @@ fi_out  PULS    Y,U,PC
 _fastzero
         PSHS    U,Y
         LDX     6,S
-        LDD     8,S
+        TST     _cpu_is_6309
+        BEQ     fz_09
+        LDD     8,S                     ; 6309: TFM from a zero byte
+        BEQ     fz_out
+        TFR     D,W
+        CLR     ,-S
+        TFM     S,X+
+        LEAS    1,S
+        BRA     fz_out
+fz_09   LDD     8,S
         PSHS    B
         LSRA
         RORB
