@@ -284,7 +284,7 @@ E_BANK6 = $(PLAT)/actor_scale_layout.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data
 # (the xSID is for the v2 games only)
 override XSID = 0
 # their AdLib (SuperSprite FM+) and Roland MT-32 (MIDI Maestro) music
-E_V3F   = $(PLAT)/objects_v3.c
+E_V3F   =
 E_V3_SCALE = $(PLAT)/actor_scale.c
 # (as overlays, one loaded for the hardware found: DRV_ADLIB.BIN, DRV_MT32.BIN)
 V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN
@@ -334,10 +334,10 @@ E_PROTO4 += $(PLAT)/v3_object_strip.c
 E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
 ifeq ($(V3_NATIVE_LFL_PROTOTYPE),1)
 GAMEDEF += -DSCUMM_V3_NATIVE_LFL -DSCUMM_V3_LFL_DISK -DSCUMM_V3_FULLHEIGHT
-E_PROTO1 += $(PLAT)/v3_lfl_index.c $(PLAT)/v3_lfl_locate.c $(PLAT)/v3_lfl_index_load.c
+E_PROTO1 += $(PLAT)/v3_lfl_index_load.c
 E_PROTO2 += $(PLAT)/v3_lfl_disk.c
 E_PROTO3 += $(PLAT)/v3_lfl_index_sink.c
-E_BANK6 += $(PLAT)/v3_room_normalize.c
+E_BANK6 += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_index.c
 endif
 endif
 else
@@ -360,6 +360,15 @@ E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
           $(E_HEAP1)
 E_BANK2 = $(LOGIC)/actor.c $(E_AP2) $(LOGIC)/resource.c $(E_DC2) $(PLAT)/gamedisk.c $(E_PROTO2)
 E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(E_VC3) $(E_UC3) $(E_PROTO3)
+# v3: the object table's accessors (objects_v3.c) are bank 3's, out of the fixed code
+ifneq ($(E_V3),)
+E_BANK3 += $(PLAT)/objects_v3.c
+endif
+# (native loading fills bank 3: the table's accessors go to bank 1 then)
+ifeq ($(V3_NATIVE_LFL_PROTOTYPE),1)
+E_BANK3 := $(filter-out $(PLAT)/objects_v3.c,$(E_BANK3))
+E_BANK1 += $(PLAT)/objects_v3.c
+endif
 # Start-up/prompts/allocator need not share the crowded graphics bank.
 E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
@@ -377,7 +386,7 @@ E_BANK1 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK1))
 E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
 E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
 E_BANK3 += $(PLAT)/v3_lfl_index_load.c $(PLAT)/v3_lfl_disk.c $(PLAT)/v3_native_strip.c
-E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c
+E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(PLAT)/v3_lfl_locate.c
 E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
 E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
 endif
