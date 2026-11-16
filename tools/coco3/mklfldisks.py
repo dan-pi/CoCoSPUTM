@@ -111,6 +111,7 @@ def main():
     p.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
     p.add_argument('--drv-adlib', type=pathlib.Path, help='DRV_ADLIB.BIN (boot entry 1)')
     p.add_argument('--drv-mt32', type=pathlib.Path, help='DRV_MT32.BIN (boot entry 2)')
+    p.add_argument('--drv-opl', type=pathlib.Path, help='DRV_OPL.BIN (boot entry 3)')
     a = p.parse_args()
     if bool(a.engine) != bool(a.boot):
         p.error('--engine and at least one --boot must be given together')
@@ -139,6 +140,10 @@ def main():
         if bool(a.drv_adlib) != bool(a.drv_mt32):
             p.error('--drv-adlib and --drv-mt32 go together')
         extras = [a.drv_adlib.read_bytes(), a.drv_mt32.read_bytes()] if a.drv_adlib else []
+        if a.drv_opl:
+            if not a.drv_adlib:
+                p.error('--drv-opl goes with --drv-adlib and --drv-mt32')
+            extras.append(a.drv_opl.read_bytes())
         boot = build_boot(directory, a.game, len(disks)+1, engine, boot_files, extras)
         (a.out_dir / 'lfl-boot.dsk').write_bytes(boot.image())
     for n, disk in enumerate(disks, 2):

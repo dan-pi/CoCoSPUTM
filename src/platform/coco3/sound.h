@@ -110,6 +110,7 @@ void mt32_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
 void v3_drv_init(void);          /* the loaded driver overlay's init */
 uint8_t midi_detect(void);          /* a MIDI Maestro's ACIA answers (and is set up) */
 extern uint8_t sound_midi;          /* an MT-32 can be played (MIDI Maestro) */
+extern uint8_t sound_opl;           /* ... and it is an OPL2/3 on the Multi-Pak (native only) */
 extern uint8_t sound_fm_here;       /* AdLib music can be played (SuperSprite FM+) */
 #endif
 extern uint8_t pj_ok;               /* the PCjr player (DRV_PCJR.BIN in v2) is there to use */

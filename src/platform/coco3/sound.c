@@ -198,6 +198,51 @@ static void fm_init(void)
 
 #endif /* SUPERSPRITE_VM */
 
+#if defined(SCUMM_V3_NATIVE_LFL) && !XSID
+/* An OPL2/OPL3 (the Multi-Pak's YMF262): address/status at $FF50, data at
+ * $FF51 (the AdLib's way, as I take the card to have it; untested on one).
+ * The AdLib detection: both timers' flags clear after a reset, and timer 1
+ * (started at its fastest) sets its flag, bits 7 and 6 of the status. In
+ * the OPL3's OPL2 mode, which is how the chip starts. */
+#define OPL_A (*(volatile uint8_t *)0xFF50)
+#define OPL_D (*(volatile uint8_t *)0xFF51)
+
+static void opl_put(uint8_t reg, uint8_t value)
+{
+  uint8_t d;
+  OPL_A = reg;
+  for (d = 0; d < 3; ++d) {
+  }
+  OPL_D = value;
+  for (d = 0; d < 20; ++d) {            /* the chip needs 23 us */
+  }
+}
+
+static uint8_t opl_detect(void)
+{
+  uint8_t s1, s2, d, r;
+  opl_put(4, 0x60);
+  opl_put(4, 0x80);
+  s1 = OPL_A;
+  opl_put(2, 0xFF);
+  opl_put(4, 0x21);
+  for (d = 0; d < 250; ++d) {           /* 80 us */
+  }
+  for (d = 0; d < 250; ++d) {
+  }
+  s2 = OPL_A;
+  opl_put(4, 0x60);
+  opl_put(4, 0x80);
+  if ((s1 & 0xE0) != 0 || (s2 & 0xE0) != 0xC0) {
+    return 0;
+  }
+  for (r = 0xB0; r <= 0xB8; ++r) {      /* every voice off */
+    opl_put(r, 0);
+  }
+  return 1;
+}
+#endif
+
 #if XSID
 /* xSID: a SID in a Multi-Pak slot, its registers at $FF40-$FF58 while the
  * Multi-Pak's $FF7F picks that slot (bits 0-1 = XSID_SLOT: 0 is slot 1, as
@@ -280,7 +325,8 @@ static uint8_t music_priority;          /* the music playing's */
 uint8_t pj_ok;                          /* the PCjr player is loaded and has a chip */
 #ifdef SCUMM_V3
 uint8_t sound_midi;                     /* a MIDI Maestro (for an MT-32) */
-uint8_t sound_fm_here;                  /* a SuperSprite FM+ (for the AdLib music) */
+uint8_t sound_fm_here;                  /* a SuperSprite FM+ or an OPL (for the AdLib music) */
+uint8_t sound_opl;                      /* it is an OPL2/3 (the Multi-Pak's) */
 uint8_t sound_v3_card;                  /* for the scripts (vm.c: variable 48) */
 #endif
 
@@ -338,6 +384,12 @@ uint8_t sound_init(uint8_t bank_block)
   sound_fm_here = sound_music_device == MUSIC_FM || fm_detect();
   if (sound_fm_here && sound_music_device != MUSIC_FM) {
     fm_init();
+  }
+#endif
+#if defined(SCUMM_V3_NATIVE_LFL) && !XSID
+  sound_opl = opl_detect();
+  if (sound_opl) {
+    sound_fm_here = 1;
   }
 #endif
   /* ScummVM's VAR_SOUNDCARD: 4 Roland, 3 AdLib, 1 PCjr/Tandy, 0 speaker */

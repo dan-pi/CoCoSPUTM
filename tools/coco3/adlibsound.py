@@ -522,6 +522,32 @@ def write_tables(path):
         f.write("\n        ENDSECTION\n")
 
 
+def opl_note_table():
+    """128 u16s for an OPL2/3 (49716 Hz): block << 10 | F-number (10 bits), so
+    the high byte is register $B0's (block, F-number bits 8-9), the low $A0's."""
+    out = []
+    for n in range(128):
+        freq = 440.0 * 2 ** ((n - 69) / 12)
+        for b in range(8):
+            f = int(round(freq * (1 << (20 - b)) / 49716.0))
+            if f < 1024:
+                break
+        out.append((b << 10) | min(f, 1023))
+    return out
+
+
+def write_tables_opl(path):
+    """opl_notes.asm: the same table, for the OPL driver."""
+    with open(path, "w") as f:
+        f.write("; SPUTM-CoCo - MIDI note -> OPL2/3 block << 2 | F-number bits 8-9, F-number\n"
+                "; low byte (made by tools/coco3/adlibsound.py --tables-opl; 49716 Hz)\n\n"
+                "        SECTION code\n\nadlib_notes     EXPORT\nadlib_notes\n")
+        t = opl_note_table()
+        for k in range(0, 128, 8):
+            f.write("        FDB     " + ",".join(f"${v:04X}" for v in t[k:k + 8]) + "\n")
+        f.write("\n        ENDSECTION\n")
+
+
 TRACK_AT = 0x2800
 TRACK_MAX = 0x8000 - TRACK_AT           # (CLEAR 200,&H1FFF: BASIC below)
 PLAYER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
@@ -586,6 +612,9 @@ def main():
     if len(sys.argv) == 5 and sys.argv[1] == "--disk":
         make_disk(*sys.argv[2:])
         return
+    if len(sys.argv) == 3 and sys.argv[1] == "--tables-opl":
+        write_tables_opl(sys.argv[2])
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == "--tables":
         write_tables(sys.argv[2])
         return

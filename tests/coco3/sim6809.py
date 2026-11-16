@@ -15,6 +15,7 @@ class CPU:
         self.cc = 0x50
         self.pc = 0
         self.hooks = hooks or {}
+        self.io = None                    # f(addr, value) for writes to $FF50-$FF5F
         self.steps = 0
 
     # -- memory
@@ -38,6 +39,8 @@ class CPU:
             self.blk(self.slot[s])[a & 0x1FFF] = v
         elif a in (0xFFA5, 0xFFA6):
             self.slot[a - 0xFFA0] = v & 0x3F
+        elif 0xFF50 <= a < 0xFF60 and self.io:
+            self.io(a, v)
         else:
             self.m[a] = v
 

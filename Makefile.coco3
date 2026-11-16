@@ -287,7 +287,7 @@ override XSID = 0
 E_V3F   =
 E_V3_SCALE = $(PLAT)/actor_scale.c
 # (as overlays, one loaded for the hardware found: DRV_ADLIB.BIN, DRV_MT32.BIN)
-V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN
+V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN $(M5E)/DRV_OPL.BIN
 E_PJA   = $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm   # (v3: resident)
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
 # (and, for room in the sound bank, these to banks 0 and 3; sound_coco.c
@@ -489,7 +489,7 @@ m5v3disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkv3disks.py $(if $(V
 	@test "$(V3_FULLHEIGHT_PROTOTYPE)$(V3_FULLHEIGHT_LIVE)" = 11 || { echo "enable V3_FULLHEIGHT_PROTOTYPE=1 V3_FULLHEIGHT_LIVE=1"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkv3disks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(GAME) --tracks $(DISK_TRACKS) \
 	    --boot SPUTM.BIN=$(M5)/SPUTM.BIN --engine $(M5E)/img/images.json \
-	    $(if $(V3_SOUNDS),--sounds $(V3_SOUNDS) --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN $(if $(V3_ROLAND_DIR),--roland-dir $(V3_ROLAND_DIR)))
+	    $(if $(V3_SOUNDS),--sounds $(V3_SOUNDS) --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(V3_ROLAND_DIR),--roland-dir $(V3_ROLAND_DIR)))
 
 # ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
 SIDT = $(BUILD)/sidtest
@@ -536,6 +536,15 @@ $(M5E)/DRV_ADLIB.BIN: $(OVL)/ovl_adlib.o $(OVL)/opll_player.o $(OVL)/opll_notes.
 $(OVL)/ovl8000.ld:
 	@mkdir -p $(OVL)
 	printf 'section code load 8000\nsection bss\n' > $@
+# the OPL2/3 (Multi-Pak) variant: the same player and table, OPL_DRV
+$(OVL)/opl_player.o: $(PLAT)/opll_player.asm $(OVL)/syms.inc
+	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 --define=OPL_DRV=1 -I$(OVL) --format=obj -o $@ $<
+$(OVL)/ovl_opl.o: $(PLAT)/ovl_adlib.asm $(OVL)/syms.inc
+	$(LWASM) $(LWASM_DEFS) --define=DRV_OVERLAY=1 --define=OPL_DRV=1 -I$(OVL) --format=obj -o $@ $<
+$(OVL)/opl_notes.o: $(PLAT)/opl_notes.asm
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
+$(M5E)/DRV_OPL.BIN: $(OVL)/ovl_opl.o $(OVL)/opl_player.o $(OVL)/opl_notes.o $(OVL)/ovl.ld
+	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
 $(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
 	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
 $(M5E)/DRV_MT32.BIN: $(OVL)/ovl_mt32.o $(OVL)/mt32_player.o $(OVL)/ovl.ld
