@@ -2,6 +2,7 @@
 #include "gamedisk.h"
 #include "map.h"
 #include "memmap.h"
+void fastcopy_inv(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 #ifndef V3_LFL_SCRATCH_READ
 #define V3_LFL_SCRATCH_READ(at) (((const uint8_t *)0x8000)[at])
 #endif
@@ -88,7 +89,7 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
       disk->sector_valid=1;
     }
     saved=MAP_MMU(SLOT_DATA0);MAP_MMU(SLOT_DATA0)=BLK_DISK_DIR;
-    for(i=0;i<n;++i) dst[i]=V3_LFL_SCRATCH_READ(V3_LFL_SECTOR_OFFSET+pos+i)^0xff;
+    fastcopy_inv(dst,(const uint8_t *)0x8000+V3_LFL_SECTOR_OFFSET+pos,n);
     MAP_MMU(SLOT_DATA0)=saved;
     at+=n; dst+=n; count-=n;
   }
