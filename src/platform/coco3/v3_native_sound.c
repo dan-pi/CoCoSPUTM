@@ -24,7 +24,7 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
   MAP_MMU(SLOT_DATA0)=saved;
   if (!found || !v3_lfl_locate_offset(file,offset,&native_lfl_disk,
                                       v3_lfl_disk_read,v3_lfl_disk_length,&loc)) return 0;
-  if (!loc.length || loc.length > (uint16_t)max*0x2000u) return 0;
+  if (!loc.length || loc.length > (uint16_t)max*0x2000u + (block + max == BLK_SOUND_AREA + BLK_SOUND_COUNT ? SOUND_SPILL : 0u)) return 0;
   for (done=0; done<loc.length; done+=sizeof scratch) {
     uint16_t n=loc.length-(uint16_t)done;
     if (n>sizeof scratch) n=sizeof scratch;
