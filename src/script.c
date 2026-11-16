@@ -1608,7 +1608,7 @@ static void savegame_operation(void)
 {
   char savegame_filename[10];
 
-  uint8_t var_idx        = read_byte();
+  varref_t var_idx       = read_varref();
   uint8_t sub_opcode     = resolve_next_param8();
   uint8_t savegame_slot  = sub_opcode & 0x1f;
   
@@ -1970,7 +1970,11 @@ static void do_sentence(void)
     vm_revert_sentence();
     return;
   }
+#ifdef SCUMM_V3
+  else if (sentence_verb == 0xfe) {   /* v3's stop (v2's is 0xFC) */
+#else
   else if (sentence_verb == 0xfc) {
+#endif
     //debug_scr("  sentence_verb: %d = STOP", sentence_verb);
     sentence_stack.num_entries = 0;
     script_stop(SCRIPT_ID_SENTENCE);
@@ -1987,6 +1991,19 @@ static void do_sentence(void)
   }
 #endif
 
+#ifdef SCUMM_V3
+  /* v3 has no sub-opcode: the sentence is queued (v2's immediate and print
+   * forms below are v2 only) */
+  if (sentence_stack.num_entries == CMD_STACK_SIZE) {
+    fatal_error(ERR_CMD_STACK_OVERFLOW);
+  }
+  sentence_stack.verb[sentence_stack.num_entries]  = sentence_verb;
+  sentence_stack.noun1[sentence_stack.num_entries] = sentence_noun1;
+  sentence_stack.noun2[sentence_stack.num_entries] = sentence_noun2;
+  ++sentence_stack.num_entries;
+}
+
+#else
   uint8_t sub_opcode = read_byte();
   switch (sub_opcode) {
     case 0:
@@ -2043,6 +2060,7 @@ static void do_sentence(void)
   }
   
 }
+#endif
 
 static void get_object_at_position(void)
 {
@@ -2458,7 +2476,7 @@ static void new_name_of(void)
 
 static void actor_moving(void)
 {
-  uint8_t var_idx  = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   uint8_t local_id = actors.local_id[actor_id];
   uint8_t moving   = local_id == 0xff ? 0 : local_actors.walking[local_id];
@@ -2672,9 +2690,9 @@ static void lights(void)
 
 static void actor_costume(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  vm_write_var(var_idx, actors.costume[actor_id]);
+  WRITE_VAR(var_idx, actors.costume[actor_id]);
 }
 
 /**
@@ -2750,9 +2768,9 @@ static void verb(void)
 
 static void actor_box(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  vm_write_var(var_idx, actor_get_walkbox(actor_id));
+  WRITE_VAR(var_idx, actor_get_walkbox(actor_id));
 }
 
 static void sound_running(void)
