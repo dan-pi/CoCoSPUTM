@@ -625,9 +625,13 @@ static uint8_t run_active_slot(void)
   while (frame.valid &&
          (vm_state.proc_state[frame.slot] & U8(~PROC_FLAGS_FROZEN)) == PROC_STATE_RUNNING &&
          !break_script) {
-    opcode = read_byte();
+    opcode = *pc++;                     /* (inline: no call a byte) */
     param_mask = 0x80;
+#ifdef _CMOC_VERSION_
+    opcode_jump_table[opcode & 0x7f]();
+#else
     exec_opcode(opcode);
+#endif
   }
   result = frame.valid ? vm_state.proc_state[frame.slot] : PROC_STATE_FREE;
   if (frame.valid && (result & 7) != PROC_STATE_FREE)
@@ -802,7 +806,7 @@ static uint8_t resolve_next_param8(void)
     param = READ_VAR8(read_varref());
   }
   else {
-    param = read_byte();
+    param = *pc++;
   }
   param_mask >>= 1;
   return param;
@@ -825,7 +829,8 @@ static uint16_t resolve_next_param16(void)
     param = READ_VAR(read_varref());
   }
   else {
-    param = read_word();
+    param = (uint16_t)pc[0] | ((uint16_t)pc[1] << 8);
+    pc += 2;
   }
   param_mask >>= 1;
   return param;
