@@ -297,7 +297,7 @@ E_SC4   = $(PLAT)/sound_coco.c
 E_SND0  = $(PLAT)/engine_bank.c
 E_UC3   =
 E_CURA3 =
-E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/native_img.asm
+E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/native_img.asm $(PLAT)/obj_asm.asm
 E_CURA6 = $(PLAT)/cursor_asm.asm
 E_BANK6 += $(PLAT)/cursor.c
 # The native-loader link remains opt-in until the enlarged engine fits its
@@ -311,7 +311,7 @@ GAMEDEF += -DSCUMM_V3_FULLHEIGHT -DSCUMM_V3_FH_LIVE $(if $(filter 1,$(V3_NATIVE_
 LWASM_DEFS += --define=SCUMM_V3_FH_LIVE=1
 E_PROTO4 += $(PLAT)/v3_live_state.c
 endif
-E_UC0 += $(PLAT)/v3_actor_mask.c $(PLAT)/v3_object_mask.c $(PLAT)/v3_strip_window.c $(PLAT)/v3_window_job.c $(PLAT)/v3_renderer_object.c $(PLAT)/v3_renderer_actor.c $(PLAT)/v3_renderer_workspace.c
+E_UC0 += $(PLAT)/v3_actor_mask.c $(PLAT)/v3_strip_window.c $(PLAT)/v3_window_job.c $(PLAT)/v3_renderer_object.c $(PLAT)/v3_renderer_actor.c $(PLAT)/v3_renderer_workspace.c
 ifeq ($(V3_FULLHEIGHT_LIVE),1)
 E_UC0 := $(filter-out $(PLAT)/v3_renderer_actor.c,$(E_UC0)) $(PLAT)/v3_renderer_room_slot.c
 else
@@ -328,9 +328,9 @@ endif
 E_BANK6 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK6))
 # (bank 1 is full with script.c: these two go to bank 3 in the live build)
 ifeq ($(V3_FULLHEIGHT_LIVE),1)
-E_PROTO3 += $(PLAT)/actor_scale_layout.c $(PLAT)/v3_composite_object.c
+E_PROTO3 += $(PLAT)/actor_scale_layout.c
 else
-E_PROTO1 += $(PLAT)/actor_scale_layout.c $(PLAT)/v3_composite_object.c
+E_PROTO1 += $(PLAT)/actor_scale_layout.c
 endif
 E_PROTO4 += $(PLAT)/v3_object_strip.c
 E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
