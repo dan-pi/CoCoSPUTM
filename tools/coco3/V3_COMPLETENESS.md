@@ -185,7 +185,11 @@ The CoCo's `1`-`5` keys (reported as F1-F5) are passed to v3 scripts as ScummVM'
   screen; here the picture is cut in, and every fade-out blanks the play area, so they match.
 - Fade-out gating: **not a gap**. ScummVM fades out when the screen was faded in and the out effect
   is non-zero; a fade-out here runs when an out effect was set, once.
-- Scroll effects 130-133 and dissolves 134/135: **not done**. I cannot see which effect numbers
-  Loom's and Indy 3's scripts use (no game data here); effects 5 and 6 are not defined by ScummVM's
-  transition table either. Add them if a game is found to ask for one.
+- Scroll effects 130-133 and dissolves 134/135: **not used**. Reading the scripts of the games you
+  supplied (descumm dumps of the full Loom, the Loom demo and Indy 3: 3,000+ scripts), every
+  oldRoomEffect sets one of these (in / out): 0/129, 128/0, 129/0, 1/1, 129/129, plus one
+  fade-in opcode (0xDC) in Indy 3 that takes the value from a variable. So the effects used are
+  none, the iris wipe (1), the dissolve (128) and 129, all of which are implemented. The scroll
+  effects are not asked for by these games. (The one variable fade-in is unchecked: its value
+  is decided at run time.)
 Indy 3's bank 1 has 17 bytes free after this; Loom's 75.
