@@ -19,6 +19,8 @@
 #include "diskio.h"
 #include "map.h"
 #include "save_v3.h"
+#include "actor.h"
+#include <stdio.h>
 
 #define IQ_SLOT 13
 #define IQ_STRING 7
@@ -37,6 +39,44 @@ static void set_file(uint8_t slot)
   file[7] = slot + 0x30;
   diskio_save_slot = slot;
 }
+
+#ifdef GAME_INDY3
+/* ScummVM updateIQPoints: merges the episode's points (string 7) into the
+ * series' (the IQ file), sets the series IQ (variable 245) and saves the file.
+ * Run after the game's own IQ save and load. */
+static void update_iq(void)
+{
+  uint8_t  ser[IQ_POINTS], i;
+  uint8_t *ep = (uint8_t *)v3_str(IQ_STRING);
+  uint16_t sum = 0;
+  if (v3_str_size(IQ_STRING) < IQ_POINTS) {
+    return;
+  }
+  set_file(IQ_SLOT);
+  for (i = 0; i < IQ_POINTS; ++i) {
+    ser[i] = 0;
+  }
+  if (diskio_file_exists(file)) {
+    diskio_open_for_reading(file, FILE_TYPE_SEQ);
+    diskio_read(ser, IQ_POINTS);
+    diskio_close_for_reading();
+  }
+  for (i = 0; i < IQ_POINTS; ++i) {
+    if (ep[i] != 0 && ep[i] != 0x40) {
+      ser[i] = ep[i];
+    }
+    if (ser[i] != 0 && ser[i] != 0x40) {
+      sum += ser[i];
+      ep[i] = ser[i];
+    }
+  }
+  vm_state.variables_lo[245] = (uint8_t)sum;
+  vm_state.variables_hi[245] = (uint8_t)(sum >> 8);
+  diskio_open_for_writing();
+  diskio_write((uint8_t __huge *)ser, IQ_POINTS);
+  diskio_close_for_writing(file, FILE_TYPE_SEQ);
+}
+#endif
 
 void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b)
 {
@@ -59,6 +99,7 @@ void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b)
         diskio_read((uint8_t *)v3_str(IQ_STRING), IQ_POINTS);
         diskio_close_for_reading();
       }
+      update_iq();
     }
     return;
   }
@@ -83,4 +124,45 @@ void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b)
     hdr[8 + SAVE_NAME_LEN - 1] = 0;
     v3_str_name(n, (const char *)hdr + 8);
   }
+}
+
+/* The value of a $FF escape in a print's text (ScummVM convertMessageToString):
+ * 4 a number, 5 a verb's name, 6 an actor's or an object's name, 7 a string. dest <= end, and 8 bytes are kept past end. */
+char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end)
+{
+  uint8_t i;
+  if (kind == 4) {
+    dest += sprintf(dest, "%d", value);
+  }
+  else if (kind == 7) {
+    dest = v3_str_cat(dest, end, (uint8_t)value);
+  }
+  else if (kind == 5) {                  /* a verb's name (not a saved one) */
+    for (i = 0; i < MAX_VERBS; ++i) {
+      if (vm_state.verbs.id[i] == (uint8_t)value && vm_state.verbs.saveid[i] == 0 &&
+          vm_state.verbs.name[i]) {
+        const char *t = vm_state.verbs.name[i];
+        for (; *t && dest < end; ++t) {
+          if (*t != '@') {
+            *dest++ = *t;
+          }
+        }
+        break;
+      }
+    }
+  }
+  else if (kind == 6) {
+    if ((uint16_t)value < NUM_ACTORS) {
+      for (i = 0; actors.name[value][i] && dest < end; ++i) {
+        *dest++ = actors.name[value][i];
+      }
+    }
+    else {
+      dest = vm_append_object_name(value, dest);
+      if (dest > end) {
+        dest = end;
+      }
+    }
+  }
+  return dest;
 }
