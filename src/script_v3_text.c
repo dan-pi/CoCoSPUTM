@@ -36,6 +36,16 @@ uint8_t v3_screen_top, v3_screen_bottom;   /* screen(top, bottom) */
 static v3_slot_t kept[KEEP_MAX];           /* where, in what colour */
 static char      kept_text[KEEP_MAX][V3_KEEP_LEN];
 static uint8_t   kept_n, kept_room, kept_at;
+static uint8_t   box_n;                    /* boxes (drawBox) on show, below */
+
+/* Text and boxes belong to the room they were put in. */
+static void room_check(void)
+{
+  if (kept_room != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
+    kept_room = VAR_DIRECT8(VAR_SELECTED_ROOM);
+    kept_n = box_n = 0;
+  }
+}
 
 /* Draw a string from cell (xc, row): lines broken at a newline code (1) or
  * at the last space when a line is wider than the room to cell rc (36 cells
@@ -47,9 +57,9 @@ static void set_text(const v3_slot_t *p, uint8_t color, int16_t x)
 {
   d_color = color;
   d_center = p->center;
-  d_xc = x < 0 ? 0 : x > 319 ? 39 : (uint8_t)(x >> 3);
+  d_xc = (uint8_t)(x >> 3);                 /* (a script's x is on the screen) */
   d_rc = p->right > 319 ? 40 : (uint8_t)((p->right + 1) >> 3);
-  d_row = p->y < 8 ? 0 : (uint8_t)(p->y >> 3);
+  d_row = (uint8_t)(p->y >> 3);
 }
 
 static void draw_lines(uint8_t scr, char *s, uint8_t n)
@@ -89,13 +99,46 @@ static void draw_lines(uint8_t scr, char *s, uint8_t n)
   }
 }
 
+/* drawBox: a filled rectangle on the picture (ScummVM drawBox: absolute
+ * screen y, ends included). The renderer redraws the picture, so the boxes
+ * are kept and put again, in order, under the text; a room change drops
+ * them. The script's corners are taken as given (top left first, on the
+ * screen), and x is kept in pixel pairs (2 pixels a byte): that is what
+ * the games' scripts do, and checking costs more than a bank has to spare. */
+#define BOX_MAX 6
+typedef struct { uint16_t x, w; uint8_t y, h, c; } box_t;
+static box_t   boxes[BOX_MAX];
+
+void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color)
+{
+  box_t *b;
+  room_check();
+  if (box_n == BOX_MAX) {                        /* (full: the newest is replaced) */
+    --box_n;
+  }
+  b = boxes + box_n++;
+  b->x = (uint16_t)x & 0xFFFE;
+  b->w = ((uint16_t)x2 | 1) - b->x + 1;
+  b->y = (uint8_t)y;
+  b->h = (uint8_t)(y2 - y + 1);
+  b->c = color;
+  gfx_overlay_dirty(4, 1);
+}
+
+static void boxes_draw(uint8_t scr)
+{
+  box_t *b;
+  for (b = boxes; b < boxes + box_n; ++b) {
+    video_fill_rect(scr, b->x, b->y, b->w, b->h, b->c);
+  }
+}
+
 /* The renderer's hook: the text that stays and the speech, on screen scr. */
 void v3_text_draw(uint8_t scr)
 {
   uint8_t i;
-  if (kept_n && kept_room != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
-    kept_n = 0;                       /* (from another room) */
-  }
+  room_check();
+  boxes_draw(scr);
   for (i = 0; i < kept_n; ++i) {
     set_text(&kept[i], kept[i].color, kept[i].x);
     draw_lines(scr, kept_text[i], (uint8_t)strlen(kept_text[i]));
@@ -113,10 +156,7 @@ char *v3_text_slot(void)
 {
   uint8_t i;
   const v3_slot_t *s = &v3_slot[1];
-  if (kept_room != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
-    kept_n = 0;
-  }
-  kept_room = VAR_DIRECT8(VAR_SELECTED_ROOM);
+  room_check();
   for (i = 0; i < kept_n && !(kept[i].x == s->x && kept[i].y == s->y); ++i) {
   }
   if (i == KEEP_MAX) {
