@@ -1357,7 +1357,10 @@ static void do_animation(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint8_t animation_id = resolve_next_param8();
-  //debug_scr("do-animation (actor=)%d (anim=)%d", actor_id, animation_id);
+  // Some V2 scripts use script IDs as actor IDs; ScummVM ignores them.
+  if (actor_id >= NUM_ACTORS) {
+    return;
+  }
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id != 0xff) {
     if (animation_id < 0xf4) {
@@ -2431,7 +2434,7 @@ static void wait_for_sentence_else_psuedo_room(void)
     uint8_t real_room_idx = read_byte();
     uint8_t pseudo_room_idx;
     while ((pseudo_room_idx = read_byte()) != 0) {
-      if (pseudo_room_idx > 0x80) {
+      if (pseudo_room_idx >= 0x80) {
         vm_state.pseudo_room_map[pseudo_room_idx & 0x7F] = real_room_idx;
       }
     }
