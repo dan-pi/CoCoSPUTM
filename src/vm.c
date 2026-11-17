@@ -870,7 +870,6 @@ void vm_set_current_room(uint8_t room_no)
 #ifdef SCUMM_V3
     UNMAP_CS                     /* ScummVM runEntryScript, in the same order */
     script_start((uint8_t)VAR_DIRECT8(VAR_ENTRY_SCRIPT));
-    room_hdr = (struct room_header *)RES_MAPPED;
 #endif
     if (entry_script_offset) {
       UNMAP_CS
