@@ -24,14 +24,10 @@
 #include "vm.h"
 #include <stdint.h>
 
-#ifdef _CMOC_VERSION_
 /* The CoCo keeps inventory objects in their own heap at $8000 (heap_coco.c),
  * as MEGASPUTM does. */
 #include "heap_coco.h"
 #define INV_FREE(p) inv_free(p)
-#else
-#define INV_FREE(p) free(p)
-#endif
 
 struct inventory_display {
     uint8_t num_entries;

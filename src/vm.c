@@ -27,7 +27,6 @@
 #include "gfx.h"
 #include "input.h"
 #include "inventory.h"
-#include "io.h"
 #include "irq.h"
 #include "map.h"
 #include "memory.h"
@@ -69,15 +68,9 @@ struct room_header {
 };
 
 #ifndef GAME_MM
-#ifndef _CMOC_VERSION_
-#pragma clang section bss="zzpage"
-#endif
 uint16_t  bootflags;
 #endif
 
-#ifndef _CMOC_VERSION_
-#pragma clang section bss="zdata"
-#endif
 
 struct vm vm_state;
 uint8_t vm_flags;
@@ -166,17 +159,11 @@ static void process_dialog(uint8_t jiffies_elapsed);
 static void stop_current_actor_talking(void);
 static void stop_all_dialog(void);
 static uint8_t wait_for_jiffy(void);
-#ifdef _CMOC_VERSION_
 extern uint8_t diskio_save_slot;
-#endif
-#ifdef _CMOC_VERSION_
 void gfx_get_remap(uint8_t *dst);
 void gfx_set_remap(const uint8_t *src);
-#endif
 #ifndef GAME_MM
-#ifdef _CMOC_VERSION_
 void gfx_cursor_refresh(void);
-#endif
 #endif
 static void read_objects(void);
 static void redraw_screen(void);
@@ -233,9 +220,6 @@ static uint8_t key_to_inventory(uint8_t key_code);
   * @defgroup vm_init VM Init Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_init" rodata="cdata_init" data="data_init" bss="bss_init"
-#endif
 
 /**
   * @brief Initializes the virtual machine
@@ -310,9 +294,6 @@ void vm_init(void)
   * @defgroup vm_public VM Public Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
-#endif
 
 /**
   * @brief Main loop of the virtual machine
@@ -401,20 +382,14 @@ __task void vm_mainloop(void)
 #else
     uint8_t elapsed_jiffies;
     uint8_t jiffy_threshold = VAR_DIRECT8(VAR_TIMER_NEXT);
-#ifdef _CMOC_VERSION_
     gfx_cursor_refresh();   // the CoCo's cursor is drawn in software, from here
-#endif
-#ifdef _CMOC_VERSION_
     uint8_t seen_quarters = jiffy_quarters;
-#endif
     do {
       elapsed_jiffies = jiffy_quarters >> 2;
-#ifdef _CMOC_VERSION_
       if (jiffy_quarters != seen_quarters) {   // once a frame: it cycles its colour
         seen_quarters = jiffy_quarters;
         gfx_cursor_refresh();
       }
-#endif
     }
     while (elapsed_jiffies < jiffy_threshold);
     jiffy_quarters = 0;
@@ -510,12 +485,10 @@ __task void vm_mainloop(void)
       }
 
       //VICIV.bordercol = 0x00;
-#ifdef _CMOC_VERSION_
       /* CoCo play-area updates are prepared off-screen and flipped at
        * vsync. Only text/interface updates also write the shown screen. */
       if (screen_update_needed & (SCREEN_UPDATE_DIALOG | SCREEN_UPDATE_VERBS |
                                   SCREEN_UPDATE_INVENTORY | SCREEN_UPDATE_SENTENCE))
-#endif
 #ifdef GAME_MM
       gfx_wait_vsync();
 #else
@@ -1513,20 +1486,14 @@ uint8_t vm_save_game(uint8_t slot)
   num_locked_resources = res_get_locked_resources(locked_resources, 255);
 
   uint8_t *pal_ptr = NEAR_U8_PTR(RES_MAPPED + 0x200);
-#ifdef _CMOC_VERSION_
   gfx_get_remap(pal_ptr);        // the CoCo's actor palettes: remap tables
-#else
-  memcpy(pal_ptr, (const void *)0xd100, 0x300);
-#endif
 
 #ifdef GAME_MM
   savegame_file[7] = slot + 0x30;
 #else
   savegame_file[8] = slot + 0x30;
 #endif
-#ifdef _CMOC_VERSION_
   diskio_save_slot = slot;       // the CoCo writes the slot as the stream comes
-#endif
   diskio_open_for_writing();
   diskio_write((uint8_t __huge *)savegame_magic, sizeof(savegame_magic));
   diskio_write((uint8_t __huge *)&version, 1);
@@ -1550,19 +1517,11 @@ uint8_t vm_save_game(uint8_t slot)
 
   // write locked resources states
   diskio_write((uint8_t __huge *)&num_locked_resources, 1);
-#ifdef _CMOC_VERSION_
   map_ds_resource(heap_slot);    // a huge pointer is a heap offset here
   diskio_write((uint8_t __huge *)locked_resources, num_locked_resources * 2);
-#else
-  diskio_write(res_get_huge_ptr(heap_slot), num_locked_resources * 2);
-#endif
 
   // write palettes
-#ifdef _CMOC_VERSION_
   diskio_write((uint8_t __huge *)pal_ptr, 0x300);
-#else
-  diskio_write(res_get_huge_ptr(heap_slot + 2), 0x300);
-#endif
 
   diskio_close_for_writing(savegame_file, FILE_TYPE_SEQ);
 
@@ -1641,11 +1600,7 @@ uint8_t vm_load_game(uint8_t slot)
     diskio_read(((uint8_t *)heap_obj_near) + 2, OBJ_SIZE(heap_obj_near) - 2);
     // This will overwrite the inventory pointer vm_state.inv_objects[i] as it will
     // allocate new memory for the object via malloc.
-#ifdef _CMOC_VERSION_
     inv_copy_object_data(i, heap_obj_near);   // (the heap slot is mapped)
-#else
-    inv_copy_object_data(i, heap_obj_huge);
-#endif
   }
 
   // read actors
@@ -1661,12 +1616,8 @@ uint8_t vm_load_game(uint8_t slot)
 
   diskio_close_for_reading();
 
-#ifdef _CMOC_VERSION_
   map_ds_resource(heap_slot);
   gfx_set_remap(pal_ptr);
-#else
-  memcpy((void *)0xd100, pal_ptr, 0x300);
-#endif
   load_room(VAR_DIRECT8(VAR_SELECTED_ROOM));
   map_ds_resource(heap_slot);
   for (uint8_t proc_slot = 0; proc_slot < NUM_SCRIPT_SLOTS; ++proc_slot) {
@@ -1757,9 +1708,6 @@ void vm_handle_error_wrong_disk(uint8_t expected_disk)
   * @{
   */
 
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
-#endif
 static void set_proc_state(uint8_t slot, uint8_t state)
 {
   vm_state.proc_state[slot] &= ~0x07; // clear state without changing flags
@@ -2771,9 +2719,6 @@ static void show_helpscreen(void)
 
 /// @} // vm_private
 
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main_private"
-#endif
 static void reset_game_state(void)
 {
   for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {

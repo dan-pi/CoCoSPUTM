@@ -24,7 +24,6 @@
 #include "error.h"
 #include "gfx.h"
 #include "inventory.h"
-#include "io.h"
 #include "map.h"
 #include "memory.h"
 #include "resource.h"
@@ -32,11 +31,9 @@
 #include "sound_sid.h"
 #include "util.h"
 #include "vm.h"
-#ifdef _CMOC_VERSION_
 // read straight from vm_state: a call into vm.c's bank for every opcode costs
 // two bank switches each time (CoCo)
 #define vm_get_active_proc_state_and_flags() (vm_state.proc_state[active_script_slot])
-#endif
 #include "walk_box.h"
 #include <stdint.h>
 #include <stdlib.h>
@@ -246,9 +243,6 @@ static void unimplemented_opcode(void);
 
 //----------------------------------------------------------------------
 
-#ifndef _CMOC_VERSION_
-#pragma clang section bss="zzpage"
-#endif
 
 // private zeropage variables
 uint8_t __attribute__((zpage)) parallel_script_count;
@@ -261,9 +255,6 @@ extern uint16_t perf_ops;
 
 //----------------------------------------------------------------------
 
-#ifndef _CMOC_VERSION_
-#pragma clang section bss="zdata"
-#endif
 
 // private variables
 #ifdef SCUMM_V3
@@ -344,9 +335,6 @@ void script_run_cycle(void)
   * @defgroup script_init Script Init Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_init" rodata="cdata_init" data="data_init" bss="zdata"
-#endif
 
 /**
   * @brief Initializes the script module.
@@ -386,9 +374,6 @@ void script_init(void)
   * @defgroup script_public Script Public Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_script" rodata="cdata_script" data="data_script" bss="zdata"
-#endif
 
 void script_schedule_init_script(void)
 {
@@ -567,9 +552,6 @@ uint8_t script_is_room_object_script(uint8_t slot)
   return (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) == 0;
 }
 
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code"
-#endif
 
 /**
   * @brief Executes the function for the given opcode.
@@ -593,9 +575,6 @@ void exec_opcode(uint8_t opcode)
   opcode_jump_table[opcode & 0x7f]();
 }
 
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_script"
-#endif
 
 /**
   * @brief Runs the next script cycle of the currently active script slot.
@@ -633,11 +612,7 @@ static uint8_t run_active_slot(void)
     ++perf_ops;
 #endif
     param_mask = 0x80;
-#ifdef _CMOC_VERSION_
     opcode_jump_table[opcode & 0x7f]();
-#else
-    exec_opcode(opcode);
-#endif
   }
   result = frame.valid ? vm_state.proc_state[frame.slot] : PROC_STATE_FREE;
   if (frame.valid && (result & 7) != PROC_STATE_FREE)
@@ -678,12 +653,6 @@ static void run_script_first_time(uint8_t slot)
   script_execute_slot(slot);
 }
 
-#ifndef _CMOC_VERSION_
-#pragma clang diagnostic push
-#endif
-#ifndef _CMOC_VERSION_
-#pragma clang diagnostic ignored "-Wreturn-type"
-#endif
 /**
   * @brief Finds a free script slot
   *
@@ -707,9 +676,6 @@ static uint8_t find_free_script_slot(void)
 
   fatal_error(ERR_OUT_OF_SCRIPT_SLOTS);
 }
-#ifndef _CMOC_VERSION_
-#pragma clang diagnostic pop
-#endif
 
 static void reset_script_slot(uint8_t slot, uint8_t type, uint16_t script_or_object_id, uint8_t res_slot, uint16_t offset)
 {
