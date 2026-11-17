@@ -278,7 +278,7 @@ E_COMPA2 =
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c
 E_V3_STR = $(LOGIC)/script_v3_str.c
-E_V35    = $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_fx.c $(LOGIC)/script_v3_text.c $(PLAT)/input.c $(PLAT)/v3_lfl_index_load.c        # code bank 5 (v3): the save names, IQ points
+E_V35    =        # (code bank 5 is gone: its files are in banks 0-2 and the fixed code, and its two blocks are heap again)
 E_WB0   =
 E_INV1 =
 E_HEAP1 =
@@ -373,6 +373,11 @@ E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(E_VC3) $(E_UC3) $(E_PROTO3)
 # v3: the object table's accessors (objects_v3.c) are bank 3's, out of the fixed code
 ifneq ($(E_V3),)
 E_BANK3 += $(PLAT)/objects_v3.c
+# the v3 save names/IQ points and the room effects in bank 0, the text drawing in bank 1, the
+# index loading in bank 2 (code bank 5 was theirs when CMOC 0.1.86 left these banks no room)
+E_BANK0 += $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_fx.c
+E_BANK1 += $(LOGIC)/script_v3_text.c
+E_BANK2 += $(PLAT)/v3_lfl_index_load.c
 endif
 
 # Start-up/prompts/allocator need not share the crowded graphics bank.
@@ -382,7 +387,7 @@ E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
 E_BANK5 =
 SID_DRV = $(M5E)/sid_drv.asm
-E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(if $(E_V3),,$(PLAT)/input.c) $(PLAT)/map_coco.c $(E_V3F) $(E_V3_SCALE) $(E_V3_STR)
+E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c $(E_V3F) $(E_V3_SCALE) $(E_V3_STR)
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
           $(PLAT)/sound_firq.asm
@@ -442,7 +447,6 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(E_PJA) \
 	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6)) \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
-	    $(if $(E_V3),--bank 5 $(call s_of,$(E_V35)) --bank5-block 0x28) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
