@@ -22,7 +22,6 @@
 #pragma once
 
 #include "util.h"
-#include "io.h"
 #include <stdint.h>
 
 typedef struct 

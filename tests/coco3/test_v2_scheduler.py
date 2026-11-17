@@ -56,6 +56,7 @@ uint8_t script_start(uint8_t);
 void script_stop(uint8_t);
 void script_stop_slot(uint8_t);
 static void exec_opcode(uint8_t);
+static void (*opcode_jump_table[128])(void);
 '''
 WRAPPER = r'''
 static void exec_opcode(uint8_t op){
@@ -71,7 +72,9 @@ static void exec_opcode(uint8_t op){
  default:trace[count++]=op;
  }
 }
-void clear(void){memset(&vm_state,0,sizeof(vm_state));memset(programs,0,sizeof(programs));
+static void jt(void){exec_opcode(opcode);}
+void clear(void){for(int i=0;i<128;i++)opcode_jump_table[i]=jt;
+ memset(&vm_state,0,sizeof(vm_state));memset(programs,0,sizeof(programs));
  script_frames=0;count=0;parallel_script_count=0;active_script_slot=255;vm_flags=0;map_ds_resource(0);}
 void program(int id,int index,int value){programs[id][index+4]=value;}
 void slot(int slot,int id){reset_script_slot(slot,1,id,id,4);}

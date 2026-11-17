@@ -37,9 +37,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef _CMOC_VERSION_
-#pragma clang section bss="zzpage"
-#endif
 
 #ifdef SCUMM_V3
 #include "actor_private_v3.h"
@@ -54,9 +51,6 @@ static uint16_t cel_anim_counter[MAX_LOCAL_ACTORS];
 
 #endif
 
-#ifndef _CMOC_VERSION_
-#pragma clang section data="data_main" rodata="cdata_main" bss="zdata"
-#endif
 
 actors_t actors;
 local_actors_t local_actors;
@@ -110,9 +104,6 @@ static uint8_t choose_leg_v3(uint8_t local_id);
   * @defgroup actor_init Actor Init Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_init" data="data_init" rodata="cdata_init" bss="bss_init"
-#endif
 
 void actor_init(void)
 {
@@ -257,9 +248,6 @@ static uint8_t actor_box_mask_v3(uint8_t actor_id, uint8_t box)
   * @defgroup actor_public Actor Public Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
-#endif
 
 /**
   * @brief Map a palette from one index to another for the given actor.
@@ -821,7 +809,6 @@ void actor_sort_and_draw_all(void)
     }
   }
 
-#ifdef _CMOC_VERSION_
   /* Keep the original tie ordering. Reuse its result while membership
    * and depth are unchanged (costume/animation changes don't affect it). */
 #ifndef SCUMM_V3
@@ -851,7 +838,6 @@ void actor_sort_and_draw_all(void)
     memcpy(sorted_actors, cached_order, num_local_actors);
   }
   else {
-#endif
   for (uint8_t i = 0; i < num_local_actors; ++i) {
     for (uint8_t j = 0; j < num_local_actors; ++j) {
       uint8_t actor_id_i = sorted_actors[i];
@@ -867,7 +853,6 @@ void actor_sort_and_draw_all(void)
       }
     }
   }
-#ifdef _CMOC_VERSION_
     for (uint8_t i = 0; i < num_local_actors; ++i) {
       cached_order[i] = sorted_actors[i];
 #ifdef SCUMM_V3
@@ -878,7 +863,6 @@ void actor_sort_and_draw_all(void)
     }
     cached_count = num_local_actors;
   }
-#endif
 
   // iterate over all sorted actors and draw their current cels on all cel levels
   for (uint8_t i = 0; i < num_local_actors; ++i) {
@@ -1062,14 +1046,8 @@ void actor_draw(uint8_t local_id)
   }
 
   // step 4: apply background and object maskings to actor canvas
-#ifdef _CMOC_VERSION_
   // (the CoCo also finishes the actor here: it may reuse last frame's canvas)
   gfx_apply_actor_masking(min_x, (gfx_actor_y_t)min_y, masking);
-#else
-  if (masking) {
-    gfx_apply_actor_masking(min_x, (gfx_actor_y_t)min_y, masking);
-  }
-#endif
   //debug_out("actor done");
 }
 
@@ -1185,9 +1163,6 @@ static void set_cel_arrays(uint8_t local_id)
 }
 
 
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main_private" rodata="cdata_main_private" data="code_main_private"
-#endif
 
 static uint8_t get_free_local_id(void)
 {

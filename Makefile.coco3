@@ -403,7 +403,6 @@ $(BUILD)/font/font_data.asm: $(TOOLS)/mkfont.py src/charset.c $(CHARGEN)
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/mkfont.py --chargen $(CHARGEN) > $@
 
-# (the CoCo files first: src/ has MEGA65 files of the same names)
 # Every header, so a changed struct or constant rebuilds everything that
 # might use it (a stale object with an old struct layout corrupts memory).
 E_HDRS  = $(wildcard $(PLAT)/*.h $(PLAT)/include/*.h src/*.h)

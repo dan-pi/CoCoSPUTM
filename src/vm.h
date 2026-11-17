@@ -188,11 +188,7 @@ struct verb {
 /* Object headers keep the game's byte order (little-endian): an object
  * image that runs past its data reads on into them, as in the original, so
  * the disk builder leaves them alone. Read their 16-bit fields with these. */
-#ifdef _CMOC_VERSION_
 #define LE16(v)      ((uint16_t)(((uint16_t)(v) << 8) | ((uint16_t)(v) >> 8)))
-#else
-#define LE16(v)      ((uint16_t)(v))
-#endif
 #define OBJ_ID(o)    LE16((o)->id)
 #define OBJ_SIZE(o)  LE16((o)->chunk_size)
 

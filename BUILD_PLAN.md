@@ -382,7 +382,7 @@ Both require SCUMM v3 interpreter support, which is beyond the current SCUMM v2 
 - src/platform/coco3/m0/ through m9/ – Milestone test programs.
 - tools/coco3/ – Converters, disk builders, link tools and test utilities.
 - tests/coco3/ – Automated tests.
-The original MEGA65 sources and documentation are retained for reference while the port is in progress.
+The original MEGA65 sources and documentation were removed once the CoCo build no longer used them (only the shared interpreter core and `src/charset.c`, which `mkfont.py` reads for the CHARGEN font, remain).
 
 ## Project completion criteria
 
