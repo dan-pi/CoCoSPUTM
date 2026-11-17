@@ -13,7 +13,7 @@ _v3_op_table
     FDB _actor_room
     FDB _compare_v3
     FDB _draw_object_v3
-    FDB _get_actor_elevation_v3
+    FDB _get_actor_elevation
     FDB _set_state_v3
     FDB _jump_if_equal
     FDB _face_towards
@@ -42,7 +42,7 @@ _v3_op_table
     FDB _stop_or_break
     FDB _put_actor_v3
     FDB _savegame_operation
-    FDB _actor_y_v3
+    FDB _actor_y
     FDB _load_room_with_ego_v3
     FDB _draw_object_v3
     FDB _assign_array
@@ -78,7 +78,7 @@ _v3_op_table
     FDB _cut_scene_v3
     FDB _put_actor_v3
     FDB _chain_script_v3
-    FDB _actor_x_v3
+    FDB _actor_x
     FDB _compare_v3
     FDB _draw_object_v3
     FDB _increment_or_decrement
@@ -87,7 +87,7 @@ _v3_op_table
     FDB _face_towards
     FDB _start_script
     FDB _get_verb_entrypoint_v3
-    FDB _wait_for_sentence_v3
+    FDB _wait_for_sentence_else_psuedo_room
     FDB _walk_to_actor
     FDB _put_actor_at_object_v3
     FDB _if_state_v3
@@ -110,7 +110,7 @@ _v3_op_table
     FDB _freeze_scripts_v3
     FDB _put_actor_v3
     FDB _stop_script
-    FDB _get_actor_facing_v3
+    FDB _get_actor_facing
     FDB _load_room_with_ego_v3
     FDB _draw_object_v3
     FDB _closest_actor
