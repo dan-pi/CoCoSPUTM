@@ -1613,7 +1613,8 @@ uint8_t vm_load_game(uint8_t slot)
   diskio_read((uint8_t *)&vm_state, sizeof(vm_state));
   script_restore_context();
 
-  // read inventory objects
+  // read inventory objects; older saves may have a stale inventory count
+  vm_state.inv_num_objects = 0;
   map_ds_resource(heap_slot);
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
     if (!vm_state.inv_objects[i]) {
@@ -1624,6 +1625,7 @@ uint8_t vm_load_game(uint8_t slot)
     // This will overwrite the inventory pointer vm_state.inv_objects[i] as it will
     // allocate new memory for the object via malloc.
     inv_copy_object_data(i, heap_obj_near);   // (the heap slot is mapped)
+    ++vm_state.inv_num_objects;
   }
 
   // read actors
@@ -2697,7 +2699,7 @@ static void select_inventory(uint8_t inventory_ui_slot)
   if (inventory_ui_slot < 4 && 
       inventory_ui_slot < inv_ui_entries.num_entries) {
     uint8_t inventory_item_id = inv_ui_entries.displayed_ids[inventory_ui_slot];
-    if (inventory_item_id < vm_state.inv_num_objects) {
+    if (inventory_item_id < MAX_INVENTORY && vm_state.inv_objects[inventory_item_id]) {
       vm_write_var(VAR_INPUT_EVENT, INPUT_EVENT_INVENTORY_CLICK);
       vm_write_var(VAR_CLICKED_NOUN, inv_get_global_object_id(inventory_item_id));
       script_start(SCRIPT_ID_INPUT_EVENT);
