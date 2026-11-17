@@ -21,6 +21,7 @@ uint16_t v3_native_image(const uint8_t *src, uint16_t len, uint8_t height, uint8
   return job.pos;
 }
 
+#ifndef SCUMM_V3_NATIVE_LFL            /* (native: mask_dec.asm, the same) */
 uint16_t v3_native_mask(const uint8_t *src, uint16_t len, uint8_t height, uint8_t *out)
 {
   uint16_t pos = 0;
@@ -47,6 +48,7 @@ uint16_t v3_native_mask(const uint8_t *src, uint16_t len, uint8_t height, uint8_
   }
   return pos;
 }
+#endif
 
 static uint16_t v3_le_word(const uint8_t *p)
 {
