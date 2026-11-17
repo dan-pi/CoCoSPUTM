@@ -173,3 +173,19 @@ same as ScummVM's for this port's cell-aligned verbs. None of it has run, on har
 emulator; the text positions for the pause, restart and help screens are the least certain.
 
 The CoCo's `1`-`5` keys (reported as F1-F5) are passed to v3 scripts as ScummVM's 315-319, so F5 reaches the save/load menu script.
+
+## The five known gaps, revisited
+
+- `$FF` escapes inside loaded strings: **done**. loadString keeps the raw bytes (escape, code and a
+  variable word), as ScummVM does, and `$FF 7` expands them when the string is printed (nested
+  strings to depth 3). getStringWidth still counts to the first zero byte.
+- drawBox merge: **done as far as it goes**: a new box drops every kept box it fully covers; with
+  four still kept the newest is replaced. (ScummVM paints into the picture, so it has no limit.)
+- Effect 129: **not a gap**. In ScummVM's fadeIn 129 does nothing and in fadeOut it shows a black
+  screen; here the picture is cut in, and every fade-out blanks the play area, so they match.
+- Fade-out gating: **not a gap**. ScummVM fades out when the screen was faded in and the out effect
+  is non-zero; a fade-out here runs when an out effect was set, once.
+- Scroll effects 130-133 and dissolves 134/135: **not done**. I cannot see which effect numbers
+  Loom's and Indy 3's scripts use (no game data here); effects 5 and 6 are not defined by ScummVM's
+  transition table either. Add them if a game is found to ask for one.
+Indy 3's bank 1 has 17 bytes free after this; Loom's 75.

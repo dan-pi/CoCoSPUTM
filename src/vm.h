@@ -451,6 +451,7 @@ uint8_t vm_savegame_exists(uint8_t slot);
 uint8_t vm_save_game(uint8_t slot);
 #ifdef SCUMM_V3
 char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end);
+uint16_t v3_read_var_ext(uint16_t ref);
 void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b);
 void script_start_args_v3(uint8_t script_id, uint16_t a, uint16_t b, uint16_t c);
 #endif
