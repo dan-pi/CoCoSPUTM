@@ -121,12 +121,22 @@ void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color)
   if (y < 0) y = 0;
   if (y2 > 199) y2 = 199;
   room_check();
-  if (box_n == BOX_MAX) {                        /* (full: the newest is replaced) */
+  x &= 0xFFFE;
+  x2 |= 1;
+  for (b = boxes + box_n; b-- > boxes; ) {       /* merge: a box the new one covers is gone, */
+    if (b->x >= (uint16_t)x && b->x + b->w - 1 <= (uint16_t)x2 &&
+        b->y >= y && (int16_t)b->y + b->h - 1 <= y2) {
+      box_t *c;
+      for (c = b; c < boxes + box_n - 1; ++c) *c = c[1];   /* (the rest keep their order) */
+      --box_n;
+    }
+  }
+  if (box_n == BOX_MAX) {                        /* (still full: the newest is replaced) */
     --box_n;
   }
   b = boxes + box_n++;
-  b->x = (uint16_t)x & 0xFFFE;
-  b->w = ((uint16_t)x2 | 1) - b->x + 1;
+  b->x = (uint16_t)x;
+  b->w = (uint16_t)x2 - b->x + 1;
   b->y = (uint8_t)y;
   b->h = (uint8_t)(y2 - y + 1);
   b->c = color;

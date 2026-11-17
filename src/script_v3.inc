@@ -940,12 +940,20 @@ static void string_ops_v3(void)
     uint8_t *p0 = pc, pass;               /* (read twice: first for its length) */
     for (pass = 0; pass < 2; ++pass) {
       for (i = 0; (c = read_byte()) != 0; ) {
-        if (c != 0xFF) {
+        if (pass) (void)v3_str_op(3, id, i, c);   /* (as ScummVM, escapes stay in the bytes) */
+        ++i;
+        if (c == 0xFF) {
+          c = read_byte();
           if (pass) (void)v3_str_op(3, id, i, c);
           ++i;
-        }
-        else if ((c = read_byte()) > 3 && c != 8) {
-          (void)read_word();              /* (an escape and its variable: not kept) */
+          if (c > 3 && c != 8) {          /* an escape's variable: two bytes */
+            c = read_byte();
+            if (pass) (void)v3_str_op(3, id, i, c);
+            ++i;
+            c = read_byte();
+            if (pass) (void)v3_str_op(3, id, i, c);
+            ++i;
+          }
         }
       }
       if (!pass) {
@@ -969,6 +977,11 @@ static void string_ops_v3(void)
 }
 
 /* getStringWidth (0x67): result, string ID: 8 pixels a character. */
+uint16_t v3_read_var_ext(uint16_t ref)
+{
+  return v3_read_var(ref);
+}
+
 HSTATIC void get_string_width_v3(void)
 {
   varref_t ref = read_varref();
