@@ -273,9 +273,9 @@ E_COMPA3 = $(PLAT)/comp_rows.asm
 E_COMPA0 =
 E_COMPA2 =
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
-E_V3    = $(LOGIC)/script_v3_data.c $(LOGIC)/script_v3_text.c
+E_V3    = $(LOGIC)/script_v3_data.c
 E_V3_STR = $(LOGIC)/script_v3_str.c
-E_V35    = $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_fx.c $(PLAT)/input.c        # code bank 5 (v3): the save names, IQ points
+E_V35    = $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_fx.c $(LOGIC)/script_v3_text.c $(PLAT)/input.c $(PLAT)/v3_lfl_index_load.c        # code bank 5 (v3): the save names, IQ points
 E_WB0   =
 E_INV1 =
 E_HEAP1 =
@@ -359,7 +359,7 @@ endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -fomit-frame-pointer -DSPUTM_BANKLINK \
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
@@ -387,7 +387,7 @@ ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_BANK1 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK1))
 E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
 E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
-E_BANK3 += $(PLAT)/v3_lfl_index_load.c $(PLAT)/v3_lfl_disk.c $(PLAT)/v3_native_strip.c
+E_BANK3 += $(PLAT)/v3_lfl_disk.c $(PLAT)/v3_native_strip.c
 E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(PLAT)/v3_lfl_locate.c
 E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
 E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
