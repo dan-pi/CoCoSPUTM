@@ -968,6 +968,15 @@ void actor_draw(uint8_t local_id)
   actor_v3_t *v3 = &actors.v3[global_id];
   int16_t pos_x = v3->x;
   int16_t pos_y = v3->y - v3->elevation;
+#ifdef GAME_INDY3
+  /* ScummVM (bug #2556): Henry has no small costume in room 12; he is
+   * drawn at scale 0x50 there (v3 games set 0xFF at every box change) */
+  if (global_id == 2) {
+    uint8_t henry = actors.costume[2] == 7 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 12;
+    if (henry) v3->scale_x = v3->scale_y = 0x50;
+    else if (v3->scale_x == 0x50) v3->scale_x = v3->scale_y = 255;
+  }
+#endif
 #else
   uint16_t pos_x = actors.x[global_id];
   pos_x <<= 3; // convert to pixel position
@@ -1085,7 +1094,7 @@ void actor_draw(uint8_t local_id)
   // step 2: allocate an empty canvas for the actor 
   //debug_out("prepare min_x %d, min_y %d, width %d, height %d", min_x, min_y, width, height);
   uint8_t palette;
-  if (VAR_DIRECT8(VAR_CURRENT_LIGHTS) >= 11) {
+  if (LIGHTS_VALUE() >= 11) {
 #ifdef GAME_MM
     palette = actors.palette_idx[global_id];
 #else

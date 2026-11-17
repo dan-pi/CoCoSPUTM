@@ -413,6 +413,11 @@ uint8_t walkbox_get_next_box(uint8_t from, uint8_t to)
   if (to == 255 || to >= num_walk_boxes) return 255;
   if (from == to || from == 255) return to;
   if (from >= num_walk_boxes || !walk_box_matrix) return 255;
+#ifdef GAME_INDY3
+  /* ScummVM (bugs #1017, #1052): room 46's matrix is cut short in the data;
+   * Indy meets Hitler in Berlin by this way */
+  if (from == 1 && to == 0 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 46) return 0;
+#endif
   map_ds_resource(room_res_slot);
   p = walk_box_matrix;
   if (p < v3_matrix_end && *p == 255) ++p;
