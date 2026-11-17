@@ -61,7 +61,11 @@ void __far *memcpy_far(void __far *dest, const void __far *src, size_t n)
 
 /* A small first-fit allocator for the engine's few dynamic strings (verb
  * names, object names). Blocks carry a 2-byte size; bit 15 marks a free one. */
+#ifdef SCUMM_V3
+#define ARENA_SIZE 1408          /* (the v3 builds' low window is full: strings, text) */
+#else
 #define ARENA_SIZE 1536
+#endif
 static uint8_t arena[ARENA_SIZE];
 static uint8_t arena_ready;
 
