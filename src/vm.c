@@ -1131,8 +1131,13 @@ uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y
   if (!obj_hdr) {
     return 0;
   }
+#ifdef SCUMM_V3
+  *x = (uint8_t)(OBJ_WALK_X(obj_hdr) >> 3);
+  *y = (uint8_t)(OBJ_WALK_Y(obj_hdr) >> 1);
+#else
   *x = obj_hdr->walk_to_x;
   *y = obj_hdr->walk_to_y_and_preposition & 0x7f;
+#endif
   return 2;
 }
 
@@ -1237,9 +1242,20 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
    * are encoded in the same eight-pixel units in the room header. */
   if (x != 0xff) {
     uint8_t old_y = obj_hdr->pos_y_and_parent_state & 0x7f;
+#ifdef SCUMM_V3
+    /* the walk-to point moves with the object (ScummVM o5_drawObject);
+     * it is in pixels here, the position in 8-pixel cells */
+    {
+      int16_t wx = OBJ_WALK_X(obj_hdr) + ((int16_t)(x - obj_hdr->pos_x) << 3);
+      int16_t wy = OBJ_WALK_Y(obj_hdr) + ((int16_t)(y - old_y) << 3);
+      obj_hdr->walk_x_lo = (uint8_t)wx; obj_hdr->walk_x_hi = (uint8_t)(wx >> 8);
+      obj_hdr->walk_y_lo = (uint8_t)wy; obj_hdr->walk_y_hi = (uint8_t)(wy >> 8);
+    }
+#else
     obj_hdr->walk_to_x += x - obj_hdr->pos_x;
     uint8_t walk_y = U8((obj_hdr->walk_to_y_and_preposition & 0x1f) + y - old_y);
     obj_hdr->walk_to_y_and_preposition = (obj_hdr->walk_to_y_and_preposition & 0xe0) | (walk_y & 0x1f);
+#endif
     obj_hdr->pos_x = x;
     obj_hdr->pos_y_and_parent_state = (obj_hdr->pos_y_and_parent_state & 0x80) | (y & 0x7f);
   }
@@ -1384,49 +1400,50 @@ void vm_verb_set_state(uint8_t slot, uint8_t state)
   vm_state.verbs.state[slot] = state;
 }
 
+
 #ifdef SCUMM_V3
-/* The v3 verbOps' pieces: a verb is found by its id (slot 0xff: none), made
- * (off, no name, at 0,0), moved (8-pixel cells and rows), named (the text
- * stays where it is) and switched on (1), off (0) or dim (2). */
-uint8_t vm_verb_find(uint8_t verb_id)
+static uint8_t verb_find_save(uint8_t verb_id, uint8_t saveid)
 {
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
-    if (vm_state.verbs.id[i] == verb_id) {
+    if (vm_state.verbs.id[i] == verb_id && vm_state.verbs.saveid[i] == saveid) {
       return i;
     }
   }
   return 0xff;
 }
 
-uint8_t vm_verb_create(uint8_t verb_id)
+/* saveRestoreVerbs, as ScummVM's: save (1) hides the live verbs a..b under
+ * the save id c, restore (2) kills the live ones and brings the saved back,
+ * delete (3) kills the saved. */
+void vm_verb_save_restore(uint8_t sub, uint8_t a, uint8_t b, uint8_t c)
 {
-  uint8_t slot = vm_verb_find(verb_id);
-  if (slot == 0xff) {
-    slot = vm_verb_find(0xff);
-    if (slot == 0xff) {
-      fatal_error(ERR_UNKNOWN_VERB);
+  uint8_t slot, live;
+  for (;; ++a) {
+    if (sub == 1) {
+      slot = verb_find_save(a, 0);
+      if (slot != 0xff && c) {
+        vm_state.verbs.saveid[slot] = c;
+        vm_state.verbs.sstate[slot] = vm_state.verbs.state[slot];
+        vm_state.verbs.state[slot] = 0;
+      }
+    } else {
+      slot = verb_find_save(a, c);
+      if (slot != 0xff) {
+        if (sub == 2) {
+          live = verb_find_save(a, 0);
+          if (live != 0xff) verb_delete(live);
+          vm_state.verbs.saveid[slot] = 0;
+          vm_state.verbs.state[slot] = vm_state.verbs.sstate[slot];
+        } else if (sub == 3) {
+          verb_delete(slot);
+        }
+      }
     }
-    vm_verb_new(slot, verb_id, 0, 0, "");
+    if (a >= b) break;
   }
-  vm_state.verbs.state[slot] = 0;
-  return slot;
-}
-
-void vm_verb_set_xy(uint8_t slot, uint8_t x, uint8_t y)
-{
-  vm_state.verbs.x[slot] = x;
-  vm_state.verbs.y[slot] = y;
   vm_update_verbs();
 }
 
-void vm_verb_set_name(uint8_t slot, const char *name)
-{
-  uint8_t id = vm_state.verbs.id[slot], x = vm_state.verbs.x[slot];
-  uint8_t y = vm_state.verbs.y[slot], st = vm_state.verbs.state[slot];
-  vm_verb_delete(slot);
-  vm_verb_new(slot, id, x, y, name);
-  vm_state.verbs.state[slot] = st;
-}
 #endif
 
 char *vm_verb_get_name(uint8_t slot)
@@ -2497,7 +2514,11 @@ static void update_verb_highlighting(void)
 static uint8_t get_verb_slot_by_id(uint8_t verb_id)
 {
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
-    if (vm_state.verbs.id[i] == verb_id) {
+    if (vm_state.verbs.id[i] == verb_id
+#ifdef SCUMM_V3
+        && !vm_state.verbs.saveid[i]
+#endif
+        ) {
       return i;
     }
   }
@@ -3038,6 +3059,9 @@ static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const 
   }
 #endif
   vm_state.verbs.id[slot] = verb_id;
+#ifdef SCUMM_V3
+  vm_state.verbs.saveid[slot] = 0;
+#endif
   vm_state.verbs.x[slot]  = x;
   vm_state.verbs.y[slot]  = y;
 
@@ -3074,6 +3098,9 @@ static void verb_delete(uint8_t slot)
   SAVE_DS_AUTO_RESTORE
 
   vm_state.verbs.id[slot] = 0xff;
+#ifdef SCUMM_V3
+  vm_state.verbs.saveid[slot] = 0;
+#endif
   UNMAP_DS
   free(vm_state.verbs.name[slot]);
   vm_state.verbs.name[slot] = NULL;
@@ -3149,8 +3176,13 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
     *room_id = 0xff;
   } 
   else {
+#ifdef SCUMM_V3
+    *x       = (uint8_t)(OBJ_WALK_X(obj_hdr) >> 3);
+    *y       = (uint8_t)(OBJ_WALK_Y(obj_hdr) >> 1);
+#else
     *x       = obj_hdr->walk_to_x;
     *y       = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
+#endif
     *room_id = VAR_DIRECT8(VAR_SELECTED_ROOM);
   }
   return 0;

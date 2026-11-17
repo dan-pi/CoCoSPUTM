@@ -176,6 +176,7 @@ struct verb {
 #ifdef SCUMM_V3
   uint8_t color[MAX_VERBS], hicolor[MAX_VERBS], dimcolor[MAX_VERBS];
   uint8_t key[MAX_VERBS], center[MAX_VERBS], bkcolor[MAX_VERBS];
+  uint8_t saveid[MAX_VERBS], sstate[MAX_VERBS];   /* saveRestoreVerbs */
 #endif
   uint8_t  id[MAX_VERBS];
   uint8_t  state[MAX_VERBS];
@@ -195,6 +196,29 @@ struct verb {
 /* LFL rooms are normalised by the loader. */
 #define V3_RESOURCE_WORD(v) ((uint16_t)(v))
 
+#ifdef SCUMM_V3
+/* v3 (old bundle) object code header, as the games have it: the walk-to
+ * position is two little-endian words in pixels, the direction and the
+ * height share byte 15 and the name offset is byte 16 (the verb table
+ * follows at 17). */
+struct object_code {
+  uint16_t chunk_size;
+  uint8_t  unused1;
+  uint8_t  unused2;
+  uint16_t id;
+  uint8_t  classes;
+  uint8_t  pos_x;
+  uint8_t  pos_y_and_parent_state;
+  uint8_t  width;
+  uint8_t  parent;
+  uint8_t  walk_x_lo, walk_x_hi;
+  uint8_t  walk_y_lo, walk_y_hi;
+  uint8_t  height_and_actor_dir;
+  uint8_t  name_offset;
+};
+#define OBJ_WALK_X(o) ((int16_t)((uint16_t)(o)->walk_x_lo | ((uint16_t)(o)->walk_x_hi << 8)))
+#define OBJ_WALK_Y(o) ((int16_t)((uint16_t)(o)->walk_y_lo | ((uint16_t)(o)->walk_y_hi << 8)))
+#else
 struct object_code {
   uint16_t chunk_size;
   uint8_t  unused1;
@@ -210,6 +234,7 @@ struct object_code {
   uint8_t  height_and_actor_dir;
   uint8_t  name_offset;
 };
+#endif
 
 struct vm
 {
@@ -358,10 +383,9 @@ void vm_verb_delete(uint8_t slot);
 void vm_verb_set_state(uint8_t slot, uint8_t state);
 #ifdef SCUMM_V3
 void vm_update_verbs(void);
-uint8_t vm_verb_find(uint8_t verb_id);
-uint8_t vm_verb_create(uint8_t verb_id);
-void vm_verb_set_xy(uint8_t slot, uint8_t x, uint8_t y);
-void vm_verb_set_name(uint8_t slot, const char *name);
+void vm_verb_save_restore(uint8_t sub, uint8_t a, uint8_t b, uint8_t c);
+uint8_t actor_find_v3(int16_t x, int16_t y);
+uint8_t vm_get_object_walk_v3(uint16_t id, int16_t *x, int16_t *y, uint8_t *dir);
 #endif
 char *vm_verb_get_name(uint8_t slot);
 #ifndef GAME_MM
