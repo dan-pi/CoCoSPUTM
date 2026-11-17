@@ -404,6 +404,7 @@ void vm_insert_savegames_image(void);
 uint8_t vm_savegame_exists(uint8_t slot);
 uint8_t vm_save_game(uint8_t slot);
 #ifdef SCUMM_V3
+char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end);
 void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b);
 #endif
 #ifdef SCUMM_V3
@@ -465,7 +466,6 @@ char *v3_str_cat(char *dest, char *end, uint8_t id);
 uint8_t v3_str_op(uint8_t sub, uint8_t id, uint8_t a, uint8_t b);
 void v3_str_name(uint8_t id, const char *text);
 uint8_t v3_str_size(uint8_t id);
-#define V3_STR_LOAD 32     /* longest string loadString keeps */
 void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color);
 void v3_text_init(void);
 #endif

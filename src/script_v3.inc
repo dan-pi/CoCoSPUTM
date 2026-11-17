@@ -436,12 +436,7 @@ static void print_v3(uint8_t actor_id)
           if (c >= 4) {
             if (c != 8) {
               uint16_t ref = read_word();
-              if (c == 4) {                   /* (dest <= end, and 8 bytes are kept past it) */
-                dest += sprintf(dest, "%d", (int16_t)v3_read_var(ref));
-              }
-              else if (c == 7) {
-                dest = v3_str_cat(dest, end, (uint8_t)v3_read_var(ref));
-              }
+              dest = v3_text_escape(c, v3_read_var(ref), dest, end);
             }
             continue;
           }
@@ -940,13 +935,20 @@ static void string_ops_v3(void)
   }
   id = resolve_next_param8();
   if (sub == 1) {                         /* load: id, the string inline */
-    (void)v3_str_op(5, id, V3_STR_LOAD, 0);   /* (made as long as the longest kept) */
-    for (i = 0; (c = read_byte()) != 0; ) {
-      if (c != 0xFF) {
-        (void)v3_str_op(3, id, i++, c);   /* (the string takes only what it has room for) */
+    uint8_t *p0 = pc, pass;               /* (read twice: first for its length) */
+    for (pass = 0; pass < 2; ++pass) {
+      for (i = 0; (c = read_byte()) != 0; ) {
+        if (c != 0xFF) {
+          if (pass) (void)v3_str_op(3, id, i, c);
+          ++i;
+        }
+        else if ((c = read_byte()) > 3 && c != 8) {
+          (void)read_word();              /* (an escape and its variable: not kept) */
+        }
       }
-      else if ((c = read_byte()) > 3 && c != 8) {
-        (void)read_word();                /* (an escape and its variable: not kept) */
+      if (!pass) {
+        (void)v3_str_op(5, id, i, 0);
+        pc = p0;
       }
     }
   }
