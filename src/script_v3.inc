@@ -1015,7 +1015,10 @@ HSTATIC void old_room_effect_v3(void)
   if ((sub & 0x1F) == 3) {
     opcode = sub;
     param_mask = 0x80;
-    gfx_room_effect(resolve_next_param16());
+    {
+      uint16_t a = resolve_next_param16();
+      if (a) gfx_room_effect(a);        /* (0: fade in now, which the room change does) */
+    }
   }
   opcode = save_op;
   param_mask = save_mask;
