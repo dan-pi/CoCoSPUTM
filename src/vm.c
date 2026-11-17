@@ -1877,7 +1877,14 @@ static void process_dialog(uint8_t jiffies_elapsed)
       
       // Message timer is only started if we have a completed message in message_ptr 
       // (VAR_MESSAGE_GOING is set)
+#ifdef SCUMM_V3
+      /* ScummVM v3: the talk delay is 60 ticks and VAR_CHARINC (variable 37, set
+       * by the game and by the speed keys) for every character shown */
+      message_timer = 60 + (uint16_t)print_message_num_chars * VAR_DIRECT8(37);
+      (void)timer_chars;
+#else
       message_timer = 60 + (uint16_t)timer_chars * (uint16_t)vm_state.message_speed;
+#endif
     }
     return;
   }
