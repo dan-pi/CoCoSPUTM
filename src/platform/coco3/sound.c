@@ -198,7 +198,7 @@ static void fm_init(void)
 
 #endif /* SUPERSPRITE_VM */
 
-#if defined(SCUMM_V3_NATIVE_LFL) && !XSID
+#if defined(SCUMM_V3) && !XSID
 /* An OPL2/OPL3 (the Multi-Pak's YMF262): address/status at $FF50, data at
  * $FF51 (the AdLib's way, as I take the card to have it; untested on one).
  * The AdLib detection: both timers' flags clear after a reset, and timer 1
@@ -386,7 +386,7 @@ uint8_t sound_init(uint8_t bank_block)
     fm_init();
   }
 #endif
-#if defined(SCUMM_V3_NATIVE_LFL) && !XSID
+#if defined(SCUMM_V3) && !XSID
   sound_opl = opl_detect();
   if (sound_opl) {
     sound_fm_here = 1;
@@ -471,8 +471,8 @@ uint8_t pcjr_effect(uint8_t id, uint8_t blk, uint8_t prio, uint8_t hi, uint16_t 
 }
 #endif
 
-#ifdef SCUMM_V3_NATIVE_LFL
-/* (native v3: the music and effects start in sound_coco.c; no directory) */
+#ifdef SCUMM_V3
+/* (v3: the music and effects start in sound_coco.c; no directory) */
 void sound_play(uint8_t id)
 {
   (void)id;

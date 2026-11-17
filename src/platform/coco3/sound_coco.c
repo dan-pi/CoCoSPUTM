@@ -81,7 +81,7 @@ uint8_t v3_native_roland(uint8_t block);
 uint8_t v3_native_priority(uint8_t block);
 #endif
 
-#if defined(SCUMM_V3) && defined(SCUMM_V3_NATIVE_LFL)
+#ifdef SCUMM_V3
 static void v3_driver(void);
 #endif
 
@@ -106,7 +106,7 @@ void sound_coco_init(void)
     diskio_motor_used();
   }
 #endif
-#if defined(SCUMM_V3) && defined(SCUMM_V3_NATIVE_LFL)
+#ifdef SCUMM_V3
   v3_driver();                           /* from the boot disk, while it is in */
 #endif
   sound_coco_ready = 1;
@@ -165,66 +165,12 @@ static uint8_t place(uint8_t n)
   return 0xFF;
 }
 
-#if defined(SCUMM_V3) && defined(SCUMM_V3_NATIVE_LFL)
+#ifdef SCUMM_V3
 /* (native: v3_play loads the music itself, from the LFL files) */
 static uint8_t provide(uint8_t id)
 {
   (void)id;
   return 0;
-}
-#elif defined(SCUMM_V3)
-/* The first block of directory entry `entry`, cached as `id`, loading it if
- * need be; 0 if it can't be. */
-static uint8_t provide_entry(uint8_t id, uint16_t entry)
-{
-  gamedisk_entry_t e;
-  uint8_t i, i2, n, at;
-  for (i = 0; i < LOADED_MAX; ++i) {
-    if (l_id[i] == id) {
-      return (uint8_t)(BLK_SOUND_AREA + l_blk[i]);
-    }
-  }
-  if (entry >= gamedisk_entries) {
-    return 0;
-  }
-  gamedisk_entry(entry, &e);
-  if (!e.disk || (gamedisk_current && e.disk != gamedisk_current)) {
-    return 0;                            /* none, or not on this disk */
-  }
-  n = (uint8_t)((e.length + 0x1FFF) >> 13);
-  if (n == 0 || n > BLK_SOUND_COUNT) {
-    return 0;
-  }
-  at = place(n);
-  if (at == 0xFF) {
-    return 0;
-  }
-  for (i = 0; i < LOADED_MAX && l_id[i] != SOUND_NONE; ++i) {
-  }
-  if (i == LOADED_MAX) {
-    i = 0;                               /* (not reached: at most 6 blocks) */
-  }
-  for (i2 = 0; i2 < n; ++i2) {           /* the resource cache's pages there go */
-    diskio_cache_drop_block((uint8_t)(BLK_SOUND_AREA + at + i2));
-  }
-  if (gamedisk_load(entry, (uint8_t)(BLK_SOUND_AREA + at), 0) != GAMEDISK_OK) {
-    diskio_motor_used();
-    return 0;
-  }
-  diskio_motor_used();
-  l_id[i] = id;
-  l_blk[i] = at;
-  l_n[i] = n;
-  return (uint8_t)(BLK_SOUND_AREA + at);
-}
-
-/* The first block of sound `id`, loading it if need be; 0 if it can't be. */
-static uint8_t provide(uint8_t id)
-{
-  if (id >= gamedisk_sounds) {
-    return 0;
-  }
-  return provide_entry(id, GAMEDISK_SOUND(id));
 }
 #else
 /* The first block of sound `id`, loading it if need be; 0 if it can't be. */
@@ -273,15 +219,6 @@ static uint8_t provide(uint8_t id)
 #endif
 
 #ifdef SCUMM_V3
-/* Loom with an MT-32: the Roland set is all of its sound (its scripts ask
- * for the Roland numbers), so nothing else plays: a sound without an MT-32
- * version stays silent rather than going to AdLib, PCjr or anything. */
-#if defined(GAME_LOOM) || defined(GAME_INDY3)
-#define LOOM_MT32_ONLY(set) (set)
-#else
-#define LOOM_MT32_ONLY(set) 0
-#endif
-
 /* The v3 games' music: an MT-32 (MIDI Maestro) or AdLib (SuperSprite FM+)
  * version of sound `id`, from its own directory entry (after the sounds and
  * the entry after them: the AdLib set, then the MT-32 set, one entry per
@@ -309,15 +246,10 @@ static void v3_driver(void)
     return;
   }
   k = sound_midi ? 1 : 0;
-#ifdef SCUMM_V3_NATIVE_LFL
   if (!sound_midi && sound_opl) {
     k = 2;                              /* (the OPL before the FM+) */
   }
   if (gamedisk_load((uint16_t)(1 + k), 0x3E, 0x1000) != GAMEDISK_OK) {   /* boot disk entries 1-3 */
-#else
-  if (gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1 + 2 * gamedisk_sounds + k),
-                    0x3E, 0x1000) != GAMEDISK_OK) {
-#endif
     sound_midi = sound_fm_here = 0;
     return;
   }
@@ -325,8 +257,7 @@ static void v3_driver(void)
   v3_drv_init();
 }
 
-#ifdef SCUMM_V3_NATIVE_LFL
-/* Native: the sound's resource straight from the game's own LFL files. An
+/* The sound's resource straight from the game's own LFL files. An
  * MT-32 plays Loom's Roland sounds (size u16, 2 bytes, C8 00, the track,
  * which the player takes from the 00 before it); an FM+ the AdLib block
  * (the driver converts it as it starts, adlib_native). */
@@ -416,43 +347,6 @@ static uint8_t v3_play(uint8_t id)
   sound_music_id = id;
   return 1;
 }
-#else
-static uint8_t v3_play(uint8_t id)
-{
-  uint8_t set, blk;
-  v3_driver();
-  if (sound_midi) {
-    set = 1;
-  }
-  else if (sound_fm_here) {
-    set = 0;
-  }
-  else {
-    return 0;
-  }
-  if (id >= gamedisk_sounds || id >= 0x7F) {
-    return LOOM_MT32_ONLY(set);
-  }
-  blk = provide_entry((uint8_t)(0x80 | id),
-                      GAMEDISK_SOUND(gamedisk_sounds + 1 + (set ? gamedisk_sounds : 0) + id));
-  if (!blk) {
-    return LOOM_MT32_ONLY(set);
-  }
-  music_hw_stop();
-  music_id = id;
-  music_v3 = 1;
-  sound_music_id = id;
-  if (set) {
-    sound_music_dev = MUSIC_MT32;
-    mt32_hw_start(blk, 0, 0);
-  }
-  else {
-    sound_music_dev = MUSIC_FM;
-    adlib_hw_start(blk, 0, 0);
-  }
-  return 1;
-}
-#endif
 #endif
 
 /* For the resource cache (diskio_coco.c), which uses the sound area's

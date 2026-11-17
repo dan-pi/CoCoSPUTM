@@ -29,16 +29,12 @@ BUILD  ?= build/coco3
 # DISK_TRACKS: the game disks' tracks per side, 80 (default) or 40. The
 # engine and the disk images must agree: rebuild both (clean first).
 DISK_TRACKS ?= 80
-# Loom and Indy 3 use the full-height (144-row) renderer by default;
-# (the 128-row band-and-crop path was removed.)
-ifneq ($(filter loom indy3,$(GAME)),)
-V3_FULLHEIGHT_PROTOTYPE ?= 1
-V3_FULLHEIGHT_LIVE ?= 1
-endif
-ifeq ($(V3_FULLHEIGHT_LIVE),1)
-ifneq ($(V3_FULLHEIGHT_PROTOTYPE),1)
-$(error V3_FULLHEIGHT_LIVE requires V3_FULLHEIGHT_PROTOTYPE=1)
-endif
+# Loom and Indy 3 (and the parked Monkey Island) always use the full-height
+# (144-row) renderer and read the game's own LFL files off the data disks
+# (the packed-disk build and the 128-row band-and-crop path are gone).
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
+override V3_FULLHEIGHT_PROTOTYPE = 1
+override V3_FULLHEIGHT_LIVE = 1
 endif
 SUPERSPRITE_VM ?= 1
 # xSID (a SID cartridge in a Multi-Pak): XSID=1 builds its music player
@@ -308,14 +304,13 @@ E_COMPA2 =
 E_COMPA0 = $(PLAT)/obj_mask.asm
 E_CURA6 = $(PLAT)/cursor_asm.asm
 E_BANK6 += $(PLAT)/cursor.c
-# The native-loader link remains opt-in until the enlarged engine fits its
-# physical banks. Use a separate BUILD when switching either option: compiler
-# flags are not tracked as dependencies.
+# (Compiler flags are not tracked as dependencies: use a separate BUILD, or
+# clean, when switching one.)
 ifeq ($(V3_FULLHEIGHT_PROTOTYPE),1)
 LWASM_DEFS += --define=SCUMM_V3_FH_PROTOTYPE=1
 GAMEDEF += -DSCUMM_V3_FH_PROTOTYPE
 ifeq ($(V3_FULLHEIGHT_LIVE),1)
-GAMEDEF += -DSCUMM_V3_FULLHEIGHT -DSCUMM_V3_FH_LIVE $(if $(filter 1,$(V3_NATIVE_LFL_PROTOTYPE)),,-DSCUMM_V3_PACKED)
+GAMEDEF += -DSCUMM_V3_FULLHEIGHT -DSCUMM_V3_FH_LIVE
 LWASM_DEFS += --define=SCUMM_V3_FH_LIVE=1
 E_PROTO4 += $(PLAT)/v3_live_state.c
 endif
@@ -342,14 +337,12 @@ E_PROTO1 += $(PLAT)/actor_scale_layout.c
 endif
 E_PROTO4 += $(PLAT)/v3_object_strip.c
 E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
-ifeq ($(V3_NATIVE_LFL_PROTOTYPE),1)
-GAMEDEF += -DSCUMM_V3_NATIVE_LFL -DSCUMM_V3_LFL_DISK -DSCUMM_V3_FULLHEIGHT
+GAMEDEF += -DSCUMM_V3_FULLHEIGHT
 E_PROTO1 += $(PLAT)/v3_lfl_index_load.c
 E_COMPA3 += $(PLAT)/mask_dec.asm
 E_PROTO2 += $(PLAT)/v3_lfl_disk.c
 E_PROTO2 += $(PLAT)/v3_lfl_index_sink.c
 E_BANK6 += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_index.c
-endif
 endif
 else
 E_INV1  = $(LOGIC)/inventory.c
@@ -388,7 +381,7 @@ E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
           $(PLAT)/sound_firq.asm
 # Use the low-memory space recovered from the old renderer for native loading.
-ifeq ($(V3_FULLHEIGHT_LIVE)$(V3_NATIVE_LFL_PROTOTYPE),11)
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_BANK1 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK1))
 E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
 E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
@@ -492,19 +485,17 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
 	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
 
-# Prepared v3 disks: original PC EGA LFL directory, with host conversion.
-# Example: make -f Makefile.coco3 m5v3disks GAME=loom V3_GAMEDIR=/path/to/loom \
-#   V3_FULLHEIGHT_PROTOTYPE=1 V3_FULLHEIGHT_LIVE=1
-# V3_SOUNDS=adlib,mt32 packs the music sets and the two player overlays
-# (make v3drivers): Loom's MT-32 set comes from V3_ROLAND_DIR (its Roland
-# upgrade rooms, default V3_GAMEDIR); Indy 3 has AdLib only.
-V3_SOUNDS ?=
-m5v3disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkv3disks.py $(if $(V3_SOUNDS),v3drivers)
+# v3 disks: the original PC EGA game's LFL files as they are (mklfldisks.py).
+# Example: make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/loom
+# The music is the game's own sound resources; Loom's Roland upgrade rooms
+# (82-85.LFL) and Indy 3's MT-32 rooms (tools/coco3/mkindymt32.py: 00.LFL and
+# 88.LFL over the EGA ones) are just more LFL files in V3_GAMEDIR. The boot
+# disk carries the three music drivers.
+m5lfldisks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mklfldisks.py v3drivers
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory"; exit 1; }
-	@test "$(V3_FULLHEIGHT_PROTOTYPE)$(V3_FULLHEIGHT_LIVE)" = 11 || { echo "enable V3_FULLHEIGHT_PROTOTYPE=1 V3_FULLHEIGHT_LIVE=1"; exit 1; }
-	$(PYTHON) $(TOOLS)/mkv3disks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(GAME) --tracks $(DISK_TRACKS) \
-	    --boot SPUTM.BIN=$(M5)/SPUTM.BIN --engine $(M5E)/img/images.json \
-	    $(if $(V3_SOUNDS),--sounds $(V3_SOUNDS) --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN $(if $(V3_ROLAND_DIR),--roland-dir $(V3_ROLAND_DIR)))
+	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,L) --tracks $(DISK_TRACKS) \
+	    --engine $(M5E)/img/images.json --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
+	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN
 
 # ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
 SIDT = $(BUILD)/sidtest

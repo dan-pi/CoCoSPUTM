@@ -34,11 +34,8 @@
 #include "gamedisk.h"
 #include "fdc.h"
 void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
-#if defined(SCUMM_V3_PACKED)
-#include "objects_v3.h"
-#endif
 #include "map.h"
-#ifdef SCUMM_V3_NATIVE_LFL
+#ifdef SCUMM_V3
 #include "v3_lfl_banked.h"
 #include "v3_lfl_disk.h"
 #include "v3_lfl_index_load.h"
@@ -49,9 +46,6 @@ void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 uint8_t v3_costume_normalize(uint8_t block,uint16_t offset,uint16_t length);
 #endif
 #include "objects_v3.h"
-#ifndef SCUMM_V3_LFL_DISK
-#error SCUMM_V3_NATIVE_LFL requires SCUMM_V3_LFL_DISK
-#endif
 extern v3_lfl_disk native_lfl_disk;
 extern v3_lfl_location native_pending;
 extern uint16_t native_tables_size;
@@ -85,7 +79,7 @@ extern uint8_t  motor_ticks;
 static uint8_t  motor_ticks;
 #endif
 
-#ifdef SCUMM_V3_NATIVE_LFL
+#ifdef SCUMM_V3
 /* The first reset follows index loading before scripts can modify objects. */
 static uint8_t native_index_fresh;
 /* Original object records in $3e, compact resource tables in $38:$1700.
@@ -120,7 +114,7 @@ uint8_t diskio_load_index(void)
   if (gamedisk_open(BLK_DIRECTORY) != GAMEDISK_OK) {
     return 0;
   }
-#ifdef SCUMM_V3_NATIVE_LFL
+#ifdef SCUMM_V3
   if (!v3_lfl_disk_open(&native_lfl_disk) || !native_load_index()) return 0;
   native_index_fresh=1;
 #endif
@@ -130,21 +124,7 @@ uint8_t diskio_load_index(void)
 
 void diskio_load_game_objects(void)
 {
-#if defined(SCUMM_V3_PACKED) && !defined(SCUMM_V3_NATIVE_LFL)
-  uint16_t i;
-  gamedisk_entry_t e;
-  gamedisk_entry(0,&e);
-  if(e.length != V3_NUM_OBJECTS*4 || gamedisk_load(0,BLK_V3_OBJECTS,0) != GAMEDISK_OK)
-    fatal_error(ERR_INDEX_LOAD_FAILED);
-  for(i=0;i<NUM_GAME_OBJECTS;++i) {
-    uint8_t owner_state=v3_obj_byte(i,V3_OBJ_OWNER_STATE);
-    uint8_t value=owner_state & 0x0f;
-    if(owner_state & 0xf0) value |= OBJ_STATE;
-    if(v3_obj_byte(i,2) & 0x80) value |= OBJ_CLASS_UNTOUCHABLE;
-    vm_state.global_game_objects[i]=value;
-  }
-  motor_ticks=0;
-#elif defined(SCUMM_V3_NATIVE_LFL)
+#ifdef SCUMM_V3
   if (native_index_fresh) { native_index_fresh=0; return; }
   if (!native_load_index()) fatal_error(ERR_INDEX_LOAD_FAILED);
 #else
@@ -167,7 +147,7 @@ void diskio_load_game_objects(void)
 #endif
 }
 
-#ifdef SCUMM_V3_NATIVE_LFL
+#ifdef SCUMM_V3
 /* A resource of `kind` in the original LFL files: its length (it is native_pending
  * now), 0 if there is none. */
 static uint16_t native_find(uint8_t kind, uint8_t id)
@@ -251,7 +231,7 @@ uint8_t v3_native_priority(uint8_t block)
 
 uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
 {
-#ifdef SCUMM_V3_NATIVE_LFL
+#ifdef SCUMM_V3
   uint8_t kind;
   uint16_t len;
   switch(type) {
@@ -612,7 +592,7 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
   c_head = end;
 }
 
-#if defined(SCUMM_V3_NATIVE_LFL) && defined(SCUMM_V3_FULLHEIGHT)
+#ifdef SCUMM_V3
 /* Cache a decoded prefix of one LFL under an entry namespace disjoint from
  * resource entries. During fill it is unpublished; failures leave no hit.
  * Shares the ordinary page allocator and sound-block invalidation rules. */
@@ -720,7 +700,7 @@ void diskio_lfl_cache_prefetch(uint8_t file)
 
 void diskio_continue_resource_loading_page(uint8_t page)
 {
-#ifdef SCUMM_V3_NATIVE_LFL
+#ifdef SCUMM_V3
   if ((uint32_t)page*256 + native_pending.length > 0x10000UL ||
       !native_copy(BLK_HEAP_FIRST,(uint16_t)page*256)) {
     fatal_error(ERR_READ_TRACK_FAILED);
