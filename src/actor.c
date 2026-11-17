@@ -95,7 +95,9 @@ static uint8_t actor_position_box_v3(uint8_t actor_id, uint8_t *x, uint8_t *y);
 static uint8_t actor_box_mask_v3(uint8_t actor_id, uint8_t box);
 static void calculate_step_v3(uint8_t local_id);
 static void do_step_v3(uint8_t actor_id, uint8_t local_id);
-static uint8_t choose_leg_v3(uint8_t local_id);
+/* Result of selecting a candidate leg in the shared walking scheduler. */
+enum walk_leg_result { WALK_LEG_STOP, WALK_LEG_READY, WALK_LEG_RETRY, WALK_LEG_ADVANCE };
+static uint8_t choose_leg_v3(uint8_t local_id, uint8_t *advance_box);
 #endif
 
 //-----------------------------------------------------------------------------------------------
@@ -1265,9 +1267,23 @@ static void start_walking(uint8_t local_id)
 {
   uint8_t actor_id    = local_actors.global_id[local_id];
 #ifdef SCUMM_V3
-  if (!choose_leg_v3(local_id)) { stop_walking(local_id); return; }
-#else
+  uint16_t attempts = 0;
+#endif
+  /* Both versions advance through already-reached legs here. The candidate
+   * selector remains version-specific: v2 uses box edges, v3 uses gates. */
   for (;;) {
+    uint8_t advance_box;
+#ifdef SCUMM_V3
+    uint8_t result;
+    if (++attempts > (uint16_t)num_walk_boxes * 2 + 2) {
+      stop_walking(local_id);
+      return;
+    }
+    result = choose_leg_v3(local_id, &advance_box);
+    if (result == WALK_LEG_STOP) { stop_walking(local_id); return; }
+    if (result == WALK_LEG_READY) break;
+    if (result == WALK_LEG_RETRY) continue;
+#else
     uint8_t walk_to_box = local_actors.walk_to_box[local_id];
     if (local_actors.cur_box[local_id] == walk_to_box) {
       local_actors.next_x[local_id]   = local_actors.walk_to_x[local_id];
@@ -1276,12 +1292,11 @@ static void start_walking(uint8_t local_id)
       break;
     }
     calculate_next_box_point(local_id);
-    if (!is_next_walk_to_point_reached(actor_id, local_id)) {
-      break;
-    }
-    local_actors.cur_box[local_id] = local_actors.next_box[local_id];
-  }
+    if (!is_next_walk_to_point_reached(actor_id, local_id)) break;
+    advance_box = local_actors.next_box[local_id];
 #endif
+    local_actors.cur_box[local_id] = advance_box;
+  }
 
 #ifdef SCUMM_V3
   local_actors.masking[local_id] = actor_box_mask_v3(actor_id, local_actors.cur_box[local_id]);
@@ -1560,16 +1575,13 @@ static void calculate_step(uint8_t local_id)
 #ifdef SCUMM_V3
 /* ScummVM Actor_v3::calcMovementFactor, in pixel units. Keep the
  * engine's box/leg scheduler, but use v3's axis divisors and threshold. */
-static uint8_t choose_leg_v3(uint8_t local_id)
+static uint8_t choose_leg_v3(uint8_t local_id, uint8_t *advance_box)
 {
   uint8_t id = local_actors.global_id[local_id];
   actor_v3_t *a = &actors.v3[id];
   walk_v3_t *w = &walk_v3[local_id];
   uint8_t from, next, final = local_actors.walk_to_box[local_id];
-  uint16_t attempts = 0;
   walk_point_v3_t p2, p3;
-again:
-  if (++attempts > (uint16_t)num_walk_boxes * 2 + 2) return 0;
   if (w->has_second) {
     w->next_x = w->second_x; w->next_y = w->second_y;
     local_actors.next_box[local_id] = w->gate_box;
@@ -1605,20 +1617,21 @@ again:
     local_actors.next_box[local_id] = final;
     goto ready;
   }
-  local_actors.cur_box[local_id] = next;
-  goto again;
+  *advance_box = next;
+  return WALK_LEG_ADVANCE;
 ready:
   /* ScummVM's v3-only short-intermediate-leg rule (#1052) avoids
    * turning towards a gate which is already within one pixel step. */
   if ((w->next_x != a->dest_x || w->next_y != a->dest_y) &&
       abs(w->next_x - a->x) < a->speed_x && abs(w->next_y - a->y) < a->speed_y) {
-    if (!w->has_second) local_actors.cur_box[local_id] = local_actors.next_box[local_id];
-    goto again;
+    if (w->has_second) return WALK_LEG_RETRY;
+    *advance_box = local_actors.next_box[local_id];
+    return WALK_LEG_ADVANCE;
   }
   local_actors.next_x[local_id] = (uint8_t)(w->next_x >> 3);
   local_actors.next_y[local_id] = (uint8_t)(w->next_y >> 1);
   w->exact_next = 1;
-  return 1;
+  return WALK_LEG_READY;
 }
 
 static void calculate_step_v3(uint8_t local_id)
