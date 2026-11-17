@@ -31,7 +31,7 @@
 /* Both formats search boxes back-to-front, keeping the first box at a
  * given distance. Geometry and coordinates remain version-specific. */
 #define WALKBOX_FOR_EACH_ELIGIBLE(actor_id, box_idx) \
-  for ((box_idx) = (int16_t)num_walk_boxes - 1; (box_idx) >= 0; --(box_idx)) \
+  for ((box_idx) = (num_walk_boxes) - 1; (box_idx) >= 0; --(box_idx)) \
     if (!(walk_box_classes[box_idx] & WALKBOX_CLASS_BOX_INVISIBLE) || \
         ((walk_box_classes[box_idx] & WALKBOX_CLASS_BOX_PLAYER_ONLY) && \
          !vm_is_player(actor_id)))
