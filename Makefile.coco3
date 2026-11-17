@@ -273,7 +273,7 @@ E_COMPA3 = $(PLAT)/comp_rows.asm
 E_COMPA0 =
 E_COMPA2 =
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
-E_V3    = $(LOGIC)/script_v3_data.c
+E_V3    = $(LOGIC)/script_v3_data.c $(LOGIC)/script_v3_text.c
 E_WB0   =
 E_INV1 =
 E_HEAP1 =
@@ -440,7 +440,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) \
+	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_text.s $(M5E)/s/actor_private_v3.s $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) \
 	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
