@@ -699,13 +699,21 @@ void actor_start_animation(uint8_t local_id, uint8_t animation)
 {
   switch (animation & 0xfc) {
     case 0xf4: {
-      // stop and turn actor to new direction
+#ifdef SCUMM_V3
       actor_stop_and_turn(local_actors.global_id[local_id], animation & 0x03);
+#else
+      /* V2 turns first, then continues any walk already in progress. */
+      actor_turn_v2(local_actors.global_id[local_id], animation & 0x03);
+#endif
       return;
     }
     case 0xf8: {
       uint8_t new_dir = animation & 0x03;
       // keep animation and just change direction (but immediately, no turning)
+#ifndef SCUMM_V3
+      /* ScummVM's immediate turn cancels a pending turn, not the walk. */
+      local_actors.walking[local_id] &= (uint8_t)~WALKING_FACE_MASK;
+#endif
       if (local_actors.walking[local_id] == WALKING_STATE_FINISHED) {
         local_actors.walking[local_id] = WALKING_STATE_STOPPED;
       }
