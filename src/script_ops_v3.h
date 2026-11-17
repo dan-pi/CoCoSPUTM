@@ -74,7 +74,7 @@ static v3_op_fn v3_opcode_lookup(uint8_t op)
   case 0x53:
     return &actor_ops_v3;
   case 0x14:
-    return &say_line;
+    return &print_op_v3;
   case 0x15:
   case 0x55:
     return &find_actor_v3;

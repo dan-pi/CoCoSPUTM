@@ -308,6 +308,7 @@ struct vm
 extern struct vm        vm_state;
 extern uint8_t          vm_flags;
 extern char             message_buffer[256];
+extern uint8_t          message_color;
 extern char            *print_message_ptr;
 extern uint8_t          room_width_chars;
 extern volatile uint8_t script_watchdog;
