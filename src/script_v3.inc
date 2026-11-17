@@ -431,7 +431,7 @@ extern uint8_t v3_cutscene_depth;
 static void print_v3(uint8_t actor_id)
 {
   uint8_t save_op = opcode, save_mask = param_mask, sub, c;
-  uint8_t slot = actor_id == 254 ? 1 : 0;
+  uint8_t slot = actor_id == 254;
   v3_slot_t *sl = &v3_slot[slot];
   char *dest, *end, *q;
   char last = 0;
@@ -964,22 +964,6 @@ HSTATIC void get_verb_entrypoint_v3(void)
   WRITE_VAR(ref, off);
 }
 
-/* An inline string, as print has them: to its 0, a $FF escape taking a code
- * byte and, for codes 1, 2, 3 and 8, two more. */
-static void skip_inline_string(void)
-{
-  uint8_t c;
-  while ((c = read_byte()) != 0) {
-    if (c == 0xFF) {
-      c = read_byte();
-      if (c != 1 && c != 2 && c != 3 && c != 8) {
-        read_byte();
-        read_byte();
-      }
-    }
-  }
-}
-
 /* stringOps (0x27): the strings are kept by script_v3_str.c. */
 static void string_ops_v3(void)
 {
@@ -1042,8 +1026,9 @@ HSTATIC void draw_box_v3(void)
   param_mask = save_mask;
 }
 
-/* oldRoomEffect (0x5C): a sub-op byte, with an effect number when it is 3
- * (a fade, which the screen does not do yet). */
+/* oldRoomEffect (0x5C): a sub-op byte, with an effect number when it is 3.
+ * ScummVM keeps the number for the next room change (0: fade in now); here
+ * any effect means that change is a wipe (gfx_coco.c), not a cut. */
 HSTATIC void old_room_effect_v3(void)
 {
   uint8_t save_op = opcode, save_mask = param_mask;
@@ -1051,7 +1036,7 @@ HSTATIC void old_room_effect_v3(void)
   if ((sub & 0x1F) == 3) {
     opcode = sub;
     param_mask = 0x80;
-    (void)resolve_next_param16();
+    gfx_overlay_dirty(8, resolve_next_param16() != 0);
   }
   opcode = save_op;
   param_mask = save_mask;
@@ -1182,7 +1167,8 @@ HSTATIC void string_or_save_vars_v3(void)
       (void)resolve_next_param8();
       break;
     case 3:                        /* filename */
-      skip_inline_string();
+      while (read_byte()) {            /* (a file name: no escapes) */
+      }
       break;
     case 4:                        /* stop */
     case 0x1f:                     /* close */

@@ -24,7 +24,7 @@ script_v3.cpp. Static only; nothing has run on a CoCo or an emulator.
 | `$FF 5` verb name in text | few | expands to nothing |
 | stringOps / getStringWidth storage | Indy 80/18, Loom 16/1 | **done** (`script_v3_str.c`, low code window): 4 strings of 15 characters; width is 8 pixels a character; `$FF 7` in print text shows a string |
 | drawBox | Indy 117, Loom 16 | **done** (`script_v3_text.c`): up to 6 filled boxes are kept and redrawn over the picture each frame, dropped on a room change; corners are taken as given (no swap or clip), x rounded to a pixel pair |
-| oldRoomEffect | Indy 26, Loom 23 | transitions are hard cuts (fades 128/129/257) |
+| oldRoomEffect | Indy 26, Loom 23 | **approximated**: any non-zero effect makes the next room change a wipe in from the left (20 steps of 16 pixels; the old picture is blanked); no effect is a cut. Not looked at on a screen |
 | saveLoadVars / save game | Indy 4–7 | not implemented (IQ points, save slots) |
 | image verbs | none used | not needed |
 | sentence freeze count | few | open |
@@ -50,7 +50,7 @@ Free bytes per bank in the Loom engine (Indy 3 is within a few bytes of the same
 The first attempt at print placement overflowed the banks. After the opcode
 table moved into assembly (bank 1 gained about 1,070 bytes) a lean version
 fits: `script_v3_text.c` in bank 1 plus thin hooks in gfx and vm. Bank 1 free
-bytes now: Loom 80, Indy 3 17; low window 53 (zak 1,252, mm 1,196); fixed code has 7. drawBox
+bytes now: Loom 115, Indy 3 52; low window 53 (zak 1,252, mm 1,196); fixed code has 7. drawBox
 needed trimming to fit: no clipping, swapping or merging of boxes. Facts it turned up:
 
 - ScummVM places v3 speech from sticky per-slot state (x, y, right edge,
@@ -72,14 +72,11 @@ longer one is cut at 15 characters. Escapes inside a loaded string are not
 kept. The save-game text entry (Indy room 14) is the user of these and has not
 been tried.
 
-oldRoomEffect (looked at, not done): ScummVM's o4_oldRoomEffect stores the
-effect for the next room switch (a != 0) or runs fadeIn(_newEffect) (a == 0);
-128/129 are dissolves, 1-6 wipes. The CoCo already has an iris (`fade` in
-gfx_coco.c), but in the v3 full-height path (SCUMM_V3_FH_LIVE) `fade(0)` blanks
-the play area and `fade(1)` is a full redraw: a hard cut. A real transition
-there needs the iris rewritten for `fh_top`/`fh_rows` and comp_restore's
-geometry, and it can only be checked by looking at the screen. Indy 3 has 17
-bytes free in bank 1. Left as a cut until it can be run.
+oldRoomEffect: ScummVM's o4_oldRoomEffect stores the effect for the next room
+switch (a != 0) or runs fadeIn(_newEffect) (a == 0); 128/129 are dissolves,
+1-6 wipes. Here every non-zero effect is one wipe (`fade` in gfx_coco.c, v3
+full-height path only; v2 keeps its iris), set by `gfx_overlay_dirty(8, on)`
+and cleared when it has run. Bank 3 (gfx) has 3 bytes free in Loom and Indy 3.
 
 saveLoadVars (Indy 4-7 uses, IQ points): needs a save file on the disk, which
 the v3 builds have no path for yet. Still parsed and ignored.

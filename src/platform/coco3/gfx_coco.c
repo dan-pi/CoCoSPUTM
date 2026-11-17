@@ -291,9 +291,14 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
 #endif
 
 #ifdef SCUMM_V3
+static uint8_t fx_on;                  /* oldRoomEffect: the next room change is a wipe */
 static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
 void gfx_overlay_dirty(uint8_t what, uint8_t on)
 {
+  if (what == 8) {                    /* oldRoomEffect */
+    fx_on = on;
+    return;
+  }
   v3_ov_active = on ? (v3_ov_active | what) : (v3_ov_active & ~what);
   comp_changed = 1;
   vm_update_bg();
@@ -1035,10 +1040,21 @@ static void ring_clear(uint8_t dst, uint8_t r, uint8_t c)
 static void fade(uint8_t in)
 {
 #ifdef SCUMM_V3_FH_LIVE
+  /* v3: a cut, unless a script asked for an effect (oldRoomEffect): then
+   * the picture wipes away from the left, and the next one wipes in, 16
+   * pixels a step on the screen being shown. */
+  uint8_t dst = front ? SCR_B : SCR_A, k;
+  while (flip_pending) { }
+  gfx_cursor_hide();
   if (!in) {
-    while (flip_pending) { }
-    gfx_cursor_hide();
-    video_fill_rect(front ? SCR_B : SCR_A,0,fh_top,320,fh_rows,0);
+    video_fill_rect(dst,0,fh_top,320,fh_rows,0);   /* (the wipe is on the way in) */
+  }
+  else if (fx_on) {
+    for (k = 0; k < 20; ++k) {
+      comp_restore(k * 2, 2, 0, fh_rows, dst);
+      platform_wait_vsync();
+    }
+    fx_on = 0;
   }
   needs_full[0]=needs_full[1]=1;
 #else
