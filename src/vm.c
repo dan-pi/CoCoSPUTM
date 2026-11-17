@@ -2389,7 +2389,11 @@ static void override_cutscene(void)
   if (vm_state.cs_override_pc) {
     vm_state.proc_pc[vm_state.cs_proc_slot] = vm_state.cs_override_pc;
     vm_state.cs_override_pc = 0;
+#ifdef SCUMM_V3
+    vm_state.proc_state[vm_state.cs_proc_slot] &= U8(~(PROC_FLAGS_FROZEN | PROC_FLAGS_V3_FREEZE_COUNT));
+#else
     vm_state.proc_state[vm_state.cs_proc_slot] &= U8(~PROC_FLAGS_FROZEN);
+#endif
     if (vm_state.proc_state[vm_state.cs_proc_slot] == PROC_STATE_WAITING_FOR_TIMER) {
       vm_state.proc_state[vm_state.cs_proc_slot] = PROC_STATE_RUNNING;
     }
