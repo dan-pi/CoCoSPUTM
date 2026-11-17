@@ -394,6 +394,31 @@ void actor_change_costume(uint8_t actor_id, uint8_t costume_id)
   */
 uint8_t actor_find(uint8_t x, uint8_t y)
 {
+#ifndef SCUMM_V3
+  /* ScummVM examines actor IDs in order, excluding the current ego. */
+  uint8_t ego = VAR_DIRECT8(VAR_SELECTED_ACTOR);
+  for (uint8_t actor_id = 1; actor_id < NUM_ACTORS; ++actor_id) {
+    uint8_t local_id = actors.local_id[actor_id];
+    if (local_id == 0xff || actor_id == ego || !actors.costume[actor_id]) {
+      continue;
+    }
+
+    uint16_t x1 = local_actors.bounding_box_x[local_id];
+    uint16_t x2 = x1 + local_actors.bounding_box_width[local_id];
+    int16_t y2 = (int16_t)actors.y[actor_id] * 2;
+    int16_t y1 = y2 - 80;
+    int16_t pixel_y = (int16_t)y * 2;
+    /* The V2 interpreter treats out-of-range top positions specially. */
+    if ((uint16_t)y1 > 128) {
+      y1 = 1;
+    }
+    if (x >= x1 && x < x2 && pixel_y >= y1 && pixel_y <= y2) {
+      return actor_id;
+    }
+  }
+  return 0;
+#else
+
   for (uint8_t local_id = 0; local_id < MAX_LOCAL_ACTORS; ++local_id) {
     uint8_t actor_id = local_actors.global_id[local_id];
     if (actor_id == 0xff || actor_id == last_selected_actor || !actors.costume[actor_id]) {
@@ -412,8 +437,9 @@ uint8_t actor_find(uint8_t x, uint8_t y)
     }
   }
   return 0;
-}
 
+#endif
+}
 
 void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
 {
