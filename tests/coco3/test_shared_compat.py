@@ -12,9 +12,40 @@ ROOT = Path(__file__).resolve().parents[2]
 CC = shutil.which("cc")
 
 
+V3_SYMBOLS = ("SCUMM_V3", "GAME_LOOM", "GAME_INDY3", "SCUMM_V3_FULLHEIGHT")
+
+
+def v2_only(source):
+    """The v2 build's view of a source file: the SCUMM v3 conditionals are
+    resolved (their branches hold their own braces); other conditionals
+    stay for the compiler."""
+    out, stack = [], []          # stack: [keeping, resolved, parent_keeping]
+    for line in source.split("\n"):
+        d = line.strip()
+        m = re.match(r"#\s*(ifdef|ifndef)\s+(\w+)", d)
+        if m:
+            parent = all(k[0] for k in stack)
+            if m.group(2) in V3_SYMBOLS:
+                keep = (m.group(1) == "ifndef")
+                stack.append([keep, True, parent])
+                continue
+            stack.append([True, False, parent])
+        elif re.match(r"#\s*if\b", d):
+            stack.append([True, False, all(k[0] for k in stack)])
+        elif re.match(r"#\s*else\b", d) and stack and stack[-1][1]:
+            stack[-1][0] = not stack[-1][0]
+            continue
+        elif re.match(r"#\s*endif\b", d) and stack:
+            if stack.pop()[1]:
+                continue
+        if all(k[0] for k in stack):
+            out.append(line)
+    return "\n".join(out)
+
+
 def function(path, name):
     """Use the actual engine body, retaining its game-specific preprocessing."""
-    source = (ROOT / path).read_text()
+    source = v2_only((ROOT / path).read_text())
     match = re.search(r"^\w[^;\n]*\b" + name + r"\([^;\n]*\)\s*\n\{",
                       source, re.M)
     if not match:
