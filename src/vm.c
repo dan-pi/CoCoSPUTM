@@ -2463,7 +2463,10 @@ static void update_verb_interface(void)
           gfx_print_interface_text(verb_left_v3(i), vm_state.verbs.y[i], vm_state.verbs.name[i], 0x80 | color);
         }
 #else
-        gfx_print_interface_text(vm_state.verbs.x[i], vm_state.verbs.y[i], vm_state.verbs.name[i], TEXT_STYLE_NORMAL);
+        if (vm_state.verbs.state[i] != 1) {
+          uint8_t style = vm_state.verbs.state[i] == 2 ? TEXT_STYLE_DIM : TEXT_STYLE_NORMAL;
+          gfx_print_interface_text(vm_state.verbs.x[i], vm_state.verbs.y[i], vm_state.verbs.name[i], style);
+        }
 #endif
       }
     }
@@ -3029,16 +3032,12 @@ static uint8_t get_hovered_verb_slot(void)
 #ifdef GAME_MM
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
     uint8_t col = INPUT_CURSOR_X2 >> 2;
-    if (vm_state.verbs.id[i] != 0xff
-#ifdef SCUMM_V3
-        && vm_state.verbs.state[i] == 1
-#endif
-        ) {
+    if (vm_state.verbs.id[i] != 0xff && vm_state.verbs.state[i] == 0) {
       if (row == vm_state.verbs.y[i] && col >= vm_state.verbs.x[i] && col < vm_state.verbs.x[i] + vm_state.verbs.len[i]) {
 #else
   uint8_t col = INPUT_CURSOR_X2 >> 2;
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
-    if (vm_state.verbs.id[i] != 0xff) {
+    if (vm_state.verbs.id[i] != 0xff && vm_state.verbs.state[i] == 0) {
       uint8_t verb_x = vm_state.verbs.x[i];
       uint8_t verb_x_end = verb_x + vm_state.verbs.len[i];
       if (row == vm_state.verbs.y[i] && col >= verb_x && col < verb_x_end) {
@@ -3077,6 +3076,10 @@ static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const 
   }
 #endif
   vm_state.verbs.id[slot] = verb_id;
+#ifndef SCUMM_V3
+  /* Zero is the V2 enabled state, including in existing saves. */
+  vm_state.verbs.state[slot] = 0;
+#endif
 #ifdef SCUMM_V3
   vm_state.verbs.saveid[slot] = 0;
 #endif
