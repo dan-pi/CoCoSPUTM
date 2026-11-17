@@ -193,3 +193,16 @@ The CoCo's `1`-`5` keys (reported as F1-F5) are passed to v3 scripts as ScummVM'
   effects are not asked for by these games. (The one variable fade-in is unchecked: its value
   is decided at run time.)
 Indy 3's bank 1 has 17 bytes free after this; Loom's 75.
+
+### Which ScummVM games use these effect codes (read from its source)
+
+- Scroll effects 130-133: ScummVM's own comment in `scrollEffect` says "this effect is only present
+  in v5 and v6". Not v3.
+- 128 (dissolve): picked by game in `dissolveEffectSelector`: CD Loom 1x1 pixels, PC Engine Loom 8x8,
+  Macintosh v3 a box wipe, everything else (EGA Loom, Indy 3 DOS and Amiga) the 8x4 dissolve built here.
+- 134/135 (pixel and column dissolves): reached only through fadeIn/fadeOut by number, none of
+  the v3 games' scripts set them.
+- Corrections to the room-effect behaviour, from the same source: `_switchRoomEffect` and
+  `_switchRoomEffect2` stay set until a script changes them (they are not used once), the in-effect is
+  latched when the old room goes out (`_newEffect`), and `oldRoomEffect` with 0 only fades in now. All
+  three are now done that way (`gfx_coco.c`, `script_v3.inc`).
