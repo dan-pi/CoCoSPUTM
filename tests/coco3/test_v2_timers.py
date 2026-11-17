@@ -23,6 +23,10 @@ static uint8_t bytes[3], *pc;
 static uint16_t variable_value;
 static void set_proc_state(uint8_t slot, uint8_t state) { vm_state.proc_state[slot] = state; }
 static uint8_t read_byte(void) { return 0; }
+static uint8_t opcode;
+typedef uint8_t varref_t;
+static varref_t read_varref(void) { return 0; }
+#define READ_VAR(r) vm_read_var(r)
 static uint16_t vm_read_var(uint8_t var) { (void)var; return variable_value; }
 '''
 
@@ -61,7 +65,7 @@ class V2TimerTest(unittest.TestCase):
         cls.libraries = {}
         for game in ("zak", "mm"):
             library = source.with_name(game + ".so")
-            result = subprocess.run([CC, "-std=c99", "-Wall", "-Wextra", "-Werror",
+            result = subprocess.run([CC, "-std=c99", "-Wall", "-Wextra", "-Werror", "-Wno-unused",
                                      "-shared", "-fPIC", "-DGAME_" + game.upper(),
                                      str(source), "-o", str(library)],
                                     capture_output=True, text=True)

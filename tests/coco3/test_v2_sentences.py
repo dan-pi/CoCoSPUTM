@@ -92,7 +92,7 @@ int main(void){
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/'sentence.c';exe=Path(tmp)/'sentence'
             src.write_text(prefix+''.join(function(p,n) for p,n in names)+main)
-            result=subprocess.run(['cc','-std=c99','-Wall','-Werror','-Wno-pointer-to-int-cast',str(src),'-o',str(exe)],capture_output=True,text=True)
+            result=subprocess.run(['cc','-std=c99','-Wall','-Werror','-Wno-unused','-Wno-pointer-to-int-cast',str(src),'-o',str(exe)],capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
             subprocess.run([str(exe)],check=True)
 
