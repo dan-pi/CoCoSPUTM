@@ -21,8 +21,8 @@ script_v3.cpp. Static only; nothing has run on a CoCo or an emulator.
 | Gap | Uses | Effect today |
 |---|---|---|
 | print placement (at/centre/clipped/height) | every line | **done** (`script_v3_text.c`): speech and print(254) text are drawn on the 40x25 text grid at the slot's position, wrapped at its right edge, centred when asked; overhead (unused) is not drawn |
-| `$FF 5` verb name, `$FF 7` string in text | few | expands to nothing |
-| stringOps / getStringWidth storage | Indy 80/18, Loom 16/1 | operands consumed; strings are empty, width 0 (save-game names, a few labels) |
+| `$FF 5` verb name in text | few | expands to nothing |
+| stringOps / getStringWidth storage | Indy 80/18, Loom 16/1 | **done** (`script_v3_str.c`, low code window): 4 strings of 15 characters; width is 8 pixels a character; `$FF 7` in print text shows a string |
 | drawBox | Indy 117, Loom 16 | **done** (`script_v3_text.c`): up to 6 filled boxes are kept and redrawn over the picture each frame, dropped on a room change; corners are taken as given (no swap or clip), x rounded to a pixel pair |
 | oldRoomEffect | Indy 26, Loom 23 | transitions are hard cuts (fades 128/129/257) |
 | saveLoadVars / save game | Indy 4–7 | not implemented (IQ points, save slots) |
@@ -50,7 +50,7 @@ Free bytes per bank in the Loom engine (Indy 3 is within a few bytes of the same
 The first attempt at print placement overflowed the banks. After the opcode
 table moved into assembly (bank 1 gained about 1,070 bytes) a lean version
 fits: `script_v3_text.c` in bank 1 plus thin hooks in gfx and vm. Bank 1 free
-bytes now: Loom 65, Indy 3 2 (zak 1,252, mm 1,196); fixed code has 7. drawBox
+bytes now: Loom 80, Indy 3 17; low window 53 (zak 1,252, mm 1,196); fixed code has 7. drawBox
 needed trimming to fit: no clipping, swapping or merging of boxes. Facts it turned up:
 
 - ScummVM places v3 speech from sticky per-slot state (x, y, right edge,
@@ -64,3 +64,10 @@ needed trimming to fit: no clipping, swapping or merging of boxes. Facts it turn
   assigned: it would come out of the resource heap, the sound area or the
   actor canvases), dropping the 256-byte opcode table for the switch directly
   (+256 in bank 1 only), or removing v2-only code from the v3 builds.
+
+Strings: the table (4 x 16 bytes) and its code live in the low window, so bank
+1 pays only for the calls. To make room the v3 builds' malloc arena is 1,408
+bytes (was 1,536). A string past 4 live ones takes over the last slot; a
+longer one is cut at 15 characters. Escapes inside a loaded string are not
+kept. The save-game text entry (Indy room 14) is the user of these and has not
+been tried.

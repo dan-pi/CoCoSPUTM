@@ -433,7 +433,7 @@ static void print_v3(uint8_t actor_id)
   uint8_t save_op = opcode, save_mask = param_mask, sub, c;
   uint8_t slot = actor_id == 254 ? 1 : 0;
   v3_slot_t *sl = &v3_slot[slot];
-  char *dest, *end;
+  char *dest, *end, *q;
   char last = 0;
 
   while ((sub = read_byte()) != 0xFF) {
@@ -474,6 +474,11 @@ static void print_v3(uint8_t actor_id)
               uint16_t ref = read_word();
               if (c == 4 && dest < end) {
                 dest += sprintf(dest, "%d", (int16_t)v3_read_var(ref));
+              }
+              else if (c == 7) {
+                for (q = v3_str((uint8_t)v3_read_var(ref), 0); *q && dest < end; ++q) {
+                  *dest++ = *q;
+                }
               }
             }
             continue;
@@ -975,52 +980,49 @@ static void skip_inline_string(void)
   }
 }
 
-/* stringOps (0x27): the operands are read so that the script goes on; the
- * strings themselves are not kept yet (verb names come from verbOps). */
+/* stringOps (0x27): the strings are kept by script_v3_str.c. */
 static void string_ops_v3(void)
 {
   uint8_t save_op = opcode, save_mask = param_mask;
-  uint8_t sub = read_byte();
+  uint8_t sub = read_byte(), id, a, b = 0, i, c;
+  varref_t ref;
   opcode = sub;
   param_mask = 0x80;
-  switch (sub & 0x1F) {
-  case 1:                                 /* load: id, the string inline */
-    (void)resolve_next_param8();
-    skip_inline_string();
-    break;
-  case 2:                                 /* copy: to, from */
-    (void)resolve_next_param8();
-    (void)resolve_next_param8();
-    break;
-  case 3:                                 /* set char: id, index, value */
-    (void)resolve_next_param8();
-    (void)resolve_next_param8();
-    (void)resolve_next_param8();
-    break;
-  case 4: {                               /* get char: result, id, index */
-    varref_t ref = read_varref();
-    (void)resolve_next_param8();
-    (void)resolve_next_param8();
-    WRITE_VAR(ref, 0);
-    break;
+  sub &= 0x1F;
+  if (sub == 4) {                         /* get char: result, id, index */
+    ref = read_varref();
   }
-  case 5:                                 /* create: id, length */
-    (void)resolve_next_param8();
-    (void)resolve_next_param8();
-    break;
-  default:
-    break;
+  id = resolve_next_param8();
+  if (sub == 1) {                         /* load: id, the string inline */
+    (void)v3_str_op(5, id, 0, 0);
+    for (i = 0; (c = read_byte()) != 0; ) {
+      if (c != 0xFF) {
+        (void)v3_str_op(3, id, i++, c);
+      }
+      else if ((c = read_byte()) > 3 && c != 8) {
+        (void)read_word();                /* (an escape and its variable: not kept) */
+      }
+    }
+  }
+  else if (sub >= 2 && sub <= 5) {        /* copy: to, from; char: id, index (, value); create: id, size */
+    a = resolve_next_param8();
+    if (sub == 3) {
+      b = resolve_next_param8();
+    }
+    c = v3_str_op(sub, id, a, b);
+    if (sub == 4) {
+      WRITE_VAR(ref, c);
+    }
   }
   opcode = save_op;
   param_mask = save_mask;
 }
 
-/* getStringWidth (0x67): result, string ID; no strings are kept yet. */
+/* getStringWidth (0x67): result, string ID: 8 pixels a character. */
 HSTATIC void get_string_width_v3(void)
 {
   varref_t ref = read_varref();
-  (void)resolve_next_param8();     /* string ID; no string storage yet */
-  WRITE_VAR(ref, 0);
+  WRITE_VAR(ref, v3_str_op(6, resolve_next_param8(), 0, 0));
 }
 
 /* drawBox (0x3F): x, y, then a second opcode byte whose bits say how x2,

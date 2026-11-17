@@ -58,7 +58,7 @@ static void set_text(const v3_slot_t *p, uint8_t color, int16_t x)
   d_color = color;
   d_center = p->center;
   d_xc = (uint8_t)(x >> 3);                 /* (a script's x is on the screen) */
-  d_rc = p->right > 319 ? 40 : (uint8_t)((p->right + 1) >> 3);
+  d_rc = (uint8_t)((p->right + 1) >> 3);
   d_row = (uint8_t)(p->y >> 3);
 }
 
@@ -105,7 +105,7 @@ static void draw_lines(uint8_t scr, char *s, uint8_t n)
  * them. The script's corners are taken as given (top left first, on the
  * screen), and x is kept in pixel pairs (2 pixels a byte): that is what
  * the games' scripts do, and checking costs more than a bank has to spare. */
-#define BOX_MAX 6
+#define BOX_MAX 4
 typedef struct { uint16_t x, w; uint8_t y, h, c; } box_t;
 static box_t   boxes[BOX_MAX];
 
