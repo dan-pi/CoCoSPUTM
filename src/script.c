@@ -58,6 +58,8 @@ static void debug_header();
 static void exec_opcode(uint8_t opcode);
 static uint8_t read_byte(void);
 static void say_line_with_actor(uint8_t actor_id);
+static char *message_dest(void);
+static void say_line_finish(uint8_t actor_id, char last_char);
 
 /* Variable references: v2 a byte (a global variable); v3 a word, as
  * ScummVM's ScummEngine_v3 reads them: bit 15 a bit variable, bit 14 one of
@@ -942,23 +944,29 @@ static void jump_if_or_if_not_class_set(uint8_t class)
   }
 }
 
-static void say_line_with_actor(uint8_t actor_id)
+/* Where the next message's text goes: after an unfinished one (it ended in
+ * 0x02, "keep text") or at the start of the buffer. */
+static char *message_dest(void)
 {
-  // check if old message buffer ended with 0x02 (continuation of message)
   uint8_t len = U8(strlen(message_buffer));
-  char *msg_ptr;
   if (len > 0 && message_buffer[len - 1] == 0x02) {
-    msg_ptr = message_buffer + len - 1;
+    return message_buffer + len - 1;
   }
-  else {
-    msg_ptr = message_buffer;
-  }
-  char last_char = read_encoded_string_null_terminated(msg_ptr);
+  return message_buffer;
+}
 
+/* The message is in the buffer: say it, if its actor is here. */
+static void say_line_finish(uint8_t actor_id, char last_char)
+{
   if (actor_id == 0xff || actors.room[actor_id] == VAR_DIRECT8(VAR_SELECTED_ROOM)) {
     vm_say_line(actor_id);
     vm_write_var(VAR_MESSAGE_GOING, last_char != 0x02);
   }
+}
+
+static void say_line_with_actor(uint8_t actor_id)
+{
+  say_line_finish(actor_id, read_encoded_string_null_terminated(message_dest()));
 }
 
 /**

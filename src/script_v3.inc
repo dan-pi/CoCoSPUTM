@@ -416,10 +416,74 @@ extern uint16_t v3_cutscene_pc[5];
 extern uint8_t v3_cutscene_slot[5];
 extern uint8_t v3_cutscene_depth;
 
+/* print (0x14) and printEgo (0xD8): the actor, then sub-ops until $FF (at,
+ * colour, clipped, erase, centre, height, overhead, mumble), a text string
+ * (15) ending them. Only the colour is used: the text goes to the one dialog
+ * line. In the string a $FF escape is a newline (1), keep text (2), wait
+ * (3), a variable's number (4), a verb name (5), an actor's name (6), a
+ * string (7) or nothing (8); the words after 4 to 7 are variable numbers. */
+static void print_v3(uint8_t actor_id)
+{
+  uint8_t save_op = opcode, save_mask = param_mask, sub, c;
+  int16_t color = -1;
+  char *dest, *end;
+  char last = 0;
+
+  while ((sub = read_byte()) != 0xFF) {
+    opcode = sub;
+    param_mask = 0x80;
+    sub &= 0x0F;
+    if (sub == 1) {
+      color = resolve_next_param8();
+    }
+    else if (sub == 0 || sub == 3 || sub == 8) {
+      (void)resolve_next_param16();
+      (void)resolve_next_param16();
+    }
+    else if (sub == 2 || sub == 6) {
+      (void)resolve_next_param16();
+    }
+    else if (sub == 15) {
+      dest = message_dest();
+      end = message_buffer + sizeof(message_buffer) - 8;
+      while ((c = read_byte()) != 0) {
+        if (c == 0xFF) {
+          c = read_byte();
+          if (c >= 4 && c != 8) {
+            uint16_t ref = read_word();
+            if (c == 4 && dest < end) {
+              dest += sprintf(dest, "%d", (int16_t)v3_read_var(ref));
+            }
+            else if (c == 6 && (ref = v3_read_var(ref)) < NUM_ACTORS) {
+              const char *name = actors.name[ref];
+              while (*name && dest < end) *dest++ = *name++;
+            }
+            continue;
+          }
+          if (c == 8) continue;
+        }
+        if (dest < end) *dest++ = (char)c;
+        last = (char)c;
+      }
+      *dest = 0;
+      break;
+    }
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+  say_line_finish(actor_id >= 252 ? 0xff : actor_id, last);
+  if (color >= 0) message_color = (uint8_t)color;
+}
+
+static void print_op_v3(void)
+{
+  print_v3(resolve_next_param8());
+}
+
 static void override_v3(void)
 {
   if (opcode & 0x80) {
-    say_line_with_actor((uint8_t)v3_read_var(1)); /* printEgo */
+    print_v3((uint8_t)v3_read_var(1)); /* printEgo */
   }
   else if (read_byte()) {
     vm_begin_override();

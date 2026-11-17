@@ -21,7 +21,7 @@ Nothing here has been run yet (no emulator testing).
 | stopObjectCode | shared | 87 | 1424 | 1737 | as v2 |
 | startScript | v2 has its own | 81 | 1694 | 1107 | recursive and freeze-resistant flags supported; nested freeze counts remain open |
 | animateActor | shared | 92 | 1834 | 611 | as v2 |
-| print | shared | 32 | 1183 | 488 | as v2 |
+| print | shared | 32 | 1183 | 488 | done (v3 sub-op list and $FF escapes; one dialog line, colour honoured) |
 | isEqual | shared | 53 | 557 | 1029 | done |
 | wait | new in v3 | 57 | 1160 | 220 | done |
 | jumpRelative | shared | 55 | 536 | 840 | as v2 |
@@ -36,7 +36,7 @@ Nothing here has been run yet (no emulator testing).
 | resourceRoutines | v2 has its own | 64 | 406 | 314 | done |
 | notEqualZero | shared | 15 | 435 | 251 | as v2 |
 | walkActorTo | v2 has its own | 48 | 492 | 117 | done |
-| printEgo | shared | 0 | 0 | 632 | as v2 |
+| printEgo | shared | 0 | 0 | 632 | done (as print) |
 | move | shared | 26 | 330 | 208 | as v2 |
 | delay | v2 has its own | 37 | 118 | 403 | done |
 | cutscene | v2 has its own | 11 | 246 | 290 | done |
