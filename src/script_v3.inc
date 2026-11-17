@@ -561,33 +561,6 @@ HSTATIC void actor_y_v3(void)
   WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].y);
 }
 
-/* startScript: the script, then its arguments (its locals). (Opcode bits
- * 5-6, freeze and recursive, not yet.) */
-HSTATIC void start_script_v3(void)
-{
-  uint8_t script_id = resolve_next_param8();
-  read_word_vararg();
-#ifdef GAME_LOOM
-  /* ScummVM: the way the original skipped the code wheel (the "Classic
-   * Adventures" release): room 69's script 201 runs 205 instead */
-  if (script_id == 201 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 69) {
-    script_id = 205;
-  }
-#endif
-#ifdef GAME_INDY3
-  /* ScummVM, Trac#5709 (also in the original): script 106 can give the
-   * 15 IQ points of puzzle 30 where puzzle 29's 10 are due (script 125's
-   * arguments); var 115 != 2 is that case */
-  if (script_id == 125 && current_script_is(106) && v3_read_var(115) != 2 &&
-      v3_args_n >= 2) {
-    v3_args[0] = 29;
-    v3_args[1] = 10;
-  }
-#endif
-  script_start_flags(script_id, opcode);
-  v3_args_n = 0;                          /* script zero may not start */
-}
-
 #ifdef GAME_LOOM
 /* waitForActor (0x3B) is a no-op in Loom (ScummVM o3_waitForActor: it
  * isn't even given its operand); Indy 3 waits as before */
