@@ -113,7 +113,7 @@ Nothing here has been run yet (no emulator testing).
 | debug | new in v3 | 1 | 1 | 8 | done |
 | multiply | new in v3 | 0 | 8 | 2 | done |
 | pseudoRoom | shared | 0 | 0 | 7 | as v2 |
-| saveLoadVars | new in v3 | 0 | 2 | 4 | done |
+| saveLoadVars | new in v3 | 0 | 2 | 4 | subcommands consumed; save/load data and IQ points not implemented |
 | systemOps | new in v3 | 0 | 2 | 3 | done |
 | getActorCostume | shared | 0 | 1 | 4 | as v2 |
 | findInventory | new in v3 | 0 | 0 | 4 | done |
@@ -139,5 +139,5 @@ What it found:
   state), actorFromPos takes pixel words and includes the ego, setOwnerOf
   keeps the object table in step with the VM's mirror, waitForSentence waits
   on script variable 33 as ScummVM does.
-- Still open: drawBox, stringOps storage, getStringWidth, room scale/save/fade operations, oldRoomEffect (the
+- Still open: drawBox, stringOps storage, getStringWidth, saveLoadVars storage and IQ points, room scale/save/fade operations, oldRoomEffect (the
   fades) and image verbs; the sentence freeze count is not modelled.

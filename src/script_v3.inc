@@ -889,7 +889,7 @@ static void skip_inline_string(void)
   while ((c = read_byte()) != 0) {
     if (c == 0xFF) {
       c = read_byte();
-      if (c == 1 || c == 2 || c == 3 || c == 8) {
+      if (c != 1 && c != 2 && c != 3 && c != 8) {
         read_byte();
         read_byte();
       }
@@ -937,8 +937,7 @@ static void string_ops_v3(void)
   param_mask = save_mask;
 }
 
-/* getStringWidth (0x67): result, string id (and the charset); no strings
- * are kept yet, so 0. */
+/* getStringWidth (0x67): result, string ID; no strings are kept yet. */
 static void get_string_width_v3(void)
 {
   varref_t ref = read_varref();
@@ -1117,11 +1116,41 @@ static void jump_or_system_ops_v3(void)
 /* 0x27: stringOps, and with bit 7 (0xA7) saveLoadVars: a byte, no more. */
 static void string_or_save_vars_v3(void)
 {
-  if (opcode & 0x80) {
-    (void)read_byte();
+  uint8_t saved_opcode, saved_mask, sub;
+  if (!(opcode & 0x80)) {
+    string_ops_v3();
     return;
   }
-  string_ops_v3();
+
+  saved_opcode = opcode;
+  saved_mask = param_mask;
+  (void)read_byte();               /* 1 = save, otherwise load */
+  while ((sub = read_byte()) != 0) {
+    opcode = sub;
+    param_mask = 0x80;
+    switch (sub & 0x1f) {
+    case 1:                        /* first and last variable references */
+      (void)read_varref();
+      (void)read_varref();
+      break;
+    case 2:                        /* first and last string IDs */
+      (void)resolve_next_param8();
+      (void)resolve_next_param8();
+      break;
+    case 3:                        /* filename */
+      skip_inline_string();
+      break;
+    case 4:                        /* stop */
+    case 0x1f:                     /* close */
+      opcode = saved_opcode;
+      param_mask = saved_mask;
+      return;
+    default:
+      break;
+    }
+  }
+  opcode = saved_opcode;
+  param_mask = saved_mask;
 }
 
 /* 0x2B: delayVariable, and with bit 7 (0xAB) saveRestoreVerbs: a sub-op,
