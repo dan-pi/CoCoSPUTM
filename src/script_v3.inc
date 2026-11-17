@@ -1126,43 +1126,6 @@ HSTATIC void cursor_or_expression_v3(void)
   param_mask = save_mask;
 }
 
-/* pickupObject (0x50): the v2 handler, and the object's v3 owner, state
- * and untouchable class. */
-HSTATIC void pick_up_object_v3(void)
-{
-  uint8_t *start = pc;
-  uint8_t save_op = opcode, save_mask = param_mask;
-  uint16_t obj = resolve_next_param16();     /* (read once here, again below) */
-  pc = start;
-  opcode = save_op;
-  param_mask = save_mask;
-  pick_up_object();
-  if (obj && obj != 0xffff && inv_object_available(obj)) {
-    v3_obj_set_byte(obj, V3_OBJ_OWNER_STATE,
-                    (uint8_t)((1 << 4) | (VAR_DIRECT8(VAR_SELECTED_ACTOR) & 0x0F)));
-    v3_obj_put_class(obj, 24, 1);
-  }
-}
-
-/* setOwnerOf (0x29): object (word), owner. The owner is kept in the VM's
- * mirror (set_owner_of: it also removes the object from the inventory when
- * the owner is 0) and in the object table, as ScummVM's putOwner. */
-HSTATIC void set_owner_of_v3(void)
-{
-  uint8_t *start = pc;
-  uint8_t save_op = opcode, save_mask = param_mask, owner;
-  uint16_t obj = resolve_next_param16();
-  owner = resolve_next_param8();
-  pc = start;
-  opcode = save_op;
-  param_mask = save_mask;
-  set_owner_of();
-  if (obj && obj < V3_NUM_OBJECTS) {
-    v3_obj_set_byte(obj, V3_OBJ_OWNER_STATE,
-        (uint8_t)((v3_obj_byte(obj, V3_OBJ_OWNER_STATE) & 0xf0) | (owner & 0x0f)));
-  }
-}
-
 /* 0x18: jumpRelative, and with bit 7 (0x98) systemOps: restart, pause, quit. */
 HSTATIC void jump_or_system_ops_v3(void)
 {
