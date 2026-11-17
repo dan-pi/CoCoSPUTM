@@ -1005,7 +1005,7 @@ static void actor_room(void)
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   //debug_scr("actor-room %d", actor_id);
-  WRITE_VAR(var_idx, actors.room[actor_id]);
+  WRITE_VAR(var_idx, actor_id < NUM_ACTORS ? actors.room[actor_id] : 0);
 }
 
 /**
@@ -2517,6 +2517,12 @@ static void actor_moving(void)
   uint8_t actor_id = resolve_next_param8();
   uint8_t local_id = actors.local_id[actor_id];
   uint8_t moving   = local_id == 0xff ? 0 : local_actors.walking[local_id];
+#ifndef SCUMM_V3
+  /* FINISHED has completed the walk; STOPPED is reached on the next tick. */
+  if (moving == WALKING_STATE_FINISHED) {
+    moving = 0;
+  }
+#endif
   WRITE_VAR(var_idx, moving);
 }
 
