@@ -442,6 +442,42 @@ uint8_t sound_is_music(uint8_t id)
   return e[3] == KIND_MUSIC;
 }
 
+#if PCJR_MUSIC
+/* A PCjr effect (the DOS resource at `lo` in `hi` past block `blk`, its
+ * priority `prio`) on the GMC, else the SSC's AY: a lower priority does not
+ * cut a higher. 1 if it started. */
+uint8_t pcjr_effect(uint8_t id, uint8_t blk, uint8_t prio, uint8_t hi, uint16_t lo)
+{
+  uint8_t gmc = sound_gmc != 0;
+  if (!pj_ok || (!gmc && !(SSC_MUSIC && sound_ssc_here))) {
+    return 0;                       /* no chip for it */
+  }
+  if (pcjr_fx_on && prio < fx_priority) {
+    return 0;
+  }
+  if (sound_music_on &&
+      ((gmc && sound_music_dev == MUSIC_GMC) || (!gmc && sound_music_dev == MUSIC_SSC))) {
+    if (prio < music_priority) {
+      return 0;                     /* (the music on that chip matters more) */
+    }
+    music_hw_stop();                /* the chip's: the effect takes it */
+    sound_music_id = SOUND_NONE;
+  }
+  pj_dev = gmc;
+  fx_priority = prio;
+  sound_current_id = id;
+  pcjr_fx_start(blk, hi, lo);
+  return 1;
+}
+#endif
+
+#ifdef SCUMM_V3_NATIVE_LFL
+/* (native v3: the music and effects start in sound_coco.c; no directory) */
+void sound_play(uint8_t id)
+{
+  (void)id;
+}
+#else
 void sound_play(uint8_t id)
 {
   uint8_t e[ENTRY_SIZE];
@@ -519,29 +555,12 @@ void sound_play(uint8_t id)
     /* the DOS version's PCjr effect (as ScummVM's Player_V2: one sound at
      * a time on the chip, a lower priority not over a higher one): on the
      * GMC, else the Speech/Sound Cartridge's AY */
-    uint8_t h[4], i, gmc = sound_gmc != 0;
+    uint8_t h[4], i;
     for (i = 0; i < 4; ++i) {
       uint16_t a = lo + i;
       h[i] = bank_byte(e[0] + (a < lo), a);
     }
-    if (!pj_ok || (!gmc && !(SSC_MUSIC && sound_ssc_here))) {
-      return;                       /* no chip for it */
-    }
-    if (pcjr_fx_on && h[0] < fx_priority) {
-      return;
-    }
-    if (sound_music_on &&
-        ((gmc && sound_music_dev == MUSIC_GMC) || (!gmc && sound_music_dev == MUSIC_SSC))) {
-      if (h[0] < music_priority) {
-        return;                     /* (the music on that chip matters more) */
-      }
-      music_hw_stop();              /* the chip's: the effect takes it */
-      sound_music_id = SOUND_NONE;
-    }
-    pj_dev = gmc;
-    fx_priority = h[0];
-    sound_current_id = id;
-    pcjr_fx_start(bank, h[1], ((uint16_t)h[2] << 8) | h[3]);
+    pcjr_effect(id, bank, h[0], h[1], ((uint16_t)h[2] << 8) | h[3]);
     return;
   }
 #endif
@@ -559,6 +578,7 @@ void sound_play(uint8_t id)
   current_priority = priority;
   sound_hw_start(bank, e[0], lo);
 }
+#endif
 
 void sound_stop(uint8_t id)
 {

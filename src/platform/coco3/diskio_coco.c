@@ -220,15 +220,34 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
 }
 
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
-/* 1 if the sound resource in `block` is a Roland one (size, 2 bytes, C8 00) */
+/* 1 if the sound resource in `block` is a Roland one (size, 2 bytes, C8 and
+ * a flag: 0 as Loom's upgrade has it; 1 in Indy 3's, whose own PCjr music is
+ * priority 200, restartable 0) */
+#ifdef GAME_INDY3
+#define ROLAND_FLAG 1
+#else
+#define ROLAND_FLAG 0
+#endif
 uint8_t v3_native_roland(uint8_t block)
 {
   uint8_t saved=MAP_MMU(SLOT_DATA0), r;
   MAP_MMU(SLOT_DATA0)=block;
-  r=((uint8_t *)0x8000)[4]==0xC8 && ((uint8_t *)0x8000)[5]==0;
+  r=((uint8_t *)0x8000)[4]==0xC8 && ((uint8_t *)0x8000)[5]==ROLAND_FLAG;
   MAP_MMU(SLOT_DATA0)=saved;
   return r;
 }
+
+#ifdef GAME_INDY3
+/* the priority of the PCjr resource in `block` (its fifth byte) */
+uint8_t v3_native_priority(uint8_t block)
+{
+  uint8_t saved=MAP_MMU(SLOT_DATA0), r;
+  MAP_MMU(SLOT_DATA0)=block;
+  r=((uint8_t *)0x8000)[4];
+  MAP_MMU(SLOT_DATA0)=saved;
+  return r;
+}
+#endif
 #endif
 #endif
 

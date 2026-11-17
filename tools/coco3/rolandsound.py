@@ -40,11 +40,14 @@ TICKS_PER_FRAME = 4
 HEADER = 1                 # one byte: 1 if the track loops (its FF), for the menu
 
 
-def load_roland(gamedir):
-    """{sound id: track} for Loom with its Roland upgrade's rooms."""
+def load_roland(gamedir, flag=0):
+    """{sound id: track} for Loom with its Roland upgrade's rooms. A Roland
+    resource is size u16, 2 bytes, C8, flag, the track: flag 0 as Loom's
+    upgrade has it, 1 as mkindymt32.py writes Indy 3's (whose own PCjr music,
+    priority 200 and restartable 0, would pass for flag 0)."""
     out = {}
     for sid, r in pcjrsound.load_sounds_v3(gamedir).items():
-        if len(r) > 8 and r[4:6] == b"\xc8\x00":
+        if len(r) > 8 and r[4:6] == bytes([0xC8, flag]):
             out[sid] = r[6:]
     return out
 
