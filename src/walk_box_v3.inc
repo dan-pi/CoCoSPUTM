@@ -1,7 +1,7 @@
 /* SCUMM v3 old-bundle walkboxes. Geometry and gate selection adapted
  * from ScummVM boxes.cpp / Actor_v3::findPathTowardsOld.
  * See COPYRIGHT.SCUMMVM. GPL-3.0-or-later.
- * Included by walk_box.c only for SCUMM_V3; v2 retains its original code. */
+ * Included by walk_box.c only for SCUMM_V3. */
 #include "actor.h"
 #include "resource.h"
 #include "memory.h"
@@ -254,14 +254,11 @@ uint8_t walkbox_correct_pixels(uint8_t actor_id, int16_t *x, int16_t *y)
   p.x = *x; p.y = *y;
   best_point.x = a->last_box_x; best_point.y = a->last_box_y;
   map_ds_resource(room_res_slot);
-  for (i = (int16_t)num_walk_boxes - 1; i >= 0; --i) {
-    uint8_t flags = walk_box_classes[i];
-    if ((flags & WALKBOX_CLASS_BOX_INVISIBLE) &&
-        !((flags & WALKBOX_CLASS_BOX_PLAYER_ONLY) && !vm_is_player(actor_id))) continue;
+  WALKBOX_FOR_EACH_ELIGIBLE(actor_id, i) {
     if (!v3_box((uint8_t)i, &b)) continue;
     if (v3_contains(&b, &p)) { best_point = p; best_box = (uint8_t)i; break; }
     d = v3_closest(&b, &p, &q);
-    if (d < best) { best = d; best_point = q; best_box = (uint8_t)i; }
+    WALKBOX_KEEP_CLOSER(d, best, i, best_box, q.x, q.y, best_point.x, best_point.y);
   }
   *x = a->last_box_x = best_point.x;
   *y = a->last_box_y = best_point.y;
