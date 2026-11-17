@@ -55,6 +55,22 @@ static uint8_t find_free_script_slot(void);
 static void reset_script_slot(uint8_t slot, uint8_t type, uint16_t script_or_object_id, uint8_t res_slot, uint16_t offset);
 static uint8_t find_matching_running_script(uint8_t type_mask, uint8_t type_match, uint16_t script_or_object_id);
 static void debug_header();
+/* The v3 handlers are not static: the opcode table (script_ops_v3.h) is
+ * assembly and names them. HS_LOOM / HS_INDY are the two games' own. */
+#ifdef SCUMM_V3
+#define HSTATIC
+#ifdef GAME_LOOM
+#define HS_LOOM
+#define HS_INDY static
+#else
+#define HS_LOOM static
+#define HS_INDY
+#endif
+#else
+#define HSTATIC static
+#define HS_LOOM static
+#define HS_INDY static
+#endif
 static void exec_opcode(uint8_t opcode);
 static uint8_t read_byte(void);
 static void say_line_with_actor(uint8_t actor_id);
@@ -100,21 +116,21 @@ static char read_encoded_string_null_terminated(char *dest);
 #endif
 static void jump_if_or_if_not_class_set(uint8_t class);
 
-static void stop_or_break(void);
+HSTATIC void stop_or_break(void);
 #ifndef SCUMM_V3
 static void put_actor(void);
 #endif
-static void start_music(void);
-static void actor_room(void);
+HSTATIC void start_music(void);
+HSTATIC void actor_room(void);
 #ifndef SCUMM_V3
 static void jump_if_greater(void);
 #endif
 #ifndef SCUMM_V3
 static void draw_object(void);
 #endif
-static void assign_array(void);
-static void jump_if_equal(void);
-static void face_towards(void);
+HSTATIC void assign_array(void);
+HSTATIC void jump_if_equal(void);
+HSTATIC void face_towards(void);
 #ifndef SCUMM_V3
 static void assign_variable_indirect(void);
 #endif
@@ -123,9 +139,9 @@ static void set_preposition(void);
 static void state_of(void);
 #endif
 static void resource_cmd(void);
-static void walk_to_actor(void);
+HSTATIC void walk_to_actor(void);
 static void put_actor_at_object(void);
-static void owner_of(void);
+HSTATIC void owner_of(void);
 #ifndef SCUMM_V3
 static void do_animation(void);
 #endif
@@ -137,34 +153,34 @@ static void actor_ops(void);
 #endif
 static void say_line(void);
 static void find_actor(void);
-static void random_number(void);
+HSTATIC void random_number(void);
 static void set_or_clear_untouchable(void);
 static void jump_or_restart(void);
-static void do_sentence(void);
-static void assign_variable(void);
+HSTATIC void do_sentence(void);
+HSTATIC void assign_variable(void);
 static void assign_bit_variable(void);
-static void start_sound(void);
+HSTATIC void start_sound(void);
 #ifndef SCUMM_V3
 static void jump_if_not_class_of(void);
 #endif
 #ifndef SCUMM_V3
 static void walk_to(void);
 #endif
-static void savegame_operation(void);
+HSTATIC void savegame_operation(void);
 #ifndef SCUMM_V3
 static void actor_y(void);
 #endif
 static void come_out_door(void);
-static void jump_if_or_if_not_equal_zero(void);
+HSTATIC void jump_if_or_if_not_equal_zero(void);
 static void set_owner_of(void);
 static void sleep_for_variable(void);
 static void blank_else_draw_sentence(void);
 #ifndef SCUMM_V3
 static void put_actor_in_room(void);
 #endif
-static void subtract(void);
-static void wait_for_actor(void);
-static void stop_sound(void);
+HSTATIC void subtract(void);
+HS_INDY void wait_for_actor(void);
+HSTATIC void stop_sound(void);
 static void actor_elevation(void);
 #ifndef SCUMM_V3
 static void get_actor_elevation_v2(void);
@@ -172,20 +188,20 @@ static void get_actor_facing_v2(void);
 #endif
 static void jump_if_or_if_not_untouchable(void);
 static void jump_if_or_if_not_pickupable(void);
-static void add(void);
+HSTATIC void add(void);
 #ifndef SCUMM_V3
 static void sleep_for_or_wait_for_message(void);
 #endif
 static void jump_if_or_if_not_locked(void);
-static void set_box(void);
+HSTATIC void set_box(void);
 static void assign_from_bit_variable(void);
 #ifndef SCUMM_V3
 static void camera_at(void);
 #endif
 static void update_room(void);
-static void proximity(void);
+HSTATIC void proximity(void);
 static void get_object_at_position(void);
-static void walk_to_object(void);
+HSTATIC void walk_to_object(void);
 static void set_or_clear_pickupable(void);
 #ifndef SCUMM_V3
 static void jump_if_smaller(void);
@@ -203,33 +219,33 @@ static void actor_x(void);
 #ifndef SCUMM_V3
 static void jump_if_smaller_or_equal(void);
 #endif
-static void increment_or_decrement(void);
-static void jump_if_not_equal(void);
+HSTATIC void increment_or_decrement(void);
+HSTATIC void jump_if_not_equal(void);
 #ifndef SCUMM_V3
 static void chain_script(void);
 #endif
 static void wait_for_sentence_else_psuedo_room(void);
 static void jump_if_object_active_or_not_active(void);
 static void pick_up_object(void);
-static void camera_follows_actor(void);
-static void new_name_of(void);
-static void actor_moving(void);
+HSTATIC void camera_follows_actor(void);
+HSTATIC void new_name_of(void);
+HSTATIC void actor_moving(void);
 #ifndef SCUMM_V3
 static void begin_override_or_say_line_selected_actor(void);
 #endif
 static void begin_override(void);
 static void cursor(void);
-static void stop_script(void);
-static void closest_actor(void);
+HSTATIC void stop_script(void);
+HSTATIC void closest_actor(void);
 static void lock_or_unlock(void);
-static void script_running(void);
+HSTATIC void script_running(void);
 #ifndef SCUMM_V3
 static void preposition(void);
 #endif
 static void no_operation(void);
-static void lights(void);
-static void actor_costume(void);
-static void current_room(void);
+HSTATIC void lights(void);
+HSTATIC void actor_costume(void);
+HS_INDY void current_room(void);
 #ifndef SCUMM_V3
 static void jump_if_greater_or_equal(void);
 #endif
@@ -237,15 +253,15 @@ static void jump_if_greater_or_equal(void);
 static void verb(void);
 #endif
 #ifdef GAME_MM
-static void sound_running(void);
+HSTATIC void sound_running(void);
 #else
-static void actor_box(void);
-static void sound_running(void);
+HSTATIC void actor_box(void);
+HSTATIC void sound_running(void);
 #ifndef SCUMM_V3
 static void add_or_sub_var_indirect(void);
 #endif
 #endif
-static void unimplemented_opcode(void);
+HSTATIC void unimplemented_opcode(void);
 
 //----------------------------------------------------------------------
 
@@ -263,9 +279,7 @@ extern uint16_t perf_ops;
 
 
 // private variables
-#ifdef SCUMM_V3
-extern void (*opcode_jump_table[128])(void);
-#else
+#ifndef SCUMM_V3
 static void (*opcode_jump_table[128])(void);
 #endif
 static uint8_t break_script = 0;
@@ -373,11 +387,7 @@ void script_init(void)
   UNMAP_CS
 
 #endif
-#ifdef SCUMM_V3
-  for (uint8_t i = 0; i < 128; i++) {
-    opcode_jump_table[i] = v3_opcode_lookup(i);
-  }
-#else
+#ifndef SCUMM_V3
   for (uint8_t i = 0; i < 128; i++) {
     opcode_jump_table[i] = &unimplemented_opcode;
   }
@@ -612,7 +622,15 @@ uint8_t script_is_room_object_script(uint8_t slot)
  //__attribute__((section("code")))
 void exec_opcode(uint8_t opcode)
 {
+#ifdef SCUMM_V3
+  call_v3_op(opcode & 0x7f);
+#else
+#ifdef SCUMM_V3
+  call_v3_op(opcode & 0x7f);
+#else
   opcode_jump_table[opcode & 0x7f]();
+#endif
+#endif
 }
 
 
@@ -652,7 +670,15 @@ static uint8_t run_active_slot(void)
     ++perf_ops;
 #endif
     param_mask = 0x80;
+#ifdef SCUMM_V3
+    call_v3_op(opcode & 0x7f);
+#else
+#ifdef SCUMM_V3
+    call_v3_op(opcode & 0x7f);
+#else
     opcode_jump_table[opcode & 0x7f]();
+#endif
+#endif
   }
   result = frame.valid ? vm_state.proc_state[frame.slot] : PROC_STATE_FREE;
   if (frame.valid && (result & 7) != PROC_STATE_FREE)
@@ -986,7 +1012,7 @@ static void say_line_with_actor(uint8_t actor_id)
   * 
   * Code section: code_script
   */
-static void stop_or_break(void)
+HSTATIC void stop_or_break(void)
 {
   if (opcode == 0x80) {
     //debug_scr("break-here");
@@ -1030,7 +1056,7 @@ static void put_actor(void)
 }
 #endif
 
-static void start_music(void)
+HSTATIC void start_music(void)
 {
   //debug_msg("Start music");
   uint8_t music_id = resolve_next_param8();
@@ -1042,7 +1068,7 @@ static void start_music(void)
   }
 }
 
-static void actor_room(void)
+HSTATIC void actor_room(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
@@ -1093,7 +1119,7 @@ static void draw_object(void)
 }
 #endif
 
-static void assign_array(void)
+HSTATIC void assign_array(void)
 {
   varref_t var_idx = read_varref();
   uint8_t array_size = read_byte();
@@ -1120,7 +1146,7 @@ static void assign_array(void)
   *
   * Code section: code_script
   */
-static void jump_if_equal(void)
+HSTATIC void jump_if_equal(void)
 {
   varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
@@ -1131,7 +1157,7 @@ static void jump_if_equal(void)
   }
 }
 
-static void face_towards(void)
+HSTATIC void face_towards(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint16_t object_or_actor_id = resolve_next_param16();
@@ -1349,7 +1375,7 @@ static void resource_cmd(void)
   }
 }
 
-static void walk_to_actor(void)
+HSTATIC void walk_to_actor(void)
 {
   uint8_t actor_id1 = resolve_next_param8();
   uint8_t actor_id2 = resolve_next_param8();
@@ -1400,7 +1426,7 @@ static void put_actor_at_object(void)
   actor_place_at(actor_id, x, y);
 }
 
-static void owner_of(void)
+HSTATIC void owner_of(void)
 {
   varref_t var_idx = read_varref();
   uint16_t obj_id = resolve_next_param16();
@@ -1524,7 +1550,7 @@ static void find_actor(void)
   *
   * Code section: code_script
   */
-static void random_number(void)
+HSTATIC void random_number(void)
 {
   varref_t var_idx = read_varref();
   uint8_t upper_bound = resolve_next_param8();
@@ -1583,7 +1609,7 @@ static void jump_or_restart(void)
   *
   * Code section: code_script
   */
-static void assign_variable(void)
+HSTATIC void assign_variable(void)
 {
   //debug_scr("assign-variable");
   varref_t var_idx = read_varref();
@@ -1624,7 +1650,7 @@ static void assign_bit_variable(void)
   }
 }
 
-static void start_sound(void)
+HSTATIC void start_sound(void)
 {
   //debug_scr("start-sound");
   uint8_t sound_id = resolve_next_param8();
@@ -1665,7 +1691,7 @@ static void walk_to(void)
 }
 #endif
 
-static void savegame_operation(void)
+HSTATIC void savegame_operation(void)
 {
   char savegame_filename[10];
 
@@ -1800,7 +1826,7 @@ static void come_out_door(void)
   *
   * Code section: code_script
   */
-static void jump_if_or_if_not_equal_zero(void)
+HSTATIC void jump_if_or_if_not_equal_zero(void)
 {
   varref_t var_idx = read_varref();
   int16_t offset = read_word();
@@ -1962,7 +1988,7 @@ static void jump_if_or_if_not_locked(void)
   jump_if_or_if_not_class_set(OBJ_CLASS_LOCKED);
 }
 
-static void set_box(void)
+HSTATIC void set_box(void)
 {
   uint8_t box_id = resolve_next_param8();
   uint8_t class  = read_byte();
@@ -2034,7 +2060,7 @@ static void update_room(void)
   }
 }
 
-static void proximity(void)
+HSTATIC void proximity(void)
 {
   varref_t var_idx = read_varref();
   uint16_t object1_id = resolve_next_param16();
@@ -2043,7 +2069,7 @@ static void proximity(void)
   WRITE_VAR(var_idx, vm_calc_proximity(object1_id, object2_id));
 }
 
-static void do_sentence(void)
+HSTATIC void do_sentence(void)
 {
   //debug_scr("do-sentence");
   uint8_t sentence_verb = resolve_next_param8();
@@ -2155,7 +2181,7 @@ static void get_object_at_position(void)
   WRITE_VAR(var_idx, obj_id);
 }
 
-static void walk_to_object(void)
+HSTATIC void walk_to_object(void)
 {
   //debug_msg("Walk to object");
   uint8_t actor_id = resolve_next_param8();
@@ -2214,14 +2240,14 @@ static void jump_if_smaller(void)
   *
   * Code section: code_script
   */
-static void subtract(void)
+HSTATIC void subtract(void)
 {
   //debug_msg("Subtract");
   varref_t var_idx = read_varref();
   WRITE_VAR(var_idx, READ_VAR_DIRECT(var_idx) - resolve_next_param16());
 }
 
-static void wait_for_actor(void)
+HS_INDY void wait_for_actor(void)
 {
   //debug_msg("Wait for actor");
   uint8_t actor_id = resolve_next_param8();
@@ -2240,7 +2266,7 @@ static void wait_for_actor(void)
   }
 }
 
-static void stop_sound(void)
+HSTATIC void stop_sound(void)
 {
   //debug_msg("Stop sound");
   uint8_t sound_id = resolve_next_param8();
@@ -2402,7 +2428,7 @@ static void jump_if_smaller_or_equal(void)
   *
   * Code section: code_script
   */
-static void increment_or_decrement(void)
+HSTATIC void increment_or_decrement(void)
 {
   //debug_msg("Increment variable");
   varref_t var_idx = read_varref();
@@ -2428,7 +2454,7 @@ static void increment_or_decrement(void)
   * 
   * Code section: code_script
   */
-static void jump_if_not_equal(void)
+HSTATIC void jump_if_not_equal(void)
 {
   //debug_msg("Jump if not equal");
   varref_t var_idx = read_varref();
@@ -2556,14 +2582,14 @@ static void pick_up_object(void)
   vm_update_inventory();
 }
 
-static void camera_follows_actor(void)
+HSTATIC void camera_follows_actor(void)
 {
   //debug_msg("Camera follows actor");
   uint8_t actor_id = resolve_next_param8();
   vm_set_camera_follow_actor(actor_id);
 }
 
-static void new_name_of(void)
+HSTATIC void new_name_of(void)
 {
   uint16_t obj_id = resolve_next_param16();
 
@@ -2574,7 +2600,7 @@ static void new_name_of(void)
   vm_update_inventory();
 }
 
-static void actor_moving(void)
+HSTATIC void actor_moving(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
@@ -2643,7 +2669,7 @@ static void begin_override(void)
   *
   * Code section: code_script
   */
-static void add(void)
+HSTATIC void add(void)
 {
   //debug_msg("Add");
   varref_t var_idx = read_varref();
@@ -2671,7 +2697,7 @@ static void cursor(void)
   //debug_scr("cursor cursor-state %x ui-flags %x", param & 0xff, param >> 8);
 }
 
-static void stop_script(void)
+HSTATIC void stop_script(void)
 {
   uint8_t script_id = resolve_next_param8();
   //debug_scr("stop-script %d", script_id);
@@ -2692,7 +2718,7 @@ static void stop_script(void)
   }
 }
 
-static void closest_actor(void)
+HSTATIC void closest_actor(void)
 {
   varref_t var_idx = read_varref();
   uint16_t actor_or_object_id = resolve_next_param16();
@@ -2736,7 +2762,7 @@ static void lock_or_unlock(void)
   }
 }
 
-static void script_running(void)
+HSTATIC void script_running(void)
 {
   varref_t var_idx = read_varref();
   uint8_t script_id = resolve_next_param8();
@@ -2770,7 +2796,7 @@ static void no_operation(void)
 {
 }
 
-static void lights(void)
+HSTATIC void lights(void)
 {
   uint8_t x = resolve_next_param8();
   uint8_t y = read_byte();
@@ -2797,7 +2823,7 @@ static void lights(void)
   }
 }
 
-static void actor_costume(void)
+HSTATIC void actor_costume(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
@@ -2812,7 +2838,7 @@ static void actor_costume(void)
   * 
   * Code section: code_script
   */
-static void current_room(void)
+HS_INDY void current_room(void)
 {
   uint8_t room_no = resolve_next_param8();
   vm_set_current_room(room_no);
@@ -2885,14 +2911,14 @@ static void verb(void)
 }
 #endif
 
-static void actor_box(void)
+HSTATIC void actor_box(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   WRITE_VAR(var_idx, actor_get_walkbox(actor_id));
 }
 
-static void sound_running(void)
+HSTATIC void sound_running(void)
 {
   varref_t var_idx = read_varref();
   uint8_t sound_id = resolve_next_param8();
@@ -2909,7 +2935,7 @@ static void sound_running(void)
   * 
   * Code section: code_script
   */
-static void unimplemented_opcode(void)
+HSTATIC void unimplemented_opcode(void)
 {
   debug_out("Unimplemented opcode: %x at %x", opcode, (uint16_t)(pc - 1));
   fatal_error(ERR_UNKNOWN_OPCODE);

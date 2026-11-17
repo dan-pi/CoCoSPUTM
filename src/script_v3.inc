@@ -92,7 +92,7 @@ static void read_word_vararg(void)
 
 /* v3 positions are pixels (16 bits); the engine's are v2's units: x / 8,
  * y / 2 (as ScummVM scales v2's). */
-static void put_actor_v3(void)
+HSTATIC void put_actor_v3(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint16_t x = resolve_next_param16();
@@ -100,7 +100,7 @@ static void put_actor_v3(void)
   actor_place_pixels_v3(actor_id, (int16_t)x, (int16_t)y);
 }
 
-static void walk_to_v3(void)
+HSTATIC void walk_to_v3(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint16_t x = resolve_next_param16();
@@ -113,7 +113,7 @@ static void walk_to_v3(void)
  * Consume all three operands even when the object is not in this room. */
 extern uint8_t num_objects;       /* (vm.c) */
 
-static void draw_object_v3(void)
+HSTATIC void draw_object_v3(void)
 {
   uint16_t obj = resolve_next_param16();
   uint16_t x = resolve_next_param16();
@@ -151,7 +151,7 @@ static void draw_object_v3(void)
   }
 }
 
-static void put_actor_in_room_v3(void)
+HSTATIC void put_actor_in_room_v3(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint8_t room_id = resolve_next_param8();
@@ -164,7 +164,7 @@ static void put_actor_in_room_v3(void)
 /* GF_SMALL_HEADER remaps the original v3 actor subcommands to the
  * later names. Each subcommand carries fresh operand masks, and the
  * whole list ends at FF (not after one operation, as in v2). */
-static void actor_ops_v3(void)
+HSTATIC void actor_ops_v3(void)
 {
   static const uint8_t convert[20] = {
     1, 0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20
@@ -250,7 +250,7 @@ static void actor_ops_v3(void)
   vm_update_actors();
 }
 
-static void actor_width_v3(void)
+HSTATIC void actor_width_v3(void)
 {
   varref_t ref = read_varref();
   uint8_t actor_id = resolve_next_param8();
@@ -263,7 +263,7 @@ static void actor_width_v3(void)
 
 /* o5_animateActor uses an unshifted frame for ordinary v3 animations;
  * only F4..FF encode turn/direction/stop commands in their low bits. */
-static void animate_actor_v3(void)
+HSTATIC void animate_actor_v3(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint8_t animation = resolve_next_param8();
@@ -287,7 +287,7 @@ static void animate_actor_v3(void)
 /* Text verb operations. Image verbs and string-resource names need the
  * corresponding resource/rendering support; reject them explicitly
  * rather than executing a v2 opcode on their remaining operands. */
-static void verb_ops_v3(void)
+HSTATIC void verb_ops_v3(void)
 {
   uint8_t verb_id = resolve_next_param8();
   uint8_t slot = 0xff, i, sub;
@@ -393,7 +393,7 @@ static void verb_ops_v3(void)
 /* ScummVM o5_isLess and its siblings compare signed words and jump on
  * a false condition. Express the resulting branch directly, as v2 does.
  * The opcode names compare the second operand against the variable. */
-static void compare_v3(void)
+HSTATIC void compare_v3(void)
 {
   varref_t ref = read_varref();
   int16_t a = (int16_t)READ_VAR(ref);
@@ -475,12 +475,12 @@ static void print_v3(uint8_t actor_id)
   if (color >= 0) message_color = (uint8_t)color;
 }
 
-static void print_op_v3(void)
+HSTATIC void print_op_v3(void)
 {
   print_v3(resolve_next_param8());
 }
 
-static void override_v3(void)
+HSTATIC void override_v3(void)
 {
   if (opcode & 0x80) {
     print_v3((uint8_t)v3_read_var(1)); /* printEgo */
@@ -498,7 +498,7 @@ static void override_v3(void)
 
 /* v3 globals 35/36 select the game's cutscene start/end scripts.
  * Keep the enclosing override so nested cutscenes cannot overwrite it. */
-static void cut_scene_v3(void)
+HSTATIC void cut_scene_v3(void)
 {
   uint8_t depth, script_id;
   if (!(opcode & 0x80)) {
@@ -537,24 +537,24 @@ static void cut_scene_v3(void)
   v3_args_n = 0;
 }
 
-static void camera_at_v3(void)
+HSTATIC void camera_at_v3(void)
 {
   vm_camera_at((uint8_t)(resolve_next_param16() >> 3));
 }
 
-static void camera_pan_to_v3(void)
+HSTATIC void camera_pan_to_v3(void)
 {
   vm_camera_pan_to((uint8_t)(resolve_next_param16() >> 3));
 }
 
-static void actor_x_v3(void)
+HSTATIC void actor_x_v3(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].x);
 }
 
-static void actor_y_v3(void)
+HSTATIC void actor_y_v3(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
@@ -563,7 +563,7 @@ static void actor_y_v3(void)
 
 /* startScript: the script, then its arguments (its locals). (Opcode bits
  * 5-6, freeze and recursive, not yet.) */
-static void start_script_v3(void)
+HSTATIC void start_script_v3(void)
 {
   uint8_t script_id = resolve_next_param8();
   read_word_vararg();
@@ -591,14 +591,14 @@ static void start_script_v3(void)
 #ifdef GAME_LOOM
 /* waitForActor (0x3B) is a no-op in Loom (ScummVM o3_waitForActor: it
  * isn't even given its operand); Indy 3 waits as before */
-static void wait_for_actor_v3(void)
+HS_LOOM void wait_for_actor_v3(void)
 {
 }
 
 /* loadRoom (0x72): the cell in Loom's room 29 is shown as Rusty's close-up
  * (room 68) when Bobbin wears a disguise (costume other than 1); some
  * releases always show the plain one. ScummVM, script 112 */
-static void current_room_v3(void)
+HS_LOOM void current_room_v3(void)
 {
   uint8_t room_no = resolve_next_param8();
   if (room_no == 29 && current_script_is(112)) {
@@ -614,7 +614,7 @@ static void current_room_v3(void)
 /* v3 roomOps (0x33): two WORD parameters come BEFORE the sub-op byte
  * (ScummVM paramsBeforeOpcode); sub-ops 8 and 10 read further parameters
  * whose variable bits are the sub-op's own. Camera values are pixels. */
-static void room_ops_v3(void)
+HSTATIC void room_ops_v3(void)
 {
   uint16_t a = resolve_next_param16();
   uint16_t b = resolve_next_param16();
@@ -699,7 +699,7 @@ static void wait_v3(void)
 }
 
 /* 0x2E delay (v3: the ticks as they are, ScummVM o5_delay), 0xAE wait */
-static void delay_or_wait_v3(void)
+HSTATIC void delay_or_wait_v3(void)
 {
   if (opcode & 0x80) {
     wait_v3();
@@ -727,7 +727,7 @@ static uint8_t class_list_next(uint16_t *cls)
 }
 
 /* setClass (0x5D/0xDD): each class set (bit 7) or cleared; 0 clears all */
-static void set_class_v3(void)
+HSTATIC void set_class_v3(void)
 {
   uint8_t save_op = opcode, save_mask = param_mask;
   uint16_t obj = resolve_next_param16(), cls;
@@ -744,7 +744,7 @@ static void set_class_v3(void)
 }
 
 /* ifClassOfIs (0x1D/0x9D): on unless each class is as asked (bit 7: set) */
-static void if_class_of_is_v3(void)
+HSTATIC void if_class_of_is_v3(void)
 {
   uint8_t save_op = opcode, save_mask = param_mask, cond = 1, b;
   uint16_t obj = resolve_next_param16(), cls;
@@ -764,7 +764,7 @@ static void if_class_of_is_v3(void)
 }
 
 /* setState (0x07/0x87): a state value, kept in the v3 object table. */
-static void set_state_v3(void)
+HSTATIC void set_state_v3(void)
 {
   uint16_t obj_id = resolve_next_param16();
   uint8_t state = resolve_next_param8();
@@ -783,12 +783,12 @@ static void set_state_v3(void)
 }
 
 /* debug (0x6B): a value, ignored. */
-static void debug_v3(void)
+HSTATIC void debug_v3(void)
 {
   resolve_next_param16();
 }
 
-static void chain_script_v3(void)
+HSTATIC void chain_script_v3(void)
 {
   uint8_t script_id = resolve_next_param8();
   uint8_t new_page;
@@ -815,7 +815,7 @@ static void chain_script_v3(void)
 
 /* and (0x17), multiply (0x1B), or (0x57), divide (0x5B): the result
  * variable, then a value; the variable becomes variable OP value. */
-static void arith_v3(void)
+HSTATIC void arith_v3(void)
 {
   varref_t ref = read_varref();
   int16_t v = (int16_t)resolve_next_param16();
@@ -831,7 +831,7 @@ static void arith_v3(void)
 
 /* ifState (0x0F) and ifNotState (0x2F): an object, a state, a jump taken
  * when the test fails (ScummVM's jumpRelative). */
-static void if_state_v3(void)
+HSTATIC void if_state_v3(void)
 {
   uint16_t obj = resolve_next_param16();
   uint8_t b = resolve_next_param8();
@@ -849,7 +849,7 @@ static void if_state_v3(void)
 
 /* startObject (0x37): an object, a verb, arguments (its locals) - the
  * object's verb script runs as if clicked, without a sentence. */
-static void start_object_v3(void)
+HSTATIC void start_object_v3(void)
 {
   uint16_t obj = resolve_next_param16();
   uint8_t verb = resolve_next_param8();
@@ -859,7 +859,7 @@ static void start_object_v3(void)
 }
 
 /* stopObjectScript (0x6E): every script of that object stops. */
-static void stop_object_script_v3(void)
+HSTATIC void stop_object_script_v3(void)
 {
   uint16_t obj = resolve_next_param16();
   uint8_t slot;
@@ -876,7 +876,7 @@ static void stop_object_script_v3(void)
 
 /* Freeze counts occupy unused V3 status bits and survive the existing save
  * format. Maximum depth is 15; never silently wrap to an unfrozen slot. */
-static void freeze_scripts_v3(void)
+HSTATIC void freeze_scripts_v3(void)
 {
   uint8_t scr = resolve_next_param8();
   uint8_t slot;
@@ -910,7 +910,7 @@ static void freeze_scripts_v3(void)
 }
 
 /* isActorInBox (0x1F): an actor, a box; the jump is taken when it is not in it. */
-static void is_actor_in_box_v3(void)
+HSTATIC void is_actor_in_box_v3(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint8_t box = resolve_next_param8();
@@ -922,7 +922,7 @@ static void is_actor_in_box_v3(void)
 
 /* getInventoryCount (0x31) and findInventory (0x3D): over the inventory
  * list, the objects an owner has. */
-static void get_inventory_count_v3(void)
+HSTATIC void get_inventory_count_v3(void)
 {
   varref_t ref = read_varref();
   uint8_t owner = resolve_next_param8();
@@ -936,7 +936,7 @@ static void get_inventory_count_v3(void)
   WRITE_VAR(ref, n);
 }
 
-static void find_inventory_v3(void)
+HSTATIC void find_inventory_v3(void)
 {
   varref_t ref = read_varref();
   uint8_t owner = resolve_next_param8();
@@ -956,7 +956,7 @@ static void find_inventory_v3(void)
 
 /* getVerbEntrypoint (0x0B): where an object's verb script starts (0: it
  * has none); the scripts only test for that. */
-static void get_verb_entrypoint_v3(void)
+HSTATIC void get_verb_entrypoint_v3(void)
 {
   varref_t ref = read_varref();
   uint16_t obj = resolve_next_param16();
@@ -1029,7 +1029,7 @@ static void string_ops_v3(void)
 }
 
 /* getStringWidth (0x67): result, string ID; no strings are kept yet. */
-static void get_string_width_v3(void)
+HSTATIC void get_string_width_v3(void)
 {
   varref_t ref = read_varref();
   (void)resolve_next_param8();     /* string ID; no string storage yet */
@@ -1038,7 +1038,7 @@ static void get_string_width_v3(void)
 
 /* drawBox (0x3F): x, y, then a second opcode byte whose bits say how x2,
  * y2 and the colour are given. Parsed; nothing drawn yet. */
-static void draw_box_v3(void)
+HSTATIC void draw_box_v3(void)
 {
   uint8_t save_op = opcode, save_mask = param_mask;
   (void)resolve_next_param16();
@@ -1054,7 +1054,7 @@ static void draw_box_v3(void)
 
 /* oldRoomEffect (0x5C): a sub-op byte, with an effect number when it is 3
  * (a fade, which the screen does not do yet). */
-static void old_room_effect_v3(void)
+HSTATIC void old_room_effect_v3(void)
 {
   uint8_t save_op = opcode, save_mask = param_mask;
   uint8_t sub = read_byte();
@@ -1112,7 +1112,7 @@ static void expression_v3(void)
   WRITE_VAR(dst, sp ? (uint16_t)stack[sp - 1] : (uint16_t)0);
 }
 
-static void cursor_or_expression_v3(void)
+HSTATIC void cursor_or_expression_v3(void)
 {
   uint8_t save_op = opcode, save_mask = param_mask, sub;
   if (opcode & 0x80) {
@@ -1155,7 +1155,7 @@ static void cursor_or_expression_v3(void)
 
 /* pickupObject (0x50): the v2 handler, and the object's v3 owner, state
  * and untouchable class. */
-static void pick_up_object_v3(void)
+HSTATIC void pick_up_object_v3(void)
 {
   uint8_t *start = pc;
   uint8_t save_op = opcode, save_mask = param_mask;
@@ -1174,7 +1174,7 @@ static void pick_up_object_v3(void)
 /* setOwnerOf (0x29): object (word), owner. The owner is kept in the VM's
  * mirror (set_owner_of: it also removes the object from the inventory when
  * the owner is 0) and in the object table, as ScummVM's putOwner. */
-static void set_owner_of_v3(void)
+HSTATIC void set_owner_of_v3(void)
 {
   uint8_t *start = pc;
   uint8_t save_op = opcode, save_mask = param_mask, owner;
@@ -1191,7 +1191,7 @@ static void set_owner_of_v3(void)
 }
 
 /* 0x18: jumpRelative, and with bit 7 (0x98) systemOps: restart, pause, quit. */
-static void jump_or_system_ops_v3(void)
+HSTATIC void jump_or_system_ops_v3(void)
 {
   uint8_t sub;
   if (!(opcode & 0x80)) {
@@ -1205,7 +1205,7 @@ static void jump_or_system_ops_v3(void)
 }
 
 /* 0x27: stringOps, and with bit 7 (0xA7) saveLoadVars: a byte, no more. */
-static void string_or_save_vars_v3(void)
+HSTATIC void string_or_save_vars_v3(void)
 {
   uint8_t saved_opcode, saved_mask, sub;
   if (!(opcode & 0x80)) {
@@ -1248,7 +1248,7 @@ static void string_or_save_vars_v3(void)
  * then the first and last verb and a save id. As ScummVM's: save (1) hides
  * the live verbs under the id, restore (2) kills the live ones and brings
  * the saved back, delete (3) kills the saved. */
-static void delay_var_or_save_verbs_v3(void)
+HSTATIC void delay_var_or_save_verbs_v3(void)
 {
   uint8_t sub, a, b, c, save_op = opcode, save_mask = param_mask;
   if (!(opcode & 0x80)) {
@@ -1268,7 +1268,7 @@ static void delay_var_or_save_verbs_v3(void)
 
 /* waitForSentence (0x4C): waits while a sentence is queued or the sentence
  * script (script variable 33) is running (ScummVM o3_waitForSentence). */
-static void wait_for_sentence_v3(void)
+HSTATIC void wait_for_sentence_v3(void)
 {
   if (opcode & 0x80) {
     wait_for_sentence_else_psuedo_room();     /* 0xCC: pseudo room */
@@ -1282,7 +1282,7 @@ static void wait_for_sentence_v3(void)
 }
 
 /* actorFromPos (0x15): result, x, y in pixels (words). */
-static void find_actor_v3(void)
+HSTATIC void find_actor_v3(void)
 {
   varref_t ref = read_varref();
   int16_t x = (int16_t)resolve_next_param16();
@@ -1292,7 +1292,7 @@ static void find_actor_v3(void)
 
 /* putActorAtObject (0x0E): actor, object. As ScummVM: the object's walk-to
  * point in pixels, or (240,120) when it is not in this room. */
-static void put_actor_at_object_v3(void)
+HSTATIC void put_actor_at_object_v3(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint16_t object_id = resolve_next_param16();
@@ -1306,7 +1306,7 @@ static void put_actor_at_object_v3(void)
 }
 
 /* getActorElevation (0x06): result, actor. */
-static void get_actor_elevation_v3(void)
+HSTATIC void get_actor_elevation_v3(void)
 {
   varref_t ref = read_varref();
   uint8_t actor_id = resolve_next_param8();
@@ -1316,7 +1316,7 @@ static void get_actor_elevation_v3(void)
 /* resourceRoutines (0x0C): the sub-op comes FIRST, then the resource number
  * (not for 17, clear heap), and a second operand for 20 (load object).
  * Resources are loaded when used, so this only keeps the script in step. */
-static void resource_routines_v3(void)
+HSTATIC void resource_routines_v3(void)
 {
   uint8_t save_op = opcode, save_mask = param_mask;
   uint8_t sub = read_byte();
@@ -1334,7 +1334,7 @@ static void resource_routines_v3(void)
 
 /* getActorFacing (0x63): result, actor; in degrees (v2's 0..3 are left,
  * right, up, down). */
-static void get_actor_facing_v3(void)
+HSTATIC void get_actor_facing_v3(void)
 {
   varref_t ref = read_varref();
   uint8_t actor_id = resolve_next_param8();
@@ -1344,7 +1344,7 @@ static void get_actor_facing_v3(void)
 
 /* loadRoomWithEgo (0x24): the object, the room, and the pixel position to
  * walk to (two signed words, -1 for none) - v2 has bytes. */
-static void load_room_with_ego_v3(void)
+HSTATIC void load_room_with_ego_v3(void)
 {
   SAVE_DS_AUTO_RESTORE
 
@@ -1390,7 +1390,7 @@ static uint16_t param_byte_wide(void)
   return v;
 }
 
-static void find_object_v3(void)
+HSTATIC void find_object_v3(void)
 {
   varref_t ref = read_varref();
   uint16_t x = param_byte_wide();
