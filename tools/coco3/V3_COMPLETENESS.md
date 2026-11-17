@@ -50,7 +50,7 @@ Free bytes per bank in the Loom engine (Indy 3 is within a few bytes of the same
 The first attempt at print placement overflowed the banks. After the opcode
 table moved into assembly (bank 1 gained about 1,070 bytes) a lean version
 fits: `script_v3_text.c` in bank 1 plus thin hooks in gfx and vm. Bank 1 free
-bytes now: Loom 115, Indy 3 52; low window 53 (zak 1,252, mm 1,196); fixed code has 7. drawBox
+bytes now: Loom 67, Indy 3 4; low window 11 (zak 1,252, mm 1,196); fixed code has 7. drawBox
 needed trimming to fit: no clipping, swapping or merging of boxes. Facts it turned up:
 
 - ScummVM places v3 speech from sticky per-slot state (x, y, right edge,
@@ -81,24 +81,30 @@ and cleared when it has run. Bank 3 (gfx) has 3 bytes free in Loom and Indy 3.
 saveLoadVars (0xA7), against ScummVM's o4_saveLoadVars / saveVars / loadVars:
 the sub-op parse is the same as ScummVM's (1 variable range, 2 string range,
 3 file name, 4 stop, 0x1F close). ScummVM itself does nothing for sub-op 1
-(it only logs "stub saveVars"), so the variable ranges are correctly ignored
-here. Only sub-op 2 does anything there:
+(it only logs "stub saveVars"), so the variable ranges are ignored here too.
+Sub-op 2 is done (`script_v3_save.c`, in the new code bank 5):
 
-- Indy 3 IQ points: string 7 (73 bytes, one per puzzle) is written to a file
-  by save (episode IQ, ids 7..7) and read back by load (series IQ, ids 9..9,
-  into string 7). The IQ scripts (script 9, room 14 scripts 204-206) work on
-  that string with setStringChar / getStringChar.
-- Saved-game names: load with a range 10..19 (Loom 9..18) fills each string
-  with the name of saved game slot-a+1 (characters outside 32..122, and '@',
-  shown as '_'; an empty string when there is no such save), which is what
-  the save screen lists.
+- Saved-game names: a save writes the name the script put in string
+  slot + 9 (Loom: slot + 8) into 16 bytes after the version byte (saves are
+  version 1 for v3: older v3 saves do not load). A load of strings a..b fills
+  string n with the name of saved game n - a + 1 (characters outside 32..122
+  and '@' shown as '_'; empty for no such game), as ScummVM's loadVars does.
+- Indy 3 IQ points: string 7 (73 bytes) is saved by a (7,7) save and loaded
+  by a (9,9) load, as ScummVM does (the episode string is written, the series
+  one is read back into string 7). They go in save slot 13 of the save disk.
+  Not done: ScummVM's updateIQPoints (an engine-side merge it runs itself).
 
-Neither is done here, and both need more than code space: the IQ string is 73
-bytes (the string table has 4 x 15), and the names need a name in each save
-file's header plus a way to read just that header from the disk for ten slots
-(the saves today are an unnamed blob per slot: `vm_save_game(slot)`). So the
-Indy 3 save screen lists empty names and its IQ points are not kept between
-runs. A plan, if wanted: a 16-byte name field in the save header written from
-string 10+slot, a header-only read for the list, and a second small file for
-the IQ string; about 400 bytes of code (disk code is in banks with free
-space) and 90 bytes of data.
+Strings (stringOps) are ScummVM-style sized strings from the engine's arena
+(script_v3_str.c, low window): createString makes one of the size asked
+(plus the 2 bytes of safety area), loadString one of 32 (cut), copyString one
+of the source's size; 14 live at once. Escapes inside a loaded string are not
+kept; `$FF 7` in text shows a string.
+
+Code bank 5 (v3): the resource heap is 48K ($22-$27) and its two last blocks
+($28-$29) are bank 5, linked with `banklink.py --bank5-block 0x28` (v2 uses
+bank 5 for the xSID at $3D-$3E). `res_init` marks heap pages 192-255 active
+so they are never used. Only `vm_save_vars_strings` is in it so far: a new
+entry point from another bank needs a 6-byte thunk, and fixed code has 1 byte
+free. Indy 3 has 4 bytes free in bank 1, 21 in bank 0, 11 in the low window.
+Nothing has been run: the smaller heap in particular needs a look at the
+largest rooms and costumes of both games.

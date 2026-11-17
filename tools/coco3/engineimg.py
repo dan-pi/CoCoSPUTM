@@ -71,6 +71,11 @@ def build(bin_path, map_path):
     check_map(map_path)                 # includes bss, absent from the binary
     segs, entry = segments(bin_path)
     secs = section_lengths(map_path)
+    bank5_block = 0x3D              # (banklink writes l/blocks.json when it is elsewhere)
+    try:
+        bank5_block = json.load(open(os.path.join(os.path.dirname(map_path), "l", "blocks.json")))["bank5"]
+    except (OSError, ValueError, KeyError):
+        pass
     bank_len = {}
     for name, _a, n in secs:
         m = re.match(r"code_b(\d+)$", name)
@@ -115,7 +120,7 @@ def build(bin_path, map_path):
               ("data", DATA_BLOCK, bytes(data))]
     for b in order:
         used = max(bank_len[b], 1)
-        images.append((f"bank{b}", 0x3D if b == 5 else 0x3C if b == 6 else FIRST_BANK_BLOCK + 2 * b, bytes(banks[b][:used])))
+        images.append((f"bank{b}", bank5_block if b == 5 else 0x3C if b == 6 else FIRST_BANK_BLOCK + 2 * b, bytes(banks[b][:used])))
     return images, entry
 
 

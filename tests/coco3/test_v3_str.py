@@ -7,9 +7,11 @@ here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(os.path.dirname(here))
 with tempfile.TemporaryDirectory() as d:
     with open(os.path.join(d, "vm.h"), "w") as f:
-        f.write('#include <stdint.h>\n#define V3_STR_MAX 15\n'
-                'char *v3_str(uint8_t id, uint8_t make);\n'
-                'uint8_t v3_str_op(uint8_t sub, uint8_t id, uint8_t a, uint8_t b);\n')
+        f.write('#include <stdint.h>\n'
+                'char *v3_str(uint8_t id);\nchar *v3_str_cat(char *dest, char *end, uint8_t id);\n'
+                'uint8_t v3_str_op(uint8_t sub, uint8_t id, uint8_t a, uint8_t b);\n'
+                'void v3_str_name(uint8_t id, const char *text);\n'
+                'uint8_t v3_str_size(uint8_t id);\n')
     exe = os.path.join(d, "t")
     shutil.copy(os.path.join(root, "src", "script_v3_str.c"), d)   # (so "vm.h" is the stub)
     subprocess.check_call(["gcc", "-I" + d, "-o", exe, os.path.join(here, "v3_str_host.c"),

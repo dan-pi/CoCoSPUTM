@@ -113,7 +113,7 @@ Nothing here has been run yet (no emulator testing).
 | debug | new in v3 | 1 | 1 | 8 | done |
 | multiply | new in v3 | 0 | 8 | 2 | done |
 | pseudoRoom | shared | 0 | 0 | 7 | as v2 |
-| saveLoadVars | new in v3 | 0 | 2 | 4 | sub-ops parsed as ScummVM; its variable ranges are stubs there too; string ranges (IQ points, save names) not implemented, see V3_COMPLETENESS.md |
+| saveLoadVars | new in v3 | 0 | 2 | 4 | sub-ops parsed as ScummVM; its variable ranges are stubs there too; string ranges done (save names, Indy 3 IQ points), see V3_COMPLETENESS.md |
 | systemOps | new in v3 | 0 | 2 | 3 | done |
 | getActorCostume | shared | 0 | 1 | 4 | as v2 |
 | findInventory | new in v3 | 0 | 0 | 4 | done |

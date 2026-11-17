@@ -275,6 +275,7 @@ E_COMPA2 =
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c $(LOGIC)/script_v3_text.c
 E_V3_STR = $(LOGIC)/script_v3_str.c
+E_V35    = $(LOGIC)/script_v3_save.c        # code bank 5 (v3): the save names, IQ points
 E_WB0   =
 E_INV1 =
 E_HEAP1 =
@@ -396,7 +397,7 @@ ifeq ($(PERF_STATS),1)
 E_BANK0 += $(PLAT)/perf_stats.c
 E_BANK1 += $(PLAT)/perf_show.c
 endif
-E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC)
+E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC) $(E_V35)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 
 m5: $(M5E)/engine.bin
@@ -438,11 +439,12 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(E_PJA) \
 	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6)) \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
+	    $(if $(E_V3),--bank 5 $(call s_of,$(E_V35)) --bank5-block 0x28) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
 	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) \
-	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s)
+	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_save.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
 	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \

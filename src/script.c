@@ -1414,9 +1414,9 @@ HSTATIC void walk_to_actor(void)
   target = &actors.v3[actor_id2];
   distance = target_distance;
   if (target_distance == 0xff) {
-    uint16_t actor_width = actor->scale_x == 255 ? actor->width :
+    uint16_t actor_width = actor->scale_x == 255 ? (uint16_t)actor->width :
         (uint16_t)actor->scale_x * actor->width / 255u;
-    uint16_t target_width = target->scale_x == 255 ? target->width :
+    uint16_t target_width = target->scale_x == 255 ? (uint16_t)target->width :
         (uint16_t)target->scale_x * target->width / 255u;
     distance = actor_width + target_width / 2;
   }
