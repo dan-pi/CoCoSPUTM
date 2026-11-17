@@ -12,7 +12,7 @@ _v3_op_table
     FDB _start_music
     FDB _actor_room
     FDB _compare_v3
-    FDB _draw_object_v3
+    FDB _draw_object
     FDB _get_actor_elevation
     FDB _set_state_v3
     FDB _jump_if_equal
@@ -21,7 +21,7 @@ _v3_op_table
     FDB _get_verb_entrypoint_v3
     FDB _resource_routines_v3
     FDB _walk_to_actor
-    FDB _put_actor_at_object_v3
+    FDB _put_actor_at_object
     FDB _if_state_v3
     FDB _owner_of
     FDB _animate_actor_v3
@@ -44,7 +44,7 @@ _v3_op_table
     FDB _savegame_operation
     FDB _actor_y
     FDB _load_room_with_ego_v3
-    FDB _draw_object_v3
+    FDB _draw_object
     FDB _assign_array
     FDB _string_or_save_vars_v3
     FDB _jump_if_or_if_not_equal_zero
@@ -80,7 +80,7 @@ _v3_op_table
     FDB _chain_script_v3
     FDB _actor_x
     FDB _compare_v3
-    FDB _draw_object_v3
+    FDB _draw_object
     FDB _increment_or_decrement
     FDB _set_state_v3
     FDB _jump_if_not_equal
@@ -89,7 +89,7 @@ _v3_op_table
     FDB _get_verb_entrypoint_v3
     FDB _wait_for_sentence_else_psuedo_room
     FDB _walk_to_actor
-    FDB _put_actor_at_object_v3
+    FDB _put_actor_at_object
     FDB _if_state_v3
     FDB _pick_up_object
     FDB _animate_actor_v3
@@ -112,7 +112,7 @@ _v3_op_table
     FDB _stop_script
     FDB _get_actor_facing
     FDB _load_room_with_ego_v3
-    FDB _draw_object_v3
+    FDB _draw_object
     FDB _closest_actor
     FDB _get_string_width_v3
     FDB _script_running

@@ -113,43 +113,7 @@ HSTATIC void walk_to_v3(void)
  * Consume all three operands even when the object is not in this room. */
 extern uint8_t num_objects;       /* (vm.c) */
 
-HSTATIC void draw_object_v3(void)
-{
-  uint16_t obj = resolve_next_param16();
-  uint16_t x = resolve_next_param16();
-  uint16_t y = resolve_next_param16();
-  uint8_t local_id;
-#ifdef GAME_LOOM
-  /* ScummVM: in the early EGA releases the staircase at the right of
-   * room 32 glitches when Bobbin leaves by it, having come in by the other
-   * stairs: drawing 540 (position kept) with 541 set is 541 at state 0 */
-  if (obj == 540 && x == 0xFF && y == 0xFF && VAR_DIRECT8(VAR_SELECTED_ROOM) == 32 &&
-      script_is_room_object_script(active_script_slot) &&
-      (v3_obj_byte(541, V3_OBJ_OWNER_STATE) >> 4) == 1) {
-    obj = 541;
-  }
-#endif
-#ifdef GAME_INDY3
-  /* ScummVM: the first close-up frame of Indy's reaction to the Grail
-   * (room 87, script 200, object 899) is lost behind the second: reset the
-   * frames drawn before it starts */
-  if (obj == 899 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 87 && current_script_is(200) &&
-      v3_read_var(VAR_TIMER_NEXT) != 12) {
-    uint8_t i;
-    for (i = 0; i < num_objects; ++i) {
-      uint16_t o = obj_id[i];
-      if (o) {
-        v3_obj_set_byte(o, V3_OBJ_OWNER_STATE,
-                        (uint8_t)(v3_obj_byte(o, V3_OBJ_OWNER_STATE) & 0x0F));
-      }
-    }
-  }
-#endif
-  local_id = vm_get_local_object_id(obj);
-  if (local_id != 0xff) {
-    vm_draw_object(local_id, (uint8_t)x, (uint8_t)y);
-  }
-}
+
 
 HSTATIC void put_actor_in_room_v3(void)
 {
@@ -1217,18 +1181,7 @@ HSTATIC void find_actor_v3(void)
 
 /* putActorAtObject (0x0E): actor, object. As ScummVM: the object's walk-to
  * point in pixels, or (240,120) when it is not in this room. */
-HSTATIC void put_actor_at_object_v3(void)
-{
-  uint8_t actor_id = resolve_next_param8();
-  uint16_t object_id = resolve_next_param16();
-  int16_t x, y;
-  uint8_t dir;
-  if (!vm_get_object_walk_v3(object_id, &x, &y, &dir)) {
-    x = 240;
-    y = 120;
-  }
-  actor_place_pixels_v3(actor_id, x, y);
-}
+
 
 
 /* resourceRoutines (0x0C): the sub-op comes FIRST, then the resource number
