@@ -597,6 +597,20 @@ void actor_stop_and_turn(uint8_t actor_id, uint8_t dir)
   local_actors.target_dir[local_id]  = dir;
 }
 
+#ifndef SCUMM_V3
+/* Preserve the existing walk and its destination while facing a target. */
+void actor_turn_v2(uint8_t actor_id, uint8_t dir)
+{
+  uint8_t local_id = actors.local_id[actor_id];
+  if (local_id == 0xff) {
+    return;
+  }
+  local_actors.walking[local_id] =
+      (local_actors.walking[local_id] & (uint8_t)~WALKING_FACE_MASK) |
+      WALKING_FACE_PENDING | ((dir & 3) << 4);
+}
+#endif
+
 void actor_next_step(uint8_t local_id)
 {
   if (local_actors.walking[local_id] == WALKING_STATE_STOPPED) {
@@ -607,6 +621,17 @@ void actor_next_step(uint8_t local_id)
   MAP_CS_MAIN_PRIV
   uint8_t actor_id = local_actors.global_id[local_id];
   vm_update_actors();
+
+#ifndef SCUMM_V3
+  if (local_actors.walking[local_id] & WALKING_FACE_PENDING) {
+    uint8_t dir = (local_actors.walking[local_id] >> 4) & 3;
+    dir = correct_direction(local_id, dir);
+    if (actors.dir[actor_id] == dir || turn_to_direction(local_id, dir)) {
+      local_actors.walking[local_id] &= (uint8_t)~WALKING_FACE_MASK;
+    }
+    return;
+  }
+#endif
 
   if (is_walk_to_done(actor_id, local_id)) {  // if actor x/y pos equals walk_to x/y pos
     stop_walking(local_id); // handles stopping state machine (eg. turning to target dir if needed, which can take multiple frames)

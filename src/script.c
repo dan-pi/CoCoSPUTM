@@ -1138,7 +1138,7 @@ static void face_towards(void)
     else {
       new_dir = x1 < x2 ? FACING_RIGHT : FACING_LEFT;
     }
-    actor_stop_and_turn(actor_id, new_dir);
+    actor_turn_v2(actor_id, new_dir);
   }
 #endif
 }
