@@ -17,7 +17,7 @@ _v3_op_table
     FDB _set_state_v3
     FDB _jump_if_equal
     FDB _face_towards
-    FDB _start_script_v3
+    FDB _start_script
     FDB _get_verb_entrypoint_v3
     FDB _resource_routines_v3
     FDB _walk_to_actor
@@ -49,7 +49,7 @@ _v3_op_table
     FDB _string_or_save_vars_v3
     FDB _jump_if_or_if_not_equal_zero
     FDB _set_owner_of_v3
-    FDB _start_script_v3
+    FDB _start_script
     FDB _delay_var_or_save_verbs_v3
     FDB _cursor_or_expression_v3
     FDB _put_actor_in_room_v3
@@ -85,7 +85,7 @@ _v3_op_table
     FDB _set_state_v3
     FDB _jump_if_not_equal
     FDB _face_towards
-    FDB _start_script_v3
+    FDB _start_script
     FDB _get_verb_entrypoint_v3
     FDB _wait_for_sentence_v3
     FDB _walk_to_actor
@@ -117,7 +117,7 @@ _v3_op_table
     FDB _get_string_width_v3
     FDB _script_running
     FDB _set_owner_of_v3
-    FDB _start_script_v3
+    FDB _start_script
     FDB _debug_v3
     FDB _actor_width_v3
     FDB _put_actor_in_room_v3
