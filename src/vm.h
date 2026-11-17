@@ -60,7 +60,11 @@ enum {
   // flags (bits 3-7)
   PROC_FLAGS_REUSED_LAST_CYCLE = 0x40,
 #endif
-  PROC_FLAGS_FROZEN            = 0x80
+  PROC_FLAGS_FROZEN            = 0x80,
+#ifdef SCUMM_V3
+  PROC_FLAGS_V3_FREEZE_COUNT = 0x78,
+  PROC_FLAGS_V3_FREEZE_STEP  = 0x08,
+#endif
 };
 
 enum {

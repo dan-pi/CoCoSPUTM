@@ -295,8 +295,16 @@ void script_restore_context(void)
   uint8_t slot;
   for (frame = script_frames; frame; frame = frame->previous) frame->valid = 0;
   for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
+#ifdef SCUMM_V3
+    /* Older V3 saves may have a frozen bit without a stored depth. */
+    if ((vm_state.proc_state[slot] & PROC_FLAGS_FROZEN) &&
+        !(vm_state.proc_state[slot] & PROC_FLAGS_V3_FREEZE_COUNT)) {
+      vm_state.proc_state[slot] |= PROC_FLAGS_V3_FREEZE_STEP;
+    }
+#else
     /* Old Zak saves can carry the retired per-cycle reuse flag. */
     vm_state.proc_state[slot] &= U8(~0x40);
+#endif
   }
 }
 

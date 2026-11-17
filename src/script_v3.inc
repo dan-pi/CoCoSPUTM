@@ -810,13 +810,39 @@ static void stop_object_script_v3(void)
   }
 }
 
-/* freezeScripts (0x60): non-zero freezes eligible scripts; zero unfreezes.
- * Nested freeze counts and the >= 0x80 forced-freeze form are not yet modelled. */
+/* Freeze counts occupy unused V3 status bits and survive the existing save
+ * format. Maximum depth is 15; never silently wrap to an unfrozen slot. */
 static void freeze_scripts_v3(void)
 {
   uint8_t scr = resolve_next_param8();
-  vm_change_ui_flags(scr ? (uint8_t)(UI_FLAGS_APPLY_FREEZE | UI_FLAGS_ENABLE_FREEZE)
-                         : (uint8_t)UI_FLAGS_APPLY_FREEZE);
+  uint8_t slot;
+  for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
+    uint8_t state = vm_state.proc_state[slot];
+    uint8_t depth = state & PROC_FLAGS_V3_FREEZE_COUNT;
+    if ((state & 7) == PROC_STATE_FREE) continue;
+    if (scr) {
+      if (slot == active_script_slot) continue;
+      if (scr < 0x80 &&
+          (vm_state.proc_type[slot] & PROC_TYPE_FREEZE_RESISTANT)) continue;
+      /* Treat a legacy frozen slot with no stored depth as one freeze. */
+      if ((state & PROC_FLAGS_FROZEN) && !depth) {
+        depth = PROC_FLAGS_V3_FREEZE_STEP;
+      }
+      if (depth == PROC_FLAGS_V3_FREEZE_COUNT) {
+        fatal_error(ERR_CMD_STACK_OVERFLOW);
+        return;
+      }
+      depth += PROC_FLAGS_V3_FREEZE_STEP;
+      vm_state.proc_state[slot] =
+          (state & (uint8_t)~PROC_FLAGS_V3_FREEZE_COUNT) | depth | PROC_FLAGS_FROZEN;
+    }
+    else if (state & PROC_FLAGS_FROZEN) {
+      if (!depth) depth = PROC_FLAGS_V3_FREEZE_STEP;
+      depth -= PROC_FLAGS_V3_FREEZE_STEP;
+      state &= (uint8_t)~(PROC_FLAGS_V3_FREEZE_COUNT | PROC_FLAGS_FROZEN);
+      vm_state.proc_state[slot] = state | depth | (depth ? PROC_FLAGS_FROZEN : 0);
+    }
+  }
 }
 
 /* isActorInBox (0x1F): an actor, a box; the jump is taken when it is not in it. */
