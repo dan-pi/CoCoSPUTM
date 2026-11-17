@@ -1251,7 +1251,7 @@ char *vm_append_object_name(uint16_t global_object_id, char *str)
   const char *name_ptr = get_object_name(global_object_id);
   if (name_ptr) {
     char c;
-    while ((c = *name_ptr)) {
+    while ((c = *name_ptr) != 0) {
       if (c != '@') {
         *str = c;
         ++str;
@@ -1349,8 +1349,8 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
     /* the walk-to point moves with the object (ScummVM o5_drawObject);
      * it is in pixels here, the position in 8-pixel cells */
     {
-      int16_t wx = OBJ_WALK_X(obj_hdr) + ((int16_t)(x - obj_hdr->pos_x) << 3);
-      int16_t wy = OBJ_WALK_Y(obj_hdr) + ((int16_t)(y - old_y) << 3);
+      int16_t wx = OBJ_WALK_X(obj_hdr) + (((int16_t)x - (int16_t)obj_hdr->pos_x) << 3);
+      int16_t wy = OBJ_WALK_Y(obj_hdr) + (((int16_t)y - (int16_t)old_y) << 3);
       obj_hdr->walk_x_lo = (uint8_t)wx; obj_hdr->walk_x_hi = (uint8_t)(wx >> 8);
       obj_hdr->walk_y_lo = (uint8_t)wy; obj_hdr->walk_y_hi = (uint8_t)(wy >> 8);
     }
@@ -2105,7 +2105,7 @@ static void redraw_screen(void)
     }
     uint8_t x = obj_hdr->pos_x;
     int8_t screen_x = I8(x - camera_x + 20);
-    if (screen_x >= 40 || screen_x + obj_hdr->width <= 0) {
+    if (screen_x >= 40 || (int16_t)screen_x + (int16_t)obj_hdr->width <= 0) {
       continue;
     }
     int8_t screen_y = obj_hdr->pos_y_and_parent_state & 0x7f;
