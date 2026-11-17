@@ -2670,17 +2670,20 @@ static void closest_actor(void)
 
   uint8_t room_id = vm_get_actor_or_object_room(actor_or_object_id);
   if (room_id != 0xff) {
-    do {
-      if (cur_actor != actor_or_object_id && actors.room[cur_actor] == room_id) {
+    for (;;) {
+      if (cur_actor < NUM_ACTORS && actors.room[cur_actor] == room_id) {
         uint8_t distance = vm_calc_proximity(actor_or_object_id, cur_actor);
-        //debug_out("dist a%d a%d = %d", actor_or_object_id, cur_actor, distance);
         if (distance < closest_distance) {
           closest_distance = distance;
           closest_actor    = cur_actor;
         }
       }
+      /* Avoid wrapping an 8-bit counter when the minimum is zero. */
+      if (cur_actor <= min_actor) {
+        break;
+      }
+      --cur_actor;
     }
-    while (--cur_actor >= min_actor);
   }
 
   WRITE_VAR(var_idx, closest_actor);
