@@ -360,7 +360,14 @@ uint8_t sound_init(uint8_t bank_block)
   }
 #endif
 #if PCJR_MUSIC
-  pj_ok = 1;                            /* (the player is resident, in bank 4) */
+#if GMC
+#ifdef SCUMM_V3
+  pj_ok = 1;                            /* (resident) */
+#else
+  /* the PCjr player is DRV_PCJR.BIN, after the C64 entry: loaded into its
+   * block, it finds the GMC (and mutes it: xSID or not) */
+  pj_ok = gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1), BLK_PCJR_DRV, 0) == GAMEDISK_OK;
+#endif
   if (pj_ok) {
     sound_gmc = gmc_detect();           /* the PCjr music on it, preferred */
     if (sound_gmc) {
@@ -370,6 +377,16 @@ uint8_t sound_init(uint8_t bank_block)
       pj_ok = 0;                        /* nothing to play it on */
     }
   }
+#else
+  /* (GMC=0, the default: the Games Master Cartridge is neither probed nor
+   * used: no Multi-Pak slot is touched. The PCjr sound is for the SSC's AY.) */
+  pj_ok = SSC_MUSIC && sound_ssc_here;
+#ifndef SCUMM_V3
+  if (pj_ok) {
+    pj_ok = gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1), BLK_PCJR_DRV, 0) == GAMEDISK_OK;
+  }
+#endif
+#endif
 #endif
 #ifdef SCUMM_V3
   /* the v3 games: MT-32 music first (it wins if both), then AdLib on the FM+, then PCjr */
