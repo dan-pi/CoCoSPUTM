@@ -68,7 +68,7 @@ def collect_v3(path, sounds=False):
 
 def sound_sets(gamedir, game, n, want, roland_dir):
     """The two music sets, a list of n entries each (None where a sound has no
-    version): AdLib music in adlibsound.convert's form, and Loom's Roland
+    version): AdLib music in adlibsound.convert's form, and the Roland
     tracks as a byte (1 loops) and the track. A track too big for the sound
     area is left out."""
     adlib, mt32 = [None] * n, [None] * n
@@ -87,7 +87,7 @@ def sound_sets(gamedir, game, n, want, roland_dir):
             res = adlibsound.convert(a, game)
             if res:
                 put(adlib, sid, res, 'AdLib')
-    if 'mt32' in want and game == 'loom':
+    if 'mt32' in want and game in ('loom', 'indy3'):
         for sid, tr in sorted(rolandsound.load_roland(roland_dir or gamedir).items()):
             p, frames = rolandsound.Player(tr), 0
             while not p.done and not p.loops and frames < 60 * 900:
@@ -117,8 +117,8 @@ def main():
     ap.add_argument('--engine', help='engine images.json')
     ap.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
     ap.add_argument('--sounds', default='',
-                    help='music sets to pack: adlib, mt32 or adlib,mt32 (Loom only has Roland)')
-    ap.add_argument('--roland-dir', help='the directory with Loom\'s Roland upgrade rooms (82-85.LFL); default gamedir')
+                    help='music sets to pack: adlib, mt32 or adlib,mt32 (Roland: the Loom upgrade rooms, or Indy 3 via mkindymt32.py)')
+    ap.add_argument('--roland-dir', help='the directory with the Roland rooms: Loom's upgrade (82-85.LFL) or mkindymt32.py's output (00.LFL, 88.LFL); default gamedir')
     ap.add_argument('--drv-adlib', help='DRV_ADLIB.BIN (make v3drivers)')
     ap.add_argument('--drv-mt32', help='DRV_MT32.BIN (make v3drivers)')
     args = ap.parse_args()
