@@ -24,6 +24,9 @@
 #include "util.h"
 #include <stdint.h>
 
+#ifndef SPUTM_BANKLINK   /* (the MEGA65's DMA lists: nothing here is used on the CoCo, and
+                          * CMOC 0.1.101 warns about the anonymous structs) */
+
 typedef struct 
 {
   // F018A format DMA request
@@ -166,3 +169,5 @@ void dma_init(void);
 // code functions
 void dma_trigger(const void *dma_list);
 void dma_trigger_global(void);
+
+#endif /* SPUTM_BANKLINK */
