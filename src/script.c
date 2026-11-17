@@ -1123,7 +1123,25 @@ static void face_towards(void)
     actor_stop_and_turn(actor_id, new_dir);
   }
 #else
-  uint8_t target_kind = vm_get_object_position(object_or_actor_id, &x2, &y2);
+  uint8_t target_kind;
+  /* An inventory object's position is its owner's, even if its original
+   * room object is still present in the room resource. */
+  if (object_or_actor_id >= NUM_ACTORS &&
+      object_or_actor_id < sizeof(vm_state.global_game_objects) &&
+      inv_object_available(object_or_actor_id)) {
+    uint8_t owner = vm_state.global_game_objects[object_or_actor_id] & 0x0f;
+    if (owner != 0 && owner < NUM_ACTORS && actors.local_id[owner] != 0xff) {
+      x2 = actors.x[owner];
+      y2 = actors.y[owner];
+      target_kind = 2;
+    }
+    else {
+      target_kind = 0;
+    }
+  }
+  else {
+    target_kind = vm_get_object_position(object_or_actor_id, &x2, &y2);
+  }
   if (target_kind) {
     uint8_t y1 = actors.y[actor_id];
     uint8_t distance_x = x2 > x1 ? x2 - x1 : x1 - x2;
