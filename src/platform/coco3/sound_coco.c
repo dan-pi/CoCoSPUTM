@@ -478,7 +478,10 @@ uint8_t sound_is_playing(uint8_t sound_id)
   if (SID_HAS(sound_id)) {
     return psid_playing(sound_id);
   }
-#if PCJR_MUSIC
+#if PCJR_MUSIC && defined(SCUMM_V3)
+  /* (v3 only: Loom's PCjr music is a PCjr effect its scripts wait on. In
+   * Zak and Maniac Mansion this made the intro wait forever on an effect
+   * that never reports it has ended, with a GMC fitted: a black screen.) */
   if (sound_id == effect_id && pcjr_fx_on) {
     return 1;                            /* a PCjr effect, still playing */
   }
