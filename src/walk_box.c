@@ -28,6 +28,25 @@
 
 //----------------------------------------------------------------------------------------------
 
+/* Both formats search boxes back-to-front, keeping the first box at a
+ * given distance. Geometry and coordinates remain version-specific. */
+#define WALKBOX_FOR_EACH_ELIGIBLE(actor_id, box_idx) \
+  for ((box_idx) = (int16_t)num_walk_boxes - 1; (box_idx) >= 0; --(box_idx)) \
+    if (!(walk_box_classes[box_idx] & WALKBOX_CLASS_BOX_INVISIBLE) || \
+        ((walk_box_classes[box_idx] & WALKBOX_CLASS_BOX_PLAYER_ONLY) && \
+         !vm_is_player(actor_id)))
+
+#define WALKBOX_KEEP_CLOSER(distance, best_distance, box_idx, best_box, \
+                            candidate_x, candidate_y, best_x, best_y) \
+  do { \
+    if ((distance) < (best_distance)) { \
+      (best_distance) = (distance); \
+      (best_box) = (uint8_t)(box_idx); \
+      (best_x) = (candidate_x); \
+      (best_y) = (candidate_y); \
+    } \
+  } while (0)
+
 
 #ifdef SCUMM_V3
 #include "walk_box_v3.inc"
@@ -89,14 +108,8 @@ uint8_t walkbox_correct_position_to_closest_box(uint8_t actor_id, uint8_t *x, ui
   struct walk_box *walk_box;
 
   //debug_out("Correct pos %d, %d", *x, *y);
-  for (box_idx = num_walk_boxes - 1, walk_box = &walk_boxes[num_walk_boxes - 1]; box_idx >= 0; --box_idx, --walk_box) {
-    // skip invisible walk boxes when determining a point within one of the available walk boxes
-    uint8_t class = walk_box_classes[box_idx];
-    if (class & WALKBOX_CLASS_BOX_INVISIBLE) {
-      if (vm_is_player(actor_id) || !(class & WALKBOX_CLASS_BOX_PLAYER_ONLY)) {
-        continue;
-      }
-    }
+  WALKBOX_FOR_EACH_ELIGIBLE(actor_id, box_idx) {
+    walk_box = &walk_boxes[box_idx];
     uint8_t walk_box_x = *x;
     uint8_t walk_box_y = *y;
     //debug_out("Checking box %d", box_idx);
@@ -108,12 +121,8 @@ uint8_t walkbox_correct_position_to_closest_box(uint8_t actor_id, uint8_t *x, ui
       *y = walk_box_y;
       return box_idx;
     }
-    if (distance < min_distance) {
-      min_distance = distance;
-      corr_pos_x = walk_box_x;
-      corr_pos_y = walk_box_y;
-      dest_walk_box = box_idx;
-    }
+    WALKBOX_KEEP_CLOSER(distance, min_distance, box_idx, dest_walk_box,
+                       walk_box_x, walk_box_y, corr_pos_x, corr_pos_y);
   }
 
   //debug_out("wb crrct final %d, %d wb %d", corr_pos_x, corr_pos_y, dest_walk_box);
