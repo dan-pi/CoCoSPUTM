@@ -444,12 +444,15 @@ static inline void vm_write_var(uint8_t var, uint16_t value)
 /* Text on the picture (script_v3_text.c, bank 1). A print string slot keeps
  * its position, right edge, colour and centring from print to print. */
 typedef struct { int16_t x, y, right; uint8_t color, center; } v3_slot_t;
-#define V3_KEEP_LEN 48
+#define V3_KEEP_LEN 32
 extern v3_slot_t v3_slot[2];
 char *v3_text_slot(void);
 extern uint8_t   v3_screen_top, v3_screen_bottom;
 void v3_text_draw(uint8_t screen_block);
 void v3_text_keep(void);
+char *v3_str(uint8_t id, uint8_t make);
+uint8_t v3_str_op(uint8_t sub, uint8_t id, uint8_t a, uint8_t b);
+#define V3_STR_MAX 15
 void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color);
 void v3_text_init(void);
 #endif
