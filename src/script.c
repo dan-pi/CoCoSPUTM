@@ -2827,7 +2827,17 @@ static void verb(void)
   }
   
   if (verb_id == 0xff) {
-    fatal_error(ERR_UNKNOWN_VERB);
+    uint8_t id = read_byte();
+    uint8_t mode = read_byte();
+    for (uint8_t i = 0; i < MAX_VERBS; ++i) {
+      if (vm_state.verbs.id[i] == id) {
+        /* V2 saves predate verb modes; zero means enabled in those saves. */
+        vm_state.verbs.state[i] = mode == 0 ? 1 : (mode == 1 ? 0 : mode);
+        vm_update_verbs();
+        break;
+      }
+    }
+    return;
   }
 
   // add verb
