@@ -430,8 +430,28 @@ void script_break(void)
   *
   * Code section: code_script
   */
+#ifdef SCUMM_V3
+static uint8_t script_start_flags(uint8_t script_id, uint8_t flags)
+{
+  uint8_t slot, page, type = PROC_TYPE_GLOBAL;
+  if (!script_id) return 0xff;
+  if (!(flags & 0x40)) script_stop(script_id);
+  if (flags & 0x20) type |= PROC_TYPE_FREEZE_RESISTANT;
+  if (flags & 0x40) type |= PROC_TYPE_RECURSIVE;
+  slot = find_free_script_slot();
+  page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
+  res_activate_slot(page);
+  reset_script_slot(slot, type, script_id, page, 4);
+  run_script_first_time(slot);
+  return slot;
+}
+#endif
+
 uint8_t script_start(uint8_t script_id)
 {
+#ifdef SCUMM_V3
+  return script_start_flags(script_id, 0);
+#else
   uint8_t slot, page;
   if (!script_id) return 0xff;
   script_stop(script_id);
@@ -441,6 +461,7 @@ uint8_t script_start(uint8_t script_id)
   reset_script_slot(slot, PROC_TYPE_GLOBAL, script_id, page, 4);
   run_script_first_time(slot);
   return slot;
+#endif
 }
 
 /**
@@ -545,7 +566,7 @@ void script_stop(uint8_t script_id)
   if (!script_id) return;
   for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
     if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
-        vm_state.proc_type[slot] == PROC_TYPE_GLOBAL &&
+        (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) &&
         vm_state.proc_script_or_object_id[slot] == script_id)
       script_stop_slot(slot);
   }
@@ -2285,7 +2306,7 @@ static void cut_scene(void)
 /// Is the running script global script id? (ScummVM's currentScriptSlotIs)
 static uint8_t current_script_is(uint8_t script_id)
 {
-  return vm_state.proc_type[active_script_slot] == PROC_TYPE_GLOBAL &&
+  return (vm_state.proc_type[active_script_slot] & PROC_TYPE_GLOBAL) &&
          vm_state.proc_script_or_object_id[active_script_slot] == script_id;
 }
 

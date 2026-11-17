@@ -19,7 +19,7 @@ Nothing here has been run yet (no emulator testing).
 | breakHere | shared | 117 | 4019 | 945 | as v2 |
 | move_segafix | new in v3 | 161 | 1805 | 1357 | done |
 | stopObjectCode | shared | 87 | 1424 | 1737 | as v2 |
-| startScript | v2 has its own | 81 | 1694 | 1107 | done |
+| startScript | v2 has its own | 81 | 1694 | 1107 | recursive and freeze-resistant flags supported; nested freeze counts remain open |
 | animateActor | shared | 92 | 1834 | 611 | as v2 |
 | print | shared | 32 | 1183 | 488 | as v2 |
 | isEqual | shared | 53 | 557 | 1029 | done |
@@ -96,7 +96,7 @@ Nothing here has been run yet (no emulator testing).
 | pickupObject | v2 has its own | 0 | 0 | 36 | done |
 | actorFollowCamera | shared | 1 | 5 | 29 | as v2 |
 | isSoundRunning | shared | 1 | 3 | 27 | as v2 |
-| freezeScripts | new in v3 | 2 | 5 | 24 | done |
+| freezeScripts | new in v3 | 2 | 5 | 24 | honours freeze resistance; nested counts and forced freeze not implemented |
 | getActorWidth | new in v3 | 1 | 0 | 27 | done |
 | getActorElevation | v2 has its own | 0 | 8 | 16 | done |
 | getClosestObjActor | shared | 0 | 0 | 23 | as v2 |

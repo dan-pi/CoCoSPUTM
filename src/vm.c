@@ -968,7 +968,7 @@ uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id)
 {
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
     if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
-        vm_state.proc_type[slot] == PROC_TYPE_GLOBAL &&
+        (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) &&
         vm_state.proc_script_or_object_id[slot] == script_id)
     {
       return slot;
@@ -1659,7 +1659,7 @@ uint8_t vm_load_game(uint8_t slot)
     if ((vm_state.proc_state[proc_slot] & 7) == PROC_STATE_FREE) continue;
     uint8_t type = vm_state.proc_type[proc_slot];
     if (type & PROC_TYPE_INVENTORY) fatal_error(ERR_NOT_IMPLEMENTED);
-    if (type == PROC_TYPE_GLOBAL) {
+    if (type & PROC_TYPE_GLOBAL) {
       uint8_t id = vm_state.proc_script_or_object_id[proc_slot];
       if (id == cur_script_id) active_script_slot = proc_slot;
       uint8_t page = res_provide(RES_TYPE_SCRIPT, id, 0);
@@ -3134,7 +3134,11 @@ static void freeze_non_active_scripts(void)
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
     if (slot != active_script_slot &&
         (vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
-        !(vm_state.proc_type[slot] & PROC_TYPE_BACKGROUND)) {
+        !(vm_state.proc_type[slot] & PROC_TYPE_BACKGROUND)
+#ifdef SCUMM_V3
+        && !(vm_state.proc_type[slot] & PROC_TYPE_FREEZE_RESISTANT)
+#endif
+        ) {
       vm_state.proc_state[slot] |= PROC_FLAGS_FROZEN;
     }
   }
