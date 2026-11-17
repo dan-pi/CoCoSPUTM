@@ -8,6 +8,7 @@
   opcode_jump_table[0x03] = &actor_room;
   opcode_jump_table[0x04] = &jump_if_greater;
   opcode_jump_table[0x05] = &draw_object;
+  opcode_jump_table[0x06] = &get_actor_elevation_v2;
   opcode_jump_table[0x07] = &state_of;
   opcode_jump_table[0x08] = &jump_if_equal;
   opcode_jump_table[0x09] = &face_towards;
@@ -93,12 +94,14 @@
   opcode_jump_table[0x59] = &do_sentence;
   opcode_jump_table[0x5a] = &add;
   opcode_jump_table[0x5b] = &assign_bit_variable;
+  opcode_jump_table[0x5c] = &no_operation;
   opcode_jump_table[0x5d] = &jump_if_not_class_of;
   opcode_jump_table[0x5e] = &walk_to;
   opcode_jump_table[0x5f] = &jump_if_or_if_not_untouchable;
   opcode_jump_table[0x60] = &cursor;
   opcode_jump_table[0x61] = &put_actor;
   opcode_jump_table[0x62] = &stop_script;
+  opcode_jump_table[0x63] = &get_actor_facing_v2;
   opcode_jump_table[0x64] = &come_out_door;
   opcode_jump_table[0x65] = &draw_object;
   opcode_jump_table[0x66] = &closest_actor;
@@ -106,6 +109,7 @@
   opcode_jump_table[0x68] = &script_running;
   opcode_jump_table[0x69] = &set_owner_of;
   opcode_jump_table[0x6a] = &add_or_sub_var_indirect;
+  opcode_jump_table[0x6b] = &no_operation;
   opcode_jump_table[0x6c] = &preposition;
   opcode_jump_table[0x6d] = &put_actor_in_room;
   opcode_jump_table[0x6e] = &no_operation;
