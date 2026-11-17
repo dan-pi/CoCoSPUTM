@@ -1735,7 +1735,8 @@ static void come_out_door(void)
   vm_revert_sentence();
 #endif
 
-  if (walk_to_x != 0xff && walk_to_y != 0xff) {
+  /* The two trailing V2 coordinates are signed; any negative value skips the walk. */
+  if (walk_to_x < 0x80 && walk_to_y < 0x80) {
     actor_walk_to(actor_id, walk_to_x, walk_to_y, 0xff);
   }
 #ifndef GAME_MM
@@ -1971,7 +1972,7 @@ static void update_room(void)
   uint8_t var1 = resolve_next_param8();
   uint8_t var2 = resolve_next_param8();
 
-  uint8_t sub_opcode = read_byte();
+  uint8_t sub_opcode = read_byte() & 0x1f;
   switch (sub_opcode) {
     case 1: {
       uint16_t max_cam = room_width_chars - 20;
