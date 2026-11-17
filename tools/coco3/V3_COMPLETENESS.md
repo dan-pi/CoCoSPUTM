@@ -71,3 +71,15 @@ bytes (was 1,536). A string past 4 live ones takes over the last slot; a
 longer one is cut at 15 characters. Escapes inside a loaded string are not
 kept. The save-game text entry (Indy room 14) is the user of these and has not
 been tried.
+
+oldRoomEffect (looked at, not done): ScummVM's o4_oldRoomEffect stores the
+effect for the next room switch (a != 0) or runs fadeIn(_newEffect) (a == 0);
+128/129 are dissolves, 1-6 wipes. The CoCo already has an iris (`fade` in
+gfx_coco.c), but in the v3 full-height path (SCUMM_V3_FH_LIVE) `fade(0)` blanks
+the play area and `fade(1)` is a full redraw: a hard cut. A real transition
+there needs the iris rewritten for `fh_top`/`fh_rows` and comp_restore's
+geometry, and it can only be checked by looking at the screen. Indy 3 has 17
+bytes free in bank 1. Left as a cut until it can be run.
+
+saveLoadVars (Indy 4-7 uses, IQ points): needs a save file on the disk, which
+the v3 builds have no path for yet. Still parsed and ignored.
