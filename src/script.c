@@ -164,6 +164,10 @@ static void subtract(void);
 static void wait_for_actor(void);
 static void stop_sound(void);
 static void actor_elevation(void);
+#ifndef SCUMM_V3
+static void get_actor_elevation_v2(void);
+static void get_actor_facing_v2(void);
+#endif
 static void jump_if_or_if_not_untouchable(void);
 static void jump_if_or_if_not_pickupable(void);
 static void add(void);
@@ -2164,6 +2168,23 @@ static void stop_sound(void)
     sound_stop(sound_id);
   }
 }
+
+#ifndef SCUMM_V3
+/* V2 stores elevation as a signed byte and facing as an old-style direction. */
+static void get_actor_elevation_v2(void)
+{
+  varref_t var_idx = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  WRITE_VAR(var_idx, (int16_t)(int8_t)actors.elevation[actor_id]);
+}
+
+static void get_actor_facing_v2(void)
+{
+  varref_t var_idx = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  WRITE_VAR(var_idx, actors.dir[actor_id] & 3);
+}
+#endif
 
 static void actor_elevation(void)
 {
