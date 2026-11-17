@@ -60,9 +60,9 @@ SOUNDS ?= 1
 # and DAC music where there is no music cartridge). 0 (the default) leaves
 # it out: the engine plays nothing on the DAC, and the disks hold no samples.
 DAC_SOUND ?= 0
-# PERF_STATS=1: a debug build that shows, on the top line every 64 game cycles,
-# how many vsyncs each cycle took (1 2 3 4 5+), the longest, and the script
-# opcodes run. For reading the real frame rate on hardware or an emulator.
+# PERF_STATS=1: a debug build that shows a 0/1/2/3/4/5+ vsync histogram,
+# screen flips per second (F), game cycles per second (C), and the longest
+# cycle in vsyncs (M), over 64 game cycles. Works on PAL and NTSC.
 PERF_STATS ?= 0
 # SOUND_EFFECTS: 0 leaves the sound effects off the game disks, so only the
 # music plays; 1 keeps them: with DAC_SOUND=0 as the DOS version's PCjr

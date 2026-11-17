@@ -1,9 +1,7 @@
 /* SPUTM-CoCo - PERF_STATS: a debug build's frame-rate counters
  *
- * Every game cycle the main loop (engine_coco.c) reports how many vsyncs it
- * took; every 64 cycles the top line shows how many took 1, 2, 3, 4 and 5 or more, the
- * longest, and the script opcodes run a cycle (script.c). 60 / the vsyncs a cycle takes
- * is the update rate; a long "M" is a load or a stall.
+ * Every 64 game cycles the top line reports physical-vsync durations, actual
+ * screen flips per second, cycles per second, and the longest cycle.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,13 +19,29 @@ void gfx_cursor_hide(void);
 
 uint8_t perf_hist[6], perf_max, perf_n;
 uint16_t perf_ops;
+uint16_t perf_vsync_total;
+uint8_t perf_flips;
+extern volatile uint8_t perf_flip_counter;
+static uint8_t perf_last_flip;
 void perf_report(void);   /* perf_show.c */
 
-/* each game cycle's length in vsyncs, from irq_wait_for_jiffy_timer */
-void perf_cycle(uint8_t elapsed)
+void perf_begin(void)
+{
+  perf_last_flip = perf_flip_counter;
+}
+
+/* Called once per completed game cycle, with physical vsyncs elapsed. */
+void perf_cycle(uint16_t elapsed)
 {
   ++perf_hist[elapsed > 5 ? 5 : elapsed];
-  if (elapsed > perf_max) perf_max = elapsed;
-  if (++perf_n == 64) perf_report();
+  if (elapsed > perf_max) perf_max = (uint8_t)(elapsed > 255 ? 255 : elapsed);
+  if (elapsed > (uint16_t)(0xffffu - perf_vsync_total)) perf_vsync_total = 0xffffu;
+  else perf_vsync_total += elapsed;
+  if (++perf_n == 64) {
+    uint8_t now = perf_flip_counter;
+    perf_flips = (uint8_t)(now - perf_last_flip);
+    perf_last_flip = now;
+    perf_report();
+  }
 }
 #endif
