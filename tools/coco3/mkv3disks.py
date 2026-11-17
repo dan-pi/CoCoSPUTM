@@ -118,7 +118,7 @@ def main():
     ap.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
     ap.add_argument('--sounds', default='',
                     help='music sets to pack: adlib, mt32 or adlib,mt32 (Roland: the Loom upgrade rooms, or Indy 3 via mkindymt32.py)')
-    ap.add_argument('--roland-dir', help='the directory with the Roland rooms: Loom's upgrade (82-85.LFL) or mkindymt32.py's output (00.LFL, 88.LFL); default gamedir')
+    ap.add_argument('--roland-dir', help='the directory with the Roland rooms: the Loom upgrade (82-85.LFL) or the output of mkindymt32.py (00.LFL, 88.LFL); default gamedir')
     ap.add_argument('--drv-adlib', help='DRV_ADLIB.BIN (make v3drivers)')
     ap.add_argument('--drv-mt32', help='DRV_MT32.BIN (make v3drivers)')
     args = ap.parse_args()
