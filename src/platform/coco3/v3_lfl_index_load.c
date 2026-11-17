@@ -6,12 +6,12 @@ uint8_t v3_lfl_index_load(void *source_context, v3_lfl_read_fn read,
                           uint16_t max_tables, uint16_t *objects,
                           uint16_t *tables_size)
 {
-  uint32_t size, object_bytes, table_bytes, at;
+  uint32_t size, object_bytes, table_bytes, at, zero = 0;
   uint16_t count, done, chunk;
   uint8_t header[4], section;
   if(!read || !length || !sink || !scratch || !scratch_size || !objects || !tables_size) return 0;
   if(!length(source_context,0,&size) || size<4 ||
-     !read(source_context,0,0,header,4)) return 0;
+     !read(source_context,0,zero,header,4)) return 0;  /* (a variable: CMOC drops two argument bytes pushing constants for a long through a pointer, with -fomit-frame-pointer) */
   if(header[0]!=0 || header[1]!=1) return 0;
   count=(uint16_t)header[2]|((uint16_t)header[3]<<8);
   if(count>max_objects) return 0;
