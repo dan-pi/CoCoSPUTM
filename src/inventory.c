@@ -101,8 +101,13 @@ void inv_remove_object(uint8_t position)
   SAVE_DS_AUTO_RESTORE
   UNMAP_DS
 
-  INV_FREE(vm_state.inv_objects[position]);
-  vm_state.inv_objects[position] = NULL;
+  if (position < MAX_INVENTORY && vm_state.inv_objects[position]) {
+    INV_FREE(vm_state.inv_objects[position]);
+    vm_state.inv_objects[position] = NULL;
+    if (vm_state.inv_num_objects) {
+      --vm_state.inv_num_objects;
+    }
+  }
 }
 
 struct object_code *inv_get_object_by_id(uint16_t global_object_id)
