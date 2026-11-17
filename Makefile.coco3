@@ -1,0 +1,702 @@
+# SPUTM-CoCo - build for the Tandy Color Computer 3 (512K)
+#
+#   make -f Makefile.coco3          build build/coco3/m0/M0.DSK
+#   make -f Makefile.coco3 test     run the M0 harness checks and converter tests
+#   make -f Makefile.coco3 clean
+#
+# Needs CMOC, lwtools (lwasm, lwlink) and Python 3 on the PATH. The test
+# target also needs the MC6809 Python package (pip install MC6809).
+
+CMOC    ?= cmoc
+LWASM   ?= lwasm
+LWLINK  ?= lwlink
+PYTHON  ?= python3
+
+# CMOC installs its libraries under <prefix>/share/cmoc/lib
+CMOC_LIB ?= $(abspath $(dir $(shell command -v $(CMOC)))../share/cmoc/lib)
+
+PLAT    = src/platform/coco3
+TOOLS   = tools/coco3
+BUILD  ?= build/coco3
+
+# SuperSprite FM+ support (YM2413 music): 1 builds in its detection, its
+# player code and the FM versions of the music in the sound banks, used
+# when the cartridge is found; 0 leaves them out to save memory and disk.
+# SSC_MUSIC: 1 also plays music on a Speech/Sound Cartridge's AY-3-8913
+# when there is no FM+; 0 (the default) only silences the AY and leaves
+# its streams out: square-wave versions of the Amiga music sound poor.
+# Objects aren't rebuilt when these change: `make -f Makefile.coco3 clean`.
+# DISK_TRACKS: the game disks' tracks per side, 80 (default) or 40. The
+# engine and the disk images must agree: rebuild both (clean first).
+DISK_TRACKS ?= 80
+# Loom and Indy 3 (and the parked Monkey Island) always use the full-height
+# (144-row) renderer and read the game's own LFL files off the data disks
+# (the packed-disk build and the 128-row band-and-crop path are gone).
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
+override V3_FULLHEIGHT_PROTOTYPE = 1
+override V3_FULLHEIGHT_LIVE = 1
+endif
+SUPERSPRITE_VM ?= 1
+# xSID (a SID cartridge in a Multi-Pak): XSID=1 builds its music player
+# in. The SID answers at XSID_BASE ($FF40-$FF58) while the Multi-Pak's
+# $FF7F selects XSID_SLOT (0 = slot 1, as on the xSID demo disk).
+XSID ?= 0
+XSID_BASE ?= 0xFF40
+XSID_SLOT ?= 0
+# The C64 version's two .d64 sides (C64DISKS="DISK1.d64 DISK2.d64"): with
+# XSID=1, its sounds go on the boot disk for the xSID.
+C64DISKS ?=
+# PCJRDIR: the DOS version's directory (00.LFL ...): its PCjr music goes on
+# the game disks, played on a Games Master Cartridge or the Speech/Sound
+# Cartridge (either game: the enhanced DOS versions have PCjr music).
+PCJRDIR ?=
+# Zak's engine (with its sound driver) is on disk 1 side A, not on the two
+# data sides: C64BOOT=ZAK1A.d64 (Maniac Mansion's is on its disk 1).
+C64BOOT ?=
+# SOUNDS: 1 puts every sound on the game disks for the engine to play
+# (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
+SOUNDS ?= 1
+# DAC_SOUND: the CoCo's own 6-bit DAC (the Amiga sound effects as samples,
+# and DAC music where there is no music cartridge). 0 (the default) leaves
+# it out: the engine plays nothing on the DAC, and the disks hold no samples.
+DAC_SOUND ?= 0
+# PERF_STATS=1: a debug build that shows a 0/1/2/3/4/5+ vsync histogram,
+# screen flips per second (F), game cycles per second (C), and the longest
+# cycle in vsyncs (M), over 64 game cycles. Works on PAL and NTSC.
+PERF_STATS ?= 0
+# SOUND_EFFECTS: 0 leaves the sound effects off the game disks, so only the
+# music plays; 1 keeps them: with DAC_SOUND=0 as the DOS version's PCjr
+# effects (PCJRDIR), played on a Games Master Cartridge or the
+# Speech/Sound Cartridge; with DAC_SOUND=1 as the Amiga samples (the DAC).
+SOUND_EFFECTS ?= 1
+# SHARE: 1 copies every costume and script onto every game disk, so only
+# rooms (sounds are skipped) ever ask for another disk; 0 stores them once.
+SHARE ?= 1
+# CHARGEN: a Commodore character ROM file of yours (a C64 one, 4K): the
+# engine's font is built from it, laid out as MEGASPUTM lays out the MEGA65's
+# font. Empty: the public-domain font8x8 glyphs in font_data.asm. The ROM is
+# never copied into the repository.
+CHARGEN ?=
+FONT_ASM = $(if $(CHARGEN),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
+SSC_MUSIC ?= 0
+# GMC: 1 looks for a Games Master Cartridge (probing the Multi-Pak's slots) and
+# plays the DOS version's PCjr sound on it; 0 (default) leaves it alone.
+GMC ?= 0
+LWASM_DEFS = --define=DAC_SOUND=$(DAC_SOUND) --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
+
+# The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
+# switch it to native mode and the assembly uses its instructions; on a
+# 6809 they run as 6809 code. One build serves both.
+
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS)
+MODULE_LINK = $(PLAT)/module.link
+MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
+
+.PHONY: all clean m0 m2 m3 m3disks m4 m4disks m5 m5disks m9 sidtest test
+.DELETE_ON_ERROR:
+
+all: m0 m2 m3 m4
+
+# ---- Milestone M0: toolchain and platform smoke test -----------------------
+
+M0      = $(BUILD)/m0
+M0_MAIN_OBJS   = $(M0)/m0_main.o $(M0)/platform.o
+M0_MODULE_OBJS = $(M0)/m0_module_head.o $(M0)/m0_module.o
+
+m0: $(M0)/M0.DSK
+
+# Main program: $4000 upwards, Disk BASIC ML format, with a link map.
+$(M0)/m0main.bin: $(M0_MAIN_OBJS)
+	$(CMOC) --coco -i --intdir=$(M0) --org=4000 --limit=7000 -o $@ $^
+
+$(M0)/m0main.map: $(M0)/m0main.bin
+
+# Symbols of the main program, for linking the banked module against it.
+$(M0)/m0main_syms.o: $(M0)/m0main.map $(TOOLS)/syms_from_map.py
+	$(PYTHON) $(TOOLS)/syms_from_map.py $< $(@:.o=.asm)
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $(@:.o=.asm)
+
+# Banked module: raw image linked at $2000.
+$(M0)/m0module.raw: $(M0_MODULE_OBJS) $(M0)/m0main_syms.o $(MODULE_LINK)
+	$(LWLINK) --format=raw --script=$(MODULE_LINK) --map=$(@:.raw=.map) -o $@ \
+	    $(M0_MODULE_OBJS) $(M0)/m0main_syms.o $(MODULE_LIBS)
+	@size=$$(wc -c < $@); if [ $$size -gt 8192 ]; then \
+	    echo "error: $@ is $$size bytes, more than one 8K block"; exit 1; fi
+
+# One LOADM file: main program plus the module staged at $2000.
+$(M0)/SPUTM.BIN: $(M0)/m0main.bin $(M0)/m0module.raw $(TOOLS)/mkdsk.py
+	$(PYTHON) $(TOOLS)/mkdsk.py bin $@ $(M0)/m0main.bin --segment 2000 $(M0)/m0module.raw
+
+$(M0)/M0.DSK: $(M0)/SPUTM.BIN $(TOOLS)/mkdsk.py
+	$(PYTHON) $(TOOLS)/mkdsk.py dsk $@ SPUTM.BIN=$<
+
+# ---- Milestone M2: input and software cursor -------------------------------
+
+M2      = $(BUILD)/m2
+M2_OBJS = $(M2)/m2_main.o $(M2)/platform.o $(M2)/input.o $(M2)/input_asm.o \
+          $(M2)/cursor.o $(M2)/cursor_asm.o $(M2)/screen_stub.o
+
+m2: $(M2)/M2.DSK
+
+$(M2)/SPUTM.BIN: $(M2_OBJS)
+	$(CMOC) --coco -i --intdir=$(M2) --org=4000 --limit=7000 -o $@ $^
+
+$(M2)/M2.DSK: $(M2)/SPUTM.BIN $(TOOLS)/mkdsk.py
+	$(PYTHON) $(TOOLS)/mkdsk.py dsk $@ SPUTM.BIN=$<
+
+$(M2)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M2)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+# Mapping test: map.h, map_coco.c/.asm, run by tests/coco3/test_map.py
+M2MAP_OBJS = $(M2)/m2_map_test.o $(M2)/platform.o $(M2)/map_coco.o $(M2)/map_coco_asm.o
+
+m2: $(M2)/MAPTEST.DSK
+
+$(M2)/MAPTEST.BIN: $(M2MAP_OBJS)
+	$(CMOC) --coco -i --intdir=$(M2) --org=4000 --limit=7000 -o $@ $^
+
+$(M2)/MAPTEST.DSK: $(M2)/MAPTEST.BIN $(TOOLS)/mkdsk.py
+	$(PYTHON) $(TOOLS)/mkdsk.py dsk $@ SPUTM.BIN=$<
+
+$(M2)/map_coco_asm.o: $(PLAT)/map_coco.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+$(M2)/%.o: $(PLAT)/m2/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+# ---- Milestone M3: game disks ---------------------------------------------
+# build/coco3/m3/SPUTM.BIN reads the game's own disks without Disk BASIC and
+# checks every room. To make a disk set with it on the boot disk:
+#   python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamedata
+#   make -f Makefile.coco3 m3disks GAME=zak GAMEDATA=gamedata
+# -> build/coco3/m3/zak/ZAK1.DSK, ZAK2.DSK, ... On the CoCo: LOADM"SPUTM":EXEC
+
+M3      = $(BUILD)/m3
+M3_OBJS = $(M3)/m3_main.o $(M3)/platform.o $(M3)/input.o $(M3)/input_asm.o \
+          $(M3)/gamedisk.o $(M3)/fdc_asm.o
+
+m3: $(M3)/SPUTM.BIN
+
+$(M3)/SPUTM.BIN: $(M3_OBJS)
+	$(CMOC) --coco -i --intdir=$(M3) --org=4000 --limit=7A00 -o $@ $^
+
+m3disks: $(M3)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
+	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M3)/$(GAME) --boot SPUTM.BIN=$(M3)/SPUTM.BIN --tracks $(DISK_TRACKS)
+
+$(M3)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M3)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+$(M3)/%.o: $(PLAT)/m3/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+# ---- Milestone M4: room viewer ---------------------------------------------
+# build/coco3/m4/SPUTM.BIN shows every room (keys in m4/m4_main.c). Disks are
+# made as for M3:
+#   make -f Makefile.coco3 m4disks GAME=zak GAMEDATA=gamedata
+# -> build/coco3/m4/zak/ZAK1.DSK, ... On the CoCo: LOADM"SPUTM":EXEC
+
+M4      = $(BUILD)/m4
+M4_OBJS = $(M4)/m4_main.o $(M4)/platform.o $(M4)/input.o $(M4)/input_asm.o \
+          $(M4)/gamedisk.o $(M4)/fdc_asm.o $(M4)/room_asm.o $(M4)/font_data.o $(M4)/actor_asm.o
+
+m4: $(M4)/SPUTM.BIN
+
+$(M4)/SPUTM.BIN: $(M4_OBJS)
+	$(CMOC) --coco -i --intdir=$(M4) --org=4000 --limit=7A00 -o $@ $^
+
+m4disks: $(M4)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
+	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M4)/$(GAME) --boot SPUTM.BIN=$(M4)/SPUTM.BIN --tracks $(DISK_TRACKS)
+
+$(M4)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M4)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+$(M4)/%.o: $(PLAT)/m4/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+# ---- Milestone M5: the engine --------------------------------------------
+# MEGASPUTM's logic files compiled by CMOC, with the CoCo platform files,
+# linked by tools/coco3/banklink.py into fixed code and data plus 16K banks
+# that take turns at $2000-$5FFF (see banklink.py for how calls between
+# banks work).
+
+# One engine for every game, as ScummVM's: GAME picks the game and its SCUMM
+# version, and build flags switch the parts that differ; each game's engine
+# is built in $(M5)/eng-GAME.
+#   GAME=zak, GAME=mm      SCUMM v2 (Zak McKracken, Maniac Mansion)
+#   GAME=loom, GAME=indy3  SCUMM v3 (SCUMM_V3: script_v3.inc, script_ops_v3.h)
+#   GAME=monkey            SCUMM v4 (SCUMM_V4 as well): parked until the v3
+#                          games are done (Loom and Indy 3 first)
+# The v3/v4 games build on Maniac Mansion's form of the engine for now
+# (GAME_MM). v2check (after v2ref) shows a change left the v2 engines alone.
+
+M5      = $(BUILD)/m5
+M5E     = $(M5)/eng-$(GAME)
+LOGIC   = src
+ifeq ($(GAME),mm)
+GAMEDEF = -DGAME_MM
+else ifeq ($(GAME),loom)
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_LOOM
+else ifeq ($(GAME),indy3)
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_INDY3
+else ifeq ($(GAME),monkey)
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY
+else
+GAMEDEF = -DGAME_ZAK
+endif
+# v3 interpreter state stays in bank 1 with script.c. Navigation and
+# auxiliary routines use bank 6 ($3C-$3D), reserved from the resource cache.
+E_INV1 = $(LOGIC)/inventory.c
+E_HEAP1 = $(PLAT)/heap_coco.c
+E_UI1 = $(LOGIC)/ui_strings.c
+E_DC2 = $(PLAT)/diskio_coco.c
+E_VC3 = $(PLAT)/video_coco.c
+E_CURA3 = $(PLAT)/cursor_asm.asm
+E_COMPA3 = $(PLAT)/comp_rows.asm
+E_COMPA0 =
+E_COMPA2 =
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
+E_V3    = $(LOGIC)/script_v3_data.c
+E_V3_STR = $(LOGIC)/script_v3_str.c
+E_V35    =        # (code bank 5 is gone: its files are in banks 0-2 and the fixed code, and its two blocks are heap again)
+E_WB0   =
+E_INV1 =
+E_HEAP1 =
+E_UI1 =
+E_DC2 =
+E_UC0 = $(PLAT)/util_coco.c
+E_VC0 = $(PLAT)/video_coco.c
+E_VC3 =
+E_AP2 = $(PLAT)/actor_private_v3.c
+E_BANK6 = $(PLAT)/actor_scale_layout.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c $(LOGIC)/inventory.c $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c
+# (the xSID is for the v2 games only)
+override XSID = 0
+# their AdLib (SuperSprite FM+) and Roland MT-32 (MIDI Maestro) music
+E_V3F   =
+E_V3_SCALE = $(PLAT)/actor_scale.c
+# (as overlays, one loaded for the hardware found: DRV_ADLIB.BIN, DRV_MT32.BIN)
+V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN $(M5E)/DRV_OPL.BIN
+E_PJA   = $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm   # (v3: resident)
+LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
+# (and, for room in the sound bank, these to banks 0 and 3; sound_coco.c
+# stays, the players being overlays)
+E_SC4   = $(PLAT)/sound_coco.c
+E_SND0  = $(PLAT)/engine_bank.c
+E_UC3   =
+E_CURA3 =
+E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/native_img.asm $(PLAT)/obj_asm.asm
+E_COMPA2 =
+E_COMPA0 = $(PLAT)/obj_mask.asm
+E_CURA6 = $(PLAT)/cursor_asm.asm
+E_BANK6 += $(PLAT)/cursor.c
+# (Compiler flags are not tracked as dependencies: use a separate BUILD, or
+# clean, when switching one.)
+ifeq ($(V3_FULLHEIGHT_PROTOTYPE),1)
+LWASM_DEFS += --define=SCUMM_V3_FH_PROTOTYPE=1
+GAMEDEF += -DSCUMM_V3_FH_PROTOTYPE
+ifeq ($(V3_FULLHEIGHT_LIVE),1)
+GAMEDEF += -DSCUMM_V3_FULLHEIGHT -DSCUMM_V3_FH_LIVE
+LWASM_DEFS += --define=SCUMM_V3_FH_LIVE=1
+E_PROTO4 += $(PLAT)/v3_live_state.c
+endif
+E_UC0 += $(PLAT)/v3_actor_mask.c $(PLAT)/v3_strip_window.c $(PLAT)/v3_window_job.c $(PLAT)/v3_renderer_object.c $(PLAT)/v3_renderer_actor.c $(PLAT)/v3_renderer_workspace.c
+ifeq ($(V3_FULLHEIGHT_LIVE),1)
+E_UC0 := $(filter-out $(PLAT)/v3_renderer_actor.c,$(E_UC0)) $(PLAT)/v3_renderer_room_slot.c
+else
+E_BANK6 += $(PLAT)/v3_renderer_room_slot.c
+endif
+E_PROTO1 =
+E_PROTO2 = $(PLAT)/v3_window_cache.c
+E_PROTO3 = $(PLAT)/v3_strip_composite.c $(PLAT)/v3_renderer_restore.c
+ifeq ($(V3_FULLHEIGHT_LIVE),1)
+E_PROTO3 += $(PLAT)/v3_fullheight_renderer.c
+else
+E_PROTO2 += $(PLAT)/v3_fullheight_renderer.c
+endif
+E_BANK6 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK6))
+# (bank 1 is full with script.c: these two go to bank 3 in the live build)
+ifeq ($(V3_FULLHEIGHT_LIVE),1)
+E_PROTO3 += $(PLAT)/actor_scale_layout.c
+else
+E_PROTO1 += $(PLAT)/actor_scale_layout.c
+endif
+E_PROTO4 += $(PLAT)/v3_object_strip.c
+E_PROTO4 += $(LOGIC)/script_v3_obj.c
+E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
+GAMEDEF += -DSCUMM_V3_FULLHEIGHT
+E_PROTO1 += $(PLAT)/v3_lfl_index_load.c
+E_COMPA3 += $(PLAT)/mask_dec.asm
+E_PROTO2 += $(PLAT)/v3_lfl_disk.c
+E_PROTO2 += $(PLAT)/v3_lfl_index_sink.c
+E_BANK6 += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_index.c
+endif
+else
+E_INV1  = $(LOGIC)/inventory.c
+# v2: the PCjr player is an overlay too (DRV_PCJR.BIN, block $34)
+V3_DRVS = $(M5E)/DRV_PCJR.BIN
+E_PJA   =
+E_SC4   = $(PLAT)/sound_coco.c
+E_UC4   = $(PLAT)/util_coco.c
+E_CUR3  = $(PLAT)/cursor.c
+E_EB4   = $(PLAT)/engine_bank.c
+endif
+ifeq ($(filter loom indy3 monkey,$(GAME)),)
+E_WB1   = $(LOGIC)/walk_box.c
+endif
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
+          -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
+E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
+E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
+          $(E_HEAP1)
+E_BANK2 = $(LOGIC)/actor.c $(E_AP2) $(LOGIC)/resource.c $(E_DC2) $(PLAT)/gamedisk.c $(E_PROTO2)
+E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(E_VC3) $(E_UC3) $(E_PROTO3)
+# v3: the object table's accessors (objects_v3.c) are bank 3's, out of the fixed code
+ifneq ($(E_V3),)
+E_BANK3 += $(PLAT)/objects_v3.c
+# the v3 save names/IQ points and the room effects in bank 0, the text drawing in bank 1, the
+# index loading in bank 2 (code bank 5 was theirs when CMOC 0.1.86 left these banks no room)
+E_BANK0 += $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_fx.c
+E_BANK1 += $(LOGIC)/script_v3_text.c
+E_BANK2 += $(PLAT)/v3_lfl_index_load.c
+endif
+
+# Start-up/prompts/allocator need not share the crowded graphics bank.
+E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
+# bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
+# the C64 version's own 6502 driver, translated from C64DISKS at build time
+# (tools/coco3/sid6502.py; a silent stub without them), and its calls
+E_BANK5 =
+SID_DRV = $(M5E)/sid_drv.asm
+E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c $(E_V3F) $(E_V3_SCALE) $(E_V3_STR)
+E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
+          $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
+          $(PLAT)/sound_firq.asm
+# Use the low-memory space recovered from the old renderer for native loading.
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
+E_BANK1 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK1))
+E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
+E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
+E_BANK3 += $(PLAT)/v3_lfl_disk.c $(PLAT)/v3_native_strip.c
+E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(PLAT)/v3_lfl_locate.c
+E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
+E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
+endif
+ifeq ($(PERF_STATS),1)
+E_BANK0 += $(PLAT)/perf_stats.c
+E_BANK1 += $(PLAT)/perf_show.c
+endif
+E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC) $(E_V35)
+s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
+
+m5: $(M5E)/engine.bin
+
+$(BUILD)/font/font_data.asm: $(TOOLS)/mkfont.py src/charset.c $(CHARGEN)
+	@mkdir -p $(dir $@)
+	$(PYTHON) $(TOOLS)/mkfont.py --chargen $(CHARGEN) > $@
+
+# Every header, so a changed struct or constant rebuilds everything that
+# might use it (a stale object with an old struct layout corrupts memory).
+E_HDRS  = $(wildcard $(PLAT)/*.h $(PLAT)/include/*.h src/*.h)
+
+$(M5E)/s/walk_box.s: $(LOGIC)/walk_box_v3.inc
+
+$(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)
+	@mkdir -p $(dir $@)
+	rm -f $@ $(@:.s=.o)
+	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $<
+	@test -f $@
+
+$(M5E)/s/%.s: $(LOGIC)/%.c Makefile.coco3 $(E_HDRS)
+	@mkdir -p $(dir $@)
+	rm -f $@ $(@:.s=.o)
+	$(CMOC) $(ECFLAGS) -c -i --intdir=$(dir $@) -o $(@:.s=.o) $<
+	@test -f $@
+
+# (remade every time: C64DISKS may have changed; rewritten only if different)
+$(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
+	@mkdir -p $(dir $@)
+	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
+
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(PLAT)/sound_asm.asm $(E_PJA) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
+                   $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
+	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
+	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
+	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
+	    --bank 0 $(call s_of,$(E_BANK0)) $(E_COMPA0) --bank 1 $(call s_of,$(E_BANK1)) \
+	    --bank 2 $(call s_of,$(E_BANK2)) $(E_COMPA2) --bank 3 $(call s_of,$(E_BANK3)) $(E_CURA3) $(E_COMPA3) \
+	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(E_PJA) \
+	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6)) \
+	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
+	    --local-ptr $(M5E)/s/script.s \
+	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
+	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
+	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) \
+	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s)
+	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
+	    --list=$$f.lst -o $$f.o $$f || exit 1; done
+	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \
+	    --map=../engine.map -L$(CMOC_LIB) -lcmoc-crt-ecb -lcmoc-std-ecb *.o
+	$(PYTHON) $(TOOLS)/check_engine_map.py $(M5E)/engine.map
+
+# The loader and the game disks with the engine on them:
+#   make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata
+# -> build/coco3/m5/zak/ZAK1.DSK, ... On the CoCo: LOADM"SPUTM":EXEC
+
+M5L_OBJS = $(M5)/loader/loader_main.o $(M5)/loader/loader_go.o \
+           $(M5)/loader/gamedisk.o $(M5)/loader/fdc_asm.o
+
+$(M5E)/img/images.json: $(M5E)/engine.bin $(TOOLS)/engineimg.py
+	$(PYTHON) $(TOOLS)/engineimg.py $(M5E)/engine.bin $(M5E)/engine.map $(M5E)/img
+
+$(M5)/SPUTM.BIN: $(M5L_OBJS)
+	$(CMOC) --coco -i --intdir=$(M5)/loader --org=4000 --limit=5E00 -o $@ $^
+
+$(M5)/loader/%.o: $(PLAT)/loader/%.c $(E_HDRS)
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M5)/loader/%.o: $(PLAT)/loader/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
+
+$(M5)/loader/%.o: $(PLAT)/%.c $(E_HDRS)
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M5)/loader/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
+
+m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/DRV_PCJR.BIN
+	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
+	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
+	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR)) --pcjr-drv $(M5E)/DRV_PCJR.BIN
+
+# v3 disks: the original PC EGA game's LFL files as they are (mklfldisks.py).
+# Example: make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/loom
+# The music is the game's own sound resources; Loom's Roland upgrade rooms
+# (82-85.LFL) and Indy 3's MT-32 rooms (tools/coco3/mkindymt32.py: 00.LFL and
+# 88.LFL over the EGA ones) are just more LFL files in V3_GAMEDIR. The boot
+# disk carries the three music drivers.
+m5lfldisks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mklfldisks.py v3drivers
+	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory"; exit 1; }
+	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,L) --tracks $(DISK_TRACKS) \
+	    --engine $(M5E)/img/images.json --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
+	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN
+
+# ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
+SIDT = $(BUILD)/sidtest
+sidtest: $(SIDT)/SIDTEST.BIN
+
+$(SIDT)/sid_drv.asm: $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
+	@mkdir -p $(SIDT)
+	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
+
+$(SIDT)/%.o: $(SIDT)/%.asm
+	$(LWASM) $(LWASM_DEFS) --pragma=forwardrefmax \
+	    --format=obj --list=$@.lst -o $@ $<
+
+$(SIDT)/sid_glue.o: $(PLAT)/sid_glue.asm
+	@mkdir -p $(SIDT)
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
+
+# pcjrdemo: the PCjr music demo disks' player (tools/coco3/pcjrdemo.py)
+PJD = $(BUILD)/pcjrdemo
+pcjrdemo: $(PJD)/PJPLAY.BIN
+$(PJD)/%.o: $(PLAT)/pcjrdemo/%.asm
+	@mkdir -p $(PJD)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
+$(PJD)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(PJD)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
+$(PJD)/PJPLAY.BIN: $(PJD)/pjplay.o $(PJD)/pcjr_player.o $(PJD)/pcjr_tables.o
+	lwlink --decb --entry=start -o $@ $^
+
+# the v3 sound driver overlays: linked raw at $$9000, their links into the
+# engine (fm_write; the FIRQ's MIDI queue) taken from engine.map
+OVL = $(M5E)/ovl
+v3drivers: $(V3_DRVS)
+$(OVL)/syms.inc: $(M5E)/engine.bin
+	@mkdir -p $(OVL)
+	sed -n 's/^Symbol: \(fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
+$(OVL)/%.o: $(PLAT)/%.asm $(OVL)/syms.inc
+	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
+$(OVL)/ovl.ld:
+	@mkdir -p $(OVL)
+	printf 'section code load 9000\nsection bss\n' > $@
+$(M5E)/DRV_ADLIB.BIN: $(OVL)/ovl_adlib.o $(OVL)/opll_player.o $(OVL)/opll_notes.o $(OVL)/ovl.ld
+	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
+$(OVL)/ovl8000.ld:
+	@mkdir -p $(OVL)
+	printf 'section code load 8000\nsection bss\n' > $@
+# the OPL2/3 (Multi-Pak) variant: the same player and table, OPL_DRV
+$(OVL)/opl_player.o: $(PLAT)/opll_player.asm $(OVL)/syms.inc
+	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 --define=OPL_DRV=1 -I$(OVL) --format=obj -o $@ $<
+$(OVL)/ovl_opl.o: $(PLAT)/ovl_adlib.asm $(OVL)/syms.inc
+	$(LWASM) $(LWASM_DEFS) --define=DRV_OVERLAY=1 --define=OPL_DRV=1 -I$(OVL) --format=obj -o $@ $<
+$(OVL)/opl_notes.o: $(PLAT)/opl_notes.asm
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
+$(M5E)/DRV_OPL.BIN: $(OVL)/ovl_opl.o $(OVL)/opl_player.o $(OVL)/opl_notes.o $(OVL)/ovl.ld
+	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
+$(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
+	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
+$(M5E)/DRV_MT32.BIN: $(OVL)/ovl_mt32.o $(OVL)/mt32_player.o $(OVL)/ovl.ld
+	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
+
+# mt32demo: the Roland MT-32 demo disks' player (tools/coco3/rolandsound.py --disk)
+mt32demo: $(PJD)/MTPLAY.BIN
+$(PJD)/MTPLAY.BIN: $(PJD)/mtplay.o $(PJD)/mt32_player.o
+	lwlink --decb --entry=start -o $@ $^
+
+# adlibdemo: the AdLib music demo disks' player (tools/coco3/adlibsound.py --disk)
+adlibdemo: $(PJD)/ADPLAY.BIN
+$(PJD)/ADPLAY.BIN: $(PJD)/adplay.o $(PJD)/opll_player.o $(PJD)/opll_notes.o
+	lwlink --decb --entry=start -o $@ $^
+
+# pcjrtest: pcjr_player.asm on its own (tests/coco3/test_pcjr.py)
+PJT = $(BUILD)/pcjrtest
+pcjrtest: $(PJT)/PCJRTEST.BIN
+$(PJT)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(PJT)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
+$(PJT)/%.o: $(PLAT)/pcjrtest/%.asm
+	@mkdir -p $(PJT)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
+$(PJT)/PCJRTEST.BIN: $(PLAT)/pcjrtest/pcjrtest_main.c $(PJT)/pcjrtest_asm.o $(PJT)/pcjr_player.o $(PJT)/pcjr_tables.o
+	$(CMOC) $(CFLAGS) -i --intdir=$(PJT) --org=2000 --limit=7800 -o $@ $^
+
+# (the blob is mapped at $8000-$DFFF: the test program stays below)
+$(SIDT)/SIDTEST.BIN: $(PLAT)/sidtest/sidtest_main.c $(SIDT)/sid_glue.o $(SIDT)/sid_drv.o
+	$(CMOC) $(subst -DXSID=$(XSID),-DXSID=1,$(CFLAGS)) -i --intdir=$(SIDT) --org=2000 --limit=7800 \
+	    -o $@ $^
+
+# ---- Milestone M9: sound effects ------------------------------------------
+# The demo disks need the sound banks, made from your own game disks:
+#   python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF zakfull --keep-sounds
+#   make -f Makefile.coco3 m9 GAME=zak GAMEDATA=zakfull
+# (GAME=mm for Maniac Mansion.) A game's effects don't fit one Disk BASIC
+# disk, so they are split over several demo disks, build/coco3/m9/GAME/M9A.DSK,
+# M9B.DSK, ..., each holding a range of sound ids. On the CoCo: RUN"PLAY"
+
+GAME     ?= zak
+GAMEDATA ?=
+M9      = $(BUILD)/m9
+M9G     = $(M9)/$(GAME)
+M9_OBJS = $(M9)/m9_main.o $(M9)/platform.o $(M9)/input.o $(M9)/input_asm.o \
+          $(M9)/cursor.o $(M9)/cursor_asm.o $(M9)/screen_stub.o $(M9)/sound.o $(M9)/sound_asm.o $(M9)/sound_firq.o
+M9_BANK_BLOCK = 0x08
+M9_DISK_BYTES = 140000
+
+m9: $(M9G)/disks.stamp
+
+# up to $7A00: the sound tables are large; Disk BASIC's stack sits near $7F00
+$(M9)/SPUTM.BIN: $(M9_OBJS)
+	$(CMOC) --coco -i --intdir=$(M9) --org=4000 --limit=7A00 -o $@ $^
+
+$(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes.py
+	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract --keep-sounds"; exit 1; }
+	@mkdir -p $(M9G)
+	rm -f $(M9G)/SOUNDS?.DAT
+	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES) \
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
+	touch $@
+
+$(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TOOLS)/mkdsk.py
+	set -e; for bank in $(M9G)/SOUNDS?.DAT; do \
+	    part=$$(basename $$bank .DAT | sed 's/SOUNDS//'); \
+	    $(PYTHON) $(TOOLS)/mkloader.py $$bank $(M9G)/loader$$part $(M9_BANK_BLOCK) --lwasm $(LWASM); \
+	    $(PYTHON) $(TOOLS)/mkdsk.py dsk $(M9G)/M9$$part.DSK SPUTM.BIN=$(M9)/SPUTM.BIN \
+	        PLAY.BAS=$(M9G)/loader$$part/PLAY.BAS \
+	        $$(for f in $(M9G)/loader$$part/SND*.BIN; do echo $$(basename $$f)=$$f; done); \
+	    echo "$(M9G)/M9$$part.DSK"; \
+	done
+	touch $@
+
+# (no PCjr player in the demo: it doesn't fit)
+$(M9)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -DPCJR_MUSIC=0 -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M9)/%.o: $(PLAT)/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) $(LWASM_DEFS) -DPCJR_MUSIC=0 --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+$(M9)/%.o: $(PLAT)/m9/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+# test_room.py checks real rooms when SPUTM_ZAK_DATA / SPUTM_MM_DATA point at
+# gameconv.py output (otherwise it checks the text drawer only).
+# The headless harness emulates a 6809, so the tests run the 6809 paths;
+# the 6309 paths are checked in MAME's coco3h (tools/coco3/mame_m4_test.lua).
+test: m0 m2 m4 $(M9)/SPUTM.BIN
+	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m0.py
+	$(PYTHON) tests/coco3/test_gameconv.py
+	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m2.py
+	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_map.py
+	SPUTM_BUILD=$(BUILD) XSID=$(XSID) XSID_BASE=$(XSID_BASE) SUPERSPRITE_VM=$(SUPERSPRITE_VM) SSC_MUSIC=$(SSC_MUSIC) $(PYTHON) tests/coco3/test_sound.py
+	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_room.py
+
+# ---- Pattern rules ---------------------------------------------------------
+
+$(M0)/%.o: $(PLAT)/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M0)/%.o: $(PLAT)/m0/%.c
+	@mkdir -p $(dir $@)
+	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+
+$(M0)/%.o: $(PLAT)/m0/%.asm
+	@mkdir -p $(dir $@)
+	$(LWASM) $(LWASM_DEFS) --format=obj --list=$(@:.o=.lst) -o $@ $<
+
+clean:
+	rm -rf $(BUILD)
+
+FORCE:
+.PHONY: FORCE
+
+
+# v2ref / v2check: keep the v2 engines (Zak, Maniac Mansion) as they were.
+# v2ref saves this build's two engines; v2check builds them again and
+# compares, byte for byte (run it after a change meant for v3/v4 only).
+V2REF = $(BUILD)/v2ref
+.PHONY: v2ref v2check
+v2ref:
+	@mkdir -p $(V2REF)
+	@for g in zak mm; do rm -f $(M5)/eng-$$g/engine.bin; \
+	  $(MAKE) -s -f Makefile.coco3 GAME=$$g $(M5)/eng-$$g/engine.bin >/dev/null || exit 1; \
+	  cp $(M5)/eng-$$g/engine.bin $(V2REF)/$$g.bin; done
+	@echo "v2ref: zak and mm engines saved in $(V2REF)"
+v2check:
+	@for g in zak mm; do rm -f $(M5)/eng-$$g/engine.bin; \
+	  $(MAKE) -s -f Makefile.coco3 GAME=$$g $(M5)/eng-$$g/engine.bin >/dev/null || exit 1; \
+	  if cmp -s $(M5)/eng-$$g/engine.bin $(V2REF)/$$g.bin; then echo "v2check: $$g unchanged"; \
+	  else echo "v2check: $$g CHANGED"; exit 1; fi; done
+
+

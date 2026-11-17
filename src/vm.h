@@ -21,13 +21,17 @@
 
 #pragma once
 
+#ifndef GAME_MM
 #include "index.h"
+#endif
 #include "util.h"
 #include <stdint.h>
+#ifndef GAME_MM
 
 #define BOOT_FLAG_VALID     0x8000
 #define BOOT_FLAG_USE_SID   0x0001
 #define BOOT_FLAG_USE_COPY  0x0100
+#endif
 
 #define NUM_SCRIPT_SLOTS     20
 #define MAX_OBJECTS          55
@@ -37,20 +41,41 @@
 #define WATCHDOG_TIMEOUT     30
 
 enum {
+#ifdef GAME_MM
+  LANG_EN,
+  LANG_DE,
+  LANG_COUNT
+};
+
+enum {
+#endif
   // bits 0-2 reserved for process state
   PROC_STATE_FREE              = 0,
   PROC_STATE_RUNNING           = 1,
   PROC_STATE_WAITING_FOR_TIMER = 2,
+#ifdef GAME_MM
+  PROC_STATE_WAITING_FOR_CHILD = 3,
+  // flags (bits 3-7)
+#else
   // flags (bits 3-7)
   PROC_FLAGS_REUSED_LAST_CYCLE = 0x40,
-  PROC_FLAGS_FROZEN            = 0x80
+#endif
+  PROC_FLAGS_FROZEN            = 0x80,
+#ifdef SCUMM_V3
+  PROC_FLAGS_V3_FREEZE_COUNT = 0x78,
+  PROC_FLAGS_V3_FREEZE_STEP  = 0x08,
+#endif
 };
 
 enum {
   PROC_TYPE_GLOBAL       = 0x01,
   PROC_TYPE_BACKGROUND   = 0x02,
   PROC_TYPE_REGULAR_VERB = 0x04,
-  PROC_TYPE_INVENTORY    = 0x08
+  PROC_TYPE_INVENTORY    = 0x08,
+#ifdef SCUMM_V3
+  PROC_TYPE_FREEZE_RESISTANT = 0x10,
+  PROC_TYPE_RECURSIVE    = 0x20
+#endif
 };
 
 enum {
@@ -61,6 +86,48 @@ enum {
   INPUT_EVENT_SENTENCE_CLICK  = 5   // seems to be only relevant for Zak McKracken
 };
 
+#ifdef SCUMM_V3
+/* The variables the engine itself reads or writes, as ScummVM numbers them
+ * for v3 (vars.cpp, ScummEngine::setupScummVars). Camera limits and the
+ * mouse are in pixels, as the scripts see them. */
+enum {
+  VAR_CURRENT_KEY = 0,       /* VAR_KEYPRESS */
+  VAR_SELECTED_ACTOR = 1,    /* VAR_EGO */
+  VAR_CAMERA_X = 2,
+  VAR_MESSAGE_GOING = 3,     /* VAR_HAVE_MSG */
+  VAR_SELECTED_ROOM = 4,
+  VAR_OVERRIDE_HIT = 5,
+  VAR_MACHINE_SPEED = 6,
+  VAR_NUMBER_OF_ACTORS = 8,
+  VAR_CURRENT_LIGHTS = 9,    /* v5's, which v3 inherits: 11 on, 12 flashlight */
+  VAR_TMR_1 = 11,
+  VAR_TMR_2 = 12,
+  VAR_TMR_3 = 13,
+  VAR_MUSIC_TIMER = 14,
+  VAR_ACTOR_RANGE_MIN = 15,
+  VAR_ACTOR_RANGE_MAX = 16,
+  VAR_CAMERA_MIN = 17,
+  VAR_CAMERA_MAX = 18,
+  VAR_TIMER_NEXT = 19,
+  VAR_SCENE_CURSOR_X = 20,   /* VAR_VIRT_MOUSE_X */
+  VAR_SCENE_CURSOR_Y = 21,
+  VAR_REAL_SELECTED_ROOM = 22,   /* VAR_ROOM_RESOURCE */
+  VAR_LAST_SOUND = 23,
+  VAR_OVERRIDE_KEY = 24,     /* VAR_CUTSCENEEXIT_KEY */
+  VAR_ACTOR_TALKING = 25,    /* VAR_TALK_ACTOR */
+  VAR_ENTRY_SCRIPT = 28,
+  VAR_ENTRY_SCRIPT2 = 29,
+  VAR_EXIT_SCRIPT = 30,
+  VAR_EXIT_SCRIPT2 = 31,
+  VAR_VERB_SCRIPT = 32,
+  VAR_SENTENCE_SCRIPT = 33,
+  VAR_CHARINC = 37,
+  VAR_MOUSE_X = 44,
+  VAR_MOUSE_Y = 45,
+  VAR_TIMER = 46,
+  VAR_TIMER_TOTAL = 47
+};
+#else
 enum {
   VAR_SELECTED_ACTOR = 0,
   VAR_CAMERA_X = 2,
@@ -74,7 +141,9 @@ enum {
   VAR_CURRENT_NOUN2 = 10,
   VAR_NUMBER_OF_ACTORS = 11,
   VAR_CURRENT_LIGHTS = 12,
+#ifndef GAME_MM
   VAR_MUSIC_TIMER = 17,
+#endif
   VAR_VALID_VERB = 18,
   VAR_ACTOR_RANGE_MIN = 19,
   VAR_ACTOR_RANGE_MAX = 20,
@@ -91,13 +160,16 @@ enum {
   VAR_INPUT_EVENT = 32,
   VAR_SELECTED_VERB = 33,
   VAR_CLICKED_NOUN = 35,
+#ifndef GAME_MM
   VAR_REAL_SELECTED_ROOM = 36,
   VAR_LAST_SOUND = 37,
+#endif
   VAR_DEFAULT_VERB = 38,
   VAR_CURRENT_KEY = 39,
   VAR_OVERRIDE_KEY = 40,
-  VAR_ACTOR_TALKING = 41
+  VAR_ACTOR_TALKING = 41   // ScummVM v2: VAR_TALK_ACTOR; 0: nobody
 };
+#endif
 
 enum {
   OBJ_CLASS_PICKUPABLE  = 0x10,
@@ -152,6 +224,11 @@ enum {
 };
 
 struct verb {
+#ifdef SCUMM_V3
+  uint8_t color[MAX_VERBS], hicolor[MAX_VERBS], dimcolor[MAX_VERBS];
+  uint8_t key[MAX_VERBS], center[MAX_VERBS], bkcolor[MAX_VERBS];
+  uint8_t saveid[MAX_VERBS], sstate[MAX_VERBS];   /* saveRestoreVerbs */
+#endif
   uint8_t  id[MAX_VERBS];
   uint8_t  state[MAX_VERBS];
   uint8_t  x[MAX_VERBS];
@@ -160,6 +237,39 @@ struct verb {
   char    *name[MAX_VERBS];
 };
 
+/* Object headers keep the game's byte order (little-endian): an object
+ * image that runs past its data reads on into them, as in the original, so
+ * the disk builder leaves them alone. Read their 16-bit fields with these. */
+#define LE16(v)      ((uint16_t)(((uint16_t)(v) << 8) | ((uint16_t)(v) >> 8)))
+#define OBJ_ID(o)    LE16((o)->id)
+#define OBJ_SIZE(o)  LE16((o)->chunk_size)
+
+/* LFL rooms are normalised by the loader. */
+#define V3_RESOURCE_WORD(v) ((uint16_t)(v))
+
+#ifdef SCUMM_V3
+/* v3 (old bundle) object code header, as the games have it: the walk-to
+ * position is two little-endian words in pixels, the direction and the
+ * height share byte 15 and the name offset is byte 16 (the verb table
+ * follows at 17). */
+struct object_code {
+  uint16_t chunk_size;
+  uint8_t  unused1;
+  uint8_t  unused2;
+  uint16_t id;
+  uint8_t  classes;
+  uint8_t  pos_x;
+  uint8_t  pos_y_and_parent_state;
+  uint8_t  width;
+  uint8_t  parent;
+  uint8_t  walk_x_lo, walk_x_hi;
+  uint8_t  walk_y_lo, walk_y_hi;
+  uint8_t  height_and_actor_dir;
+  uint8_t  name_offset;
+};
+#define OBJ_WALK_X(o) ((int16_t)((uint16_t)(o)->walk_x_lo | ((uint16_t)(o)->walk_x_hi << 8)))
+#define OBJ_WALK_Y(o) ((int16_t)((uint16_t)(o)->walk_y_lo | ((uint16_t)(o)->walk_y_hi << 8)))
+#else
 struct object_code {
   uint16_t chunk_size;
   uint8_t  unused1;
@@ -175,10 +285,15 @@ struct object_code {
   uint8_t  height_and_actor_dir;
   uint8_t  name_offset;
 };
+#endif
 
 struct vm
 {
+#ifdef GAME_MM
+  uint8_t global_game_objects[780];
+#else
   uint8_t global_game_objects[NUM_GAME_OBJECTS];
+#endif
   uint8_t variables_lo[256];
   uint8_t variables_hi[256];
 
@@ -186,15 +301,27 @@ struct vm
 
   uint8_t num_actor_palettes;
 
+#ifdef GAME_MM
+  /* Retained serialized legacy MM fields; the runtime scheduler scans slots. */
+  uint8_t  num_active_proc_slots;
+  uint8_t  proc_slot_table[NUM_SCRIPT_SLOTS];
+#endif
   uint8_t  proc_script_or_object_id[NUM_SCRIPT_SLOTS];
   uint8_t  proc_object_id_msb[NUM_SCRIPT_SLOTS];
   uint8_t  proc_state[NUM_SCRIPT_SLOTS];
+#ifdef GAME_MM
+  uint8_t  proc_parent[NUM_SCRIPT_SLOTS];
+#endif
   uint8_t  proc_type[NUM_SCRIPT_SLOTS];
   uint16_t proc_pc[NUM_SCRIPT_SLOTS];
   int32_t  proc_wait_timer[NUM_SCRIPT_SLOTS];
 
   // cutscene backup data
+#ifdef GAME_MM
+  uint8_t cs_room;
+#else
   uint8_t reserved1;
+#endif
   int8_t cs_cursor_state;
   uint8_t cs_ui_state;
   uint8_t cs_camera_state;
@@ -209,8 +336,13 @@ struct vm
 
   uint8_t             inv_num_objects;
   struct object_code *inv_objects[MAX_INVENTORY];
+#ifdef GAME_MM
+  uint8_t             reserved1;
+  uint8_t             reserved2;
+#else
   uint8_t             reserved2;
   uint8_t             reserved3;
+#endif
 
   uint8_t             flashlight_width;
   uint8_t             flashlight_height;
@@ -218,17 +350,18 @@ struct vm
 
 extern struct vm        vm_state;
 extern uint8_t          vm_flags;
-extern uint8_t          proc_slot_table_exec;
 extern char             message_buffer[256];
+extern uint8_t          message_color;
 extern char            *print_message_ptr;
+extern uint8_t         print_message_num_chars;
 extern uint8_t          room_width_chars;
 extern volatile uint8_t script_watchdog;
 extern uint8_t          ui_state;
 extern uint16_t         camera_x;
-extern int8_t           proc_slot_table_idx;
-extern uint8_t          proc_table_cleanup_needed;
 extern uint8_t          active_script_slot;
 extern uint8_t          proc_res_slot[NUM_SCRIPT_SLOTS];
+#ifdef GAME_MM
+#endif
 extern uint8_t          lang;
 extern uint8_t          restart_key_yes;
 extern uint8_t          room_res_slot;
@@ -239,23 +372,30 @@ extern uint8_t          ntsc;
 extern uint8_t          inventory_pos;
 extern uint8_t          last_selected_actor;
 extern uint8_t          use_sid_sounds;
+#ifndef GAME_MM
 
 extern uint8_t          debug_scripts;
 
 extern uint8_t          game_paused;
 extern uint16_t         bootflags;
+#endif
 
 struct sentence_stack_t {
   uint8_t  num_entries;
   uint8_t  verb[CMD_STACK_SIZE];
   uint16_t noun1[CMD_STACK_SIZE];
   uint16_t noun2[CMD_STACK_SIZE];
+#ifdef SCUMM_V3
+  uint8_t  freeze[CMD_STACK_SIZE];   /* freezeScripts' count: a frozen sentence waits (ScummVM's freezeCount) */
+#endif
 };
 extern struct sentence_stack_t sentence_stack;
 
 void vm_init(void);
-void vm_mainloop(void);
+__task void vm_mainloop(void);
+#ifndef GAME_MM
 void vm_print_slots(void);
+#endif
 uint8_t vm_get_proc_state(uint8_t slot);
 uint8_t vm_get_active_proc_state_and_flags(void);
 void vm_change_ui_flags(uint8_t flags);
@@ -265,6 +405,9 @@ void vm_set_script_wait_timer(int32_t negative_ticks);
 void vm_cut_scene_begin(void);
 void vm_cut_scene_end(void);
 void vm_begin_override(void);
+#ifdef GAME_MM
+void vm_costume_init();
+#endif
 uint8_t vm_is_player(uint8_t actor_id);
 void vm_say_line(uint8_t actor_id);
 uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id);
@@ -272,6 +415,7 @@ uint8_t vm_is_script_running(uint8_t script_id);
 void vm_update_bg(void);
 void vm_update_flashlight(void);
 void vm_update_actors(void);
+void vm_update_verbs(void);
 void vm_update_sentence(void);
 void vm_update_inventory(void);
 struct object_code *vm_get_object_hdr(uint16_t global_object_id);
@@ -293,10 +437,31 @@ void vm_revert_sentence(void);
 void vm_verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const char* name);
 void vm_verb_delete(uint8_t slot);
 void vm_verb_set_state(uint8_t slot, uint8_t state);
+#ifdef SCUMM_V3
+void vm_update_verbs(void);
+void vm_verb_save_restore(uint8_t sub, uint8_t a, uint8_t b, uint8_t c);
+uint8_t actor_find_v3(int16_t x, int16_t y);
+uint8_t vm_get_object_walk_v3(uint16_t id, int16_t *x, int16_t *y, uint8_t *dir);
+#endif
 char *vm_verb_get_name(uint8_t slot);
+#ifndef GAME_MM
 void vm_insert_savegames_image(void);
+#endif
 uint8_t vm_savegame_exists(uint8_t slot);
 uint8_t vm_save_game(uint8_t slot);
+#ifdef SCUMM_V3
+char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end);
+uint16_t v3_read_var_ext(uint16_t ref);
+void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b);
+void script_start_args_v3(uint8_t script_id, uint16_t a, uint16_t b, uint16_t c);
+#endif
+#ifdef SCUMM_V3
+#ifdef GAME_LOOM
+#define V3_NAME_STR0 8     /* saved game n's name is string n + 8 (ScummVM: slot + firstSlot - 1) */
+#else
+#define V3_NAME_STR0 9
+#endif
+#endif
 uint8_t vm_load_game(uint8_t slot);
 void vm_handle_error_wrong_disk(uint8_t expected_disk);
 
@@ -305,21 +470,23 @@ void vm_handle_error_wrong_disk(uint8_t expected_disk);
 /// Direct read of variable value (full 16 bits of variable are read)
 #define VAR_DIRECT(var) (make16(vm_state.variables_lo[var], vm_state.variables_hi[var]))
 
-/// Reading of 16 bits variable including indirection for special vars 14-16
 static inline uint16_t vm_read_var(uint8_t var)
 {
+#ifndef GAME_MM
   if (var >= 14 && var <= 16) { // vars 14-16 are special and do automatic indirection
     var = VAR_DIRECT8(var);
   }
+#endif
   return VAR_DIRECT(var);
 }
 
-/// Reading of 8 bits variable value (LSB only) including indirection for special vars 14-16
 static inline uint8_t vm_read_var8(uint8_t var)
 {
+#ifndef GAME_MM
   if (var >= 14 && var <= 16) { // vars 14-16 are special and do automatic indirection
     var = VAR_DIRECT8(var);
   }
+#endif
   return VAR_DIRECT8(var);
 }
 
@@ -328,3 +495,49 @@ static inline void vm_write_var(uint8_t var, uint16_t value)
   vm_state.variables_lo[var] = LSB(value);
   vm_state.variables_hi[var] = MSB(value);
 }
+
+/* the camera's centre: v2 keeps it in characters, v3's scripts see pixels */
+#ifdef SCUMM_V3
+#define CAMERA_VAR_SET()      vm_write_var(VAR_CAMERA_X, camera_x * 8)
+#else
+#define CAMERA_VAR_SET()      vm_write_var(VAR_CAMERA_X, camera_x)
+#endif
+#define LIGHTS_VALUE()        VAR_DIRECT8(VAR_CURRENT_LIGHTS)
+#define LIGHTS_SET(v)         vm_write_var(VAR_CURRENT_LIGHTS, (v))
+
+/* Things v2 keeps in variables that v3 keeps (or needs) nowhere: its
+ * lights are always on, the sentence line and the cursor state are the
+ * scripts' own business. */
+#ifdef SCUMM_V3
+#define CURSOR_STATE_SAVE()   ((void)0)
+#define CURSOR_STATE_SET(v)   ((void)0)
+#define MSGLEN_SET(v)         ((void)0)
+#define MSGLEN_ADD(n)         ((void)0)
+#else
+#define CURSOR_STATE_SAVE()   (vm_state.cs_cursor_state = VAR_DIRECT8(VAR_CURSOR_STATE))
+#define CURSOR_STATE_SET(v)   vm_write_var(VAR_CURSOR_STATE, (v))
+#define MSGLEN_SET(v)         vm_write_var(VAR_MSGLEN, (v))
+#define MSGLEN_ADD(n)         vm_write_var(VAR_MSGLEN, VAR_DIRECT8(VAR_MSGLEN) + (n))
+#endif
+
+
+
+
+#ifdef SCUMM_V3
+/* Text on the picture (script_v3_text.c, bank 1). A print string slot keeps
+ * its position, right edge, colour and centring from print to print. */
+typedef struct { int16_t x, y, right; uint8_t color, center; } v3_slot_t;
+#define V3_KEEP_LEN 24
+extern v3_slot_t v3_slot[2];
+char *v3_text_slot(void);
+extern uint8_t   v3_screen_top, v3_screen_bottom;
+void v3_text_draw(uint8_t screen_block);
+void v3_text_keep(void);
+char *v3_str(uint8_t id);
+char *v3_str_cat(char *dest, char *end, uint8_t id);
+uint8_t v3_str_op(uint8_t sub, uint8_t id, uint8_t a, uint8_t b);
+void v3_str_name(uint8_t id, const char *text);
+uint8_t v3_str_size(uint8_t id);
+void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color);
+void v3_text_init(void);
+#endif

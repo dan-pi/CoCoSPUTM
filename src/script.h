@@ -24,6 +24,12 @@
 #include <stdint.h>
 #include "vm.h"
 
+/* Retain each build's existing stack budget while the implementation is shared. */
+#ifdef GAME_MM
+#define SCRIPT_MAX_NESTING 6
+#else
+#define SCRIPT_MAX_NESTING 15
+#endif
 extern uint8_t __attribute__((zpage)) parallel_script_count;
 
 // code_init functions
@@ -31,6 +37,9 @@ void script_init(void);
 
 // code_main functions
 void script_schedule_init_script(void);
+void script_run_cycle(void);
+void script_prepare_save(void);
+void script_restore_context(void);
 uint8_t script_execute_slot(uint8_t slot);
 uint16_t script_get_current_pc(void);
 void script_break(void);
@@ -41,3 +50,4 @@ void script_stop_slot(uint8_t slot);
 void script_stop(uint8_t script_id);
 void script_print_slot_table(void);
 uint8_t script_is_room_object_script(uint8_t slot);
+

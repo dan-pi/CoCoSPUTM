@@ -1,39 +1,139 @@
-# MEGASPUTM - Graphic Adventure Engine for the MEGA65
+# SPUTM-CoCo - Graphic Adventure Engine for the Tandy Color Computer 3
 
-MEGASPUTM is a re-implementation of the SPUTM interpreter for the MEGA65, similar to what you might know from ScummVM. The current engine version was developed and tested to support the original Amiga game files of Zak McKracken (English or German version). It also supports playing with C64 SID sounds if the D64 image files of the original English C64 version are provided.
+SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo to the Tandy Color Computer 3 with 512K RAM. It is a snapshot of upstream's main branch, imported here in commit f9e1694 (upstream main was at 12e1ad5 from 27 September 2026 at the time), and diverges from there. The goal is to play the English Amiga versions of Zak McKracken and Maniac Mansion from 80-track double-sided floppy disk images (40-track with `DISK_TRACKS=40`), using the player's own original disks. Maniac Mansion support comes from upstream's `1.x-mm` branch; one source tree builds either game (`GAME=zak` or `GAME=mm`).
 
-## Quick Start Steps ##
-- Copy all three D81 files from the MEGASPUTM release ZIP archive to the root folder of the SD card: ZAK1.D81, ZAK2.D81, and ZAKSAVES.D81. Do not use subdirectories for this, as this will lead to problems later on in the game.
-- Put both Zak McKracken Amiga disk files (.adf, English or German version) in the root directory of the SD card
-- Optional, for the SID sound version: Put both Zak McKracken C64 image files (.d64, English version!) into the root of the SD card. Ignore the "Boot Disk"; only the other two disk images are required.
-- Mount zak1.d81 and type BOOT
-- In the setup utility, click "Start"
-- Enable "Extract rooms"
-- Optional: Enable "Build SID sounds" if you have the D64 images on the SD card and want to build the SID sound version
-- Optional: Enable "Validate disks" to do a final check of the resulting D81 disk images
-- Click "Next >"
-- Select "zak1.d81" as "D81 disk #1" and "zak2.d81" as "D81 disk #2"
-- Select the two original Amiga .adf images for "ADF disk #1" and "ADF disk #2"
-- Optional: Select the two C64 .d64 images for "D64 disk #1" and "D64 disk #2"
-- Click "Next >"
+**Status:** playable Zak and Maniac Mansion builds exist; full playthroughs remain open. Both games share the engine in `src/`, with common function bodies consolidated and explicit game-specific compatibility branches. Interruptible drawing, xSID driver optimisations and PCjr playback on GMC/SSC are implemented. Current gameplay, audio continuity and FPS still need validation.
 
-Wait until the images have been created and click "Done", then click "Exit".
+See [BUILD_PLAN.md](BUILD_PLAN.md) for the reconciled porting plan, sound roadmap and separate `coco3-v3` work. MAME results below are historical; no emulator was run for this documentation update.
 
-Mount "ZAK1.D81" and type BOOT to start the game.
+### Building (CoCo 3)
 
-## User Guide ##
-A comprehensive [User Guide](userguide/UserGuide.md) with more details on installation and configuration of the game is available in this repository.
+Needs [CMOC](http://perso.b2b2c.ca/~sarrazip/dev/cmoc.html), [lwtools](https://www.lwtools.ca/) and Python 3.
 
-## Prerequisites for building from source
+    make -f Makefile.coco3          # builds M0, M2, M3 and M4 milestone programs
+    make -f Makefile.coco3 test     # runs it in the headless harness (pip install MC6809 Pillow)
 
-To compile the codebase, you will need the following tools:
-- [Calypsi 5.18 compiler](https://www.calypsi.cc)
-- [CC1541](https://bitbucket.org/ptv_claus/cc1541/src/master/)
+On a 512K CoCo 3 or an emulator, mount `M0.DSK` and type `LOADM"SPUTM":EXEC`. You should see 16 colour bars, a white-framed box with all 16 palette colours drawn by a banked code module, and a yellow marker sliding along the bottom, driven by the 60 Hz vsync interrupt.
 
-The code was developed using macOS, but it should be possible to amend the Makefile to let it run on other operating systems as well.
+Without a disk controller ROM, `python3 tools/coco3/mkcas.py build/coco3/m0/SPUTM.BIN SPUTM.CAS` makes a cassette image to load with `CLOADM:EXEC`; `tools/coco3/mame_cas_test.lua` runs that in MAME and saves a snapshot.
 
-## Special Thanks
+The disk images are JVC format with a 2-byte header (18 sectors per track, 2 sides). Side 0 carries a normal Disk BASIC file system.
+
+### Game data (M1)
+
+`tools/coco3/gameconv.py` converts your own English Amiga disks of either game (it tells them apart by disk 1):
+
+    python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamedata
+
+It checks every room file against the sizes and checksums MEGASPUTM uses (Zak from upstream's main branch, Maniac Mansion from `1.x-mm`), removes the XOR obfuscation, strips the Amiga sound resources, and reports how many 40-track double-sided disks the data needs. Stray index entries (pointing into another resource or past the end of a file) are reported as notes and left alone. If one room of your dump is patched (same size, different checksum), name it with `--accept-mismatch ROOM`; it is still structure-checked and listed in `manifest.json`. No game data is included in this repository.
+
+| | Amiga data | without sounds | 40-track DS disks |
+|---|---|---|---|
+| Zak McKracken | 1,403,661 bytes | 883,679 bytes | 3 |
+| Maniac Mansion | 829,339 bytes | 554,010 bytes | 2 |
+
+### CPU and build options
+
+One build runs on either CPU: at start-up the programs check whether the CoCo 3 has a Hitachi HD6309 (`$10 $4F` is CLRD on a 6309 and CLRA on a 6809). On a 6309 they switch it to native mode, where most instructions take fewer cycles, and the assembly takes its 6309 paths: block moves (TFM) and 32-bit loads for room decoding, strip and mask copies and the screen copy. Floppy reads drop back to 6809 mode for each sector, since the halted transfer is timed for it. On a 6809 everything runs as 6809 code. The C is 6809 code either way (CMOC has no 6309 code generator). In MAME, from the same disks, Zak's intro reaches his bedroom about 15% sooner on the 6309 (`coco3h`) than on the 6809 (`coco3`), and loading, decoding and scrolling every room takes 483 s instead of 615 s, every room matching the reference on both.
+
+    make -f Makefile.coco3 ... SUPERSPRITE_VM=0  # leave out SuperSprite FM+ music (default 1)
+    make -f Makefile.coco3 ... SSC_MUSIC=1       # also play music on a Speech/Sound Cartridge (default 0)
+    make -f Makefile.coco3 ... SOUND_EFFECTS=0   # music only: no sound effects on the game disks (default 1)
+    make -f Makefile.coco3 ... DISK_TRACKS=40    # 40-track game disks (default 80)
+    make -f Makefile.coco3 ... CHARGEN=c64.rom   # the font from your own Commodore character ROM
+
+Run `make -f Makefile.coco3 clean` after changing it. `make test` runs the 6809 paths (the headless harness emulates a 6809); the 6309 paths are checked in MAME's `coco3h` (`tools/coco3/mame_m4_test.lua` compares every room's picture with the reference).
+
+### Game disks (M3)
+
+`tools/coco3/mkgamedisks.py` packs the converted rooms onto 80-track double-sided disks (with every sound: Zak 3, Maniac Mansion 2; 40-track: Zak 5, Maniac Mansion 3). Each game's opening (intro, title music, first room) goes first on disk 1, so it plays without a disk swap, and every costume and script is copied onto every disk (`SHARE=1`, the default), so only a room on another disk ever asks for a swap; and rooms are laid out in walking order (a breadth-first walk over the exits found in each room's scripts, from where play starts), so rooms you walk between share a disk: with every sound, 25 of Zak's 80 exits and 26 of Maniac Mansion's 124 lead to another disk, against 41 and 45 in file order (`--file-order`); music only, 4 for Zak and none for Maniac Mansion, which fits on one disk. In MAME use 80-track drives: `-ext:fdc:wd17xx:0 525qd` (or `-ext:multi:slot4:wd17xx:0 525qd` with a Multi-Pak). The boot disk keeps a small Disk BASIC file system for the engine; everything else is raw sectors with a label and a directory of every room (disk, sector, length, checksum). The engine reads them itself, without Disk BASIC (`src/platform/coco3/fdc_asm.asm`), a track per disk revolution, and asks for the next disk when a room is on another one.
+
+    python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamedata
+    make -f Makefile.coco3 m3disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
+
+`build/coco3/m3/zak/ZAK1.DSK` (and the rest of the set) then checks every room: `LOADM"SPUTM":EXEC`. In MAME all of Maniac Mansion loads in 87 s and Zak in 124 s, checksums matching; `tools/coco3/mame_m3_test.lua` runs it, swapping disks when asked.
+
+### Room viewer (M4)
+
+`src/platform/coco3/room_asm.asm` decodes a room's picture (column-wise RLE, 16 colours) into 8-pixel strips in its own memory blocks, decodes its mask, draws object images over it, copies the visible 320 pixels to the screen and draws text in an 8x8 font (`font_data.asm`, made by `tools/coco3/mkfont.py` from Daniel Hepper's public domain font8x8). `tools/coco3/roomgfx.py` is the reference: it decodes the same way in Python and renders rooms to PNG.
+
+    make -f Makefile.coco3 m4disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
+
+`build/coco3/m4/zak/ZAK1.DSK`: `LOADM"SPUTM":EXEC`, then `,` and `.` scroll, SPACE and P change room, O shows objects, M the mask, A runs through every room. In MAME the slideshow shows all 59 Zak rooms and 53 Maniac Mansion rooms with every room's picture matching the reference byte for byte (`tools/coco3/mame_m4_test.lua`). Objects are all drawn at once here; the game draws only those whose state says so once scripts run (M5). Decoding takes about 1.1 s for a 320-pixel room and 3.5 s for the widest (960 pixels); that is for the speed pass (M8).
+
+### The engine (M5)
+
+MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: one set in `src/` for both games, `GAME_MM` switching the parts that differ (Maniac Mansion's came from upstream's 1.x-mm branch; `tools/coco3/mergegame.py` made the merge). `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and five 16K banks (0–4), plus optional xSID bank 5 that take turns at $2000-$5FFF; `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Sound is connected through `sound_coco.c`; bank 4 contains sound, utilities and startup/allocator code. Link-map checks enforce section bounds.
+
+    make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
+
+Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. In MAME, Zak plays its intro (the Lucasfilm logo, the title, the dream, the credits) through to his apartment; Maniac Mansion shows the kid selection and, once two kids and START are clicked, its intro through to the sidewalk in front of the mansion, with the verbs up. `tools/coco3/mame_m5_test.lua` runs either game and logs each room change; `tools/coco3/simengine.py` runs the engine in the headless harness.
+
+Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte virtual line (HVEN), so each row is 512 pixels wide and 320 of them show from the horizontal offset. A screen's play area holds a window of 64 room strips. While the view stays inside that window, scrolling only changes the offset at the next flip and copies in the strips that come into view; objects drawn the same way as before aren't copied again. A room up to 512 pixels wide never leaves its window. In a wider one (up to 960 pixels), the window moves, with one full redraw, when the view reaches its edge. The text rows don't scroll, so when a screen's offset changes, their text moves along the row with it. In MAME, the copy this avoids takes about 150 ms on a 6809, once for each screen at every scroll step. The screens take 7 blocks each (51,200 bytes, up from 32,000); the resource cache gave up 40K for them, and has a nominal 92 KiB without xSID or 76 KiB with it, less active sound reservations. On a CoCo 3 with a 1MB or 2MB RAM expansion, the engine finds the extra memory at start-up and uses all of it as resource cache too, up to 1.5MB more. In MAME, `-ramsize 2M` is detected as 192 extra blocks.
+
+### Actors (M6)
+
+`src/platform/coco3/actor_asm.asm` draws each actor into a canvas of a byte per pixel (the costume's cels decoded, mirrored when the actor faces left, coloured through the actor's palette), clears the pixels that the view mask covers (the room's mask with each drawn object's mask over it), and puts it on the screen over the background and objects. The play area is drawn on the hidden one of two screens and the screens are swapped at vsync, so actors don't flicker; each screen only redraws where its actors were, unless the background changed. In MAME, Zak wakes up, walks to his desk and, when clicked about, to the bed (behind it), the door and back; Maniac Mansion's kids stand on the sidewalk after its intro. Drawing actors slows the intro down noticeably; making it fast is the speed pass (M8).
+
+### Playing (M7, in progress)
+
+- The cursor (MEGASPUTM's crosshair) is drawn in software from the engine's main loop and hidden in cutscenes.
+- Saved games go on a save disk of their own, `ZAKSAVE.DSK` / `MMSAVE.DSK`, made blank alongside the game disks and never overwritten: 14 slots. Press 5 (F5; the digit keys are the function keys) for the game's save screen; the engine asks for the save disk, then for the game disk again when it needs one. In MAME, Zak saves and loads a game this way and Maniac Mansion saves one.
+- Zak's flashlight shows a 48 x 32 window of the dark room around the cursor.
+- Inventory objects have a 16K heap of their own, as on the MEGA65.
+- Memory: Disk BASIC is gone once the loader hands over (the engine never returns to it), so all 512K is the engine's. The resource heap is 64K, the size MEGASPUTM's 8-bit page index allows; every resource read from disk is also copied into a cache in reusable blocks and tails (nominally 92 KiB without xSID / 76 KiB with it, less active sound reservations; `memmap.h`), so one the heap has dropped comes back without a disk read or a disk swap. Saves are written to their slot as the game produces them, header last. `CACHE=` in `tools/coco3/mame_m5_test.lua` logs hits and disk reads.
+
+- Room changes fade out and in as on the MEGA65: a box closing over the play area and opening on the new room, 20 frames each (Maniac Mansion only fades out, as upstream). Room colour changes (Zak's `roomColor`) set the GIME palette, so on the CoCo they also recolour actors and text drawn in that colour until the next room; Maniac Mansion's per-actor colour copies are remap tables.
+
+- 0 shows the help screen (MEGASPUTM's HELP key): credits and the CoCo's keys; any key goes back to the game.
+
+Historical checks covered every resource and shared disk copy (Zak 744, MM 505, none bad). Full playthroughs and regression checks of the current shared engine remain open.
+
+### Sound effects (M9)
+
+`tools/coco3/gamesound.py` turns every Amiga sound effect into a bank for the CoCo's 6-bit DAC, using `v2a_recipes.py`, a Python port of ScummVM's Amiga v2 sound player, and `paula.py`, a model of the Amiga's sound channels. Real recordings stay recordings (resampled to 5,966 Hz). The long synthesized effects (pitch sweeps and fades on tiny waveforms, such as Zak's 22-second airplane) become short scripts for one synth voice on the CoCo, which changes pitch and volume 60 times a second; held chords become short loops with a volume envelope. All of Zak's effects take 459K this way instead of about 1.1 MB as recordings; Maniac Mansion's take 206K.
+
+Music plays on a SuperSprite FM+ (YM2413) when one is found at start-up; that is the default build. The Tandy Speech/Sound Cartridge's AY-3-8913 output below is off by default (`SSC_MUSIC=0`: square waves don't do the Amiga music justice); the cartridge is still found and silenced, and its streams are left out of the sound banks. With `SSC_MUSIC=1`, music (eight Zak tracks, two Maniac Mansion tracks) plays on the AY when there is no FM+. `tools/coco3/aymusic.py` follows each Amiga track's note list, finds each instrument's pitch (or treats it as a drum, played as noise), follows its loudness, fits the four Amiga voices onto the AY's three channels and stores the result as a stream of AY register writes (1-26K per track) in the same bank. On the CoCo the music stream runs on the 60 Hz tick and the sample-rate interrupt feeds the cartridge one byte at a time whenever it reports ready, so the CPU never waits for it. The CoCo's speaker takes one source at a time, so music pauses while an effect plays on the DAC. Without the cartridge, music is silent and effects play as usual.
+
+The SuperSprite FM+ cartridge (YM2413 FM synthesizer) is used instead when it is fitted: `tools/coco3/fmmusic.py` makes a second version of every track, with each Amiga voice on its own FM channel, each instrument given the built-in YM2413 instrument that fits its sample best (bass, organ, flute, strings, piano, vibraphone and so on) and drums on the YM2413's drum kit. The CoCo finds the SuperSprite at start-up (its YM2149 reads back what is written to it) and writes the YM2413 directly from the 60 Hz tick. Both cartridges use $FF7C-$FF7E in their usual jumper setting, so only one can be fitted; the SuperSprite must be in its native ($FF7x) setting.
+
+    python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF gamefull --keep-sounds
+    make -f Makefile.coco3 m9 GAME=zak GAMEDATA=gamefull      # or GAME=mm
+
+A game's sounds don't fit one Disk BASIC disk, so the demo is split over several disks (`build/coco3/m9/zak/M9A.DSK` to `M9D.DSK`, `build/coco3/m9/mm/M9A.DSK` and `M9B.DSK`), each holding a range of sound ids. Boot one with `RUN"PLAY"`, then point at a cell and click, or press A-Z: blue cells are effects, green ones music. BREAK stops everything. The game loads each room's sounds with the room.
+
+To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the demo with a cartridge in a Multi-Pak (`-ext:multi:slot1 ssc` or `ssfm`) and records the result. The Speech/Sound Cartridge needs its ROMs (pic-7040-510.bin and sp0256-al2.bin) in a `coco_ssc` folder on MAME's ROM path; MAME's YM2413 needs `ym2413_instruments.bin` in a `ym2413` folder.
+
+### Current audio and development options
+
+- `XSID=1` enables C64-derived xSID playback (default 0). Supply `C64DISKS="SIDE-A.d64 SIDE-B.d64"`; Zak also needs `C64BOOT=BOOT.d64`. Without disks the build uses a silent stub. Generation needs `py65` opcode metadata, without executing an emulated CPU.
+- `PCJRDIR=path` adds resources from your DOS game's directory for the GMC SN76489 or runtime conversion to SSC AY output. The Makefile has no `XSID_MUSIC` or `GMC_MUSIC` switches; `SSC_MUSIC` defaults to 0 and controls the Amiga-derived AY streams.
+- `make -f Makefile.coco3 pcjrdemo` builds the standalone player; `tools/coco3/pcjrdemo.py` packs v2/v3/v4 demo resources from your own files. Build support does not establish listening or gameplay validation.
+- Other-drive checks, PAL/NTSC handling, expanded RAM and RGB/composite switching exist in the platform. Their hardware behaviour remains part of validation.
+- SCUMM v3 tooling and opcode work continue separately on `coco3-v3`; V3 gameplay is unfinished.
+
+Drawing now permits interrupts with exact MMU restoration around the IRQ frame hook. Recent text, actor, object, mask and rectangle optimisations have no measured aggregate FPS result. Earlier compile-only integration results predate the latest shared-engine and PCjr changes.
+
+Static tests without an emulator:
+
+```sh
+python3 -m unittest discover -s tests/coco3 -p 'test*optimizer.py'
+python3 -m unittest discover -s tests/coco3 -p test_engine_map.py
+```
+
+`make -f Makefile.coco3 test` uses the headless CPU emulator. Use separate `BUILD` directories or clean when changing flags. See [C64 SID driver notes](tools/coco3/C64_SID_DRIVER.md) and [BUILD_PLAN.md](BUILD_PLAN.md) for remaining compile, audio and gameplay checks.
+
+### Layout
+
+- `src/platform/coco3/` - CoCo 3 platform layer (GIME, MMU, vsync timer, video) and the module link script
+- `src/platform/coco3/m0/`, `m2/`, `m3/`, `m4/`, `m9/` - milestone test programs
+- `tools/coco3/` - disk image builder, map-to-symbols converter, headless CoCo 3 test harness
+- `tests/coco3/` - automated checks run by `make -f Makefile.coco3 test`
+
+## Origin and credits
+
+This port began as MEGASPUTM, kibo's GPL-3 SCUMM v2 interpreter for the MEGA65 (a re-implementation of the SPUTM interpreter, similar to ScummVM), and still shares its interpreter core (`src/*.c`). The MEGA65 platform code, setup utility, build files and user guide have been removed from this repository; the original project and its releases are at the MEGA65 filehost (https://files.mega65.org?id=744279a9-7ee4-40c7-b34d-26d4c06d4685). The licence files (`COPYING`, `COPYRIGHT`, `COPYRIGHT.SCUMMVM`) and the MEGASPUTM file headers stay.
+
 Special thanks to the ScummVM Team! MEGASPUTM was made possible thanks to their extensive wiki and codebase, which provided invaluable insights into the details of SCUMM games.
 
-## Downloads
-You can download release images of the engine from the [MEGA65 filehost](https://files.mega65.org?id=744279a9-7ee4-40c7-b34d-26d4c06d4685).
+The Indiana Jones and the Last Crusade MT-32 music is Darasco's, from his 2026 homebrew Amiga CD32 port of Indy 3 (https://eab.abime.net/showthread.php?t=124090), which added Roland MT-32 support the 1989 releases never had. `tools/coco3/mkindymt32.py` takes those tracks out of the port as LFL data (the music itself is not in this repository).

@@ -43,9 +43,9 @@ struct costume_header {
     uint8_t  color;
     uint16_t animation_commands_offset;
     uint16_t level_table_offsets[16];
-     // array size 128 is just a large enough number to indicate to the compiler that the array index 
-     // will not exceed that value. 
-     uint16_t animation_offsets[128];
+    // The mapped resource supplies the entries, not a sizeof-allocated header.
+    // A maximum-sized view also avoids CMOC's unsupported flexible-array warning.
+    uint16_t animation_offsets[128];
 };
 
 struct costume_cel{
@@ -58,3 +58,4 @@ struct costume_cel{
 };
 
 #define MAPPED_COSTUME ((struct costume_header *)RES_MAPPED)
+
