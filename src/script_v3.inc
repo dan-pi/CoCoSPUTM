@@ -573,16 +573,33 @@ static void room_ops_v3(void)
     fwd_gfx_copy_palette(14, U8(a), U8(b));
     vm_update_bg();
     break;
+  case 7:                                     /* scale: two operand pairs */
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    opcode = read_byte();
+    param_mask = 0x80;
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    opcode = read_byte();
+    param_mask = 0x40;
+    (void)resolve_next_param8();
+    break;
   case 8:                                     /* intensity: 3 bytes */
     (void)resolve_next_param8();
     (void)resolve_next_param8();
     (void)resolve_next_param8();
     break;
+  case 9:                                     /* save/load: flag and slot */
+    (void)resolve_next_param8();
+    (void)resolve_next_param8();
+    break;
+  case 10:                                    /* fade effect */
+    (void)resolve_next_param16();
+    break;
   case 3:                                     /* screen(top, bottom) */
     gfx_set_screen(U8(a), U8(b));
     break;
-  default:        /* 4 shadow, 5/6 shake, 10 fade: no
-                     effect yet (the screen's top is fixed at row 16) */
+  default:        /* shadow and shake effects are not implemented yet */
     break;
   }
   opcode = save_op;
@@ -925,8 +942,7 @@ static void string_ops_v3(void)
 static void get_string_width_v3(void)
 {
   varref_t ref = read_varref();
-  (void)resolve_next_param8();
-  (void)resolve_next_param8();
+  (void)resolve_next_param8();     /* string ID; no string storage yet */
   WRITE_VAR(ref, 0);
 }
 
@@ -1200,10 +1216,10 @@ static void resource_routines_v3(void)
  * right, up, down). */
 static void get_actor_facing_v3(void)
 {
-  static const uint16_t degrees[4] = { 270, 90, 0, 180 };
   varref_t ref = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  WRITE_VAR(ref, degrees[actors.dir[actor_id] & 3]);
+  /* o5_getActorFacing returns the old-style direction, not degrees. */
+  WRITE_VAR(ref, actors.dir[actor_id] & 3);
 }
 
 /* loadRoomWithEgo (0x24): the object, the room, and the pixel position to

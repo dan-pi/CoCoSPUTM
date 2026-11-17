@@ -43,7 +43,7 @@ Nothing here has been run yet (no emulator testing).
 | setState | new in v3 | 12 | 184 | 333 | done |
 | endCutscene | v2 has its own | 11 | 246 | 182 | done |
 | stopScript | v2 has its own | 3 | 194 | 169 | as v2 |
-| roomOps | v2 has its own | 2 | 138 | 205 | done |
+| roomOps | v2 has its own | 2 | 138 | 205 | scroll, colour and screen supported; scale/intensity/save/fade operands consumed, effects incomplete |
 | loadRoomWithEgo | v2 has its own | 6 | 85 | 241 | done (arrival point from the v3 header, in pixels) |
 | verbOps | v2 has its own | 76 | 74 | 174 | done (image verbs not drawn; the games use text verbs) |
 | setVarRange | shared | 33 | 140 | 113 | as v2 |
@@ -102,7 +102,7 @@ Nothing here has been run yet (no emulator testing).
 | getClosestObjActor | shared | 0 | 0 | 23 | as v2 |
 | saveRestoreVerbs | new in v3 | 0 | 0 | 20 | done (save, restore, delete, as ScummVM) |
 | getStringWidth | new in v3 | 0 | 1 | 18 | operands match ScummVM; returns 0 (no strings yet) |
-| getActorFacing | shared | 0 | 1 | 17 | as v2 |
+| getActorFacing | shared | 0 | 1 | 17 | done (old-style direction 0–3) |
 | and | new in v3 | 3 | 11 | 1 | done |
 | waitForSentence | v2 has its own | 1 | 0 | 14 | done (waits on script variable 33; no freeze count) |
 | or | new in v3 | 0 | 3 | 10 | done |
@@ -123,7 +123,7 @@ Nothing here has been run yet (no emulator testing).
 
 ## Audit against ScummVM (object header and the unchecked handlers)
 
-Every handler above was compared with ScummVM's `o5_*`, `o3_*` and `o4_*`.
+The previous audit compared the handlers above with ScummVM's `o5_*`, `o3_*` and `o4_*`. A further opcode-by-opcode verification is in progress; a listed status is not proof of full behavioural equivalence.
 What it found:
 
 - **The v3 object code header is not v2's.** Walk-to is two little-endian
@@ -139,5 +139,5 @@ What it found:
   state), actorFromPos takes pixel words and includes the ego, setOwnerOf
   keeps the object table in step with the VM's mirror, waitForSentence waits
   on script variable 33 as ScummVM does.
-- Still open: drawBox, stringOps storage, getStringWidth, oldRoomEffect (the
+- Still open: drawBox, stringOps storage, getStringWidth, room scale/save/fade operations, oldRoomEffect (the
   fades) and image verbs; the sentence freeze count is not modelled.
