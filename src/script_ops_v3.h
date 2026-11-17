@@ -22,7 +22,7 @@
   opcode_jump_table[0x22] = &savegame_operation;
   opcode_jump_table[0x26] = &assign_array;
   opcode_jump_table[0x28] = &jump_if_or_if_not_equal_zero;
-  opcode_jump_table[0x29] = &set_owner_of;
+  opcode_jump_table[0x29] = &set_owner_of_v3;
   opcode_jump_table[0x30] = &set_box;
   opcode_jump_table[0x33] = &room_ops_v3;
   opcode_jump_table[0x34] = &proximity;
@@ -45,7 +45,7 @@
   opcode_jump_table[0x62] = &stop_script;
   opcode_jump_table[0x66] = &closest_actor;
   opcode_jump_table[0x68] = &script_running;
-  opcode_jump_table[0x69] = &set_owner_of;
+  opcode_jump_table[0x69] = &set_owner_of_v3;
   opcode_jump_table[0x70] = &lights;
   opcode_jump_table[0x71] = &actor_costume;
   opcode_jump_table[0x73] = &room_ops_v3;
@@ -125,6 +125,11 @@
   opcode_jump_table[0x7d] = &find_inventory_v3;
   opcode_jump_table[0x0b] = &get_verb_entrypoint_v3;
   opcode_jump_table[0x4b] = &get_verb_entrypoint_v3;
+  opcode_jump_table[0x4c] = &wait_for_sentence_v3;
+  opcode_jump_table[0x15] = &find_actor_v3;
+  opcode_jump_table[0x55] = &find_actor_v3;
+  opcode_jump_table[0x0e] = &put_actor_at_object_v3;
+  opcode_jump_table[0x4e] = &put_actor_at_object_v3;
   opcode_jump_table[0x67] = &get_string_width_v3;
   opcode_jump_table[0x3f] = &draw_box_v3;
   opcode_jump_table[0x7f] = &draw_box_v3;

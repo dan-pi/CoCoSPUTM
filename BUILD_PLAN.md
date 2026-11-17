@@ -512,3 +512,18 @@ Loom native with neither an MT-32 nor an AdLib (a GMC, or an SSC in an `SSC_MUSI
 `v3_native_mask` (the object mask decoder) is `mask_dec.asm` in native builds (the C stays for the others); `tests/coco3/test_mask_dec.py mask_dec.bin mask_dec.map` checks it against a Python copy of the C over 3000 random good and broken streams (lwasm -fobj, lwlink --format=raw with `section code load 4000`). Bank 3 gained 95 bytes.
 
 The packed-disk v3 build (`V3_NATIVE_LFL_PROTOTYPE=0`, `mkv3disks.py`, `m5v3disks`, `SCUMM_V3_PACKED`, its sound directory and `provide_entry` code) is removed: v3 always reads the LFL files, `SCUMM_V3_NATIVE_LFL` and `SCUMM_V3_LFL_DISK` are gone (v3 is `SCUMM_V3`), and the full-height flags are fixed on for loom, indy3 and monkey. `GAME=monkey` (v4) is parked and was never on the LFL path.
+
+## V3 opcode audit against ScummVM — 17 November 2026
+
+`tools/coco3/V3_OPCODES.md` now records the result. The main finding: the
+v3 object code header differs from v2's (walk-to is two pixel words at
+bytes 11-14, direction/height at 15, name offset at 16), and `struct
+object_code` read the v2 layout in the v3 builds. Fixed under `SCUMM_V3`
+(`OBJ_WALK_X/Y`); the v3 walk-to users were moved to pixels. Also done:
+saveRestoreVerbs (save, restore, delete), actorFromPos, setOwnerOf (object
+table too), waitForSentence (script variable 33). New `src/script_v3_obj.c`
+(bank 4) holds two helpers because bank 1 is full (14 bytes free on Indy).
+Free bytes now: Indy bank 0/1/2/3/4/6 = 183/14/139/152/100/71, fixed code 7,
+fixed data 12 (the verb save arrays took 44). The v2 engines are unchanged
+(zak ba0a7de5, mm 2d2624a9). Not run on hardware or an emulator.
+Open: drawBox, string storage, getStringWidth, the room fades, image verbs.

@@ -1141,6 +1141,12 @@ static void assign_variable_indirect(void)
 }
 #endif
 
+#ifdef SCUMM_V3
+/* v3 overrides these opcodes (its object header has no preposition) */
+static void set_preposition(void)
+{
+}
+#else
 static void set_preposition(void)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1153,6 +1159,7 @@ static void set_preposition(void)
     obj_hdr->walk_to_y_and_preposition = (obj_hdr->walk_to_y_and_preposition & 0x1f) | (preposition << 5);
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x07: state-of
@@ -1655,6 +1662,11 @@ static void actor_y(void)
 }
 #endif
 
+#ifdef SCUMM_V3
+static void come_out_door(void)
+{
+}
+#else
 static void come_out_door(void)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1699,6 +1711,7 @@ static void come_out_door(void)
   break_script = 1;
 #endif
 }
+#endif
 
 /**
   * @brief Opcode 0x28: Jump if equal or not equal zero

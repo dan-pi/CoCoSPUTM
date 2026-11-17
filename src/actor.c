@@ -414,6 +414,7 @@ uint8_t actor_find(uint8_t x, uint8_t y)
   return 0;
 }
 
+
 void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y)
 {
 #ifdef SCUMM_V3
@@ -543,6 +544,16 @@ void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
   if (!actor_is_in_current_room(actor_id)) {
     return;
   }
+#ifdef SCUMM_V3
+  {
+    int16_t px, py;
+    uint8_t pdir;
+    if (vm_get_object_walk_v3(object_id, &px, &py, &pdir)) {
+      actor_walk_pixels_v3(actor_id, px, py, pdir);
+    }
+    return;
+  }
+#else
   struct object_code *object_hdr = vm_get_room_object_hdr(object_id);
   if (!object_hdr) {
     return;
@@ -554,12 +565,9 @@ void actor_walk_to_object(uint8_t actor_id, uint16_t object_id)
   uint8_t y             = (object_hdr->walk_to_y_and_preposition & 0x1f) << 2;
   uint8_t obj_actor_dir = object_hdr->height_and_actor_dir & 0x03;
 
-#ifdef SCUMM_V3
-  actor_position_box_v3(actor_id, &x, &y);
-#else
   walkbox_correct_position_to_closest_box(actor_id, &x, &y);
-#endif
   actor_walk_to(actor_id, x, y, obj_actor_dir);
+#endif
 }
 
 void actor_stop_and_turn(uint8_t actor_id, uint8_t dir)

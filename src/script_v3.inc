@@ -294,7 +294,7 @@ static void verb_ops_v3(void)
   uint16_t x, y;
   char name[80];
   for (i = 1; i < MAX_VERBS; ++i) {
-    if (vm_state.verbs.id[i] == verb_id) {
+    if (vm_state.verbs.id[i] == verb_id && !vm_state.verbs.saveid[i]) {
       slot = i;
       break;
     }
@@ -1065,6 +1065,25 @@ static void pick_up_object_v3(void)
   }
 }
 
+/* setOwnerOf (0x29): object (word), owner. The owner is kept in the VM's
+ * mirror (set_owner_of: it also removes the object from the inventory when
+ * the owner is 0) and in the object table, as ScummVM's putOwner. */
+static void set_owner_of_v3(void)
+{
+  uint8_t *start = pc;
+  uint8_t save_op = opcode, save_mask = param_mask, owner;
+  uint16_t obj = resolve_next_param16();
+  owner = resolve_next_param8();
+  pc = start;
+  opcode = save_op;
+  param_mask = save_mask;
+  set_owner_of();
+  if (obj && obj < V3_NUM_OBJECTS) {
+    v3_obj_set_byte(obj, V3_OBJ_OWNER_STATE,
+        (uint8_t)((v3_obj_byte(obj, V3_OBJ_OWNER_STATE) & 0xf0) | (owner & 0x0f)));
+  }
+}
+
 /* 0x18: jumpRelative, and with bit 7 (0x98) systemOps: restart, pause, quit. */
 static void jump_or_system_ops_v3(void)
 {
@@ -1090,11 +1109,12 @@ static void string_or_save_vars_v3(void)
 }
 
 /* 0x2B: delayVariable, and with bit 7 (0xAB) saveRestoreVerbs: a sub-op,
- * then the first and last verb and a save id. Only delete (3) is done:
- * saving and restoring would need verb slots kept apart. */
+ * then the first and last verb and a save id. As ScummVM's: save (1) hides
+ * the live verbs under the id, restore (2) kills the live ones and brings
+ * the saved back, delete (3) kills the saved. */
 static void delay_var_or_save_verbs_v3(void)
 {
-  uint8_t sub, a, b, save_op = opcode, save_mask = param_mask;
+  uint8_t sub, a, b, c, save_op = opcode, save_mask = param_mask;
   if (!(opcode & 0x80)) {
     sleep_for_variable();
     return;
@@ -1104,16 +1124,49 @@ static void delay_var_or_save_verbs_v3(void)
   param_mask = 0x80;
   a = resolve_next_param8();
   b = resolve_next_param8();
-  (void)resolve_next_param8();
-  if (sub == 3) {
-    for (; a <= b; ++a) {
-      uint8_t slot = vm_verb_find(a);
-      if (slot != 0xff) vm_verb_delete(slot);
-      if (a == 0xff) break;
-    }
-  }
+  c = resolve_next_param8();
+  vm_verb_save_restore(sub, a, b, c);
   opcode = save_op;
   param_mask = save_mask;
+}
+
+/* waitForSentence (0x4C): waits while a sentence is queued or the sentence
+ * script (script variable 33) is running (ScummVM o3_waitForSentence). */
+static void wait_for_sentence_v3(void)
+{
+  if (opcode & 0x80) {
+    wait_for_sentence_else_psuedo_room();     /* 0xCC: pseudo room */
+    return;
+  }
+  if (sentence_stack.num_entries == 0 && !vm_is_script_running((uint8_t)v3_read_var(33))) {
+    return;
+  }
+  --pc;
+  break_script = 1;
+}
+
+/* actorFromPos (0x15): result, x, y in pixels (words). */
+static void find_actor_v3(void)
+{
+  varref_t ref = read_varref();
+  int16_t x = (int16_t)resolve_next_param16();
+  int16_t y = (int16_t)resolve_next_param16();
+  WRITE_VAR(ref, actor_find_v3(x, y));
+}
+
+/* putActorAtObject (0x0E): actor, object. As ScummVM: the object's walk-to
+ * point in pixels, or (240,120) when it is not in this room. */
+static void put_actor_at_object_v3(void)
+{
+  uint8_t actor_id = resolve_next_param8();
+  uint16_t object_id = resolve_next_param16();
+  int16_t x, y;
+  uint8_t dir;
+  if (!vm_get_object_walk_v3(object_id, &x, &y, &dir)) {
+    x = 240;
+    y = 120;
+  }
+  actor_place_pixels_v3(actor_id, x, y);
 }
 
 /* getActorElevation (0x06): result, actor. */
@@ -1169,13 +1222,14 @@ static void load_room_with_ego_v3(void)
   /* (the room changes: no script bytes are read from here on) */
   vm_set_current_room(new_room_id);
   {
-    struct object_code *obj_hdr = vm_get_room_object_hdr(arrive_at_object_id);
-    uint8_t x = obj_hdr->walk_to_x;
-    uint8_t y = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
-    uint8_t dir = actor_invert_direction(obj_hdr->height_and_actor_dir & 0x03);
-    actor_place_at(actor_id, x, y);
-    actor_change_direction(actors.local_id[actor_id], dir);
-    actor_stop_and_turn(actor_id, dir);
+    int16_t x, y;
+    uint8_t dir;
+    if (vm_get_object_walk_v3(arrive_at_object_id, &x, &y, &dir)) {
+      dir = actor_invert_direction(dir);
+      actor_place_pixels_v3(actor_id, x, y);
+      actor_change_direction(actors.local_id[actor_id], dir);
+      actor_stop_and_turn(actor_id, dir);
+    }
   }
   vm_set_camera_to(actors.x[actor_id]);
   vm_set_camera_follow_actor(actor_id);

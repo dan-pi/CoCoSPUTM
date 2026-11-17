@@ -336,6 +336,7 @@ else
 E_PROTO1 += $(PLAT)/actor_scale_layout.c
 endif
 E_PROTO4 += $(PLAT)/v3_object_strip.c
+E_PROTO4 += $(LOGIC)/script_v3_obj.c
 E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
 GAMEDEF += -DSCUMM_V3_FULLHEIGHT
 E_PROTO1 += $(PLAT)/v3_lfl_index_load.c
