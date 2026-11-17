@@ -524,6 +524,9 @@ def main():
     ap.add_argument("--pcjr", metavar="DOSDIR",
                     help="the DOS version's directory (00.LFL ...): its PCjr music, played on "
                          "the Speech/Sound Cartridge (Maniac Mansion)")
+    ap.add_argument("--pcjr-drv", metavar="FILE",
+                    help="the v2 PCjr player overlay (DRV_PCJR.BIN): the entry after the C64 sounds; "
+                         "the engine loads it at start-up (sound.c)")
     ap.add_argument("--c64", nargs=2, metavar=("DISK1", "DISK2"),
                     help="the C64 version's two .d64 sides: its sounds for an xSID (on the boot disk)")
     args = ap.parse_args()
@@ -561,7 +564,8 @@ def main():
         c64 = c64data.blob(g)
         print(f"C64 sounds for an xSID: {len(c64):,} bytes")
     disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds, first,
-                                     args.share, not args.file_order, c64)
+                                     args.share, not args.file_order, c64,
+                                     [open(args.pcjr_drv, "rb").read()] if args.pcjr_drv else ())
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):
