@@ -337,10 +337,12 @@ static void find_closest_point_on_line(uint8_t x1, uint8_t y1, uint8_t x2, uint8
   }
 
   // General case: non-vertical, non-horizontal line
-  int16_t dx = x2 - x1;
-  int16_t dy = y2 - y1;  // always >= 0 per contract (y1 <= y2)
-  int16_t x_diff = *px - x1;
-  int16_t y_diff = *py - y1;
+  // (CMOC subtracts two bytes as bytes: widen first, or a negative delta
+  //  comes out as 256 less its size)
+  int16_t dx = (int16_t)x2 - (int16_t)x1;
+  int16_t dy = (int16_t)y2 - (int16_t)y1;  // always >= 0 per contract (y1 <= y2)
+  int16_t x_diff = (int16_t)*px - (int16_t)x1;
+  int16_t y_diff = (int16_t)*py - (int16_t)y1;
 
   // Use two's-complement products from hw_mul16 directly. With the <128 contract
   // all deltas are in [-127,127], so signed 16-bit interpretation is safe

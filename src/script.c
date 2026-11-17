@@ -892,7 +892,7 @@ static uint16_t resolve_next_param16(void)
 static void read_null_terminated_string(char *dest)
 {
   char c;
-  while ((c = read_byte())) {
+  while ((c = read_byte()) != 0) {
     *dest++ = c;
   }
   *dest = 0;
@@ -914,7 +914,7 @@ static char read_encoded_string_null_terminated(char *dest)
 {
   char c;
   char last_char = '\0';
-  while ((c = read_byte())) {
+  while ((c = read_byte()) != 0) {
     if (c & 0x80) {
       *dest = c & 0x7f;
       ++dest;
