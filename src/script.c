@@ -1495,7 +1495,8 @@ static void set_or_clear_untouchable(void)
 static void jump_or_restart(void)
 {
   if (!(opcode & 0x80)) {
-    pc += read_word(); // will effectively jump backwards if the offset is negative
+    int16_t offset = (int16_t)read_word();
+    pc += offset;
     //debug_scr("jump %x", (uint16_t)(pc - NEAR_U8_PTR(RES_MAPPED) - 4));
   }
   else {
@@ -1581,7 +1582,7 @@ static void jump_if_not_class_of(void)
 
   SAVE_DS_AUTO_RESTORE
   struct object_code *obj_hdr = vm_get_object_hdr(obj_id);
-  if (!obj_hdr || !(obj_hdr->classes & class)) {
+  if (!obj_hdr || (obj_hdr->classes & class) != class) {
     pc += offset;
   }
 }
