@@ -88,7 +88,7 @@
   opcode_jump_table[0x42] = &chain_script_v3;
   opcode_jump_table[0x43] = &actor_x_v3;
   opcode_jump_table[0x4a] = &start_script_v3;
-  /* v3: startScript with its flag bits (0x2A recursive, 0x4A/0x6A freeze) */
+  /* v3: startScript with its flag bits (0x2A freeze-resistant, 0x4A recursive) */
   opcode_jump_table[0x2a] = &start_script_v3;
   opcode_jump_table[0x6a] = &start_script_v3;
 #ifdef GAME_LOOM

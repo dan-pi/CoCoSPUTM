@@ -520,7 +520,7 @@ static void start_script_v3(void)
     v3_args[1] = 10;
   }
 #endif
-  script_start(script_id);
+  script_start_flags(script_id, opcode);
   v3_args_n = 0;                          /* script zero may not start */
 }
 
@@ -802,7 +802,7 @@ static void stop_object_script_v3(void)
   if (!obj) return;
   for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
     if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
-        vm_state.proc_type[slot] != PROC_TYPE_GLOBAL &&
+        !(vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) &&
         (uint16_t)(vm_state.proc_script_or_object_id[slot] |
                    ((uint16_t)vm_state.proc_object_id_msb[slot] << 8)) == obj) {
       script_stop_slot(slot);
@@ -810,8 +810,8 @@ static void stop_object_script_v3(void)
   }
 }
 
-/* freezeScripts (0x60): a non-zero value freezes the other scripts, zero
- * lets them go (ScummVM also counts; here it is one level). */
+/* freezeScripts (0x60): non-zero freezes eligible scripts; zero unfreezes.
+ * Nested freeze counts and the >= 0x80 forced-freeze form are not yet modelled. */
 static void freeze_scripts_v3(void)
 {
   uint8_t scr = resolve_next_param8();
