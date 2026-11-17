@@ -206,3 +206,23 @@ Indy 3's bank 1 has 17 bytes free after this; Loom's 75.
   `_switchRoomEffect2` stay set until a script changes them (they are not used once), the in-effect is
   latched when the old room goes out (`_newEffect`), and `oldRoomEffect` with 0 only fades in now. All
   three are now done that way (`gfx_coco.c`, `script_v3.inc`).
+
+## Static analysis of the v3 code (17 Nov 2026)
+
+clang's static analyzer and clang-tidy (bugprone, cert, analyzer checks) and gcc -Wall -Wextra
+-Wshadow -Warray-bounds -Wnull-dereference, run on script.c, vm.c, actor.c, walk_box.c, the
+script_v3_*.c files, objects_v3.c and input.c, built with the v3 defines (host int is 32 bits and
+pointers are 64, so the pointer-width and conversion warnings were ignored).
+
+- Nothing found that is a defect on the target: no uninitialised reads, no use after free, no
+  out-of-bounds with constant indexes, no format errors. The one analyzer "null argument" (vm.c
+  verb_new) follows `fatal_error`, which does not return on the target.
+- Dead stores and unused locals (vm.c `cur_pc`, `heap_obj_huge`, `filename`, `redraw_needed`,
+  `entries`; actor.c `height`; script.c `savegame_filename`): shared with v2, left alone. One
+  of mine, a dead store of `room_hdr` in the entry-script code, is removed.
+- Not checked by bounds in the code, because the games never need it: bit variable numbers past
+  2,047 (`v3_bitvars` is 256 bytes), variable numbers past 255 (ScummVM has 800 variables; the
+  Loom scripts here use up to 213 and Indy 3's IQ variable is 245), loadString text over 255
+  bytes (the length counter is 8 bits).
+- Limits of this: the analysis is host-side, the code has not run on the target, and the descumm
+  dumps of Indy 3 used for the room effect check have about 4% of lines it cannot decode.
