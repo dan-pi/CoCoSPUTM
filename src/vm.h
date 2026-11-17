@@ -403,6 +403,16 @@ void vm_insert_savegames_image(void);
 #endif
 uint8_t vm_savegame_exists(uint8_t slot);
 uint8_t vm_save_game(uint8_t slot);
+#ifdef SCUMM_V3
+void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b);
+#endif
+#ifdef SCUMM_V3
+#ifdef GAME_LOOM
+#define V3_NAME_STR0 8     /* saved game n's name is string n + 8 (ScummVM: slot + firstSlot - 1) */
+#else
+#define V3_NAME_STR0 9
+#endif
+#endif
 uint8_t vm_load_game(uint8_t slot);
 void vm_handle_error_wrong_disk(uint8_t expected_disk);
 
@@ -444,15 +454,18 @@ static inline void vm_write_var(uint8_t var, uint16_t value)
 /* Text on the picture (script_v3_text.c, bank 1). A print string slot keeps
  * its position, right edge, colour and centring from print to print. */
 typedef struct { int16_t x, y, right; uint8_t color, center; } v3_slot_t;
-#define V3_KEEP_LEN 32
+#define V3_KEEP_LEN 24
 extern v3_slot_t v3_slot[2];
 char *v3_text_slot(void);
 extern uint8_t   v3_screen_top, v3_screen_bottom;
 void v3_text_draw(uint8_t screen_block);
 void v3_text_keep(void);
-char *v3_str(uint8_t id, uint8_t make);
+char *v3_str(uint8_t id);
+char *v3_str_cat(char *dest, char *end, uint8_t id);
 uint8_t v3_str_op(uint8_t sub, uint8_t id, uint8_t a, uint8_t b);
-#define V3_STR_MAX 15
+void v3_str_name(uint8_t id, const char *text);
+uint8_t v3_str_size(uint8_t id);
+#define V3_STR_LOAD 32     /* longest string loadString keeps */
 void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color);
 void v3_text_init(void);
 #endif

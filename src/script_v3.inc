@@ -397,7 +397,7 @@ static void print_v3(uint8_t actor_id)
   uint8_t save_op = opcode, save_mask = param_mask, sub, c;
   uint8_t slot = actor_id == 254;
   v3_slot_t *sl = &v3_slot[slot];
-  char *dest, *end, *q;
+  char *dest, *end;
   char last = 0;
 
   while ((sub = read_byte()) != 0xFF) {
@@ -436,13 +436,11 @@ static void print_v3(uint8_t actor_id)
           if (c >= 4) {
             if (c != 8) {
               uint16_t ref = read_word();
-              if (c == 4 && dest < end) {
+              if (c == 4) {                   /* (dest <= end, and 8 bytes are kept past it) */
                 dest += sprintf(dest, "%d", (int16_t)v3_read_var(ref));
               }
               else if (c == 7) {
-                for (q = v3_str((uint8_t)v3_read_var(ref), 0); *q && dest < end; ++q) {
-                  *dest++ = *q;
-                }
+                dest = v3_str_cat(dest, end, (uint8_t)v3_read_var(ref));
               }
             }
             continue;
@@ -942,10 +940,10 @@ static void string_ops_v3(void)
   }
   id = resolve_next_param8();
   if (sub == 1) {                         /* load: id, the string inline */
-    (void)v3_str_op(5, id, 0, 0);
+    (void)v3_str_op(5, id, V3_STR_LOAD, 0);   /* (made as long as the longest kept) */
     for (i = 0; (c = read_byte()) != 0; ) {
       if (c != 0xFF) {
-        (void)v3_str_op(3, id, i++, c);
+        (void)v3_str_op(3, id, i++, c);   /* (the string takes only what it has room for) */
       }
       else if ((c = read_byte()) > 3 && c != 8) {
         (void)read_word();                /* (an escape and its variable: not kept) */
@@ -970,7 +968,7 @@ static void string_ops_v3(void)
 HSTATIC void get_string_width_v3(void)
 {
   varref_t ref = read_varref();
-  WRITE_VAR(ref, v3_str_op(6, resolve_next_param8(), 0, 0));
+  WRITE_VAR(ref, strlen(v3_str(resolve_next_param8())) * 8);
 }
 
 /* drawBox (0x3F): x, y, then a second opcode byte whose bits say how x2,
@@ -1109,7 +1107,7 @@ HSTATIC void jump_or_system_ops_v3(void)
 /* 0x27: stringOps, and with bit 7 (0xA7) saveLoadVars: a byte, no more. */
 HSTATIC void string_or_save_vars_v3(void)
 {
-  uint8_t saved_opcode, saved_mask, sub;
+  uint8_t saved_opcode, saved_mask, sub, save;
   if (!(opcode & 0x80)) {
     string_ops_v3();
     return;
@@ -1117,7 +1115,7 @@ HSTATIC void string_or_save_vars_v3(void)
 
   saved_opcode = opcode;
   saved_mask = param_mask;
-  (void)read_byte();               /* 1 = save, otherwise load */
+  save = read_byte();              /* 1 = save, otherwise load */
   while ((sub = read_byte()) != 0) {
     opcode = sub;
     param_mask = 0x80;
@@ -1127,8 +1125,8 @@ HSTATIC void string_or_save_vars_v3(void)
       (void)read_varref();
       break;
     case 2:                        /* first and last string IDs */
-      (void)resolve_next_param8();
-      (void)resolve_next_param8();
+      sub = resolve_next_param8();
+      vm_save_vars_strings(save, sub, resolve_next_param8());
       break;
     case 3:                        /* filename */
       while (read_byte()) {            /* (a file name: no escapes) */

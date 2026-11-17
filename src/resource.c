@@ -91,6 +91,11 @@ void res_init(void)
 {
   memset(page_res_type, RES_TYPE_NONE, 256);
   memset(page_res_index, 0, 256);
+#ifdef SCUMM_V3
+  /* v3: the heap is 48K (memmap.h): the last 64 pages are not there. An
+   * active heap page is never taken, freed or deactivated. */
+  memset(page_res_type + HEAP_PAGES, RES_TYPE_HEAP | RES_ACTIVE_MASK, 256 - HEAP_PAGES);
+#endif
 }
 
 /** @} */ // res_init

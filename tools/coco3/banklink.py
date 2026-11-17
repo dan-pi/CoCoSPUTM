@@ -135,12 +135,15 @@ class Unit:
 
 
 
+BANK5_BLOCK = 0x3D          # --bank5-block: v3 puts bank 5 in $28-$29 (heap blocks given up)
+
+
 def bank_block(bank):
     """The first of a bank's two blocks: banks 0-4 from $18 on; bank 5 (the
     xSID's C64 sound driver, sid_glue.asm + the generated sid_drv.asm) in $3D-$3E, two of the blocks
     Disk BASIC leaves, which the resource cache gives up in XSID builds.
     V3 bank 6 uses $3C-$3D, also reserved from the cache."""
-    return 0x3D if bank == 5 else 0x3C if bank == 6 else 0x18 + 2 * bank
+    return BANK5_BLOCK if bank == 5 else 0x3C if bank == 6 else 0x18 + 2 * bank
 
 def build(units, out, layout):
     os.makedirs(out, exist_ok=True)
@@ -291,7 +294,10 @@ def main():
     ap.add_argument("--bank-bss", nargs="*", default=[], help="banked files whose bss stays in their bank")
     ap.add_argument("--low-code", nargs="*", default=[], help="fixed files whose code, but not constants, goes to slot 0")
     ap.add_argument("--bank-rodata", nargs="*", default=[], help="bank-private constants; never return/pass their pointers across banks")
+    ap.add_argument("--bank5-block", default="0x3D", help="first MMU block of bank 5")
     a = ap.parse_args()
+    global BANK5_BLOCK
+    BANK5_BLOCK = int(a.bank5_block, 0)
     local = {os.path.basename(p) for p in a.local_ptr}
     low = {os.path.basename(p) for p in a.low}
     low_bss = {os.path.basename(p) for p in a.low_bss}
@@ -306,6 +312,8 @@ def main():
                        bank_bss=os.path.basename(p) in bank_bss, bank_rodata=os.path.basename(p) in bank_rodata)
                   for p in spec[1:]]
     thunks = build(units, a.out, DEFAULT_LAYOUT)
+    with open(os.path.join(a.out, "blocks.json"), "w") as f:
+        f.write('{"bank5": %d}\n' % BANK5_BLOCK)
     print(f"{len(units)} files, {len(thunks)} thunks")
     return 0
 

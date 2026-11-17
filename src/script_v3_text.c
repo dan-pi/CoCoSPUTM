@@ -103,7 +103,7 @@ static void draw_lines(uint8_t scr, char *s, uint8_t n)
  * them. The script's corners are taken as given (top left first, on the
  * screen), and x is kept in pixel pairs (2 pixels a byte): that is what
  * the games' scripts do, and checking costs more than a bank has to spare. */
-#define BOX_MAX 4
+#define BOX_MAX 3
 typedef struct { uint16_t x, w; uint8_t y, h, c; } box_t;
 static box_t   boxes[BOX_MAX];
 
