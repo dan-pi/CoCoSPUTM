@@ -1097,16 +1097,16 @@ static void face_towards(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint16_t object_or_actor_id = resolve_next_param16();
-  
+
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id == 0xff) {
     return;
   }
 
   uint8_t x1 = actors.x[actor_id];
-  uint8_t y1 = actors.y[actor_id] - actors.elevation[actor_id];
-
   uint8_t x2, y2;
+#ifdef SCUMM_V3
+  uint8_t y1 = actors.y[actor_id] - actors.elevation[actor_id];
   if (vm_get_object_position(object_or_actor_id, &x2, &y2)) {
 #ifndef GAME_MM
     walkbox_correct_position_to_closest_box(actor_id, &x2, &y2);
@@ -1115,24 +1115,32 @@ static void face_towards(void)
     uint8_t diff_y = abs8((int8_t)y2 - (int8_t)y1);
     uint8_t new_dir;
     if (diff_x > diff_y) {
-      if (x2 > x1) {
-        new_dir = FACING_RIGHT;
-      }
-      else {
-        new_dir = FACING_LEFT;
-      }
+      new_dir = x2 > x1 ? FACING_RIGHT : FACING_LEFT;
     }
     else {
-      if (y2 > y1) {
-        new_dir = FACING_FRONT;
-      }
-      else {
-        new_dir = FACING_BACK;
-      }
+      new_dir = y2 > y1 ? FACING_FRONT : FACING_BACK;
     }
-    
     actor_stop_and_turn(actor_id, new_dir);
   }
+#else
+  uint8_t target_kind = vm_get_object_position(object_or_actor_id, &x2, &y2);
+  if (target_kind) {
+    uint8_t y1 = actors.y[actor_id];
+    uint8_t distance_x = x2 > x1 ? x2 - x1 : x1 - x2;
+    uint8_t new_dir;
+    /* Actor::faceToObject uses logical positions and a two-column threshold. */
+    if (target_kind == 1) {
+      y2 = actors.y[object_or_actor_id];
+    }
+    if (distance_x < 2) {
+      new_dir = y1 > y2 ? FACING_BACK : FACING_FRONT;
+    }
+    else {
+      new_dir = x1 < x2 ? FACING_RIGHT : FACING_LEFT;
+    }
+    actor_stop_and_turn(actor_id, new_dir);
+  }
+#endif
 }
 
 #ifndef SCUMM_V3
