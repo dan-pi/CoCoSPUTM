@@ -311,10 +311,16 @@ void vm_init(void)
   * Code section: code_main
   */
 #ifdef PERF_STATS
-void perf_cycle(uint8_t elapsed);
+void perf_cycle(uint16_t elapsed);
+void perf_begin(void);
+extern volatile uint8_t perf_vsync_lo, perf_vsync_hi;
 #endif
 __task void vm_mainloop(void)
 {
+#ifdef PERF_STATS
+  uint16_t perf_last_vsync = 0;
+  uint8_t perf_started = 0;
+#endif
   // (the MEGA65 resets its stack here; vm_mainloop is the CoCo's last call
   // from main, so its stack is already near the top)
 
@@ -393,6 +399,30 @@ __task void vm_mainloop(void)
     }
     while (elapsed_jiffies < jiffy_threshold);
     jiffy_quarters = 0;
+#endif
+
+#ifdef PERF_STATS
+    /* Sample physical vertical syncs once per game cycle, including time
+     * spent in multiple timer waits and the previous cycle's work. */
+    {
+      uint8_t hi, lo;
+      uint16_t now;
+      /* The IRQ can interrupt either byte read: retry if the high byte
+       * changed, without masking the sound or video interrupts. */
+      do {
+        hi = perf_vsync_hi;
+        lo = perf_vsync_lo;
+      } while (hi != perf_vsync_hi);
+      now = ((uint16_t)hi << 8) | lo;
+      if (perf_started) {
+        perf_cycle((uint16_t)(now - perf_last_vsync));
+      }
+      else {
+        perf_begin();
+        perf_started = 1;
+      }
+      perf_last_vsync = now;
+    }
 #endif
 
     if (elapsed_jiffies > 15) {
@@ -1891,9 +1921,6 @@ static uint8_t wait_for_jiffy(void)
 #else
   uint8_t num_jiffies_elapsed = irq_wait_for_jiffy_timer();
   jiffy_quarters = 0;
-#ifdef PERF_STATS
-  perf_cycle(num_jiffies_elapsed);       /* perf_stats.c */
-#endif
 #endif
   return num_jiffies_elapsed;
 }

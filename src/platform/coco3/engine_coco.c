@@ -46,6 +46,10 @@ void sound_coco_tick(void);
 
 /* A screen to show at this vsync (gfx_coco.c show_screen). */
 volatile uint8_t flip_pending;
+#ifdef PERF_STATS
+volatile uint8_t perf_flip_counter;
+volatile uint8_t perf_vsync_lo, perf_vsync_hi;
+#endif
 uint16_t flip_addr8;
 uint8_t flip_hoff;                    /* its horizontal offset, with HVEN */
 
@@ -57,6 +61,9 @@ static uint8_t pal_phase;
 static void frame_hook(void)
 {
   uint8_t ticks = 1;
+#ifdef PERF_STATS
+  if (++perf_vsync_lo == 0) ++perf_vsync_hi;
+#endif
   if (video_50hz && ++pal_phase == 5) {
     pal_phase = 0;
     ticks = 2;
@@ -66,6 +73,9 @@ static void frame_hook(void)
     GIME_VOFF_LO = (uint8_t)flip_addr8;
     GIME_HOFF = flip_hoff;
     flip_pending = 0;
+#ifdef PERF_STATS
+    ++perf_flip_counter;                /* actual presented screen flips */
+#endif
   }
   frame_counter += ticks;
   if (jiffy_quarters < 0xF0) {
