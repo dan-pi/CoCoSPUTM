@@ -1221,6 +1221,16 @@ uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object
   if (room_id1 != room_id2) {
     return 0xff;
   }
+#ifndef SCUMM_V3
+  /* ScummVM treats two actors together in another nonzero room as colocated.
+   * Otherwise positions outside the current room are unavailable. */
+  if (room_id1 != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
+    if (is_actor1 && is_actor2 && room_id1 != 0) {
+      return 0;
+    }
+    return 0xff;
+  }
+#endif
 
   if (is_actor1 && !is_actor2) {
     // if object1 is an actor and object2 is an object, we need to correct the walk-to position
@@ -1231,8 +1241,8 @@ uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object
   }
 
   // calculate the distance between the two objects
-  uint8_t dx = abs8((int8_t)x1 - (int8_t)x2);
-  uint8_t dy = abs8((int8_t)y1 - (int8_t)y2);
+  uint8_t dx = x1 >= x2 ? x1 - x2 : x2 - x1;
+  uint8_t dy = y1 >= y2 ? y1 - y2 : y2 - y1;
 
   return max(dx, dy);
 }
