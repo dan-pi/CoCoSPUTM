@@ -125,9 +125,7 @@ HSTATIC void actor_room(void);
 #ifndef SCUMM_V3
 static void jump_if_greater(void);
 #endif
-#ifndef SCUMM_V3
-static void draw_object(void);
-#endif
+HSTATIC void draw_object(void);
 HSTATIC void assign_array(void);
 HSTATIC void jump_if_equal(void);
 HSTATIC void face_towards(void);
@@ -140,7 +138,7 @@ static void state_of(void);
 #endif
 static void resource_cmd(void);
 HSTATIC void walk_to_actor(void);
-static void put_actor_at_object(void);
+HSTATIC void put_actor_at_object(void);
 HSTATIC void owner_of(void);
 #ifndef SCUMM_V3
 static void do_animation(void);
@@ -1093,20 +1091,51 @@ static void jump_if_greater(void)
 }
 #endif
 
-#ifndef SCUMM_V3
-static void draw_object(void)
+/* The formats use different coordinate widths but share lookup and draw. */
+HSTATIC void draw_object(void)
 {
-  //debug_msg("Show object");
-  uint16_t obj_id = resolve_next_param16();
+  uint16_t obj = resolve_next_param16();
+#ifdef SCUMM_V3
+  uint16_t x = resolve_next_param16();
+  uint16_t y = resolve_next_param16();
+#else
   uint8_t x = resolve_next_param8();
   uint8_t y = resolve_next_param8();
-
-  uint8_t local_object_id = vm_get_local_object_id(obj_id);
-  if (local_object_id != 0xff) {
-    vm_draw_object(local_object_id, x, y);
+#endif
+  uint8_t local_id;
+#ifdef SCUMM_V3
+#ifdef GAME_LOOM
+  /* ScummVM: in the early EGA releases the staircase at the right of
+   * room 32 glitches when Bobbin leaves by it, having come in by the other
+   * stairs: drawing 540 (position kept) with 541 set is 541 at state 0 */
+  if (obj == 540 && x == 0xFF && y == 0xFF && VAR_DIRECT8(VAR_SELECTED_ROOM) == 32 &&
+      script_is_room_object_script(active_script_slot) &&
+      (v3_obj_byte(541, V3_OBJ_OWNER_STATE) >> 4) == 1) {
+    obj = 541;
+  }
+#endif
+#ifdef GAME_INDY3
+  /* ScummVM: the first close-up frame of Indy's reaction to the Grail
+   * (room 87, script 200, object 899) is lost behind the second: reset the
+   * frames drawn before it starts */
+  if (obj == 899 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 87 && current_script_is(200) &&
+      v3_read_var(VAR_TIMER_NEXT) != 12) {
+    uint8_t i;
+    for (i = 0; i < num_objects; ++i) {
+      uint16_t o = obj_id[i];
+      if (o) {
+        v3_obj_set_byte(o, V3_OBJ_OWNER_STATE,
+                        (uint8_t)(v3_obj_byte(o, V3_OBJ_OWNER_STATE) & 0x0F));
+      }
+    }
+  }
+#endif
+#endif
+  local_id = vm_get_local_object_id(obj);
+  if (local_id != 0xff) {
+    vm_draw_object(local_id, (uint8_t)x, (uint8_t)y);
   }
 }
-#endif
 
 HSTATIC void assign_array(void)
 {
@@ -1425,13 +1454,20 @@ HSTATIC void walk_to_actor(void)
 #endif
 }
 
-static void put_actor_at_object(void)
+HSTATIC void put_actor_at_object(void)
 {
-  uint8_t  actor_id  = resolve_next_param8();
+  uint8_t actor_id = resolve_next_param8();
   uint16_t object_id = resolve_next_param16();
-
+#ifdef SCUMM_V3
+  int16_t x, y;
+  uint8_t dir;
+  if (!vm_get_object_walk_v3(object_id, &x, &y, &dir)) {
+    x = 240;
+    y = 120;
+  }
+  actor_place_pixels_v3(actor_id, x, y);
+#else
   uint8_t x, y;
-
   if (vm_get_object_position(object_id, &x, &y) == 0) {
     x = 30;
     y = 60;
@@ -1439,8 +1475,8 @@ static void put_actor_at_object(void)
   else {
     walkbox_correct_position_to_closest_box(actor_id, &x, &y);
   }
-
   actor_place_at(actor_id, x, y);
+#endif
 }
 
 HSTATIC void owner_of(void)
