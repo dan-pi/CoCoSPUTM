@@ -291,12 +291,13 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
 #endif
 
 #ifdef SCUMM_V3
-static uint8_t fx_in, fx_out;          /* oldRoomEffect: the next room change's effects */
+static uint8_t fx_in, fx_out, fx_new;  /* oldRoomEffect: what the scripts set (it stays, as in ScummVM), and the one latched at the room change */
 static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
 /* oldRoomEffect: the low byte is the effect the next picture comes in with,
  * the high byte the one the old picture goes out with (ScummVM's
- * _switchRoomEffect and _switchRoomEffect2); zero asks for a cut. Both are
- * used once, by the next room change. */
+ * _switchRoomEffect and _switchRoomEffect2); zero asks for a cut. They stay
+ * set for every later room change until a script sets others; the in-effect
+ * is taken when the old room goes out (ScummVM's _newEffect). */
 void gfx_room_effect(uint16_t a)
 {
   fx_in = (uint8_t)a;
@@ -1054,11 +1055,10 @@ static void fade(uint8_t in)
   if (!in) {
     v3_fx_run(fx_out, 0, dst, fh_top, fh_rows);
     video_fill_rect(dst,0,fh_top,320,fh_rows,0);   /* (the effect on the way in does the rest) */
-    fx_out = 0;
+    fx_new = fx_in;
   }
   else {
-    v3_fx_run(fx_in, 1, dst, fh_top, fh_rows);
-    fx_in = 0;
+    v3_fx_run(fx_new, 1, dst, fh_top, fh_rows);
   }
   needs_full[0]=needs_full[1]=1;
 #else
