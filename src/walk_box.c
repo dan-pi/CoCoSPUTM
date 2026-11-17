@@ -71,30 +71,6 @@ static uint16_t dist(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2);
   * @{
   */
 
-uint8_t walkbox_get_next_box(uint8_t cur_box, uint8_t target_box)
-{
-  uint8_t *matrix_row = walk_box_matrix + num_walk_boxes + walk_box_matrix[cur_box];
-  uint8_t *box_ptr = walk_box_matrix;
-
-  //debug_out("walk_box_matrix %p matrix_row %p", walk_box_matrix, matrix_row);
-  uint8_t next_box = matrix_row[target_box];
-  return next_box;
-}
-
-uint8_t walkbox_get_box_masking(uint8_t box_id)
-{
-  SAVE_DS_AUTO_RESTORE
-  map_ds_resource(room_res_slot);
-  struct walk_box box = walk_boxes[box_id];
-  uint8_t masking = box.mask;
-  return masking;
-}
-
-uint8_t walkbox_get_box_classes(uint8_t box_id)
-{
-  return walk_box_classes[box_id];
-}
-
 uint8_t walkbox_correct_position_to_closest_box(uint8_t actor_id, uint8_t *x, uint8_t *y)
 {
   SAVE_DS_AUTO_RESTORE
@@ -425,3 +401,63 @@ static uint16_t dist(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2)
 
 
 #endif
+
+/* Shared walkbox interface. Resource layout and routing are chosen at
+ * compile time so each engine retains its native format and arithmetic. */
+uint8_t walkbox_get_next_box(uint8_t from, uint8_t to)
+{
+#ifdef SCUMM_V3
+  SAVE_DS_AUTO_RESTORE
+  const uint8_t *p;
+  uint8_t row, result = 255;
+  if (to == 255 || to >= num_walk_boxes) return 255;
+  if (from == to || from == 255) return to;
+  if (from >= num_walk_boxes || !walk_box_matrix) return 255;
+  map_ds_resource(room_res_slot);
+  p = walk_box_matrix;
+  if (p < v3_matrix_end && *p == 255) ++p;
+  for (row = 0; row < from; ++row) {
+    while (p < v3_matrix_end && *p != 255) {
+      if (v3_matrix_end - p < 3) return 255;
+      p += 3;
+    }
+    if (p == v3_matrix_end) return 255;
+    ++p;
+  }
+  while (p < v3_matrix_end && *p != 255) {
+    if (v3_matrix_end - p < 3) return 255;
+    if (p[0] <= to && to <= p[1]) result = p[2];
+    p += 3;
+  }
+  return result < num_walk_boxes ? result : (uint8_t)255;
+#else
+  uint8_t *matrix_row = walk_box_matrix + num_walk_boxes + walk_box_matrix[from];
+  return matrix_row[to];
+#endif
+}
+
+uint8_t walkbox_get_box_masking(uint8_t id)
+{
+  SAVE_DS_AUTO_RESTORE
+#ifdef SCUMM_V3
+  if (!num_walk_boxes || id == 255) return 0;
+  if (id == num_walk_boxes) --id;
+  if (id >= num_walk_boxes) return 0;
+#endif
+  map_ds_resource(room_res_slot);
+#ifdef SCUMM_V3
+  return ((const uint8_t *)walk_boxes)[(uint16_t)id * 18 + 16];
+#else
+  return walk_boxes[id].mask;
+#endif
+}
+
+uint8_t walkbox_get_box_classes(uint8_t id)
+{
+#ifdef SCUMM_V3
+  if (num_walk_boxes && id == num_walk_boxes) --id;
+  return id < num_walk_boxes ? walk_box_classes[id] : (uint8_t)0;
+#else
+  return walk_box_classes[id];
+#endif
+}
