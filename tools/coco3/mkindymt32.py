@@ -22,7 +22,7 @@ patched to point at it, as Loom's Roland upgrade (82-85.LFL) does. Written:
   OUT/88.LFL        the 12 tracks
   OUT/midi/NN.mid   each track as a standard MIDI file
 Copy 00.LFL and 88.LFL over the EGA files for the MT-32 game (the AdLib music
-in the other LFLs is not touched); mkv3disks.py --roland-dir OUT packs them.
+in the other LFLs is not touched); `make -f Makefile.coco3 m5lfldisks` puts them on the disks.
 
   python3 mkindymt32.py CD32DIR EGADIR OUTDIR
 

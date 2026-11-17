@@ -257,7 +257,7 @@ static void want_disk(uint8_t n)
   }
 }
 
-#ifdef SCUMM_V3_LFL_DISK
+#ifdef SCUMM_V3
 /* Read up to `max` sectors from `sector` on, to the end of its track at most, into
  * block:0 (in the order they pass the head: a track about a revolution); how
  * many came in, 0 if it won't read. */
