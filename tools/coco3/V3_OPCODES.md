@@ -67,7 +67,7 @@ Nothing here has been run yet (no emulator testing).
 | getActorX | v2 has its own | 1 | 77 | 54 | done |
 | waitForActor | v2 has its own | 0 | 0 | 130 | done |
 | getRandomNr | shared | 8 | 63 | 52 | as v2 |
-| startObject | new in v3 | 1 | 7 | 111 | done |
+| startObject | new in v3 | 1 | 7 | 111 | passes arguments to object-script locals |
 | beginOverride | v2 has its own | 0 | 54 | 56 | done |
 | isGreaterEqual | v2 has its own | 2 | 26 | 78 | done |
 | stringOps | new in v3 | 7 | 16 | 80 | operands match ScummVM; no string storage yet |

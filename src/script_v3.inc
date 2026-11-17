@@ -521,6 +521,7 @@ static void start_script_v3(void)
   }
 #endif
   script_start(script_id);
+  v3_args_n = 0;                          /* script zero may not start */
 }
 
 #ifdef GAME_LOOM
@@ -789,8 +790,8 @@ static void start_object_v3(void)
   uint16_t obj = resolve_next_param16();
   uint8_t verb = resolve_next_param8();
   read_word_vararg();
-  v3_args_n = 0;                          /* (object scripts take no locals yet) */
-  script_execute_object_script(verb, obj, 0);
+  script_execute_object_script(verb, obj, 0); /* slot setup takes the arguments */
+  v3_args_n = 0;                          /* object or verb may not exist */
 }
 
 /* stopObjectScript (0x6E): every script of that object stops. */
