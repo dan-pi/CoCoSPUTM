@@ -48,7 +48,7 @@ _v3_op_table
     FDB _assign_array
     FDB _string_or_save_vars_v3
     FDB _jump_if_or_if_not_equal_zero
-    FDB _set_owner_of_v3
+    FDB _set_owner_of
     FDB _start_script
     FDB _delay_var_or_save_verbs_v3
     FDB _cursor_or_expression_v3
@@ -91,7 +91,7 @@ _v3_op_table
     FDB _walk_to_actor
     FDB _put_actor_at_object_v3
     FDB _if_state_v3
-    FDB _pick_up_object_v3
+    FDB _pick_up_object
     FDB _animate_actor_v3
     FDB _camera_follows_actor
     FDB _actor_ops_v3
@@ -116,7 +116,7 @@ _v3_op_table
     FDB _closest_actor
     FDB _get_string_width_v3
     FDB _script_running
-    FDB _set_owner_of_v3
+    FDB _set_owner_of
     FDB _start_script
     FDB _debug_v3
     FDB _actor_width_v3
