@@ -829,6 +829,14 @@ HSTATIC void freeze_scripts_v3(void)
 {
   uint8_t scr = resolve_next_param8();
   uint8_t slot;
+  for (slot = 0; slot < sentence_stack.num_entries; ++slot) {   /* (the queued sentences, too) */
+    if (scr) {
+      ++sentence_stack.freeze[slot];
+    }
+    else if (sentence_stack.freeze[slot]) {
+      --sentence_stack.freeze[slot];
+    }
+  }
   for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
     uint8_t state = vm_state.proc_state[slot];
     uint8_t depth = state & PROC_FLAGS_V3_FREEZE_COUNT;
@@ -1000,7 +1008,7 @@ HSTATIC void old_room_effect_v3(void)
   if ((sub & 0x1F) == 3) {
     opcode = sub;
     param_mask = 0x80;
-    gfx_overlay_dirty(8, resolve_next_param16() != 0);
+    gfx_room_effect(resolve_next_param16());
   }
   opcode = save_op;
   param_mask = save_mask;
