@@ -78,5 +78,27 @@ switch (a != 0) or runs fadeIn(_newEffect) (a == 0); 128/129 are dissolves,
 full-height path only; v2 keeps its iris), set by `gfx_overlay_dirty(8, on)`
 and cleared when it has run. Bank 3 (gfx) has 3 bytes free in Loom and Indy 3.
 
-saveLoadVars (Indy 4-7 uses, IQ points): needs a save file on the disk, which
-the v3 builds have no path for yet. Still parsed and ignored.
+saveLoadVars (0xA7), against ScummVM's o4_saveLoadVars / saveVars / loadVars:
+the sub-op parse is the same as ScummVM's (1 variable range, 2 string range,
+3 file name, 4 stop, 0x1F close). ScummVM itself does nothing for sub-op 1
+(it only logs "stub saveVars"), so the variable ranges are correctly ignored
+here. Only sub-op 2 does anything there:
+
+- Indy 3 IQ points: string 7 (73 bytes, one per puzzle) is written to a file
+  by save (episode IQ, ids 7..7) and read back by load (series IQ, ids 9..9,
+  into string 7). The IQ scripts (script 9, room 14 scripts 204-206) work on
+  that string with setStringChar / getStringChar.
+- Saved-game names: load with a range 10..19 (Loom 9..18) fills each string
+  with the name of saved game slot-a+1 (characters outside 32..122, and '@',
+  shown as '_'; an empty string when there is no such save), which is what
+  the save screen lists.
+
+Neither is done here, and both need more than code space: the IQ string is 73
+bytes (the string table has 4 x 15), and the names need a name in each save
+file's header plus a way to read just that header from the disk for ten slots
+(the saves today are an unnamed blob per slot: `vm_save_game(slot)`). So the
+Indy 3 save screen lists empty names and its IQ points are not kept between
+runs. A plan, if wanted: a 16-byte name field in the save header written from
+string 10+slot, a header-only read for the list, and a second small file for
+the IQ string; about 400 bytes of code (disk code is in banks with free
+space) and 90 bytes of data.
