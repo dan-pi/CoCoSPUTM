@@ -459,6 +459,20 @@ static uint8_t script_start_flags(uint8_t script_id, uint8_t flags)
 }
 #endif
 
+#ifdef SCUMM_V3
+/* ScummVM runScript(script, 0, 0, args) with three arguments: the verb,
+ * sentence and input scripts get theirs this way. */
+void script_start_args_v3(uint8_t script_id, uint16_t a, uint16_t b, uint16_t c)
+{
+  v3_args[0] = a;
+  v3_args[1] = b;
+  v3_args[2] = c;
+  v3_args_n  = 3;
+  script_start_flags(script_id, 0);
+  v3_args_n  = 0;
+}
+#endif
+
 uint8_t script_start(uint8_t script_id)
 {
 #ifdef SCUMM_V3
@@ -1707,8 +1721,11 @@ HSTATIC void start_sound(void)
 {
   //debug_scr("start-sound");
   uint8_t sound_id = resolve_next_param8();
-#ifndef GAME_MM
+#if !defined(GAME_MM) || defined(SCUMM_V3)
   vm_write_var(VAR_LAST_SOUND, sound_id);
+#endif
+#ifdef SCUMM_V3
+  vm_write_var(VAR_MUSIC_TIMER, 0);       /* (ScummVM's o5_startSound) */
 #endif
 
   if (use_sid_sounds) {
@@ -2808,7 +2825,7 @@ static void cursor(void)
 {
   uint16_t param = resolve_next_param16();
   if (param & 0xff) {
-    vm_write_var(VAR_CURSOR_STATE, param & 0xff);
+    CURSOR_STATE_SET(param & 0xff);
   }
   vm_change_ui_flags(U8(param >> 8));
   //debug_scr("cursor cursor-state %x ui-flags %x", param & 0xff, param >> 8);
@@ -2925,8 +2942,8 @@ HSTATIC void lights(void)
     // if (x == 0) {
     //   x = 12;
     // }
-    if (VAR_DIRECT8(VAR_CURRENT_LIGHTS) != x) {
-      vm_write_var(VAR_CURRENT_LIGHTS, x);
+    if (LIGHTS_VALUE() != x) {
+      LIGHTS_SET(x);
       vm_update_bg();
       vm_update_actors();
       vm_update_flashlight();

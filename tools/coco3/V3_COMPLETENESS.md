@@ -133,3 +133,39 @@ v3 uses ScummVM's rule: 60 ticks plus variable 37 (VAR_CHARINC, owned by the gam
   (none of the print sub-ops in Loom and Indy 3 use it), so it is left out on purpose.
 - Open: `$FF` escapes inside loaded strings (dropped), drawBox merge, a fade-out only when the
   room came in with an effect (here it follows the effect set), the scroll effects 130-135 (v5/v6 only).
+
+## "Not checked" items, compared with ScummVM (17 Nov 2026)
+
+Matches ScummVM (read against `Actor_v3::walkActor`, `findPathTowardsOld`, `getGates`,
+`getNextBox`, `startAnimActor`/`increaseAnim`, `setupActorScale`): walk-box path finding, walking,
+direction remap, animation and sound-counter logic. Two ScummVM workarounds were missing and are
+added: Indy 3 room 46's box matrix (`walkbox_get_next_box`) and Henry's scale 0x50 (`actor_draw`).
+Charset widths are a fixed-grid design deviation (the CoCo draws on a character grid), not a bug.
+
+**Found: the engine's own variables, input and sentence handling were v2's.** The v3 builds
+(`GAME_MM` set) reused the v2 engine variable numbers and the v2 input script, and none of this had
+been run, only the scripts' opcodes:
+
+- engine-written variables used v2 numbers (camera limits 23/24, timer 25, talk actor 41, mouse
+  30/31, cursor state 21, lights 12, ...), which in v3 are other variables (last sound, cutscene key,
+  talk actor 25, camera 17/18, tmr_2, ...). Now `vm.h` has a v3 enum with ScummVM's numbers
+  (`setupScummVars`): ego 1, camera 2, room 4, tmr 11-13, music timer 14, camera min/max 17/18
+  (pixels), timer next 19, virtual mouse 20/21, room resource 22, last sound 23, cutscene key 24,
+  talk actor 25, entry/exit scripts 28-31, verb/sentence scripts 32/33, mouse 44/45, timers 46/47.
+  Lights are variable 9, as v5's (11 on, 12 flashlight). `VAR_CAMERA_X` and the limits are pixels.
+- clicks and keys started script 4 with v2 variables. v3 now follows ScummVM `checkExecVerbs` /
+  `runInputScript`: the verb script (var 32) runs with (area, value, mode): 1 verb or interface,
+  2 scene, 4 key; verbs' shortcut keys; the cutscene key; clicks need userPut on.
+- sentences: `execute_sentence_stack` runs the sentence script (var 33) with (verb, noun1, noun2),
+  unless it is already running unfrozen (ScummVM `checkAndRunSentenceScript`).
+- per loop: VAR_TIMER, VAR_TIMER_TOTAL, TMR_1..3 (+ Indy 3's 39-41) grow by the elapsed jiffies; the
+  music timer (14) is reset on startSound and grows while music plays; `VAR_LAST_SOUND` is set.
+- rooms: camera limits set per room (160, width-160), the game's entry/exit scripts (28/29/30/31)
+  run around the room's, and the v2 "script 5 after a room change" is not run in v3.
+- initial values as ScummVM's `resetScummVars`: video mode 13, lights 11, actors 13; Loom 39=80, 40=1400.
+- removed from v3 builds (their sentence line, inventory and verb selection are the scripts'):
+  `select_verb`, `select_inventory`, the v2 `handle_input`; bank 0 gained about 900 bytes.
+
+Not done: restart key (F8 confirm) and the help screen (v2 only); the pause key just freezes (no
+"paused" text); per-verb mouse hit testing is by character cell, as the hover already was;
+VAR_MACHINE_SPEED stays 0. None of it has run, on hardware or in an emulator.

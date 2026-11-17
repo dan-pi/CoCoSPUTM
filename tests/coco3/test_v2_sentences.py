@@ -30,6 +30,10 @@ class Sentences(unittest.TestCase):
 #define VAR_DIRECT8(x) vars[x]
 #define ERR_CMD_STACK_OVERFLOW 1
 #define fatal_error(x) abort()
+#define CURSOR_STATE_SAVE() (vm_state.cs_cursor_state = VAR_DIRECT8(VAR_CURSOR_STATE))
+#define CURSOR_STATE_SET(v) vm_write_var(VAR_CURSOR_STATE, (v))
+#define MSGLEN_SET(v) ((void)0)
+#define MSGLEN_ADD(n) ((void)0)
 enum {VAR_CURRENT_VERB,VAR_CURRENT_NOUN1,VAR_CURRENT_NOUN2,VAR_SENTENCE_VERB,
  VAR_SENTENCE_NOUN1,VAR_SENTENCE_NOUN2,VAR_VALID_VERB,VAR_OVERRIDE_HIT,
  VAR_CURSOR_STATE,VAR_SELECTED_ACTOR};

@@ -759,7 +759,7 @@ void gfx_draw_bg(uint8_t lights)
   num_objects_drawn=0;
 #else
   uint8_t left = (uint8_t)(camera_x - 20);
-  uint8_t lit = (uint8_t)((lights || vm_state.variables_lo[VAR_CURRENT_LIGHTS] == 12) && room_strip_count);
+  uint8_t lit = (uint8_t)((lights || LIGHTS_VALUE() == 12) && room_strip_count);
   uint8_t hard = (uint8_t)(room_new || lit != bg_lit || ov_n || co_over || !room_strip_count);
   int16_t d;
   uint8_t reset_mask;
