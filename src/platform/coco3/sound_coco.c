@@ -78,6 +78,9 @@ void diskio_cache_drop_block(uint8_t block);
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
 uint8_t v3_native_roland(uint8_t block);
+#ifdef GAME_INDY3
+uint8_t v3_native_priority(uint8_t block);
+#endif
 #endif
 
 #if defined(SCUMM_V3) && defined(SCUMM_V3_NATIVE_LFL)
@@ -120,8 +123,17 @@ void sound_coco_tick(void)
   sound_refill();
 }
 
+#ifdef GAME_INDY3
+static uint8_t fx_res;                   /* the PCjr effect playing: its l_id */
+#endif
+
 static uint8_t protected(uint8_t i)
 {
+#ifdef GAME_INDY3
+  if (pcjr_fx_on && l_id[i] == fx_res) {
+    return 1;
+  }
+#endif
   return (l_id[i] == effect_id && sound_state) || (l_id[i] == MUSIC_CACHED() && sound_music_on);
 }
 
@@ -320,10 +332,20 @@ static void v3_driver(void)
  * MT-32 plays Loom's Roland sounds (size u16, 2 bytes, C8 00, the track,
  * which the player takes from the 00 before it); an FM+ the AdLib block
  * (the driver converts it as it starts, adlib_native). */
-#ifdef GAME_LOOM
-#define MIDI_SILENT 1                   /* a sound with no MT-32 version: silent */
+#ifdef GAME_INDY3
+/* Indy 3: a sound with no music version is an effect, its PCjr resource (the
+ * block the LFL starts with) played by pcjr_player.asm on the GMC or SSC */
+static uint8_t v3_fx(uint8_t id, uint8_t blk)
+{
+  if (pcjr_effect(id, blk, v3_native_priority(blk), 0, 0)) {
+    effect_id = id;
+    fx_res = (uint8_t)(0x80 | id);
+  }
+  return 1;
+}
+#define V3_FX(id, blk, old) v3_fx(id, blk)
 #else
-#define MIDI_SILENT 0                   /* Indy 3: the effects play the CoCo's way */
+#define V3_FX(id, blk, old) (old)          /* (Loom: silent on the MT-32) */
 #endif
 static uint8_t v3_play(uint8_t id)
 {
@@ -356,7 +378,7 @@ static uint8_t v3_play(uint8_t id)
     len = diskio_native_sound(id, (uint8_t)(BLK_SOUND_AREA + at), (uint8_t)(BLK_SOUND_COUNT - at));
     diskio_motor_used();
     if (len < 8) {
-      return MIDI_SILENT;                /* (Loom with an MT-32: silent) */
+      return sound_midi;                 /* (Loom with an MT-32: silent) */
     }
     n = (uint8_t)((len + 0x1FFF) >> 13);
     if (at + n > BLK_SOUND_COUNT) {
@@ -370,7 +392,7 @@ static uint8_t v3_play(uint8_t id)
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
   if (sound_midi) {
     if (!v3_native_roland(blk)) {
-      return MIDI_SILENT;                /* (Indy 3: its effects play as before) */
+      return V3_FX(id, blk, 1);          /* (Loom: silent; Indy 3: an effect) */
     }
     music_hw_stop();
     sound_music_dev = MUSIC_MT32;
@@ -380,7 +402,7 @@ static uint8_t v3_play(uint8_t id)
 #endif
   {
     if (!adlib_native_start(blk)) {
-      return 0;                          /* (not music: the caller's own way) */
+      return V3_FX(id, blk, 0);          /* (not music: Loom's caller's way; Indy 3's PCjr effect) */
     }
     sound_music_dev = MUSIC_FM;
   }

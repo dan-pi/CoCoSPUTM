@@ -99,6 +99,7 @@ void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);
 void pcjr_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
 /* an effect as its PCjr resource (no DAC sound), beside music on another device */
 void pcjr_fx_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
+uint8_t pcjr_effect(uint8_t id, uint8_t blk, uint8_t prio, uint8_t hi, uint16_t lo);
 void pcjr_fx_stop(void);
 extern uint8_t pcjr_fx_on;          /* a PCjr effect is playing */
 uint8_t gmc_detect(void);           /* the GMC's Multi-Pak slot + 1, or 0 */

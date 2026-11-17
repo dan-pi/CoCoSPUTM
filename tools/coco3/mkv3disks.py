@@ -88,7 +88,7 @@ def sound_sets(gamedir, game, n, want, roland_dir):
             if res:
                 put(adlib, sid, res, 'AdLib')
     if 'mt32' in want and game in ('loom', 'indy3'):
-        for sid, tr in sorted(rolandsound.load_roland(roland_dir or gamedir).items()):
+        for sid, tr in sorted(rolandsound.load_roland(roland_dir or gamedir, 1 if game == 'indy3' else 0).items()):
             p, frames = rolandsound.Player(tr), 0
             while not p.done and not p.loops and frames < 60 * 900:
                 p.frame()
