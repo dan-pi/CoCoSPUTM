@@ -571,14 +571,8 @@ HSTATIC void room_ops_v3(void)
   param_mask = 0x80;
   switch (sub & 0x1F) {
   case 1: {                                   /* scroll min, max */
-    uint16_t lo = a >> 3, hi = b >> 3;
-    uint16_t max_cam = room_width_chars - 20;
-    if (lo < 20) lo = 20;
-    if (hi < 20) hi = 20;
-    if (lo > max_cam) lo = max_cam;
-    if (hi > max_cam) hi = max_cam;
-    vm_write_var(VAR_CAMERA_MIN, lo);
-    vm_write_var(VAR_CAMERA_MAX, hi);
+    vm_write_var(VAR_CAMERA_MIN, a);          /* (pixels, as ScummVM; the camera clamps) */
+    vm_write_var(VAR_CAMERA_MAX, b);
     break;
   }
   case 2:                                     /* colour a into slot b */

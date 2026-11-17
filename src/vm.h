@@ -86,6 +86,48 @@ enum {
   INPUT_EVENT_SENTENCE_CLICK  = 5   // seems to be only relevant for Zak McKracken
 };
 
+#ifdef SCUMM_V3
+/* The variables the engine itself reads or writes, as ScummVM numbers them
+ * for v3 (vars.cpp, ScummEngine::setupScummVars). Camera limits and the
+ * mouse are in pixels, as the scripts see them. */
+enum {
+  VAR_CURRENT_KEY = 0,       /* VAR_KEYPRESS */
+  VAR_SELECTED_ACTOR = 1,    /* VAR_EGO */
+  VAR_CAMERA_X = 2,
+  VAR_MESSAGE_GOING = 3,     /* VAR_HAVE_MSG */
+  VAR_SELECTED_ROOM = 4,
+  VAR_OVERRIDE_HIT = 5,
+  VAR_MACHINE_SPEED = 6,
+  VAR_NUMBER_OF_ACTORS = 8,
+  VAR_CURRENT_LIGHTS = 9,    /* v5's, which v3 inherits: 11 on, 12 flashlight */
+  VAR_TMR_1 = 11,
+  VAR_TMR_2 = 12,
+  VAR_TMR_3 = 13,
+  VAR_MUSIC_TIMER = 14,
+  VAR_ACTOR_RANGE_MIN = 15,
+  VAR_ACTOR_RANGE_MAX = 16,
+  VAR_CAMERA_MIN = 17,
+  VAR_CAMERA_MAX = 18,
+  VAR_TIMER_NEXT = 19,
+  VAR_SCENE_CURSOR_X = 20,   /* VAR_VIRT_MOUSE_X */
+  VAR_SCENE_CURSOR_Y = 21,
+  VAR_REAL_SELECTED_ROOM = 22,   /* VAR_ROOM_RESOURCE */
+  VAR_LAST_SOUND = 23,
+  VAR_OVERRIDE_KEY = 24,     /* VAR_CUTSCENEEXIT_KEY */
+  VAR_ACTOR_TALKING = 25,    /* VAR_TALK_ACTOR */
+  VAR_ENTRY_SCRIPT = 28,
+  VAR_ENTRY_SCRIPT2 = 29,
+  VAR_EXIT_SCRIPT = 30,
+  VAR_EXIT_SCRIPT2 = 31,
+  VAR_VERB_SCRIPT = 32,
+  VAR_SENTENCE_SCRIPT = 33,
+  VAR_CHARINC = 37,
+  VAR_MOUSE_X = 44,
+  VAR_MOUSE_Y = 45,
+  VAR_TIMER = 46,
+  VAR_TIMER_TOTAL = 47
+};
+#else
 enum {
   VAR_SELECTED_ACTOR = 0,
   VAR_CAMERA_X = 2,
@@ -127,6 +169,7 @@ enum {
   VAR_OVERRIDE_KEY = 40,
   VAR_ACTOR_TALKING = 41   // ScummVM v2: VAR_TALK_ACTOR; 0: nobody
 };
+#endif
 
 enum {
   OBJ_CLASS_PICKUPABLE  = 0x10,
@@ -409,6 +452,7 @@ uint8_t vm_save_game(uint8_t slot);
 #ifdef SCUMM_V3
 char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end);
 void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b);
+void script_start_args_v3(uint8_t script_id, uint16_t a, uint16_t b, uint16_t c);
 #endif
 #ifdef SCUMM_V3
 #ifdef GAME_LOOM
@@ -450,6 +494,30 @@ static inline void vm_write_var(uint8_t var, uint16_t value)
   vm_state.variables_lo[var] = LSB(value);
   vm_state.variables_hi[var] = MSB(value);
 }
+
+/* the camera's centre: v2 keeps it in characters, v3's scripts see pixels */
+#ifdef SCUMM_V3
+#define CAMERA_VAR_SET()      vm_write_var(VAR_CAMERA_X, camera_x * 8)
+#else
+#define CAMERA_VAR_SET()      vm_write_var(VAR_CAMERA_X, camera_x)
+#endif
+#define LIGHTS_VALUE()        VAR_DIRECT8(VAR_CURRENT_LIGHTS)
+#define LIGHTS_SET(v)         vm_write_var(VAR_CURRENT_LIGHTS, (v))
+
+/* Things v2 keeps in variables that v3 keeps (or needs) nowhere: its
+ * lights are always on, the sentence line and the cursor state are the
+ * scripts' own business. */
+#ifdef SCUMM_V3
+#define CURSOR_STATE_SAVE()   ((void)0)
+#define CURSOR_STATE_SET(v)   ((void)0)
+#define MSGLEN_SET(v)         ((void)0)
+#define MSGLEN_ADD(n)         ((void)0)
+#else
+#define CURSOR_STATE_SAVE()   (vm_state.cs_cursor_state = VAR_DIRECT8(VAR_CURSOR_STATE))
+#define CURSOR_STATE_SET(v)   vm_write_var(VAR_CURSOR_STATE, (v))
+#define MSGLEN_SET(v)         vm_write_var(VAR_MSGLEN, (v))
+#define MSGLEN_ADD(n)         vm_write_var(VAR_MSGLEN, VAR_DIRECT8(VAR_MSGLEN) + (n))
+#endif
 
 
 
