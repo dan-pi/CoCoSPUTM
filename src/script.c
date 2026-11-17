@@ -209,9 +209,7 @@ static void jump_if_smaller(void);
 #ifndef SCUMM_V3
 static void cut_scene(void);
 #endif
-#ifndef SCUMM_V3
-static void start_script(void);
-#endif
+HSTATIC void start_script(void);
 static uint8_t current_script_is(uint8_t script_id);
 #ifndef SCUMM_V3
 static void actor_x(void);
@@ -252,14 +250,10 @@ static void jump_if_greater_or_equal(void);
 #ifndef SCUMM_V3
 static void verb(void);
 #endif
-#ifdef GAME_MM
 HSTATIC void sound_running(void);
-#else
 HSTATIC void actor_box(void);
-HSTATIC void sound_running(void);
 #ifndef SCUMM_V3
 static void add_or_sub_var_indirect(void);
-#endif
 #endif
 HSTATIC void unimplemented_opcode(void);
 
@@ -1614,7 +1608,7 @@ HSTATIC void assign_variable(void)
   //debug_scr("assign-variable");
   varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
-#ifdef GAME_MM
+#if defined(GAME_MM) && !defined(SCUMM_V3)
   // As the manual says (ScummVM restores it): a click on the sentence line
   // does the sentence. The input script (4) clears variable 34 for it, where
   // Zak's sets it.
@@ -2357,12 +2351,33 @@ static uint8_t current_script_is(uint8_t script_id)
          vm_state.proc_script_or_object_id[active_script_slot] == script_id;
 }
 
-#ifndef SCUMM_V3
-static void start_script(void)
+/* The opcode tables share dispatch and script-id decoding; arguments,
+ * flags and game-specific compatibility remain version-specific. */
+HSTATIC void start_script(void)
 {
-  //debug_msg("Start script");
   uint8_t script_id = resolve_next_param8();
-  //debug_scr("start-script %d", script_id);
+#ifdef SCUMM_V3
+  read_word_vararg();
+#ifdef GAME_LOOM
+  /* ScummVM: the way the original skipped the code wheel (the "Classic
+   * Adventures" release): room 69's script 201 runs 205 instead */
+  if (script_id == 201 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 69) {
+    script_id = 205;
+  }
+#endif
+#ifdef GAME_INDY3
+  /* ScummVM, Trac#5709 (also in the original): script 106 can give the
+   * 15 IQ points of puzzle 30 where puzzle 29's 10 are due (script 125's
+   * arguments); var 115 != 2 is that case */
+  if (script_id == 125 && current_script_is(106) && v3_read_var(115) != 2 &&
+      v3_args_n >= 2) {
+    v3_args[0] = 29;
+    v3_args[1] = 10;
+  }
+#endif
+  script_start_flags(script_id, opcode);
+  v3_args_n = 0;                          /* script zero may not start */
+#else
 #ifndef GAME_MM
 
   if (script_id == 15 && VAR_DIRECT8(VAR_REAL_SELECTED_ROOM) == 45) {
@@ -2386,8 +2401,8 @@ static void start_script(void)
   }
 #endif
   script_start(script_id);
-}
 #endif
+}
 
 #ifndef SCUMM_V3
 static void actor_x(void)
@@ -2711,7 +2726,7 @@ HSTATIC void stop_script(void)
 {
   uint8_t script_id = resolve_next_param8();
   //debug_scr("stop-script %d", script_id);
-#ifdef GAME_MM
+#if defined(GAME_MM) && !defined(SCUMM_V3)
   // ScummVM bug #4112: entering the lab (room 4; its entry script 163 stops
   // 143) while Dr. Fred has the power off for the Zom-B-Matic would leave it
   // off for good: the power (object 157) goes back on.
