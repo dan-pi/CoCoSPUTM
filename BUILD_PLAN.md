@@ -500,3 +500,7 @@ called from `vm.c`), and every 64 cycles writes one line at the top of the scree
 of the 64 cycles took 1, 2, 3, 4 and 5 or more vsyncs (60 / vsyncs is the updates a
 second), M the longest cycle, O the script opcodes run a cycle. A big M is a load or
 stall. Off by default; it is tight on bank space for the v3 games (3-66 bytes free).
+
+### Indy 3 MT-32 music (Darasco's CD32 port)
+
+`tools/coco3/mkindymt32.py CD32DIR EGADIR OUT` converts the 12 'ROL ' MIDI tracks of the Amiga CD32 homebrew port (monkey2.000/.001; sounds 29 35 38-42 54 66 67 69 70, the EGA game's ids) to Roland resources in Loom's form (`rolandsound.midi_to_ro`), writes them as `88.LFL`, repoints the EGA `00.LFL` sound table at them and keeps each track as `midi/NN.mid`. `mkv3disks.py --sounds mt32 --roland-dir OUT` packs them for indy3. The tracks stop at their end (the CD32 data has no loop marker the RO format could use; the scripts restart the music). Unit-checked only: `rolandsound.load_roland(OUT)` reads them back and `Player` plays all twelve through; nothing has run on an MT-32.
