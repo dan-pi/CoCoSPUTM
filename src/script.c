@@ -1370,6 +1370,33 @@ HSTATIC void walk_to_actor(void)
   uint8_t actor_id2 = resolve_next_param8();
   uint8_t target_distance = read_byte();
 
+#ifdef SCUMM_V3
+  actor_v3_t *actor, *target;
+  uint16_t distance;
+  int16_t x, y;
+  /* ScummVM's shared walkActorToActor requires both actors in the room.
+   * V3 positions and distances are pixels, not the V2 display units. */
+  if (actor_id1 >= NUM_ACTORS || actor_id2 >= NUM_ACTORS ||
+      actor_id1 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) ||
+      actor_id2 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) ||
+      actors.room[actor_id1] != VAR_DIRECT8(VAR_SELECTED_ROOM) ||
+      actors.room[actor_id2] != VAR_DIRECT8(VAR_SELECTED_ROOM)) return;
+  actor = &actors.v3[actor_id1];
+  target = &actors.v3[actor_id2];
+  distance = target_distance;
+  if (target_distance == 0xff) {
+    uint16_t actor_width = actor->scale_x == 255 ? actor->width :
+        (uint16_t)actor->scale_x * actor->width / 255u;
+    uint16_t target_width = target->scale_x == 255 ? target->width :
+        (uint16_t)target->scale_x * target->width / 255u;
+    distance = actor_width + target_width / 2;
+  }
+  x = target->x;
+  y = target->y;
+  if (x < actor->x) x += (int16_t)distance;
+  else x -= (int16_t)distance;
+  actor_walk_pixels_v3(actor_id1, x, y, 0xff);
+#else
   if (actor_id1 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) || 
       actor_id2 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) || 
       actors.room[actor_id1] != actors.room[actor_id2]) {
@@ -1395,6 +1422,7 @@ HSTATIC void walk_to_actor(void)
   }
 
   actor_walk_to(actor_id1, x, y, 0xff);
+#endif
 }
 
 static void put_actor_at_object(void)
