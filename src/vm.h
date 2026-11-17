@@ -310,6 +310,7 @@ extern uint8_t          vm_flags;
 extern char             message_buffer[256];
 extern uint8_t          message_color;
 extern char            *print_message_ptr;
+extern uint8_t         print_message_num_chars;
 extern uint8_t          room_width_chars;
 extern volatile uint8_t script_watchdog;
 extern uint8_t          ui_state;
@@ -438,3 +439,16 @@ static inline void vm_write_var(uint8_t var, uint16_t value)
 
 
 
+
+#ifdef SCUMM_V3
+/* Text on the picture (script_v3_text.c, bank 1). A print string slot keeps
+ * its position, right edge, colour and centring from print to print. */
+typedef struct { int16_t x, y, right; uint8_t color, center; } v3_slot_t;
+#define V3_KEEP_LEN 48
+extern v3_slot_t v3_slot[2];
+char *v3_text_slot(void);
+extern uint8_t   v3_screen_top, v3_screen_bottom;
+void v3_text_draw(uint8_t screen_block);
+void v3_text_keep(void);
+void v3_text_init(void);
+#endif

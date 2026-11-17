@@ -20,7 +20,7 @@ script_v3.cpp. Static only; nothing has run on a CoCo or an emulator.
 ## Gaps, by how much the games lean on them
 | Gap | Uses | Effect today |
 |---|---|---|
-| print placement (at/centre/overhead/clipped/height) | every line | all text goes to the single dialog line |
+| print placement (at/centre/clipped/height) | every line | **done** (`script_v3_text.c`): speech and print(254) text are drawn on the 40x25 text grid at the slot's position, wrapped at its right edge, centred when asked; overhead (unused) is not drawn |
 | `$FF 5` verb name, `$FF 7` string in text | few | expands to nothing |
 | stringOps / getStringWidth storage | Indy 80/18, Loom 16/1 | operands consumed; strings are empty, width 0 (save-game names, a few labels) |
 | drawBox | Indy 117, Loom 16 | nothing drawn: Indy room 14 save screen, Loom distaff (room 70), area clears at (0,160)-(320,190) |
@@ -47,11 +47,12 @@ Free bytes per bank in the Loom engine (Indy 3 is within a few bytes of the same
 | fixed code / fixed data | 19 / 20 |
 | low code/data | 465 |
 
-I wrote and built the first three gaps (print position, centring, text that
-stays, drawBox as a redrawn overlay, as ScummVM's decodeParseString /
-displayDialog / drawBox). They did not fit: bank 1 overflowed by 509 bytes and
-bank 3 by about 2.4K (CMOC's 16-bit arithmetic and the wrap/centre code are
-large). The work is not committed. Facts it turned up:
+The first attempt at print placement overflowed the banks. After the opcode
+table moved into assembly (bank 1 gained about 1,070 bytes) a lean version
+fits: `script_v3_text.c` in bank 1 plus thin hooks in gfx and vm. Bank 1 free
+bytes now: Loom 64, Indy 3 1 (zak 1,252, mm 1,196). drawBox is still a
+parse-only stub; it needs about 250 bytes and Indy 3 has none, so more code
+has to come out of bank 1 first. Facts it turned up:
 
 - ScummVM places v3 speech from sticky per-slot state (x, y, right edge,
   colour, centre), so every `print` that has a `Pos` or `Center` (Loom: 429

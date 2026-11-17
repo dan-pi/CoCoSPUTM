@@ -497,10 +497,17 @@ __task void vm_mainloop(void)
       //VICIV.bordercol = 0x03;
       if (screen_update_needed & SCREEN_UPDATE_DIALOG) {
         if (print_message_ptr) {
+#ifdef SCUMM_V3
+          gfx_overlay_dirty(1, 1);           /* (the speech: script_v3_text.c draws it) */
+#else
           gfx_print_dialog(message_color, print_message_ptr, print_message_num_chars);
+#endif
         }
         else {
           gfx_clear_dialog();
+#ifdef SCUMM_V3
+          gfx_overlay_dirty(1, 0);
+#endif
         }
       }
 

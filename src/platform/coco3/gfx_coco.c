@@ -290,6 +290,18 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
 }
 #endif
 
+#ifdef SCUMM_V3
+static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
+void gfx_overlay_dirty(uint8_t what, uint8_t on)
+{
+  v3_ov_active = on ? (v3_ov_active | what) : (v3_ov_active & ~what);
+  comp_changed = 1;
+  vm_update_bg();
+}
+#else
+#define v3_ov_active 0
+#endif
+
 /* ---- text in the play area ----------------------------------------------
  * Verbs can sit in the play area (the save screen's "Game A".."Game J").
  * They are kept here and drawn over the play area after every redraw. */
@@ -1185,7 +1197,7 @@ void gfx_update_main_screen(void)
     if (b) scr_xoff_b = x; else scr_xoff_a = x;
   }
   d = (int16_t)view_left - buf_view[b];
-  if (d >= VIEW_STRIPS || d <= -VIEW_STRIPS || (ov_n && d)) {
+  if (d >= VIEW_STRIPS || d <= -VIEW_STRIPS || ((ov_n || v3_ov_active) && d)) {
     needs_full[b] = 1;
   }
   dm_n = 0;
@@ -1251,6 +1263,9 @@ void gfx_update_main_screen(void)
   for (i = 0; i < ov_n; ++i) {
     overlay_draw(scr, i);
   }
+#ifdef SCUMM_V3
+  v3_text_draw(scr);
+#endif
   if (fade_pending) {                   /* the iris opens on the new picture */
     fade_pending = 0;
     fade(1);

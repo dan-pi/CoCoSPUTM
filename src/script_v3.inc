@@ -418,14 +418,21 @@ extern uint8_t v3_cutscene_depth;
 
 /* print (0x14) and printEgo (0xD8): the actor, then sub-ops until $FF (at,
  * colour, clipped, erase, centre, height, overhead, mumble), a text string
- * (15) ending them. Only the colour is used: the text goes to the one dialog
- * line. In the string a $FF escape is a newline (1), keep text (2), wait
- * (3), a variable's number (4), a verb name (5), an actor's name (6), a
- * string (7) or nothing (8); the words after 4 to 7 are variable numbers. */
+ * (15) ending them. As ScummVM's decodeParseString, a string slot keeps
+ * its position, colour, right edge and centring from print to print (the
+ * game's defaults: 0,0, colour 15, right 319); overhead is per print. The
+ * speech is in the actor's talk colour (the print colour is for actor 255);
+ * actor 254 prints text that stays (slot 1); 252 and 253 are the message
+ * box and the debug line, not shown. In the string a $FF escape is a
+ * newline (1), keep text (2), wait (3), a variable's number (4), a verb
+ * name (5), an actor's name (6), a string (7) or nothing (8); the words
+ * after 4 to 7 are variable numbers. The text is placed by script_v3_text.c. */
+
 static void print_v3(uint8_t actor_id)
 {
   uint8_t save_op = opcode, save_mask = param_mask, sub, c;
-  int16_t color = -1;
+  uint8_t slot = actor_id == 254 ? 1 : 0;
+  v3_slot_t *sl = &v3_slot[slot];
   char *dest, *end;
   char last = 0;
 
@@ -434,33 +441,43 @@ static void print_v3(uint8_t actor_id)
     param_mask = 0x80;
     sub &= 0x0F;
     if (sub == 1) {
-      color = resolve_next_param8();
+      sl->color = resolve_next_param8();
     }
-    else if (sub == 0 || sub == 3 || sub == 8) {
-      (void)resolve_next_param16();
-      (void)resolve_next_param16();
+    else if (sub == 0) {
+      sl->x = (int16_t)resolve_next_param16();
+      sl->y = (int16_t)resolve_next_param16();
     }
-    else if (sub == 2 || sub == 6) {
+    else if (sub == 2) {
+      sl->right = (int16_t)resolve_next_param16();
+    }
+    else if (sub == 3 || sub == 8 || sub == 6) {   /* (6: v3's height, one word) */
       (void)resolve_next_param16();
+      if (sub != 6) {
+        (void)resolve_next_param16();
+      }
+    }
+    else if (sub == 4) {
+      sl->center = 1;
     }
     else if (sub == 15) {
       dest = message_dest();
       end = message_buffer + sizeof(message_buffer) - 8;
+      if (slot) {
+        dest = v3_text_slot();
+        end = dest + V3_KEEP_LEN - 8;
+      }
       while ((c = read_byte()) != 0) {
         if (c == 0xFF) {
           c = read_byte();
-          if (c >= 4 && c != 8) {
-            uint16_t ref = read_word();
-            if (c == 4 && dest < end) {
-              dest += sprintf(dest, "%d", (int16_t)v3_read_var(ref));
-            }
-            else if (c == 6 && (ref = v3_read_var(ref)) < NUM_ACTORS) {
-              const char *name = actors.name[ref];
-              while (*name && dest < end) *dest++ = *name++;
+          if (c >= 4) {
+            if (c != 8) {
+              uint16_t ref = read_word();
+              if (c == 4 && dest < end) {
+                dest += sprintf(dest, "%d", (int16_t)v3_read_var(ref));
+              }
             }
             continue;
           }
-          if (c == 8) continue;
         }
         if (dest < end) *dest++ = (char)c;
         last = (char)c;
@@ -471,8 +488,13 @@ static void print_v3(uint8_t actor_id)
   }
   opcode = save_op;
   param_mask = save_mask;
-  say_line_finish(actor_id >= 252 ? 0xff : actor_id, last);
-  if (color >= 0) message_color = (uint8_t)color;
+  if (slot) {                           /* text that stays */
+    v3_text_keep();
+  }
+  else if (actor_id < 252) {            /* (252 and 253: the message box and the debug line) */
+    say_line_finish(actor_id, last);
+    if (actor_id == 0xff) message_color = sl->color;
+  }
 }
 
 HSTATIC void print_op_v3(void)
@@ -662,6 +684,8 @@ HSTATIC void room_ops_v3(void)
     (void)resolve_next_param16();
     break;
   case 3:                                     /* screen(top, bottom) */
+    v3_screen_top = U8(a);
+    v3_screen_bottom = U8(b);
     gfx_set_screen(U8(a), U8(b));
     break;
   default:        /* shadow and shake effects are not implemented yet */
