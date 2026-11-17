@@ -22,10 +22,10 @@ script_v3.cpp. Static only; nothing has run on a CoCo or an emulator.
 |---|---|---|
 | print placement (at/centre/clipped/height) | every line | **done** (`script_v3_text.c`): speech and print(254) text are drawn on the 40x25 text grid at the slot's position, wrapped at its right edge, centred when asked; overhead (unused) is not drawn |
 | `$FF 5` verb name in text | few | expands to nothing |
-| stringOps / getStringWidth storage | Indy 80/18, Loom 16/1 | **done** (`script_v3_str.c`, low code window): 4 strings of 15 characters; width is 8 pixels a character; `$FF 7` in print text shows a string |
+| stringOps / getStringWidth storage | Indy 80/18, Loom 16/1 | **done** (`script_v3_str.c`, low code window): sized strings (ScummVM semantics, 14 slots, malloc'd); width is 8 pixels a character; `$FF 7` in print text shows a string |
 | drawBox | Indy 117, Loom 16 | **done** (`script_v3_text.c`): up to 6 filled boxes are kept and redrawn over the picture each frame, dropped on a room change; corners are taken as given (no swap or clip), x rounded to a pixel pair |
 | oldRoomEffect | Indy 26, Loom 23 | **approximated**: any non-zero effect makes the next room change a wipe in from the left (20 steps of 16 pixels; the old picture is blanked); no effect is a cut. Not looked at on a screen |
-| saveLoadVars / save game | Indy 4–7 | not implemented (IQ points, save slots) |
+| saveLoadVars / save game | Indy 4–7 | **done** (`script_v3_save.c`, bank 5): saved-game names (string ranges) and Indy 3 IQ file (slot 13); variable ranges are stubs, as in ScummVM |
 | image verbs | none used | not needed |
 | sentence freeze count | few | open |
 
@@ -108,3 +108,7 @@ entry point from another bank needs a 6-byte thunk, and fixed code has 1 byte
 free. Indy 3 has 4 bytes free in bank 1, 21 in bank 0, 11 in the low window.
 Nothing has been run: the smaller heap in particular needs a look at the
 largest rooms and costumes of both games.
+
+
+## Talk timing
+v3 uses ScummVM's rule: 60 ticks plus variable 37 (VAR_CHARINC, owned by the game scripts) per printed character. The +/- keys still change `message_speed`, which v3 no longer reads.
