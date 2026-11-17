@@ -76,7 +76,7 @@ uint8_t sound_coco_wanted;               /* last id asked for (test scripts) */ 
 void diskio_motor_used(void);
 void diskio_cache_drop_block(uint8_t block);
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
-#ifdef GAME_LOOM
+#if defined(GAME_LOOM) || defined(GAME_INDY3)
 uint8_t v3_native_roland(uint8_t block);
 #endif
 
@@ -266,7 +266,7 @@ static uint8_t provide(uint8_t id)
 /* Loom with an MT-32: the Roland set is all of its sound (its scripts ask
  * for the Roland numbers), so nothing else plays: a sound without an MT-32
  * version stays silent rather than going to AdLib, PCjr or anything. */
-#ifdef GAME_LOOM
+#if defined(GAME_LOOM) || defined(GAME_INDY3)
 #define LOOM_MT32_ONLY(set) (set)
 #else
 #define LOOM_MT32_ONLY(set) 0
@@ -289,8 +289,8 @@ static void v3_driver(void)
     return;
   }
   v3_drv = 2;
-#ifndef GAME_LOOM
-  sound_midi = 0;                       /* (only Loom has MT-32 music) */
+#if !defined(GAME_LOOM) && !defined(GAME_INDY3)
+  sound_midi = 0;                       /* (only Loom and Indy 3 have MT-32 music) */
 #endif
   if (sound_midi) {
     sound_fm_here = 0;                  /* (MT-32 first: AdLib never loaded) */
@@ -362,7 +362,7 @@ static uint8_t v3_play(uint8_t id)
     l_n[i] = n;
     blk = (uint8_t)(BLK_SOUND_AREA + at);
   }
-#ifdef GAME_LOOM
+#if defined(GAME_LOOM) || defined(GAME_INDY3)
   if (sound_midi) {
     if (!v3_native_roland(blk)) {
       return 1;
