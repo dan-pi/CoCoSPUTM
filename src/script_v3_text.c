@@ -81,19 +81,17 @@ static void draw_lines(uint8_t scr, char *s, uint8_t n)
     else if (i < n && s[i] == 1) {
       ++i;
     }
-    if (len) {
-      col = d_xc;
-      if (d_center) {
-        col = (uint8_t)(d_xc > (len >> 1) ? d_xc - (len >> 1) : 0);
-      }
-      if ((uint8_t)(col + len) > 40) {
-        col = (uint8_t)(40 - len);        /* (a line is at most 40 long) */
-      }
-      brk = s[from + len];              /* (end the line in place, then put it back) */
-      s[from + len] = 0;
-      text_draw(scr, col, d_row, s + from, d_color, 0);
-      s[from + len] = (char)brk;
+    col = d_xc;
+    if (d_center) {
+      col = (uint8_t)(d_xc > (len >> 1) ? d_xc - (len >> 1) : 0);
     }
+    if ((uint8_t)(col + len) > 40) {
+      col = (uint8_t)(40 - len);        /* (a line is at most 40 long) */
+    }
+    brk = s[from + len];              /* (end the line in place, then put it back) */
+    s[from + len] = 0;
+    text_draw(scr, col, d_row, s + from, d_color, 0);
+    s[from + len] = (char)brk;
     from = i;
     ++d_row;
   }
@@ -155,7 +153,7 @@ void v3_text_draw(uint8_t scr)
 char *v3_text_slot(void)
 {
   uint8_t i;
-  const v3_slot_t *s = &v3_slot[1];
+  const v3_slot_t *s = v3_slot + 1;
   room_check();
   for (i = 0; i < kept_n && !(kept[i].x == s->x && kept[i].y == s->y); ++i) {
   }
