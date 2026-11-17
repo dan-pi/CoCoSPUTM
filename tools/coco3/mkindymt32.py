@@ -13,7 +13,8 @@ ids are the EGA game's (29 35 38-42 54 66 67 69 70 are the music); the EGA
 00.LFL has the same sounds as AdLib/PC-speaker data.
 
 Here each track becomes a Roland resource in Loom's form (rolandsound.py:
-size u16, 2 bytes, C8 01, the track; it stops at its end. The 01 tells it
+size u16, 2 bytes, C8 01, the track; it stops at its end, or loops if the
+game's own PCjr version of the sound does. The 01 tells it
 from the game's own PCjr music, which is C8 00), packed into one new
 LFL (88.LFL, XORed $FF as the game's are) and the EGA 00.LFL's sound table
 patched to point at it, as Loom's Roland upgrade (82-85.LFL) does. Written:
@@ -40,6 +41,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import pcjrsound  # noqa: E402
 import rolandsound  # noqa: E402
 
 ROOM = 88
@@ -99,11 +101,20 @@ def main():
     if not tracks:
         sys.exit("no ROL tracks found in " + cd32)
     os.makedirs(os.path.join(out, "midi"), exist_ok=True)
+    # a track loops if the game's own PCjr version of the sound does (the CD32
+    # data has no loop marker of its own the RO format could use)
+    pcjr = pcjrsound.load_sounds_v3(ega)
+    loops = set()
+    for sid in tracks:
+        if sid in pcjr:
+            ticks, _, at = pcjrsound.play(pcjr, sid)
+            if at is not None or len(ticks) >= pcjrsound.MAX_TICKS:   # (still going: it loops)
+                loops.add(sid)
     room, where = bytearray(), {}
     for sid, smf in sorted(tracks.items()):
         with open(os.path.join(out, "midi", f"{sid:02d}.mid"), "wb") as f:
             f.write(smf)
-        ro = rolandsound.midi_to_ro(smf)
+        ro = rolandsound.midi_to_ro(smf, sid in loops)
         where[sid] = len(room)
         room += struct.pack("<H", len(ro) + 6) + b"\x00\x00\xc8\x01" + ro
     with open(os.path.join(ega, "00.LFL"), "rb") as f:
@@ -122,7 +133,7 @@ def main():
     for name, data in (("00.LFL", d), (f"{ROOM}.LFL", room)):
         with open(os.path.join(out, name), "wb") as f:
             f.write(bytes(b ^ 0xFF for b in data))
-    print(f"{len(where)} MT-32 tracks (sounds {' '.join(map(str, where))}) in {ROOM}.LFL,"
+    print(f"{len(where)} MT-32 tracks (sounds {' '.join(map(str, where))}; looping: {' '.join(map(str, sorted(loops)))}) in {ROOM}.LFL,"
           f" {len(room)} bytes; 00.LFL patched")
 
 
