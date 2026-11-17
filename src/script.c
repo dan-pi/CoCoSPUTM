@@ -1866,6 +1866,11 @@ static void put_actor_in_room(void)
   uint8_t actor_id = resolve_next_param8();
   uint8_t room_id = resolve_next_param8();
   actor_put_in_room(actor_id, room_id);
+  /* V2 room zero removes the actor and resets its logical position. */
+  if (room_id == 0) {
+    actors.x[actor_id] = 0;
+    actors.y[actor_id] = 0;
+  }
 #ifndef GAME_MM
   // ScummVM bug #2285: after the blue crystal's cutscene (object 344 locked)
   // the Caponian (actor 7) is put in his disguise (variable 245 = $18), but
