@@ -151,7 +151,7 @@ class SharedCompatibilityTest(unittest.TestCase):
                     for state in (0, 1, 2, 0x80, 0x81):
                         for in_table in (0, 1):
                             for matches in (0, 1):
-                                expected = (kind == 1 and matches and
+                                expected = ((kind & 1) and matches and
                                             ((state & 7) != 0))
                                 self.assertEqual(bool(lib.host_script(slot, kind, state,
                                                                      in_table, matches)),

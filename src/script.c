@@ -356,6 +356,10 @@ void script_run_cycle(void)
   *
   * Code section: code_init
   */
+#ifdef SCUMM_V3
+#include "script_ops_v3.h"
+#endif
+
 void script_init(void)
 {
 #ifdef SCUMM_V3
@@ -367,13 +371,14 @@ void script_init(void)
   UNMAP_CS
 
 #endif
+#ifdef SCUMM_V3
+  for (uint8_t i = 0; i < 128; i++) {
+    opcode_jump_table[i] = v3_opcode_lookup(i);
+  }
+#else
   for (uint8_t i = 0; i < 128; i++) {
     opcode_jump_table[i] = &unimplemented_opcode;
   }
-
-#ifdef SCUMM_V3
-#include "script_ops_v3.h"
-#else
 #include "script_ops_v2.h"
 #endif
 }
