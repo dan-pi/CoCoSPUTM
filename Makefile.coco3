@@ -480,13 +480,13 @@ $(M5)/loader/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
 	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
 
-m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
+m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/DRV_PCJR.BIN
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
 	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
-	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR)) --pcjr-drv $(M5E)/DRV_PCJR.BIN
 
 # v3 disks: the original PC EGA game's LFL files as they are (mklfldisks.py).
 # Example: make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/loom
