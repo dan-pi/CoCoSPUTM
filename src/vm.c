@@ -2167,6 +2167,9 @@ static void handle_input(void)
   if (key) {
     input_key_pressed = 0;
     if (key == 0x20) {                       /* pause */
+      MAP_CS_GFX
+      UNMAP_DS
+      gfx_print_interface_text(0, 0, ui_strings[UI_STR_PAUSED], 0x8F);
       sound_mute_sounds(1);
       for (;;) {
         uint8_t k = input_key_pressed;
@@ -2177,7 +2180,34 @@ static void handle_input(void)
         }
       }
       sound_mute_sounds(0);
+      gfx_clear_dialog();
+      UNMAP_CS
       wait_for_jiffy();                      /* (resets the elapsed jiffies) */
+      return;
+    }
+    if (key == 8) {                          /* restart: ask first */
+      MAP_CS_GFX
+      UNMAP_DS
+      gfx_print_interface_text(0, 0, ui_strings[UI_STR_RESTART], 0x8F);
+      script_watchdog = WATCHDOG_TIMEOUT;
+      for (;;) {
+        uint8_t k = input_key_pressed;
+        if (k) {
+          input_key_pressed = 0;
+          if (k == restart_key_yes) {
+            vm_flags |= VM_FLAGS_RESET_RESTART;
+          }
+          break;
+        }
+      }
+      gfx_clear_dialog();
+      UNMAP_CS
+      wait_for_jiffy();
+      return;
+    }
+    if (key == 0x1f) {                       /* help */
+      show_helpscreen();
+      wait_for_jiffy();
       return;
     }
     if (key == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
