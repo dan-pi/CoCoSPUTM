@@ -167,9 +167,7 @@ static void jump_if_not_class_of(void);
 static void walk_to(void);
 #endif
 HSTATIC void savegame_operation(void);
-#ifndef SCUMM_V3
-static void actor_y(void);
-#endif
+HSTATIC void actor_y(void);
 static void come_out_door(void);
 HSTATIC void jump_if_or_if_not_equal_zero(void);
 HSTATIC void set_owner_of(void);
@@ -182,10 +180,8 @@ HSTATIC void subtract(void);
 HS_INDY void wait_for_actor(void);
 HSTATIC void stop_sound(void);
 static void actor_elevation(void);
-#ifndef SCUMM_V3
-static void get_actor_elevation_v2(void);
-static void get_actor_facing_v2(void);
-#endif
+HSTATIC void get_actor_elevation(void);
+HSTATIC void get_actor_facing(void);
 static void jump_if_or_if_not_untouchable(void);
 static void jump_if_or_if_not_pickupable(void);
 HSTATIC void add(void);
@@ -211,9 +207,7 @@ static void cut_scene(void);
 #endif
 HSTATIC void start_script(void);
 static uint8_t current_script_is(uint8_t script_id);
-#ifndef SCUMM_V3
-static void actor_x(void);
-#endif
+HSTATIC void actor_x(void);
 #ifndef SCUMM_V3
 static void jump_if_smaller_or_equal(void);
 #endif
@@ -222,7 +216,7 @@ HSTATIC void jump_if_not_equal(void);
 #ifndef SCUMM_V3
 static void chain_script(void);
 #endif
-static void wait_for_sentence_else_psuedo_room(void);
+HSTATIC void wait_for_sentence_else_psuedo_room(void);
 static void jump_if_object_active_or_not_active(void);
 HSTATIC void pick_up_object(void);
 HSTATIC void camera_follows_actor(void);
@@ -1745,14 +1739,17 @@ HSTATIC void savegame_operation(void)
   WRITE_VAR(var_idx, result);
 }
 
-#ifndef SCUMM_V3
-static void actor_y(void)
+/* V2 keeps actor positions in display units; V3 stores logical pixels. */
+HSTATIC void actor_y(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
+#ifdef SCUMM_V3
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].y);
+#else
   WRITE_VAR(var_idx, actors.y[actor_id]);
-}
 #endif
+}
 
 #ifdef SCUMM_V3
 static void come_out_door(void)
@@ -2280,22 +2277,24 @@ HSTATIC void stop_sound(void)
   }
 }
 
-#ifndef SCUMM_V3
-/* V2 stores elevation as a signed byte and facing as an old-style direction. */
-static void get_actor_elevation_v2(void)
+/* V2 elevation is a signed byte; V3 uses a signed 16-bit value. */
+HSTATIC void get_actor_elevation(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
+#ifdef SCUMM_V3
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].elevation);
+#else
   WRITE_VAR(var_idx, (int16_t)(int8_t)actors.elevation[actor_id]);
+#endif
 }
 
-static void get_actor_facing_v2(void)
+HSTATIC void get_actor_facing(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   WRITE_VAR(var_idx, actors.dir[actor_id] & 3);
 }
-#endif
 
 static void actor_elevation(void)
 {
@@ -2411,15 +2410,17 @@ HSTATIC void start_script(void)
 #endif
 }
 
-#ifndef SCUMM_V3
-static void actor_x(void)
+/* V2 keeps actor positions in display units; V3 stores logical pixels. */
+HSTATIC void actor_x(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  //debug_scr("VAR[%d] = actor-x %d", var_idx, actor_id);
+#ifdef SCUMM_V3
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].x);
+#else
   WRITE_VAR(var_idx, actors.x[actor_id]);
-}
 #endif
+}
 
 /**
   * @brief Opcode 0x44: Jump if smaller or equal
@@ -2528,11 +2529,15 @@ void chain_script(void)
 /**
   * @brief Opcode 0x4C: wait-for-sentence or pseudo-room
   */
-static void wait_for_sentence_else_psuedo_room(void)
+HSTATIC void wait_for_sentence_else_psuedo_room(void)
 {
   if (!(opcode & 0x80)) {
     // wait-for-sentence opcode
+#ifdef SCUMM_V3
+    if (sentence_stack.num_entries == 0 && !vm_is_script_running((uint8_t)v3_read_var(33))) {
+#else
     if (sentence_stack.num_entries == 0 && !vm_is_script_running(SCRIPT_ID_SENTENCE)) {
+#endif
       return;
     }
 

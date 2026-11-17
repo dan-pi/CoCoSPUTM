@@ -547,19 +547,9 @@ HSTATIC void camera_pan_to_v3(void)
   vm_camera_pan_to((uint8_t)(resolve_next_param16() >> 3));
 }
 
-HSTATIC void actor_x_v3(void)
-{
-  varref_t var_idx = read_varref();
-  uint8_t actor_id = resolve_next_param8();
-  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].x);
-}
 
-HSTATIC void actor_y_v3(void)
-{
-  varref_t var_idx = read_varref();
-  uint8_t actor_id = resolve_next_param8();
-  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].y);
-}
+
+
 
 #ifdef GAME_LOOM
 /* waitForActor (0x3B) is a no-op in Loom (ScummVM o3_waitForActor: it
@@ -1202,20 +1192,6 @@ HSTATIC void delay_var_or_save_verbs_v3(void)
   param_mask = save_mask;
 }
 
-/* waitForSentence (0x4C): waits while a sentence is queued or the sentence
- * script (script variable 33) is running (ScummVM o3_waitForSentence). */
-HSTATIC void wait_for_sentence_v3(void)
-{
-  if (opcode & 0x80) {
-    wait_for_sentence_else_psuedo_room();     /* 0xCC: pseudo room */
-    return;
-  }
-  if (sentence_stack.num_entries == 0 && !vm_is_script_running((uint8_t)v3_read_var(33))) {
-    return;
-  }
-  --pc;
-  break_script = 1;
-}
 
 /* actorFromPos (0x15): result, x, y in pixels (words). */
 HSTATIC void find_actor_v3(void)
@@ -1241,13 +1217,6 @@ HSTATIC void put_actor_at_object_v3(void)
   actor_place_pixels_v3(actor_id, x, y);
 }
 
-/* getActorElevation (0x06): result, actor. */
-HSTATIC void get_actor_elevation_v3(void)
-{
-  varref_t ref = read_varref();
-  uint8_t actor_id = resolve_next_param8();
-  WRITE_VAR(ref, (uint16_t)actors.v3[actor_id].elevation);
-}
 
 /* resourceRoutines (0x0C): the sub-op comes FIRST, then the resource number
  * (not for 17, clear heap), and a second operand for 20 (load object).
@@ -1268,15 +1237,6 @@ HSTATIC void resource_routines_v3(void)
   param_mask = save_mask;
 }
 
-/* getActorFacing (0x63): result, actor; in degrees (v2's 0..3 are left,
- * right, up, down). */
-HSTATIC void get_actor_facing_v3(void)
-{
-  varref_t ref = read_varref();
-  uint8_t actor_id = resolve_next_param8();
-  /* o5_getActorFacing returns the old-style direction, not degrees. */
-  WRITE_VAR(ref, actors.dir[actor_id] & 3);
-}
 
 /* loadRoomWithEgo (0x24): the object, the room, and the pixel position to
  * walk to (two signed words, -1 for none) - v2 has bytes. */

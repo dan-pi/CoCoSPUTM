@@ -8,7 +8,7 @@
   opcode_jump_table[0x03] = &actor_room;
   opcode_jump_table[0x04] = &jump_if_greater;
   opcode_jump_table[0x05] = &draw_object;
-  opcode_jump_table[0x06] = &get_actor_elevation_v2;
+  opcode_jump_table[0x06] = &get_actor_elevation;
   opcode_jump_table[0x07] = &state_of;
   opcode_jump_table[0x08] = &jump_if_equal;
   opcode_jump_table[0x09] = &face_towards;
@@ -101,7 +101,7 @@
   opcode_jump_table[0x60] = &cursor;
   opcode_jump_table[0x61] = &put_actor;
   opcode_jump_table[0x62] = &stop_script;
-  opcode_jump_table[0x63] = &get_actor_facing_v2;
+  opcode_jump_table[0x63] = &get_actor_facing;
   opcode_jump_table[0x64] = &come_out_door;
   opcode_jump_table[0x65] = &draw_object;
   opcode_jump_table[0x66] = &closest_actor;
