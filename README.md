@@ -174,3 +174,4 @@ Special thanks to the ScummVM Team! MEGASPUTM was made possible thanks to their 
 ## Downloads
 You can download release images of the engine from the [MEGA65 filehost](https://files.mega65.org?id=744279a9-7ee4-40c7-b34d-26d4c06d4685).
 
+The Indiana Jones and the Last Crusade MT-32 music is Darasco's, from his 2026 homebrew Amiga CD32 port of Indy 3 (https://eab.abime.net/showthread.php?t=124090), which added Roland MT-32 support the 1989 releases never had. `tools/coco3/mkindymt32.py` takes those tracks out of the port as LFL data (the music itself is not in this repository).
