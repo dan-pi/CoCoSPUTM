@@ -167,12 +167,10 @@ static void jump_if_not_class_of(void);
 static void walk_to(void);
 #endif
 HSTATIC void savegame_operation(void);
-#ifndef SCUMM_V3
-static void actor_y(void);
-#endif
+HSTATIC void actor_y(void);
 static void come_out_door(void);
 HSTATIC void jump_if_or_if_not_equal_zero(void);
-static void set_owner_of(void);
+HSTATIC void set_owner_of(void);
 static void sleep_for_variable(void);
 static void blank_else_draw_sentence(void);
 #ifndef SCUMM_V3
@@ -182,10 +180,8 @@ HSTATIC void subtract(void);
 HS_INDY void wait_for_actor(void);
 HSTATIC void stop_sound(void);
 static void actor_elevation(void);
-#ifndef SCUMM_V3
-static void get_actor_elevation_v2(void);
-static void get_actor_facing_v2(void);
-#endif
+HSTATIC void get_actor_elevation(void);
+HSTATIC void get_actor_facing(void);
 static void jump_if_or_if_not_untouchable(void);
 static void jump_if_or_if_not_pickupable(void);
 HSTATIC void add(void);
@@ -209,13 +205,9 @@ static void jump_if_smaller(void);
 #ifndef SCUMM_V3
 static void cut_scene(void);
 #endif
-#ifndef SCUMM_V3
-static void start_script(void);
-#endif
+HSTATIC void start_script(void);
 static uint8_t current_script_is(uint8_t script_id);
-#ifndef SCUMM_V3
-static void actor_x(void);
-#endif
+HSTATIC void actor_x(void);
 #ifndef SCUMM_V3
 static void jump_if_smaller_or_equal(void);
 #endif
@@ -224,9 +216,9 @@ HSTATIC void jump_if_not_equal(void);
 #ifndef SCUMM_V3
 static void chain_script(void);
 #endif
-static void wait_for_sentence_else_psuedo_room(void);
+HSTATIC void wait_for_sentence_else_psuedo_room(void);
 static void jump_if_object_active_or_not_active(void);
-static void pick_up_object(void);
+HSTATIC void pick_up_object(void);
 HSTATIC void camera_follows_actor(void);
 HSTATIC void new_name_of(void);
 HSTATIC void actor_moving(void);
@@ -252,14 +244,10 @@ static void jump_if_greater_or_equal(void);
 #ifndef SCUMM_V3
 static void verb(void);
 #endif
-#ifdef GAME_MM
 HSTATIC void sound_running(void);
-#else
 HSTATIC void actor_box(void);
-HSTATIC void sound_running(void);
 #ifndef SCUMM_V3
 static void add_or_sub_var_indirect(void);
-#endif
 #endif
 HSTATIC void unimplemented_opcode(void);
 
@@ -1615,7 +1603,7 @@ HSTATIC void assign_variable(void)
   //debug_scr("assign-variable");
   varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
-#ifdef GAME_MM
+#if defined(GAME_MM) && !defined(SCUMM_V3)
   // As the manual says (ScummVM restores it): a click on the sentence line
   // does the sentence. The input script (4) clears variable 34 for it, where
   // Zak's sets it.
@@ -1752,14 +1740,17 @@ HSTATIC void savegame_operation(void)
   WRITE_VAR(var_idx, result);
 }
 
-#ifndef SCUMM_V3
-static void actor_y(void)
+/* V2 keeps actor positions in display units; V3 stores logical pixels. */
+HSTATIC void actor_y(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
+#ifdef SCUMM_V3
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].y);
+#else
   WRITE_VAR(var_idx, actors.y[actor_id]);
-}
 #endif
+}
 
 #ifdef SCUMM_V3
 static void come_out_door(void)
@@ -1845,7 +1836,7 @@ HSTATIC void jump_if_or_if_not_equal_zero(void)
   }
 }
 
-static void set_owner_of(void)
+HSTATIC void set_owner_of(void)
 {
   uint16_t obj_id   = resolve_next_param16();
   uint8_t  owner_id = resolve_next_param8();
@@ -1868,6 +1859,13 @@ static void set_owner_of(void)
   }
   vm_state.global_game_objects[obj_id] = (vm_state.global_game_objects[obj_id] & 0xf0) | owner_id;
   vm_update_inventory();
+#ifdef SCUMM_V3
+  /* V3 keeps a separate owner/state table alongside the VM's mirror. */
+  if (obj_id && obj_id < V3_NUM_OBJECTS) {
+    v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
+        (uint8_t)((v3_obj_byte(obj_id, V3_OBJ_OWNER_STATE) & 0xf0) | (owner_id & 0x0f)));
+  }
+#endif
 }
 
 #ifndef SCUMM_V3
@@ -2280,22 +2278,24 @@ HSTATIC void stop_sound(void)
   }
 }
 
-#ifndef SCUMM_V3
-/* V2 stores elevation as a signed byte and facing as an old-style direction. */
-static void get_actor_elevation_v2(void)
+/* V2 elevation is a signed byte; V3 uses a signed 16-bit value. */
+HSTATIC void get_actor_elevation(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
+#ifdef SCUMM_V3
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].elevation);
+#else
   WRITE_VAR(var_idx, (int16_t)(int8_t)actors.elevation[actor_id]);
+#endif
 }
 
-static void get_actor_facing_v2(void)
+HSTATIC void get_actor_facing(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   WRITE_VAR(var_idx, actors.dir[actor_id] & 3);
 }
-#endif
 
 static void actor_elevation(void)
 {
@@ -2358,12 +2358,33 @@ static uint8_t current_script_is(uint8_t script_id)
          vm_state.proc_script_or_object_id[active_script_slot] == script_id;
 }
 
-#ifndef SCUMM_V3
-static void start_script(void)
+/* The opcode tables share dispatch and script-id decoding; arguments,
+ * flags and game-specific compatibility remain version-specific. */
+HSTATIC void start_script(void)
 {
-  //debug_msg("Start script");
   uint8_t script_id = resolve_next_param8();
-  //debug_scr("start-script %d", script_id);
+#ifdef SCUMM_V3
+  read_word_vararg();
+#ifdef GAME_LOOM
+  /* ScummVM: the way the original skipped the code wheel (the "Classic
+   * Adventures" release): room 69's script 201 runs 205 instead */
+  if (script_id == 201 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 69) {
+    script_id = 205;
+  }
+#endif
+#ifdef GAME_INDY3
+  /* ScummVM, Trac#5709 (also in the original): script 106 can give the
+   * 15 IQ points of puzzle 30 where puzzle 29's 10 are due (script 125's
+   * arguments); var 115 != 2 is that case */
+  if (script_id == 125 && current_script_is(106) && v3_read_var(115) != 2 &&
+      v3_args_n >= 2) {
+    v3_args[0] = 29;
+    v3_args[1] = 10;
+  }
+#endif
+  script_start_flags(script_id, opcode);
+  v3_args_n = 0;                          /* script zero may not start */
+#else
 #ifndef GAME_MM
 
   if (script_id == 15 && VAR_DIRECT8(VAR_REAL_SELECTED_ROOM) == 45) {
@@ -2387,18 +2408,20 @@ static void start_script(void)
   }
 #endif
   script_start(script_id);
-}
 #endif
+}
 
-#ifndef SCUMM_V3
-static void actor_x(void)
+/* V2 keeps actor positions in display units; V3 stores logical pixels. */
+HSTATIC void actor_x(void)
 {
   varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  //debug_scr("VAR[%d] = actor-x %d", var_idx, actor_id);
+#ifdef SCUMM_V3
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].x);
+#else
   WRITE_VAR(var_idx, actors.x[actor_id]);
-}
 #endif
+}
 
 /**
   * @brief Opcode 0x44: Jump if smaller or equal
@@ -2507,11 +2530,15 @@ void chain_script(void)
 /**
   * @brief Opcode 0x4C: wait-for-sentence or pseudo-room
   */
-static void wait_for_sentence_else_psuedo_room(void)
+HSTATIC void wait_for_sentence_else_psuedo_room(void)
 {
   if (!(opcode & 0x80)) {
     // wait-for-sentence opcode
+#ifdef SCUMM_V3
+    if (sentence_stack.num_entries == 0 && !vm_is_script_running((uint8_t)v3_read_var(33))) {
+#else
     if (sentence_stack.num_entries == 0 && !vm_is_script_running(SCRIPT_ID_SENTENCE)) {
+#endif
       return;
     }
 
@@ -2564,23 +2591,23 @@ static void jump_if_object_active_or_not_active(void)
   }
 }
 
-static void pick_up_object(void)
+HSTATIC void pick_up_object(void)
 {
   uint16_t obj_id = resolve_next_param16();
   //debug_scr("pick-up-object %d", obj_id);
 
   if (obj_id == 0xffff) {
-    return;
+    goto pickup_finished;
   }
 
   if (inv_object_available(obj_id)) {
     // already in inventory
-    return;
+    goto pickup_finished;
   }
 
   uint8_t local_object_id = vm_get_local_object_id(obj_id);
   if (local_object_id == 0xff) {
-    return;
+    goto pickup_finished;
   }
 
   inv_add_object(local_object_id);
@@ -2591,6 +2618,17 @@ static void pick_up_object(void)
   vm_update_bg();
   vm_update_actors();
   vm_update_inventory();
+
+pickup_finished:
+#ifdef SCUMM_V3
+  /* Match the V3 wrapper even when the object was already carried. */
+  if (obj_id && obj_id != 0xffff && inv_object_available(obj_id)) {
+    v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
+                    (uint8_t)((1 << 4) | (VAR_DIRECT8(VAR_SELECTED_ACTOR) & 0x0f)));
+    v3_obj_put_class(obj_id, 24, 1);
+  }
+#endif
+  return;
 }
 
 HSTATIC void camera_follows_actor(void)
@@ -2712,7 +2750,7 @@ HSTATIC void stop_script(void)
 {
   uint8_t script_id = resolve_next_param8();
   //debug_scr("stop-script %d", script_id);
-#ifdef GAME_MM
+#if defined(GAME_MM) && !defined(SCUMM_V3)
   // ScummVM bug #4112: entering the lab (room 4; its entry script 163 stops
   // 143) while Dr. Fred has the power off for the Zom-B-Matic would leave it
   // off for good: the power (object 157) goes back on.
