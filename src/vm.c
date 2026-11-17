@@ -132,6 +132,12 @@ uint8_t last_selected_actor;
 
 uint8_t use_sid_sounds;
 
+#ifdef SCUMM_V3
+#include "save_v3.h"                    /* the v3 saves carry the game's name (version 1) */
+#define MM_SAVE_VERSION SAVE_V3_VERSION
+#else
+#define MM_SAVE_VERSION 0
+#endif
 #ifdef GAME_MM
 static const uint8_t savegame_magic[] = {'M', '6', '5', 'M', 'C', 'M', 'P'};  /* (P: with the pseudo-room map) */
 static char savegame_file[] = "MM.SAV.0";
@@ -1537,7 +1543,7 @@ uint8_t vm_save_game(uint8_t slot)
 {
 #ifdef GAME_MM
   char    filename[11];
-  uint8_t version = 0;
+  uint8_t version = MM_SAVE_VERSION;
 #else
   uint8_t version = SAVEGAME_VERSION;
 #endif
@@ -1567,6 +1573,17 @@ uint8_t vm_save_game(uint8_t slot)
   diskio_open_for_writing();
   diskio_write((uint8_t __huge *)savegame_magic, sizeof(savegame_magic));
   diskio_write((uint8_t __huge *)&version, 1);
+#ifdef SCUMM_V3
+  {                                      /* the name the script put in its string */
+    char name[SAVE_NAME_LEN];
+    const char *str = v3_str(slot + V3_NAME_STR0);
+    uint8_t i;
+    for (i = 0; i < SAVE_NAME_LEN; ++i) {    /* (cut, and 0 to the end) */
+      name[i] = i < SAVE_NAME_LEN - 1 && str[i] ? str[i] : 0;
+    }
+    diskio_write((uint8_t __huge *)name, SAVE_NAME_LEN);
+  }
+#endif
 
   script_prepare_save();
 
@@ -1644,7 +1661,7 @@ uint8_t vm_load_game(uint8_t slot)
   }
   // check version
 #ifdef GAME_MM
-  if (magic_hdr[7] != 0) {
+  if (magic_hdr[7] != MM_SAVE_VERSION) {
 #else
   if (magic_hdr[7] != SAVEGAME_VERSION) {
 #endif
@@ -1652,6 +1669,12 @@ uint8_t vm_load_game(uint8_t slot)
     return 1;
   }
 
+#ifdef SCUMM_V3
+  {                                      /* (the name is for the list) */
+    uint8_t name[SAVE_NAME_LEN];
+    diskio_read(name, SAVE_NAME_LEN);
+  }
+#endif
   MAP_CS_MAIN_PRIV
   reset_game_state();
   MAP_CS_DISKIO

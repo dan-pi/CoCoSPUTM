@@ -68,7 +68,13 @@
                                /*   ($20-$21) is the sound player            */
 #define BLK_SOUND_CODE   0x20
 #define BLK_HEAP_FIRST   0x22  /* resource heap: 8 blocks, 64K ($22-$29);    */
+#ifdef SCUMM_V3
+#define BLK_HEAP_COUNT   6     /* v3: 48K, $22-$27; $28-$29 are code bank 5  */
+#define HEAP_PAGES       192   /*   (res_init keeps pages 192-255 out of use) */
+#define BLK_V3_BANK5     0x28
+#else
 #define BLK_HEAP_COUNT   8     /*   resource.c indexes it by 256-byte page   */
+#endif
                                /*   in a uint8_t, as MEGASPUTM does          */
 /* resource cache: $37 and $3C-$3E (32K, diskio_coco.c); the blocks it
  * had at $2A-$2E went to the wider screens */
