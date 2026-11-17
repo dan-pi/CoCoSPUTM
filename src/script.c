@@ -1797,7 +1797,12 @@ static void add_or_sub_var_indirect(void)
   */
 static void sleep_for_variable(void)
 {
-  //debug_msg("sleep-for with variable");
+#ifndef SCUMM_V3
+  /* 0xAB is switchCostumeSet: a no-op for the Amiga V2 games. */
+  if (opcode & 0x80) {
+    return;
+  }
+#endif
   varref_t var_idx = read_varref();
   int32_t negative_ticks = -1 - (int32_t)READ_VAR(var_idx);
   vm_set_script_wait_timer(negative_ticks);
@@ -1807,6 +1812,11 @@ static void blank_else_draw_sentence(void)
 {
   if (opcode & 0x80) {
     vm_print_sentence();
+  }
+  else {
+    varref_t var_idx = read_varref();
+    uint8_t value = read_byte();
+    WRITE_VAR(var_idx, value);
   }
 }
 
