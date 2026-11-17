@@ -79,6 +79,9 @@ SHARE ?= 1
 CHARGEN ?=
 FONT_ASM = $(if $(CHARGEN),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
 SSC_MUSIC ?= 0
+# GMC: 1 looks for a Games Master Cartridge (probing the Multi-Pak's slots) and
+# plays the DOS version's PCjr sound on it; 0 (default) leaves it alone.
+GMC ?= 0
 LWASM_DEFS = --define=DAC_SOUND=$(DAC_SOUND) --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
@@ -349,8 +352,9 @@ E_BANK6 += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_index.c
 endif
 else
 E_INV1  = $(LOGIC)/inventory.c
-# v2: the PCjr player is resident in bank 4, as in v3
-E_PJA   = $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm
+# v2: the PCjr player is an overlay too (DRV_PCJR.BIN, block $34)
+V3_DRVS = $(M5E)/DRV_PCJR.BIN
+E_PJA   =
 E_SC4   = $(PLAT)/sound_coco.c
 E_UC4   = $(PLAT)/util_coco.c
 E_CUR3  = $(PLAT)/cursor.c
@@ -359,7 +363,7 @@ endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
@@ -479,13 +483,13 @@ $(M5)/loader/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
 	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
 
-m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py
+m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/DRV_PCJR.BIN
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
 	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
-	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR)) --pcjr-drv $(M5E)/DRV_PCJR.BIN
 
 # v3 disks: the original PC EGA game's LFL files as they are (mklfldisks.py).
 # Example: make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/loom
@@ -553,6 +557,8 @@ $(OVL)/opl_notes.o: $(PLAT)/opl_notes.asm
 	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
 $(M5E)/DRV_OPL.BIN: $(OVL)/ovl_opl.o $(OVL)/opl_player.o $(OVL)/opl_notes.o $(OVL)/ovl.ld
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
+$(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
+	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
 $(M5E)/DRV_MT32.BIN: $(OVL)/ovl_mt32.o $(OVL)/mt32_player.o $(OVL)/ovl.ld
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
 

@@ -158,10 +158,16 @@ _pcjr_hw_start          EXPORT
 _pcjr_fx_start          EXPORT
 _pcjr_fx_stop           EXPORT
 _pcjr_fx_on             EXPORT
+        IFDEF   SCUMM_V3
 pcjr_begin      IMPORT
 pcjr_tick       IMPORT
 pcjr_silence    IMPORT
 _pj_dev         IMPORT
+        ELSE
+_pj_dev         EXPORT                  ; (v2: the player is an overlay: DRV_PCJR.BIN)
+_gmc_slot       EXPORT
+_gmc_detect     EXPORT
+        ENDC
 q_pair          EXPORT
         ENDC
 _sound_music_on         EXPORT
@@ -1444,6 +1450,53 @@ md_no   CLRB
         RTS
         ENDC
 
+        IFNE    PCJR_MUSIC
+        IFNDEF  SCUMM_V3
+; ---- the v2 PCjr player, an overlay (ovl_pcjr.asm) ---------------------------
+; DRV_PCJR.BIN is loaded into block PJ_BLK at start-up (sound.c) and runs at
+; $8000 with that block in slot 4: each stub maps it, calls its table
+; ($8000: detect, begin, tick, silence) and puts slot 4 back. A, B, X, Y go
+; in; A, B, X, Y and CC come back.
+PJ_BLK          EQU     $34             ; memmap.h: BLK_PCJR_DRV
+PJ_AT           EQU     $8000
+_pj_dev         RMB     1               ; 0 the AY (SSC), 1 the GMC's SN76489
+_gmc_slot       RMB     1               ; the GMC's Multi-Pak slot (0-3)
+pj_to           RMB     2
+pj_call
+        PSHS    B,A
+        LDA     $FFA4
+        ANDA    #$3F
+        PSHS    A
+        LDA     #PJ_BLK
+        STA     $FFA4
+        LDD     1,S
+        JSR     [pj_to]
+        PSHS    CC,A
+        LDA     2,S
+        STA     $FFA4
+        PULS    CC,A
+        LEAS    3,S
+        RTS
+_gmc_detect
+        PSHS    X
+        LDX     #PJ_AT+0
+        BRA     pj_go
+pcjr_begin
+        PSHS    X
+        LDX     #PJ_AT+3
+        BRA     pj_go
+pcjr_tick
+        PSHS    X
+        LDX     #PJ_AT+6
+        BRA     pj_go
+pcjr_silence
+        PSHS    X
+        LDX     #PJ_AT+9
+pj_go   STX     pj_to
+        PULS    X
+        BRA     pj_call
+        ENDC
+        ENDC
 
 
         IFNE    PCJR_MUSIC

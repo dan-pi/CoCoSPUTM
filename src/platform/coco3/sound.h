@@ -46,6 +46,9 @@
 #ifndef PCJR_MUSIC
 #define PCJR_MUSIC 1                /* the DOS versions' PCjr sound (pcjr_player.asm) */
 #endif
+#ifndef GMC
+#define GMC 0                       /* 1: look for a Games Master Cartridge (PCjr sound) */
+#endif
 #define MUSIC_NONE  0
 #define MUSIC_SSC   1               /* Speech/Sound Cartridge, AY-3-8913 */
 #define MUSIC_FM    2               /* SuperSprite FM+, YM2413 */
