@@ -1,148 +1,234 @@
-/* (The table has 128 entries: script.c runs opcode & 0x7F, so 0x80-0xFF
- *  share their entry with 0x00-0x7F, and a handler reads bit 7 itself.)
- * The v3 (Loom, Indiana Jones and the Last Crusade) opcode table: for now
- * v2's, to be changed opcode by opcode (ScummVM's ScummEngine_v3 / v3old
- * handlers as the reference). Included by script.c when SCUMM_V3 is set. */
+/* The v3 opcode table (Loom, Indiana Jones and the Last Crusade): the
+ * handlers as ScummVM's ScummEngine_v3 / v3old. script_init asks for each
+ * opcode's handler once and fills opcode_jump_table with the answers; the
+ * VM runs opcode & 0x7F, so 0x80-0xFF share the entry of 0x00-0x7F and a
+ * handler reads bit 7 itself. A switch costs about 4 bytes an entry where
+ * an assignment per entry cost about 13 (the initialisers were 1.6K of
+ * bank 1). Generated from the old assignments; edit it as a switch. */
+typedef void (*v3_op_fn)(void);
 
-  opcode_jump_table[0x00] = &stop_or_break;
-  opcode_jump_table[0x02] = &start_music;
-  opcode_jump_table[0x03] = &actor_room;
-  opcode_jump_table[0x08] = &jump_if_equal;
-  opcode_jump_table[0x09] = &face_towards;
-  opcode_jump_table[0x0d] = &walk_to_actor;
-  opcode_jump_table[0x0e] = &put_actor_at_object;
-  opcode_jump_table[0x10] = &owner_of;
-  opcode_jump_table[0x14] = &say_line;
-  opcode_jump_table[0x15] = &find_actor;
-  opcode_jump_table[0x16] = &random_number;
-  opcode_jump_table[0x19] = &do_sentence;
-  opcode_jump_table[0x1a] = &assign_variable;
-  opcode_jump_table[0x1c] = &start_sound;
-  opcode_jump_table[0x20] = &stop_or_break;
-  opcode_jump_table[0x22] = &savegame_operation;
-  opcode_jump_table[0x26] = &assign_array;
-  opcode_jump_table[0x28] = &jump_if_or_if_not_equal_zero;
-  opcode_jump_table[0x29] = &set_owner_of_v3;
-  opcode_jump_table[0x30] = &set_box;
-  opcode_jump_table[0x33] = &room_ops_v3;
-  opcode_jump_table[0x34] = &proximity;
-  opcode_jump_table[0x36] = &walk_to_object;
-  opcode_jump_table[0x39] = &do_sentence;
-  opcode_jump_table[0x3a] = &subtract;
-  opcode_jump_table[0x3c] = &stop_sound;
-  opcode_jump_table[0x46] = &increment_or_decrement;
-  opcode_jump_table[0x48] = &jump_if_not_equal;
-  opcode_jump_table[0x49] = &face_towards;
-  opcode_jump_table[0x4c] = &wait_for_sentence_else_psuedo_room;
-  opcode_jump_table[0x4d] = &walk_to_actor;
-  opcode_jump_table[0x4e] = &put_actor_at_object;
-  opcode_jump_table[0x52] = &camera_follows_actor;
-  opcode_jump_table[0x54] = &new_name_of;
-  opcode_jump_table[0x55] = &find_actor;
-  opcode_jump_table[0x56] = &actor_moving;
-  opcode_jump_table[0x59] = &do_sentence;
-  opcode_jump_table[0x5a] = &add;
-  opcode_jump_table[0x62] = &stop_script;
-  opcode_jump_table[0x66] = &closest_actor;
-  opcode_jump_table[0x68] = &script_running;
-  opcode_jump_table[0x69] = &set_owner_of_v3;
-  opcode_jump_table[0x70] = &lights;
-  opcode_jump_table[0x71] = &actor_costume;
-  opcode_jump_table[0x73] = &room_ops_v3;
-  opcode_jump_table[0x74] = &proximity;
-  opcode_jump_table[0x76] = &walk_to_object;
-  opcode_jump_table[0x79] = &do_sentence;
-  opcode_jump_table[0x7b] = &actor_box;
-  opcode_jump_table[0x7c] = &sound_running;
-
-  /* v3 overrides of v2 */
-  opcode_jump_table[0x13] = &actor_ops_v3;
-  opcode_jump_table[0x11] = &animate_actor_v3;
-  opcode_jump_table[0x51] = &animate_actor_v3;
-  opcode_jump_table[0x53] = &actor_ops_v3;
-  opcode_jump_table[0x6c] = &actor_width_v3;
-  opcode_jump_table[0x40] = &cut_scene_v3;
-  opcode_jump_table[0x58] = &override_v3;
-  opcode_jump_table[0x04] = &compare_v3;
-  opcode_jump_table[0x38] = &compare_v3;
-  opcode_jump_table[0x44] = &compare_v3;
-  opcode_jump_table[0x78] = &compare_v3;
-  opcode_jump_table[0x05] = &draw_object_v3;
-  opcode_jump_table[0x25] = &draw_object_v3;
-  opcode_jump_table[0x45] = &draw_object_v3;
-  opcode_jump_table[0x65] = &draw_object_v3;
-  opcode_jump_table[0x2d] = &put_actor_in_room_v3;
-  opcode_jump_table[0x6d] = &put_actor_in_room_v3;
-  opcode_jump_table[0x01] = &put_actor_v3;
-  opcode_jump_table[0x21] = &put_actor_v3;
-  opcode_jump_table[0x41] = &put_actor_v3;
-  opcode_jump_table[0x61] = &put_actor_v3;
-  opcode_jump_table[0x0a] = &start_script_v3;
-  opcode_jump_table[0x12] = &camera_pan_to_v3;
-  opcode_jump_table[0x1e] = &walk_to_v3;
-  opcode_jump_table[0x3e] = &walk_to_v3;
-  opcode_jump_table[0x5e] = &walk_to_v3;
-  opcode_jump_table[0x7e] = &walk_to_v3;
-  opcode_jump_table[0x23] = &actor_y_v3;
-  opcode_jump_table[0x32] = &camera_at_v3;
-  opcode_jump_table[0x42] = &chain_script_v3;
-  opcode_jump_table[0x43] = &actor_x_v3;
-  opcode_jump_table[0x4a] = &start_script_v3;
-  /* v3: startScript with its flag bits (0x2A freeze-resistant, 0x4A recursive) */
-  opcode_jump_table[0x2a] = &start_script_v3;
-  opcode_jump_table[0x6a] = &start_script_v3;
+static v3_op_fn v3_opcode_lookup(uint8_t op)
+{
+  switch (op) {
+  case 0x00:
+  case 0x20:
+    return &stop_or_break;
+  case 0x01:
+  case 0x21:
+  case 0x41:
+  case 0x61:
+    return &put_actor_v3;
+  case 0x02:
+    return &start_music;
+  case 0x03:
+    return &actor_room;
+  case 0x04:
+  case 0x38:
+  case 0x44:
+  case 0x78:
+    return &compare_v3;
+  case 0x05:
+  case 0x25:
+  case 0x45:
+  case 0x65:
+    return &draw_object_v3;
+  case 0x06:
+    return &get_actor_elevation_v3;
+  case 0x07:
+  case 0x47:
+    return &set_state_v3;
+  case 0x08:
+    return &jump_if_equal;
+  case 0x09:
+  case 0x49:
+    return &face_towards;
+  case 0x0a:
+  case 0x2a:
+  case 0x4a:
+  case 0x6a:
+    return &start_script_v3;
+  case 0x0b:
+  case 0x4b:
+    return &get_verb_entrypoint_v3;
+  case 0x0c:
+    return &resource_routines_v3;
+  case 0x0d:
+  case 0x4d:
+    return &walk_to_actor;
+  case 0x0e:
+  case 0x4e:
+    return &put_actor_at_object_v3;
+  case 0x0f:
+  case 0x2f:
+  case 0x4f:
+  case 0x6f:
+    return &if_state_v3;
+  case 0x10:
+    return &owner_of;
+  case 0x11:
+  case 0x51:
+    return &animate_actor_v3;
+  case 0x12:
+    return &camera_pan_to_v3;
+  case 0x13:
+  case 0x53:
+    return &actor_ops_v3;
+  case 0x14:
+    return &say_line;
+  case 0x15:
+  case 0x55:
+    return &find_actor_v3;
+  case 0x16:
+    return &random_number;
+  case 0x17:
+  case 0x1b:
+  case 0x57:
+  case 0x5b:
+    return &arith_v3;
+  case 0x18:
+    return &jump_or_system_ops_v3;
+  case 0x19:
+  case 0x39:
+  case 0x59:
+  case 0x79:
+    return &do_sentence;
+  case 0x1a:
+    return &assign_variable;
+  case 0x1c:
+    return &start_sound;
+  case 0x1d:
+    return &if_class_of_is_v3;
+  case 0x1e:
+  case 0x3e:
+  case 0x5e:
+  case 0x7e:
+    return &walk_to_v3;
+  case 0x1f:
+  case 0x5f:
+    return &is_actor_in_box_v3;
+  case 0x22:
+    return &savegame_operation;
+  case 0x23:
+    return &actor_y_v3;
+  case 0x24:
+  case 0x64:
+    return &load_room_with_ego_v3;
+  case 0x26:
+    return &assign_array;
+  case 0x27:
+    return &string_or_save_vars_v3;
+  case 0x28:
+    return &jump_if_or_if_not_equal_zero;
+  case 0x29:
+  case 0x69:
+    return &set_owner_of_v3;
+  case 0x2b:
+    return &delay_var_or_save_verbs_v3;
+  case 0x2c:
+    return &cursor_or_expression_v3;
+  case 0x2d:
+  case 0x6d:
+    return &put_actor_in_room_v3;
+  case 0x2e:
+    return &delay_or_wait_v3;
+  case 0x30:
+    return &set_box;
+  case 0x31:
+    return &get_inventory_count_v3;
+  case 0x32:
+    return &camera_at_v3;
+  case 0x33:
+  case 0x73:
+    return &room_ops_v3;
+  case 0x34:
+  case 0x74:
+    return &proximity;
+  case 0x35:
+  case 0x75:
+    return &find_object_v3;
+  case 0x36:
+  case 0x76:
+    return &walk_to_object;
+  case 0x37:
+  case 0x77:
+    return &start_object_v3;
+  case 0x3a:
+    return &subtract;
+  case 0x3c:
+    return &stop_sound;
+  case 0x3d:
+  case 0x7d:
+    return &find_inventory_v3;
+  case 0x3f:
+  case 0x7f:
+    return &draw_box_v3;
+  case 0x40:
+    return &cut_scene_v3;
+  case 0x42:
+    return &chain_script_v3;
+  case 0x43:
+    return &actor_x_v3;
+  case 0x46:
+    return &increment_or_decrement;
+  case 0x48:
+    return &jump_if_not_equal;
+  case 0x4c:
+    return &wait_for_sentence_v3;
+  case 0x50:
+    return &pick_up_object_v3;
+  case 0x52:
+    return &camera_follows_actor;
+  case 0x54:
+    return &new_name_of;
+  case 0x56:
+    return &actor_moving;
+  case 0x58:
+    return &override_v3;
+  case 0x5a:
+    return &add;
+  case 0x5c:
+    return &old_room_effect_v3;
+  case 0x5d:
+    return &set_class_v3;
+  case 0x60:
+    return &freeze_scripts_v3;
+  case 0x62:
+    return &stop_script;
+  case 0x63:
+    return &get_actor_facing_v3;
+  case 0x66:
+    return &closest_actor;
+  case 0x67:
+    return &get_string_width_v3;
+  case 0x68:
+    return &script_running;
+  case 0x6b:
+    return &debug_v3;
+  case 0x6c:
+    return &actor_width_v3;
+  case 0x6e:
+    return &stop_object_script_v3;
+  case 0x70:
+    return &lights;
+  case 0x71:
+    return &actor_costume;
+  case 0x7a:
+    return &verb_ops_v3;
+  case 0x7b:
+    return &actor_box;
+  case 0x7c:
+    return &sound_running;
 #ifdef GAME_LOOM
-  opcode_jump_table[0x3b] = &wait_for_actor_v3;
-  opcode_jump_table[0x72] = &current_room_v3;
+  case 0x3b:
+    return &wait_for_actor_v3;
+  case 0x72:
+    return &current_room_v3;
 #else
-  opcode_jump_table[0x3b] = &wait_for_actor;
-  opcode_jump_table[0x72] = &current_room;
+  case 0x3b:
+    return &wait_for_actor;
+  case 0x72:
+    return &current_room;
 #endif
-  opcode_jump_table[0x7a] = &verb_ops_v3;
-  opcode_jump_table[0x2e] = &delay_or_wait_v3;   /* 0x2E delay, 0xAE wait */
-  opcode_jump_table[0x07] = &set_state_v3;
-  opcode_jump_table[0x47] = &set_state_v3;
-  opcode_jump_table[0x6b] = &debug_v3;
-  opcode_jump_table[0x1d] = &if_class_of_is_v3;
-  opcode_jump_table[0x5d] = &set_class_v3;
-  /* v3's own meanings of bytes the v2 table uses otherwise */
-  opcode_jump_table[0x17] = &arith_v3;           /* and */
-  opcode_jump_table[0x57] = &arith_v3;           /* or */
-  opcode_jump_table[0x1b] = &arith_v3;           /* multiply */
-  opcode_jump_table[0x5b] = &arith_v3;           /* divide */
-  opcode_jump_table[0x0f] = &if_state_v3;
-  opcode_jump_table[0x4f] = &if_state_v3;
-  opcode_jump_table[0x2f] = &if_state_v3;        /* ifNotState */
-  opcode_jump_table[0x6f] = &if_state_v3;
-  opcode_jump_table[0x37] = &start_object_v3;
-  opcode_jump_table[0x77] = &start_object_v3;
-  opcode_jump_table[0x6e] = &stop_object_script_v3;
-  opcode_jump_table[0x60] = &freeze_scripts_v3;
-  opcode_jump_table[0x1f] = &is_actor_in_box_v3;
-  opcode_jump_table[0x5f] = &is_actor_in_box_v3;
-  opcode_jump_table[0x31] = &get_inventory_count_v3;
-  opcode_jump_table[0x3d] = &find_inventory_v3;
-  opcode_jump_table[0x7d] = &find_inventory_v3;
-  opcode_jump_table[0x0b] = &get_verb_entrypoint_v3;
-  opcode_jump_table[0x4b] = &get_verb_entrypoint_v3;
-  opcode_jump_table[0x4c] = &wait_for_sentence_v3;
-  opcode_jump_table[0x15] = &find_actor_v3;
-  opcode_jump_table[0x55] = &find_actor_v3;
-  opcode_jump_table[0x0e] = &put_actor_at_object_v3;
-  opcode_jump_table[0x4e] = &put_actor_at_object_v3;
-  opcode_jump_table[0x67] = &get_string_width_v3;
-  opcode_jump_table[0x3f] = &draw_box_v3;
-  opcode_jump_table[0x7f] = &draw_box_v3;
-  opcode_jump_table[0x5c] = &old_room_effect_v3;
-  opcode_jump_table[0x2c] = &cursor_or_expression_v3;   /* 0xAC: expression */
-  opcode_jump_table[0x50] = &pick_up_object_v3;
-  opcode_jump_table[0x18] = &jump_or_system_ops_v3;
-  opcode_jump_table[0x27] = &string_or_save_vars_v3;
-  opcode_jump_table[0x2b] = &delay_var_or_save_verbs_v3;
-  opcode_jump_table[0x06] = &get_actor_elevation_v3;
-  opcode_jump_table[0x0c] = &resource_routines_v3;
-  opcode_jump_table[0x63] = &get_actor_facing_v3;
-  opcode_jump_table[0x24] = &load_room_with_ego_v3;
-  opcode_jump_table[0x64] = &load_room_with_ego_v3;
-  opcode_jump_table[0x35] = &find_object_v3;
-  opcode_jump_table[0x75] = &find_object_v3;
+  }
+  return &unimplemented_opcode;
+}
