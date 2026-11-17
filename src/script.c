@@ -381,6 +381,7 @@ void script_init(void)
 #ifdef SCUMM_V3
   v3_cutscene_depth = 0;
   v3_args_n = 0;
+  v3_text_init();
 #endif
 #ifndef GAME_MM
   // script module lives in bank0 at CS window, make it visible by unmapping CS
