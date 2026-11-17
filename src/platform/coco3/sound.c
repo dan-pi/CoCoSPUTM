@@ -393,7 +393,12 @@ uint8_t sound_init(uint8_t bank_block)
   }
 #endif
   /* ScummVM's VAR_SOUNDCARD: 4 Roland, 3 AdLib, 1 PCjr/Tandy, 0 speaker */
+#ifdef GAME_INDY3
+  /* (Indy 3's scripts know no Roland: an MT-32 reads as AdLib to them) */
+  sound_v3_card = (sound_midi || sound_fm_here) ? 3 :
+#else
   sound_v3_card = sound_midi ? 4 : sound_fm_here ? 3 :
+#endif
                   (sound_gmc || sound_music_device == MUSIC_SSC) ? 1 : 0;
 #endif
   current_priority = 0;
