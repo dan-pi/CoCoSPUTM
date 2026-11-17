@@ -44,8 +44,8 @@ Nothing here has been run yet (no emulator testing).
 | endCutscene | v2 has its own | 11 | 246 | 182 | done |
 | stopScript | v2 has its own | 3 | 194 | 169 | as v2 |
 | roomOps | v2 has its own | 2 | 138 | 205 | done |
-| loadRoomWithEgo | v2 has its own | 6 | 85 | 241 | done |
-| verbOps | v2 has its own | 76 | 74 | 174 | done (images not drawn) |
+| loadRoomWithEgo | v2 has its own | 6 | 85 | 241 | done (arrival point from the v3 header, in pixels) |
+| verbOps | v2 has its own | 76 | 74 | 174 | done (image verbs not drawn; the games use text verbs) |
 | setVarRange | shared | 33 | 140 | 113 | as v2 |
 | isScriptRunning | shared | 5 | 157 | 121 | as v2 |
 | startSound | shared | 4 | 5 | 247 | as v2 |
@@ -63,34 +63,34 @@ Nothing here has been run yet (no emulator testing).
 | chainScript | v2 has its own | 1 | 94 | 55 | done |
 | getDist | shared | 0 | 6 | 131 | as v2 |
 | stopSound | shared | 2 | 17 | 116 | as v2 |
-| drawBox | new in v3 | 0 | 16 | 117 | parsed only (draws nothing) |
+| drawBox | new in v3 | 0 | 16 | 117 | operands match ScummVM; draws nothing yet |
 | getActorX | v2 has its own | 1 | 77 | 54 | done |
 | waitForActor | v2 has its own | 0 | 0 | 130 | done |
 | getRandomNr | shared | 8 | 63 | 52 | as v2 |
 | startObject | new in v3 | 1 | 7 | 111 | done |
 | beginOverride | v2 has its own | 0 | 54 | 56 | done |
 | isGreaterEqual | v2 has its own | 2 | 26 | 78 | done |
-| stringOps | new in v3 | 7 | 16 | 80 | parsed only (no string storage) |
-| setOwnerOf | v2 has its own | 0 | 2 | 95 | as v2 (unchecked) |
+| stringOps | new in v3 | 7 | 16 | 80 | operands match ScummVM; no string storage yet |
+| setOwnerOf | v2 has its own | 0 | 2 | 95 | done (also writes the object table's owner) |
 | isLessEqual | v2 has its own | 0 | 33 | 61 | done |
 | subtract | v2 has its own | 11 | 40 | 40 | done |
 | doSentence | v2 has its own | 0 | 0 | 89 | done |
 | faceActor | shared | 0 | 46 | 40 | as v2 |
-| walkActorToObject | v2 has its own | 7 | 34 | 40 | as v2 (unchecked) |
+| walkActorToObject | v2 has its own | 7 | 34 | 40 | done (walk-to point in pixels from the v3 header) |
 | getActorY | v2 has its own | 1 | 55 | 20 | done |
 | getActorRoom | shared | 0 | 0 | 71 | as v2 |
-| lights | v2 has its own | 13 | 37 | 17 | as v2 (operands unchecked) |
+| lights | v2 has its own | 13 | 37 | 17 | checked: operands as ScummVM |
 | delayVariable | shared | 2 | 12 | 51 | done |
 | getActorWalkBox | v2 has its own | 6 | 47 | 11 | as v2 |
 | ifNotState | new in v3 | 0 | 2 | 60 | done |
 | stopObjectScript | new in v3 | 1 | 1 | 59 | done |
 | startMusic | shared | 0 | 0 | 59 | as v2 |
-| putActorAtObject | v2 has its own | 2 | 36 | 19 | as v2 (unchecked) |
+| putActorAtObject | v2 has its own | 2 | 36 | 19 | done (pixels; (240,120) when the object is not in the room) |
 | getObjectOwner | shared | 0 | 0 | 57 | as v2 |
 | walkActorToActor | shared | 8 | 11 | 34 | as v2 |
 | findObject | v2 has its own | 3 | 3 | 45 | done |
 | setObjectName | shared | 0 | 19 | 32 | as v2 |
-| oldRoomEffect | new in v3 | 1 | 23 | 26 | parsed only (no effect) |
+| oldRoomEffect | new in v3 | 1 | 23 | 26 | operands match ScummVM; no effect (no fade yet) |
 | decrement | shared | 4 | 23 | 16 | as v2 |
 | panCameraTo | v2 has its own | 4 | 21 | 17 | done |
 | pickupObject | v2 has its own | 0 | 0 | 36 | done |
@@ -100,11 +100,11 @@ Nothing here has been run yet (no emulator testing).
 | getActorWidth | new in v3 | 1 | 0 | 27 | done |
 | getActorElevation | v2 has its own | 0 | 8 | 16 | done |
 | getClosestObjActor | shared | 0 | 0 | 23 | as v2 |
-| saveRestoreVerbs | new in v3 | 0 | 0 | 20 | delete only (no save/restore) |
-| getStringWidth | new in v3 | 0 | 1 | 18 | parsed only (returns 0) |
+| saveRestoreVerbs | new in v3 | 0 | 0 | 20 | done (save, restore, delete, as ScummVM) |
+| getStringWidth | new in v3 | 0 | 1 | 18 | operands match ScummVM; returns 0 (no strings yet) |
 | getActorFacing | shared | 0 | 1 | 17 | as v2 |
 | and | new in v3 | 3 | 11 | 1 | done |
-| waitForSentence | v2 has its own | 1 | 0 | 14 | as v2 (unchecked) |
+| waitForSentence | v2 has its own | 1 | 0 | 14 | done (waits on script variable 33; no freeze count) |
 | or | new in v3 | 0 | 3 | 10 | done |
 | saveLoadGame | shared | 0 | 5 | 7 | as v2 |
 | divide | new in v3 | 0 | 7 | 5 | done |
@@ -118,5 +118,26 @@ Nothing here has been run yet (no emulator testing).
 | getActorCostume | shared | 0 | 1 | 4 | as v2 |
 | findInventory | new in v3 | 0 | 0 | 4 | done |
 | getInventoryCount | new in v3 | 0 | 0 | 4 | done |
-| actorFromPos | v2 has its own | 0 | 0 | 3 | as v2 (unchecked) |
+| actorFromPos | v2 has its own | 0 | 0 | 3 | done (pixel words, the ego too, not the untouchable) |
 | isActorInBox | new in v3 | 0 | 0 | 2 | done |
+
+## Audit against ScummVM (object header and the unchecked handlers)
+
+Every handler above was compared with ScummVM's `o5_*`, `o3_*` and `o4_*`.
+What it found:
+
+- **The v3 object code header is not v2's.** Walk-to is two little-endian
+  words in *pixels* (bytes 11-14), the direction and height share byte 15
+  and the name offset is byte 16; the old struct read bytes 11-14 as
+  8-pixel cells and took the walk-to y byte for the height. `struct
+  object_code` now has the v3 layout under `SCUMM_V3` (`OBJ_WALK_X/Y`), and
+  everything that read the walk-to point (loadRoomWithEgo, walkActorToObject,
+  putActorAtObject, the proximity/position helpers, drawObject, which moves
+  the walk-to point with the object) uses it. The object's image height and
+  name come from the right bytes now.
+- saveRestoreVerbs saves and restores (a hidden verb keeps its save id and
+  state), actorFromPos takes pixel words and includes the ego, setOwnerOf
+  keeps the object table in step with the VM's mirror, waitForSentence waits
+  on script variable 33 as ScummVM does.
+- Still open: drawBox, stringOps storage, getStringWidth, oldRoomEffect (the
+  fades) and image verbs; the sentence freeze count is not modelled.
