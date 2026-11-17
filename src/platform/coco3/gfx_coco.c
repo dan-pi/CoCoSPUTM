@@ -291,14 +291,20 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
 #endif
 
 #ifdef SCUMM_V3
-static uint8_t fx_on;                  /* oldRoomEffect: the next room change is a wipe */
+static uint8_t fx_in, fx_out;          /* oldRoomEffect: the next room change's effects */
 static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
+/* oldRoomEffect: the low byte is the effect the next picture comes in with,
+ * the high byte the one the old picture goes out with (ScummVM's
+ * _switchRoomEffect and _switchRoomEffect2); zero asks for a cut. Both are
+ * used once, by the next room change. */
+void gfx_room_effect(uint16_t a)
+{
+  fx_in = (uint8_t)a;
+  fx_out = (uint8_t)(a >> 8);
+}
+
 void gfx_overlay_dirty(uint8_t what, uint8_t on)
 {
-  if (what == 8) {                    /* oldRoomEffect */
-    fx_on = on;
-    return;
-  }
   v3_ov_active = on ? (v3_ov_active | what) : (v3_ov_active & ~what);
   comp_changed = 1;
   vm_update_bg();
@@ -1040,21 +1046,19 @@ static void ring_clear(uint8_t dst, uint8_t r, uint8_t c)
 static void fade(uint8_t in)
 {
 #ifdef SCUMM_V3_FH_LIVE
-  /* v3: a cut, unless a script asked for an effect (oldRoomEffect): then
-   * the picture wipes away from the left, and the next one wipes in, 16
-   * pixels a step on the screen being shown. */
-  uint8_t dst = front ? SCR_B : SCR_A, k;
+  /* v3: a cut, unless a script asked for an effect (oldRoomEffect): the old
+   * picture goes out and the new one comes in with it, on the screen being shown. */
+  uint8_t dst = front ? SCR_B : SCR_A;
   while (flip_pending) { }
   gfx_cursor_hide();
   if (!in) {
-    video_fill_rect(dst,0,fh_top,320,fh_rows,0);   /* (the wipe is on the way in) */
+    v3_fx_run(fx_out, 0, dst, fh_top, fh_rows);
+    video_fill_rect(dst,0,fh_top,320,fh_rows,0);   /* (the effect on the way in does the rest) */
+    fx_out = 0;
   }
-  else if (fx_on) {
-    for (k = 0; k < 20; ++k) {
-      comp_restore(k * 2, 2, 0, fh_rows, dst);
-      platform_wait_vsync();
-    }
-    fx_on = 0;
+  else {
+    v3_fx_run(fx_in, 1, dst, fh_top, fh_rows);
+    fx_in = 0;
   }
   needs_full[0]=needs_full[1]=1;
 #else

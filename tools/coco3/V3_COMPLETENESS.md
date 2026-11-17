@@ -21,13 +21,13 @@ script_v3.cpp. Static only; nothing has run on a CoCo or an emulator.
 | Gap | Uses | Effect today |
 |---|---|---|
 | print placement (at/centre/clipped/height) | every line | **done** (`script_v3_text.c`): speech and print(254) text are drawn on the 40x25 text grid at the slot's position, wrapped at its right edge, centred when asked; overhead (unused) is not drawn |
-| `$FF 5` verb name in text | few | expands to nothing |
+| `$FF 5` verb name in text | few | **done** (`v3_text_escape`, bank 5) |
 | stringOps / getStringWidth storage | Indy 80/18, Loom 16/1 | **done** (`script_v3_str.c`, low code window): sized strings (ScummVM semantics, 14 slots, malloc'd); width is 8 pixels a character; `$FF 7` in print text shows a string |
-| drawBox | Indy 117, Loom 16 | **done** (`script_v3_text.c`): up to 6 filled boxes are kept and redrawn over the picture each frame, dropped on a room change; corners are taken as given (no swap or clip), x rounded to a pixel pair |
-| oldRoomEffect | Indy 26, Loom 23 | **approximated**: any non-zero effect makes the next room change a wipe in from the left (20 steps of 16 pixels; the old picture is blanked); no effect is a cut. Not looked at on a screen |
+| drawBox | Indy 117, Loom 16 | **done** (`script_v3_text.c`): up to 6 filled boxes are kept and redrawn over the picture each frame, dropped on a room change; corners are swapped and clipped as ScummVM does; four boxes are kept, a fifth replaces the newest (no merge), x rounded to a pixel pair |
+| oldRoomEffect | Indy 26, Loom 23 | **done (not seen on a screen)**: effects 1-4 are ScummVM's box/iris wipes and 128 an 8x4 dissolve, in and out (`script_v3_fx.c`, bank 5; host-tested for full coverage); others cut. Used once per room change. Old note: **approximated**: any non-zero effect makes the next room change a wipe in from the left (20 steps of 16 pixels; the old picture is blanked); no effect is a cut. Not looked at on a screen |
 | saveLoadVars / save game | Indy 4–7 | **done** (`script_v3_save.c`, bank 5): saved-game names (string ranges) and Indy 3 IQ file (slot 13); variable ranges are stubs, as in ScummVM |
 | image verbs | none used | not needed |
-| sentence freeze count | few | open |
+| sentence freeze count | few | **done**: each queued sentence has a freeze count (freezeScripts raises, unfreeze lowers); a frozen top sentence waits, and waitForSentence follows ScummVM |
 
 ## Not checked
 Costume/animation edge cases, v3 walk-box path finding against ScummVM, charset
@@ -127,3 +127,9 @@ v3 uses ScummVM's rule: 60 ticks plus variable 37 (VAR_CHARINC, owned by the gam
 - Still open: effect 129 (no effect), the exact dissolve and scroll effects, overhead text,
   drawBox clip/swap/merge, `$FF` escapes kept inside loaded strings, the sentence freeze count.
   Bank 3 (3 bytes free) and Indy 3's bank 1 (12 free) are the limit for these.
+
+- Later in the round: `-fomit-frame-pointer` is on (about 1.7K more code room); room effects, drawBox
+  swap/clip and the sentence freeze count done. Overhead text: ScummVM's v3 games never set it
+  (none of the print sub-ops in Loom and Indy 3 use it), so it is left out on purpose.
+- Open: `$FF` escapes inside loaded strings (dropped), drawBox merge, a fade-out only when the
+  room came in with an effect (here it follows the effect set), the scroll effects 130-135 (v5/v6 only).

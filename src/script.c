@@ -2172,6 +2172,7 @@ HSTATIC void do_sentence(void)
   sentence_stack.verb[sentence_stack.num_entries]  = sentence_verb;
   sentence_stack.noun1[sentence_stack.num_entries] = sentence_noun1;
   sentence_stack.noun2[sentence_stack.num_entries] = sentence_noun2;
+  sentence_stack.freeze[sentence_stack.num_entries] = 0;
   ++sentence_stack.num_entries;
 }
 
@@ -2599,7 +2600,10 @@ HSTATIC void wait_for_sentence_else_psuedo_room(void)
   if (!(opcode & 0x80)) {
     // wait-for-sentence opcode
 #ifdef SCUMM_V3
-    if (sentence_stack.num_entries == 0 && !vm_is_script_running((uint8_t)v3_read_var(33))) {
+    if (sentence_stack.num_entries ?
+        (sentence_stack.freeze[sentence_stack.num_entries - 1] &&
+         !vm_is_script_running((uint8_t)v3_read_var(33))) :
+        !vm_is_script_running((uint8_t)v3_read_var(33))) {
 #else
     if (sentence_stack.num_entries == 0 && !vm_is_script_running(SCRIPT_ID_SENTENCE)) {
 #endif
