@@ -1024,17 +1024,18 @@ HSTATIC void get_string_width_v3(void)
 }
 
 /* drawBox (0x3F): x, y, then a second opcode byte whose bits say how x2,
- * y2 and the colour are given. Parsed; nothing drawn yet. */
+ * y2 and the colour are given. Drawn by script_v3_text.c. */
 HSTATIC void draw_box_v3(void)
 {
   uint8_t save_op = opcode, save_mask = param_mask;
-  (void)resolve_next_param16();
-  (void)resolve_next_param16();
+  int16_t x = (int16_t)resolve_next_param16();
+  int16_t y = (int16_t)resolve_next_param16();
+  int16_t x2, y2;
   opcode = read_byte();
   param_mask = 0x80;
-  (void)resolve_next_param16();
-  (void)resolve_next_param16();
-  (void)resolve_next_param8();
+  x2 = (int16_t)resolve_next_param16();
+  y2 = (int16_t)resolve_next_param16();
+  v3_draw_box(x, y, x2, y2, resolve_next_param8());
   opcode = save_op;
   param_mask = save_mask;
 }

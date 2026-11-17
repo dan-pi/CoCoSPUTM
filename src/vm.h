@@ -450,5 +450,6 @@ char *v3_text_slot(void);
 extern uint8_t   v3_screen_top, v3_screen_bottom;
 void v3_text_draw(uint8_t screen_block);
 void v3_text_keep(void);
+void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color);
 void v3_text_init(void);
 #endif
