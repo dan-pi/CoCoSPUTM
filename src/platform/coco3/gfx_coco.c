@@ -397,6 +397,7 @@ static uint8_t style_colour(uint8_t style)
 #endif
   switch (style) {
     case TEXT_STYLE_HIGHLIGHTED:     return 0x0e;
+    case TEXT_STYLE_DIM:             return 0x08;
     case TEXT_STYLE_SENTENCE:
     case TEXT_STYLE_INVENTORY:       return 0x0d;
     case TEXT_STYLE_INVENTORY_ARROW: return 0x01;
