@@ -96,7 +96,7 @@ Nothing here has been run yet (no emulator testing).
 | pickupObject | v2 has its own | 0 | 0 | 36 | done |
 | actorFollowCamera | shared | 1 | 5 | 29 | as v2 |
 | isSoundRunning | shared | 1 | 3 | 27 | as v2 |
-| freezeScripts | new in v3 | 2 | 5 | 24 | honours freeze resistance; nested counts and forced freeze not implemented |
+| freezeScripts | new in v3 | 2 | 5 | 24 | script-slot freeze depth and forced freeze supported (depth limit 15); sentence freezes remain open |
 | getActorWidth | new in v3 | 1 | 0 | 27 | done |
 | getActorElevation | v2 has its own | 0 | 8 | 16 | done |
 | getClosestObjActor | shared | 0 | 0 | 23 | as v2 |
