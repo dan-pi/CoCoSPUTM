@@ -19,6 +19,7 @@ def v2_only(source):
     """The v2 build's view of a source file: the SCUMM v3 conditionals are
     resolved (their branches hold their own braces); other conditionals
     stay for the compiler."""
+    source = re.sub(r"\bHS(?:TATIC|_LOOM|_INDY)\b", "static", source)   # (v2: all static)
     out, stack = [], []          # stack: [keeping, resolved, parent_keeping]
     for line in source.split("\n"):
         d = line.strip()
