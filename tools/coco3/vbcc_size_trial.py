@@ -2,7 +2,7 @@
 """Size trial: the engine's C files compiled by VBCC's 6809 backend (vbcchc12 -cpu=6809)
 against CMOC's code sizes, from a finished CMOC build (BUILD/m5/eng-GAME/s/*.o).
 
-  VBCC=/path/to/vbcc/bin/vbcchc12 VASM=/path/to/vasm6809_std LWOBJDUMP=lwobjdump \
+  VBCC_CC=vbcchc12 VASM=vasm6809_std LWOBJDUMP=lwobjdump \
   python3 tools/coco3/vbcc_size_trial.py /tmp/nc_zak/m5/eng-zak/s walk_box actor inventory ui_strings
 
 VBCC's preprocessor ignores #pragma once, so the files go through gcc -E first. Only the
@@ -11,7 +11,7 @@ unresolved, and nothing is linked.
 """
 import os, re, subprocess, sys
 
-VBCC = os.environ.get("VBCC", "vbcchc12")
+VBCC = os.environ.get("VBCC_CC", "vbcchc12")
 VASM = os.environ.get("VASM", "vasm6809_std")
 OBJDUMP = os.environ.get("LWOBJDUMP", "lwobjdump")
 CMOC_INC = os.environ.get("CMOC_INC", "/opt/cmoc101/share/cmoc/include")
@@ -28,8 +28,9 @@ def main():
     tc = tv = 0
     for f in files:
         i, s, o = (f"{out}/{f}.{e}" for e in ("i", "s", "o"))
-        subprocess.run(["gcc", "-E", "-P", "-x", "c"] + DEFS + [f"src/{f}.c", "-o", i], check=True)
-        r = subprocess.run([VBCC, "-cpu=6809", "-O=-1", "-size", i, f"-o={s}"], capture_output=True, text=True)
+        src = f"src/{f}.c" if os.path.exists(f"src/{f}.c") else f"src/platform/coco3/{f}.c"
+        subprocess.run(["gcc", "-E", "-P", "-x", "c"] + DEFS + [src, "-o", i], check=True)
+        r = subprocess.run([VBCC, "-cpu=6809", "-O=" + os.environ.get("VBCC_OPT", "3"), "-size", i, f"-o={s}"], capture_output=True, text=True)
         errs = [l for l in (r.stdout + r.stderr).splitlines() if "error" in l.lower()]
         if errs or not os.path.getsize(s):
             print(f"{f}: VBCC failed ({len(errs)} errors) {errs[:1]}")
