@@ -2324,8 +2324,11 @@ static void execute_sentence_stack(void)
 {
   /* V2 freeze uses a status bit, not a freeze counter: an existing
    * sentence script still owns the queue while frozen. */
-  if (sentence_stack.num_entries == 0 || vm_is_script_running(SCRIPT_ID_SENTENCE)) {
-
+  if (sentence_stack.num_entries == 0 || vm_is_script_running(SCRIPT_ID_SENTENCE)
+#ifdef SCUMM_V3
+      || sentence_stack.freeze[sentence_stack.num_entries - 1]   /* frozen: waits */
+#endif
+      ) {
     return;
   }
 

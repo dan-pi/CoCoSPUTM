@@ -71,6 +71,10 @@ void gfx_set_screen(uint8_t top, uint8_t bottom);
  * what the picture shows: redraw it. what: 1 the speech, 2 text that stays;
  * on says whether it is there. */
 void gfx_overlay_dirty(uint8_t what, uint8_t on);
+/* oldRoomEffect's number: the effect in (low byte) and out (high byte) of the next room change */
+void gfx_room_effect(uint16_t a);
+/* the effect itself (script_v3_fx.c, bank 5): effect, coming in or going out, the shown screen, the picture's top and height */
+void v3_fx_run(uint8_t e, uint8_t in, uint8_t dst, uint8_t top, uint8_t rows);
 #endif
 void gfx_draw_bg(uint8_t lights);
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x);

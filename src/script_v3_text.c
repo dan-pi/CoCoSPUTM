@@ -103,13 +103,23 @@ static void draw_lines(uint8_t scr, char *s, uint8_t n)
  * them. The script's corners are taken as given (top left first, on the
  * screen), and x is kept in pixel pairs (2 pixels a byte): that is what
  * the games' scripts do, and checking costs more than a bank has to spare. */
-#define BOX_MAX 3
+#define BOX_MAX 4
 typedef struct { uint16_t x, w; uint8_t y, h, c; } box_t;
 static box_t   boxes[BOX_MAX];
 
 void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color)
 {
   box_t *b;
+  int16_t t;
+  if (x > x2) { t = x; x = x2; x2 = t; }          /* (ScummVM drawBox: swap, then clip) */
+  if (y > y2) { t = y; y = y2; y2 = t; }
+  if (x2 < 0 || x > 319 || y2 < 0 || y > 199) {
+    return;
+  }
+  if (x < 0) x = 0;
+  if (x2 > 319) x2 = 319;
+  if (y < 0) y = 0;
+  if (y2 > 199) y2 = 199;
   room_check();
   if (box_n == BOX_MAX) {                        /* (full: the newest is replaced) */
     --box_n;

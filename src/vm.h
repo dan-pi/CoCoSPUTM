@@ -342,6 +342,9 @@ struct sentence_stack_t {
   uint8_t  verb[CMD_STACK_SIZE];
   uint16_t noun1[CMD_STACK_SIZE];
   uint16_t noun2[CMD_STACK_SIZE];
+#ifdef SCUMM_V3
+  uint8_t  freeze[CMD_STACK_SIZE];   /* freezeScripts' count: a frozen sentence waits (ScummVM's freezeCount) */
+#endif
 };
 extern struct sentence_stack_t sentence_stack;
 
