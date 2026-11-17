@@ -24,16 +24,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef _CMOC_VERSION_
-#pragma clang section bss="zdata"
-#endif
 char *ui_strings[UI_STR_COUNT];
 
 static char *add_string(const char *str);
 
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_init" data="data_init" rodata="cdata_init" bss="bss_init"
-#endif
 void init_strings_en(void)
 {
   ui_strings[UI_STR_PREP_IN]     = add_string("in");

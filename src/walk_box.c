@@ -28,9 +28,6 @@
 
 //----------------------------------------------------------------------------------------------
 
-#ifndef _CMOC_VERSION_
-#pragma clang section data="data_main" rodata="cdata_main" bss="zdata"
-#endif
 
 #ifdef SCUMM_V3
 #include "walk_box_v3.inc"
@@ -54,9 +51,6 @@ static uint16_t dist(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2);
   * @defgroup walkbox_public Walk Box Public Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
-#endif
 
 uint8_t walkbox_get_next_box(uint8_t cur_box, uint8_t target_box)
 {
@@ -292,9 +286,6 @@ return_closest:
   * @defgroup walkbox_private Walk Box Private Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main_private"
-#endif
 
 static uint8_t binary_search_xy(uint8_t x1, uint8_t x2, uint8_t y1, uint8_t y2, uint8_t yc)
 {

@@ -23,7 +23,7 @@
 
 #include "costume.h"
 #include <stdint.h>
-#if defined(SCUMM_V3) && defined(_CMOC_VERSION_)
+#if defined(SCUMM_V3)
 typedef int16_t gfx_actor_y_t;
 #else
 typedef int8_t gfx_actor_y_t;

@@ -35,9 +35,6 @@
 
 //-----------------------------------------------------------------------------------------------
 
-#ifndef _CMOC_VERSION_
-#pragma clang section rodata="cdata_main" data="data_main" bss="zdata"
-#endif
 
 //-----------------------------------------------------------------------------------------------
 
@@ -81,9 +78,6 @@ static void print_heap(void);
   * @defgroup res_init Resource Init Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_init" rodata="cdata_init" data="data_init" bss="bss_init"
-#endif
 
 /**
   * @brief Initializes the resource memory
@@ -107,9 +101,6 @@ void res_init(void)
   * @defgroup res_public Resource Public Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
-#endif
 
 /**
   * @brief Ensure a resource is available in memory
@@ -202,31 +193,20 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
   MAP_CS_MAIN_PRIV
   uint8_t num_pages = U8((chunk_size + 255) / 256);
   uint8_t allocated_page = allocate_optimized(type, id, num_pages);
-#ifdef _CMOC_VERSION_
   MAP_CS_DISKIO
   diskio_continue_resource_loading_page(allocated_page);
-#else
-  __auto_type dest = HUGE_U8_PTR(RESOURCE_BASE + (uint16_t)allocated_page * 256);
-  
-  MAP_CS_DISKIO
-  diskio_continue_resource_loading(dest);
-#endif
 #ifdef GAME_MM
 
   if (type == RES_TYPE_SCRIPT && id == 167) {
-#ifdef _CMOC_VERSION_
     uint8_t saved_ds[MAP_DS_SAVE_SIZE];
     uint8_t *dest;
     map_save_ds(saved_ds);
     dest = map_ds_resource(allocated_page);
-#endif
     if (dest[0x129] == 0xa8 && dest[0x12a] == 67) {
       dest[0x129] = 0x6e;
       dest[0x12a] = 0x18;
     }
-#ifdef _CMOC_VERSION_
     map_restore_ds(saved_ds);
-#endif
   }
 #endif
 
@@ -283,46 +263,6 @@ void res_precache(uint8_t type, uint8_t id)
  *
  * Small sounds will still get loaded into heap first to make access faster later, and then copied to dest.
  */
-#ifndef _CMOC_VERSION_   /* MOD sound resources; the CoCo has its own sound banks */
-void res_load_sound(uint8_t id, uint8_t __huge *dest)
-{
-  SAVE_CS_AUTO_RESTORE
-  MAP_CS_MAIN_PRIV
-
-  uint16_t page = find_resource(RES_TYPE_SOUND, id, 0);
-
-  uint8_t __huge *src;
-  uint16_t chunk_size;
-  if (page != 0xffff) {
-    // sfx is already available in the heap
-    src = res_get_huge_ptr(LSB(page));
-    chunk_size = *HUGE_U16_PTR(src); // size of the resource is in the first two bytes
-  }
-  else {
-    MAP_CS_DISKIO
-    chunk_size = diskio_start_resource_loading(RES_TYPE_SOUND, id);
-    if (chunk_size > (SMALL_RES_THRESHOLD - 1) * 256) {
-      // large resource, load directly to dest, bypassing heap
-      diskio_continue_resource_loading(dest);
-      return;
-    }
-    else {
-      // small resource
-      uint8_t num_pages = MSB(chunk_size + 255);
-      MAP_CS_MAIN_PRIV // needed for allocation function
-      uint8_t allocated_page = allocate_optimized(RES_TYPE_SOUND, id, num_pages);
-      MAP_CS_DISKIO // switch back for diskio function
-      src = HUGE_U8_PTR(RESOURCE_BASE + (uint16_t)allocated_page * 256);
-      diskio_continue_resource_loading(src);
-    }
-  }
-
-  if (dest) {
-    // if we reach this point, the sfx was loaded to the heap only, make sure it also is available at dest
-    memcpy_far(FAR_U8_PTR(dest), FAR_U8_PTR(src), chunk_size);
-  }
-}
-#endif
 #endif
 
 /**
@@ -564,9 +504,6 @@ void res_free_heap(uint8_t slot)
   * @{
   */
 
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main_private" rodata="cdata_main_private" data="data_main_private"
-#endif
 
 /**
   * @brief Sets flags for a resource

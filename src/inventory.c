@@ -28,9 +28,6 @@
 #include "vm.h"
 #include <stdlib.h>
 
-#ifndef _CMOC_VERSION_
-#pragma clang section bss="zdata"
-#endif
 
 struct inventory_display inv_ui_entries;
 
@@ -38,9 +35,6 @@ struct inventory_display inv_ui_entries;
   * @defgroup inv_init Inventory Init Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_init"  rodata="cdata_init" data="data_init" bss="bss_init"
-#endif
 
 void inv_init()
 {
@@ -52,9 +46,6 @@ void inv_init()
   * @defgroup inv_public Inventory Public Functions
   * @{
   */
-#ifndef _CMOC_VERSION_
-#pragma clang section text="code_main"  rodata="cdata_main" data="data_main" bss="zdata"
-#endif
 
 /**
   * @brief Add an object to the inventory.
@@ -77,21 +68,13 @@ void inv_add_object(uint8_t local_object_id)
   }
 
 #ifdef GAME_MM
-#ifdef _CMOC_VERSION_
   SAVE_DS_AUTO_RESTORE
   map_ds_resource(obj_page[local_object_id]);
   struct object_code *obj_hdr = (struct object_code *)(res_mapped + obj_offset[local_object_id]);
 #else
-  struct object_code * obj_hdr = (struct object_code *)(res_get_huge_ptr(obj_page[local_object_id]) + obj_offset[local_object_id]);
-#endif
-#else
-#ifdef _CMOC_VERSION_
   SAVE_DS_AUTO_RESTORE
   map_ds_resource(obj_page[local_object_id]);
   struct object_code *obj_hdr = (struct object_code *)(res_mapped + obj_offset[local_object_id]);
-#else
-  __auto_type obj_hdr = (struct object_code __huge *)(res_get_huge_ptr(obj_page[local_object_id]) + obj_offset[local_object_id]);
-#endif
 #endif
   uint16_t size = OBJ_SIZE(obj_hdr);
 
@@ -101,7 +84,6 @@ void inv_add_object(uint8_t local_object_id)
 
 void inv_copy_object_data(uint8_t target_pos, struct object_code __huge *object)
 {
-#ifdef _CMOC_VERSION_
   // (on the CoCo the object is read through the data window, which stays
   // mapped; inv_copy_in takes it across to the inventory heap at $8000)
   uint16_t size = OBJ_SIZE(object);
@@ -110,18 +92,6 @@ void inv_copy_object_data(uint8_t target_pos, struct object_code __huge *object)
     fatal_error(ERR_OUT_OF_HEAP_MEMORY);
   }
   inv_copy_in(inv_obj, (const void *)object, size);
-#else
-  SAVE_DS_AUTO_RESTORE
-  UNMAP_DS
-
-  uint16_t size = OBJ_SIZE(object);
-
-  void *inv_obj = malloc(size);
-  if (!inv_obj) {
-    fatal_error(ERR_OUT_OF_HEAP_MEMORY);
-  }
-  memcpy_chipram((void __far *)inv_obj, (void __far *)object, size);
-#endif
 
   vm_state.inv_objects[target_pos] = (struct object_code *)inv_obj;
 }
