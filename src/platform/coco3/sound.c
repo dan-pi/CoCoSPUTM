@@ -360,13 +360,7 @@ uint8_t sound_init(uint8_t bank_block)
   }
 #endif
 #if PCJR_MUSIC
-#ifdef SCUMM_V3
-  pj_ok = 1;                            /* (resident) */
-#else
-  /* the PCjr player is DRV_PCJR.BIN, after the C64 entry: loaded into its
-   * block, it finds the GMC (and mutes it: xSID or not) */
-  pj_ok = gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1), BLK_PCJR_DRV, 0) == GAMEDISK_OK;
-#endif
+  pj_ok = 1;                            /* (the player is resident, in bank 4) */
   if (pj_ok) {
     sound_gmc = gmc_detect();           /* the PCjr music on it, preferred */
     if (sound_gmc) {
