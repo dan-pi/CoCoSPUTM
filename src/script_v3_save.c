@@ -135,7 +135,29 @@ char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end)
     dest += sprintf(dest, "%d", value);
   }
   else if (kind == 7) {
-    dest = v3_str_cat(dest, end, (uint8_t)value);
+    /* a loaded string keeps its escapes (4 to 7 and a variable word): expand them */
+    const char *q = v3_str((uint8_t)value);
+    static uint8_t depth;
+    if (depth < 3) {
+      ++depth;
+      while (*q && dest < end) {
+        uint8_t c = (uint8_t)*q++;
+        if (c == 0xFF && *q) {
+          c = (uint8_t)*q++;
+          if (c > 3 && c != 8) {
+            uint16_t ref = (uint8_t)q[0] | ((uint16_t)(uint8_t)q[1] << 8);
+            q += 2;
+            dest = v3_text_escape(c, v3_read_var_ext(ref), dest, end);
+            continue;
+          }
+          if (c == 8) {
+            continue;
+          }
+        }
+        *dest++ = (char)c;
+      }
+      --depth;
+    }
   }
   else if (kind == 5) {                  /* a verb's name (not a saved one) */
     for (i = 0; i < MAX_VERBS; ++i) {
