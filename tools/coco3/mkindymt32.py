@@ -13,7 +13,8 @@ ids are the EGA game's (29 35 38-42 54 66 67 69 70 are the music); the EGA
 00.LFL has the same sounds as AdLib/PC-speaker data.
 
 Here each track becomes a Roland resource in Loom's form (rolandsound.py:
-size u16, 2 bytes, C8 00, the track; it stops at its end), packed into one new
+size u16, 2 bytes, C8 01, the track; it stops at its end. The 01 tells it
+from the game's own PCjr music, which is C8 00), packed into one new
 LFL (88.LFL, XORed $FF as the game's are) and the EGA 00.LFL's sound table
 patched to point at it, as Loom's Roland upgrade (82-85.LFL) does. Written:
   OUT/00.LFL        the EGA index with the 12 sounds repointed to room 88
@@ -104,7 +105,7 @@ def main():
             f.write(smf)
         ro = rolandsound.midi_to_ro(smf)
         where[sid] = len(room)
-        room += struct.pack("<H", len(ro) + 6) + b"\x00\x00\xc8\x00" + ro
+        room += struct.pack("<H", len(ro) + 6) + b"\x00\x00\xc8\x01" + ro
     with open(os.path.join(ega, "00.LFL"), "rb") as f:
         d = bytearray(b ^ 0xFF for b in f.read())
     n = struct.unpack_from("<H", d, 2)[0]
