@@ -166,8 +166,10 @@ been run, only the scripts' opcodes:
 - removed from v3 builds (their sentence line, inventory and verb selection are the scripts'):
   `select_verb`, `select_inventory`, the v2 `handle_input`; bank 0 gained about 900 bytes.
 
-Follow-up: the restart key (F8, with the language's yes key), the help key and a "paused" line
+Follow-up: the restart key (the CoCo's `8` key, which input.c reports as F8; then the language's yes key), the help key and a "paused" line
 now exist in v3 (text on the top row, cleared after). `VAR_MACHINE_SPEED` stays 0 because ScummVM
 leaves it 0 for v3 (only Zak v2 and HE games set it). Verb hit testing by character cell is the
 same as ScummVM's for this port's cell-aligned verbs. None of it has run, on hardware or in an
 emulator; the text positions for the pause, restart and help screens are the least certain.
+
+The CoCo's `1`-`5` keys (reported as F1-F5) are passed to v3 scripts as ScummVM's 315-319, so F5 reaches the save/load menu script.
