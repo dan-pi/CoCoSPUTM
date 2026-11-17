@@ -79,12 +79,7 @@
 /* resource cache: $37 and $3C-$3E (32K, diskio_coco.c); the blocks it
  * had at $2A-$2E went to the wider screens */
 #define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
-#ifdef SCUMM_V3
 #define BLK_SOUND_COUNT  6     /*   (sound_coco.c); the largest is 38K       */
-#else
-#define BLK_SOUND_COUNT  5     /* v2: the 6th block ($34) holds the PCjr     */
-#define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* player (DRV_PCJR.BIN, in slot 4) */
-#endif
 /* v3: a sound may run past the sound area into the first SOUND_SPILL bytes
  * of $35 (heap_coco.h keeps the inventory heap off them) */
 #define SOUND_SPILL      0x600u
