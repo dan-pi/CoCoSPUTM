@@ -320,6 +320,11 @@ static void v3_driver(void)
  * MT-32 plays Loom's Roland sounds (size u16, 2 bytes, C8 00, the track,
  * which the player takes from the 00 before it); an FM+ the AdLib block
  * (the driver converts it as it starts, adlib_native). */
+#ifdef GAME_LOOM
+#define MIDI_SILENT 1                   /* a sound with no MT-32 version: silent */
+#else
+#define MIDI_SILENT 0                   /* Indy 3: the effects play the CoCo's way */
+#endif
 static uint8_t v3_play(uint8_t id)
 {
   uint8_t blk, i, i2, n, at;
@@ -351,7 +356,7 @@ static uint8_t v3_play(uint8_t id)
     len = diskio_native_sound(id, (uint8_t)(BLK_SOUND_AREA + at), (uint8_t)(BLK_SOUND_COUNT - at));
     diskio_motor_used();
     if (len < 8) {
-      return sound_midi;                 /* (Loom with an MT-32: silent) */
+      return MIDI_SILENT;                /* (Loom with an MT-32: silent) */
     }
     n = (uint8_t)((len + 0x1FFF) >> 13);
     if (at + n > BLK_SOUND_COUNT) {
@@ -365,7 +370,7 @@ static uint8_t v3_play(uint8_t id)
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
   if (sound_midi) {
     if (!v3_native_roland(blk)) {
-      return 1;
+      return MIDI_SILENT;                /* (Indy 3: its effects play as before) */
     }
     music_hw_stop();
     sound_music_dev = MUSIC_MT32;
