@@ -32,3 +32,35 @@ script_v3.cpp. Static only; nothing has run on a CoCo or an emulator.
 ## Not checked
 Costume/animation edge cases, v3 walk-box path finding against ScummVM, charset
 width tables, sound resource triggers, and anything needing the game running.
+
+## Why the remaining gaps are not done yet: code-bank capacity (17 Nov 2026)
+Free bytes per bank in the Loom engine (Indy 3 is within a few bytes of the same):
+
+| region | free |
+|---|---:|
+| bank 0 (vm) | 138 |
+| bank 1 (script + v3 data) | 71 |
+| bank 2 (actor, resource, disk) | 139 |
+| bank 3 (graphics) | 140 |
+| bank 4 (sound, start-up) | 63 |
+| bank 6 (v3 navigation) | 32 |
+| fixed code / fixed data | 19 / 20 |
+| low code/data | 465 |
+
+I wrote and built the first three gaps (print position, centring, text that
+stays, drawBox as a redrawn overlay, as ScummVM's decodeParseString /
+displayDialog / drawBox). They did not fit: bank 1 overflowed by 509 bytes and
+bank 3 by about 2.4K (CMOC's 16-bit arithmetic and the wrap/centre code are
+large). The work is not committed. Facts it turned up:
+
+- ScummVM places v3 speech from sticky per-slot state (x, y, right edge,
+  colour, centre), so every `print` that has a `Pos` or `Center` (Loom: 429
+  with Pos, 1,045 with Center; Indy 3: 195 and 80) wants a place on the
+  picture. Today all speech goes to the two dialog rows at the top.
+- Speech colour is the actor's talk colour; the print colour only applies to
+  actor 255 (and text slots 254, 253, 252).
+- ScummVM's v3 default for a text slot is position 0,0 (not v2's 2,5).
+- Code space has to come first. Options: a seventh code bank (blocks are all
+  assigned: it would come out of the resource heap, the sound area or the
+  actor canvases), dropping the 256-byte opcode table for the switch directly
+  (+256 in bank 1 only), or removing v2-only code from the v3 builds.
