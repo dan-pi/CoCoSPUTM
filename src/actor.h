@@ -109,6 +109,8 @@ enum {
   WALKING_STATE_CONTINUE = 2,
   WALKING_STATE_STOPPING = 3,
   WALKING_STATE_FINISHED = 4,
+  WALKING_FACE_MASK      = 0x70, // pending V2 turn and encoded direction
+  WALKING_FACE_PENDING   = 0x40,
   WALKING_STATE_RESTART  = 0x80
 };
 
@@ -148,6 +150,9 @@ void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y);
 void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir);
 void actor_walk_to_object(uint8_t actor_id, uint16_t object_id);
 void actor_stop_and_turn(uint8_t actor_id, uint8_t dir);
+#ifndef SCUMM_V3
+void actor_turn_v2(uint8_t actor_id, uint8_t dir);
+#endif
 void actor_next_step(uint8_t local_id);
 void actor_start_animation(uint8_t local_id, uint8_t animation);
 void actor_update_animation(uint8_t local_id);
