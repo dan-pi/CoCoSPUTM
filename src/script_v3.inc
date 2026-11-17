@@ -569,46 +569,9 @@ HSTATIC void camera_pan_to_v3(void)
   vm_camera_pan_to((uint8_t)(resolve_next_param16() >> 3));
 }
 
-HSTATIC void actor_x_v3(void)
-{
-  varref_t var_idx = read_varref();
-  uint8_t actor_id = resolve_next_param8();
-  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].x);
-}
 
-HSTATIC void actor_y_v3(void)
-{
-  varref_t var_idx = read_varref();
-  uint8_t actor_id = resolve_next_param8();
-  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].y);
-}
 
-/* startScript: the script, then its arguments (its locals). (Opcode bits
- * 5-6, freeze and recursive, not yet.) */
-HSTATIC void start_script_v3(void)
-{
-  uint8_t script_id = resolve_next_param8();
-  read_word_vararg();
-#ifdef GAME_LOOM
-  /* ScummVM: the way the original skipped the code wheel (the "Classic
-   * Adventures" release): room 69's script 201 runs 205 instead */
-  if (script_id == 201 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 69) {
-    script_id = 205;
-  }
-#endif
-#ifdef GAME_INDY3
-  /* ScummVM, Trac#5709 (also in the original): script 106 can give the
-   * 15 IQ points of puzzle 30 where puzzle 29's 10 are due (script 125's
-   * arguments); var 115 != 2 is that case */
-  if (script_id == 125 && current_script_is(106) && v3_read_var(115) != 2 &&
-      v3_args_n >= 2) {
-    v3_args[0] = 29;
-    v3_args[1] = 10;
-  }
-#endif
-  script_start_flags(script_id, opcode);
-  v3_args_n = 0;                          /* script zero may not start */
-}
+
 
 #ifdef GAME_LOOM
 /* waitForActor (0x3B) is a no-op in Loom (ScummVM o3_waitForActor: it
@@ -1177,43 +1140,6 @@ HSTATIC void cursor_or_expression_v3(void)
   param_mask = save_mask;
 }
 
-/* pickupObject (0x50): the v2 handler, and the object's v3 owner, state
- * and untouchable class. */
-HSTATIC void pick_up_object_v3(void)
-{
-  uint8_t *start = pc;
-  uint8_t save_op = opcode, save_mask = param_mask;
-  uint16_t obj = resolve_next_param16();     /* (read once here, again below) */
-  pc = start;
-  opcode = save_op;
-  param_mask = save_mask;
-  pick_up_object();
-  if (obj && obj != 0xffff && inv_object_available(obj)) {
-    v3_obj_set_byte(obj, V3_OBJ_OWNER_STATE,
-                    (uint8_t)((1 << 4) | (VAR_DIRECT8(VAR_SELECTED_ACTOR) & 0x0F)));
-    v3_obj_put_class(obj, 24, 1);
-  }
-}
-
-/* setOwnerOf (0x29): object (word), owner. The owner is kept in the VM's
- * mirror (set_owner_of: it also removes the object from the inventory when
- * the owner is 0) and in the object table, as ScummVM's putOwner. */
-HSTATIC void set_owner_of_v3(void)
-{
-  uint8_t *start = pc;
-  uint8_t save_op = opcode, save_mask = param_mask, owner;
-  uint16_t obj = resolve_next_param16();
-  owner = resolve_next_param8();
-  pc = start;
-  opcode = save_op;
-  param_mask = save_mask;
-  set_owner_of();
-  if (obj && obj < V3_NUM_OBJECTS) {
-    v3_obj_set_byte(obj, V3_OBJ_OWNER_STATE,
-        (uint8_t)((v3_obj_byte(obj, V3_OBJ_OWNER_STATE) & 0xf0) | (owner & 0x0f)));
-  }
-}
-
 /* 0x18: jumpRelative, and with bit 7 (0x98) systemOps: restart, pause, quit. */
 HSTATIC void jump_or_system_ops_v3(void)
 {
@@ -1290,20 +1216,6 @@ HSTATIC void delay_var_or_save_verbs_v3(void)
   param_mask = save_mask;
 }
 
-/* waitForSentence (0x4C): waits while a sentence is queued or the sentence
- * script (script variable 33) is running (ScummVM o3_waitForSentence). */
-HSTATIC void wait_for_sentence_v3(void)
-{
-  if (opcode & 0x80) {
-    wait_for_sentence_else_psuedo_room();     /* 0xCC: pseudo room */
-    return;
-  }
-  if (sentence_stack.num_entries == 0 && !vm_is_script_running((uint8_t)v3_read_var(33))) {
-    return;
-  }
-  --pc;
-  break_script = 1;
-}
 
 /* actorFromPos (0x15): result, x, y in pixels (words). */
 HSTATIC void find_actor_v3(void)
@@ -1329,13 +1241,6 @@ HSTATIC void put_actor_at_object_v3(void)
   actor_place_pixels_v3(actor_id, x, y);
 }
 
-/* getActorElevation (0x06): result, actor. */
-HSTATIC void get_actor_elevation_v3(void)
-{
-  varref_t ref = read_varref();
-  uint8_t actor_id = resolve_next_param8();
-  WRITE_VAR(ref, (uint16_t)actors.v3[actor_id].elevation);
-}
 
 /* resourceRoutines (0x0C): the sub-op comes FIRST, then the resource number
  * (not for 17, clear heap), and a second operand for 20 (load object).
@@ -1356,15 +1261,6 @@ HSTATIC void resource_routines_v3(void)
   param_mask = save_mask;
 }
 
-/* getActorFacing (0x63): result, actor; in degrees (v2's 0..3 are left,
- * right, up, down). */
-HSTATIC void get_actor_facing_v3(void)
-{
-  varref_t ref = read_varref();
-  uint8_t actor_id = resolve_next_param8();
-  /* o5_getActorFacing returns the old-style direction, not degrees. */
-  WRITE_VAR(ref, actors.dir[actor_id] & 3);
-}
 
 /* loadRoomWithEgo (0x24): the object, the room, and the pixel position to
  * walk to (two signed words, -1 for none) - v2 has bytes. */
