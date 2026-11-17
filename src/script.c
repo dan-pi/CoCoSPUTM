@@ -172,7 +172,7 @@ static void actor_y(void);
 #endif
 static void come_out_door(void);
 HSTATIC void jump_if_or_if_not_equal_zero(void);
-static void set_owner_of(void);
+HSTATIC void set_owner_of(void);
 static void sleep_for_variable(void);
 static void blank_else_draw_sentence(void);
 #ifndef SCUMM_V3
@@ -224,7 +224,7 @@ static void chain_script(void);
 #endif
 static void wait_for_sentence_else_psuedo_room(void);
 static void jump_if_object_active_or_not_active(void);
-static void pick_up_object(void);
+HSTATIC void pick_up_object(void);
 HSTATIC void camera_follows_actor(void);
 HSTATIC void new_name_of(void);
 HSTATIC void actor_moving(void);
@@ -1838,7 +1838,7 @@ HSTATIC void jump_if_or_if_not_equal_zero(void)
   }
 }
 
-static void set_owner_of(void)
+HSTATIC void set_owner_of(void)
 {
   uint16_t obj_id   = resolve_next_param16();
   uint8_t  owner_id = resolve_next_param8();
@@ -1861,6 +1861,13 @@ static void set_owner_of(void)
   }
   vm_state.global_game_objects[obj_id] = (vm_state.global_game_objects[obj_id] & 0xf0) | owner_id;
   vm_update_inventory();
+#ifdef SCUMM_V3
+  /* V3 keeps a separate owner/state table alongside the VM's mirror. */
+  if (obj_id && obj_id < V3_NUM_OBJECTS) {
+    v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
+        (uint8_t)((v3_obj_byte(obj_id, V3_OBJ_OWNER_STATE) & 0xf0) | (owner_id & 0x0f)));
+  }
+#endif
 }
 
 #ifndef SCUMM_V3
@@ -2578,23 +2585,23 @@ static void jump_if_object_active_or_not_active(void)
   }
 }
 
-static void pick_up_object(void)
+HSTATIC void pick_up_object(void)
 {
   uint16_t obj_id = resolve_next_param16();
   //debug_scr("pick-up-object %d", obj_id);
 
   if (obj_id == 0xffff) {
-    return;
+    goto pickup_finished;
   }
 
   if (inv_object_available(obj_id)) {
     // already in inventory
-    return;
+    goto pickup_finished;
   }
 
   uint8_t local_object_id = vm_get_local_object_id(obj_id);
   if (local_object_id == 0xff) {
-    return;
+    goto pickup_finished;
   }
 
   inv_add_object(local_object_id);
@@ -2605,6 +2612,17 @@ static void pick_up_object(void)
   vm_update_bg();
   vm_update_actors();
   vm_update_inventory();
+
+pickup_finished:
+#ifdef SCUMM_V3
+  /* Match the V3 wrapper even when the object was already carried. */
+  if (obj_id && obj_id != 0xffff && inv_object_available(obj_id)) {
+    v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
+                    (uint8_t)((1 << 4) | (VAR_DIRECT8(VAR_SELECTED_ACTOR) & 0x0f)));
+    v3_obj_put_class(obj_id, 24, 1);
+  }
+#endif
+  return;
 }
 
 HSTATIC void camera_follows_actor(void)
