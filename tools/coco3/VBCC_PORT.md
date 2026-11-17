@@ -6,22 +6,32 @@
   (a mirror of compilers.de's vbcc, vasm and vlink; no 6809 runtime library or target config).
 - vasm: `make CPU=6809 SYNTAX=std` gives `vasm6809_std` (VBCC's output is its std syntax);
   needs `-opt-branch` for long branches. vlink builds as is.
-- No 6809 runtime library (`__divint32`, `__lsll`, `__mulint16` ... ) and no CoCo target: to be
-  written (the author's vbcc6809_20260125.zip has the Vectrex/Dragon ones; compilers.de is not
-  reachable from the workspace).
+- The release has the runtime (libvc.a) for Vectrex, OS-9 and sim6809 only; a CoCo target
+  (config, linker script, the libc pieces the engine uses) is still to be made.
 
-## Size trial (tools/coco3/vbcc_size_trial.py), Zak, `-O=-1 -size`, code section only
-| file | CMOC 0.1.101 | VBCC |
-|---|---|---|
-| walk_box.c | 1784 | 1988 (+11%) |
-| actor.c | 7153 | 6141 (-15%) |
-| inventory.c | 801 | 676 (-16%) |
-| ui_strings.c | 434 | 237 (-46%) |
+## Size trial (tools/coco3/vbcc_size_trial.py), Zak, code section only
+Compiler: the vbcc6809 release of 2026-01-25 (vbcc6809_20260125.zip: compiler, vasm, vlink,
+libc sources for Vectrex/OS-9/sim6809; ABI: first 16-bit argument in D, the rest on the stack,
+return in D/X, Y callee-save; CMOC passes everything on the stack).
 
-Runtime helper calls are unresolved (they would add), so the real gain is smaller.
+| file | CMOC 0.1.101 | VBCC -O=3 -size | VBCC -O=1 -size |
+|---|---|---|---|
+| walk_box.c | 1784 | 2276 (+27%) | 2118 (+18%) |
+| actor.c | 7153 | 7033 (-2%) | 6535 (-9%) |
+| inventory.c | 801 | 907 (+13%) | 862 (+7%) |
+| ui_strings.c | 434 | 372 (-15%) | 413 (-5%) |
+| vm.c | 11226 | 10637 (-6%) | 10170 (-10%) |
+| heap_coco.c | 545 | 536 (-2%) | 561 (+2%) |
+| total | 21943 | 21761 (-1%) | 20659 (-6%) |
+
+`-O=-1` (all passes) is smaller still on the files it compiles (about -13%) but the compiler
+segfaults on vm.c with it (also with -no-peephole or -speed). The runtime helper calls
+(__mulint16, __divint32, __lsll ...) are unresolved here and would add to VBCC's side.
+So against CMOC 0.1.101, VBCC is about even to 6% smaller: the large gain over CMOC 0.1.86
+came from upgrading CMOC, not from changing compiler.
 
 ## Blockers found so far
-- `vm.c`: VBCC writes an empty .s (no error) after "suspicious loop" in reset_game_state.
+- `vm.c`: the compiler segfaults with -O=-1 (after "suspicious loop" in reset_game_state); -O=3 and -O=1 work.
 - `resource.c`, `script.c`: "redeclaration with new storage-class" (static forward declarations
   VBCC reads differently): source changes.
 - `#pragma once` is ignored by VBCC's preprocessor: headers need include guards (or gcc -E first).
