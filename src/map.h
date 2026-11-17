@@ -1,224 +1,120 @@
-/* MEGASPUTM - Graphic Adventure Engine for the MEGA65
+/* SPUTM-CoCo - memory mapping for the CoCo 3
  *
- * MEGASPUTM is the legal property of its developers, whose names
- * are too numerous to list here. Please refer to the COPYRIGHT
- * file distributed with this source distribution.
+ * Replaces MEGASPUTM's 45GS02 map.h with the same macro names, so engine
+ * code keeps its structure:
+ *
+ *   MAP_CS_<module>      map a banked code module into the $2000 window
+ *   UNMAP_CS             back to the default module (the script parser)
+ *   UNMAP_DS             map the engine's near data (heap, inventory) at $8000
+ *   SAVE_CS / RESTORE_CS, SAVE_DS / RESTORE_DS, SAVE_MAP / RESTORE_MAP
+ *                        save and restore within one block of code
+ *   SAVE_CS_AUTO_RESTORE, SAVE_DS_AUTO_RESTORE
+ *                        save now, restore automatically when the
+ *                        function returns (by any return path)
+ *
+ * The data window is 24K (slots 4-6). map_ds_resource() maps the three
+ * 8K blocks holding a resource and sets res_mapped to its first byte, at
+ * $8000-$9FFF; at least 16K after res_mapped is visible. Engine code that
+ * used the MEGA65's fixed RES_MAPPED address uses res_mapped instead.
+ *
+ * The macros declare locals, so each SAVE_* may appear once per block.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
  */
 
-#pragma once
+#ifndef SPUTM_MAP_H
+#define SPUTM_MAP_H
 
-#include <stdint.h>
+#include "stdint.h"
+#include "memmap.h"
 
-union map_t {
-  struct {
-    uint8_t a;
-    uint8_t x;
-    uint8_t y;
-    uint8_t z;
-  };
-  struct {
-    uint16_t cs;
-    uint16_t ds;
-  };
-  uint32_t quad;
-};
+#define MAP_MMU(slot) (*(volatile uint8_t *)(0xFFA0 + (slot)))
 
-extern union map_t __attribute__((zpage)) map_regs;
+/* First byte of the resource (or heap page) mapped last. */
+extern uint8_t *res_mapped;
 
-#define MAP_CS_MAIN_PRIV \
-    __asm(" .extern map_cs_main_priv\n" \
-          " jsr map_cs_main_priv\n" \
-          : \
-          : \
-          : "x", "y", "z");
-
-#define MAP_CS_DISKIO \
-    __asm(" .extern map_cs_diskio\n" \
-          " jsr map_cs_diskio\n" \
-          : \
-          : \
-          : "x", "y", "z");
-
-#define MAP_CS_GFX \
-    __asm(" .extern map_cs_gfx\n" \
-          " jsr map_cs_gfx\n" \
-          : \
-          : \
-          : "x", "y", "z");
-
-#define MAP_CS_GFX2 \
-    __asm(" .extern map_cs_gfx2\n" \
-          " jsr map_cs_gfx2\n" \
-          : \
-          : \
-          : "x", "y", "z");
-
-#define MAP_CS_GFX_HELPSCREEN \
-    __asm(" .extern map_cs_gfx_helpscreen\n" \
-          " jsr map_cs_gfx_helpscreen\n" \
-          : \
-          : \
-          : "a", "x", "y", "z");
-
-#define MAP_CS_SOUND \
-    __asm(" .extern map_cs_sound\n" \
-          " jsr map_cs_sound\n" \
-          : \
-          : \
-          : "x", "y", "z");
+/* ---- code window -------------------------------------------------------- */
+#ifdef SPUTM_BANKLINK
+/* The engine build: tools/coco3/banklink.py maps the right bank for every
+ * call into banked code, so the code window is never mapped by hand. */
+#define MAP_CS_MAIN_PRIV
+#define MAP_CS_DISKIO
+#define MAP_CS_GFX
+#define MAP_CS_GFX2
+#define MAP_CS_GFX_HELPSCREEN
+#define MAP_CS_SOUND
+#define UNMAP_CS
+#define UNMAP_CS_GFX_HELPSCREEN
+#else
+#define MAP_CS_MAIN_PRIV       MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_MAIN_PRIV;
+#define MAP_CS_DISKIO          MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_DISKIO;
+#define MAP_CS_GFX             MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_GFX;
+#define MAP_CS_GFX2            MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_GFX2;
+#define MAP_CS_GFX_HELPSCREEN  MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_HELPSCREEN;
+#define MAP_CS_SOUND           MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_SOUND;
+#define UNMAP_CS               MAP_MMU(SLOT_CODE_WINDOW) = BLK_MOD_SCRIPT;
+#define UNMAP_CS_GFX_HELPSCREEN UNMAP_CS
+#endif
 
 
-#define UNMAP_CS \
-    __asm(" .extern unmap_cs\n" \
-          " jsr unmap_cs\n" \
-          : \
-          : \
-          : "x", "y", "z");
+/* ---- data window -------------------------------------------------------- */
+#define UNMAP_DS               map_ds_near();
+#define UNMAP_ALL              { UNMAP_CS UNMAP_DS }
 
-#define UNMAP_CS_GFX_HELPSCREEN \
-    __asm(" .extern unmap_cs_gfx_helpscreen\n" \
-          " jsr unmap_cs_gfx_helpscreen\n" \
-          : \
-          : \
-          : "a", "x", "y", "z");
+/* ---- save and restore within a block -------------------------------------- */
+#ifdef SPUTM_BANKLINK
+#define SAVE_CS
+#define RESTORE_CS
+#else
+#define SAVE_CS     uint8_t map_saved_cs_ = MAP_MMU(SLOT_CODE_WINDOW) & 0x3F;
+#define RESTORE_CS  MAP_MMU(SLOT_CODE_WINDOW) = map_saved_cs_;
+#endif
+#define SAVE_DS     uint8_t map_saved_ds_[MAP_DS_SAVE_SIZE]; map_save_ds(map_saved_ds_);
+#define RESTORE_DS  map_restore_ds(map_saved_ds_);
+#define SAVE_MAP    SAVE_CS SAVE_DS
+#define RESTORE_MAP RESTORE_DS RESTORE_CS
 
-#define UNMAP_DS \
-    __asm(" .extern unmap_ds\n" \
-          " jsr unmap_ds\n" \
-          : \
-          : \
-          : "x", "y", "z");
+/* ---- save now, restore on return --------------------------------------------
+ * The helper records the mapping and the function's return address on a
+ * small stack and points the return address at a restore routine. The
+ * local makes sure CMOC gives the function a stack frame (U), which the
+ * helper relies on. */
+/* The local only makes sure the function has a stack frame (U) for the
+ * trampoline to hook; it is named per line so a function can arm twice. */
+#define MAP_CAT2_(a, b) a##b
+#define MAP_CAT_(a, b) MAP_CAT2_(a, b)
+#ifdef SPUTM_BANKLINK
+#define SAVE_CS_AUTO_RESTORE
+#else
+#define SAVE_CS_AUTO_RESTORE   uint8_t MAP_CAT_(map_auto_cs_, __LINE__) = 0; \
+                               map_arm_auto_cs(&MAP_CAT_(map_auto_cs_, __LINE__));
+#endif
+#define SAVE_DS_AUTO_RESTORE   uint8_t MAP_CAT_(map_auto_ds_, __LINE__) = 0; \
+                               map_arm_auto_ds(&MAP_CAT_(map_auto_ds_, __LINE__));
 
-#define UNMAP_ALL \
-    __asm(" .extern unmap_all\n" \
-          " jsr unmap_all\n" \
-          : \
-          : \
-          : "x", "y", "z");
-
-#define SAVE_MAP \
-    __asm(" .extern map_regs\n" \
-          " phw map_regs\n" \
-          " phw map_regs + 2\n" \
-          :::);
-
-#define SAVE_CS \
-    __asm(" .extern map_regs\n" \
-          " phw map_regs\n" \
-          :::);
-
-#define SAVE_CS_AUTO_RESTORE \
-    __asm(" .extern map_regs\n" \
-          " .extern map_auto_restore_cs\n" \
-          " phw map_regs\n" \
-          " phw #.swap(map_auto_restore_cs - 1)" \
-          :::);
-
-#define SAVE_DS \
-    __asm(" .extern map_regs\n" \
-          " phw map_regs + 2\n" \
-          :::);
-
-#define SAVE_DS_AUTO_RESTORE \
-    __asm(" .extern map_regs\n" \
-          " .extern map_auto_restore_ds\n" \
-          " phw map_regs + 2\n" \
-          " phw #.swap(map_auto_restore_ds - 1)" \
-          :::);
-
-#define RESTORE_MAP \
-    __asm(" .extern map_restore\n" \
-          " plz\n" \
-          " ply\n" \
-          " plx\n" \
-          " pla\n" \
-          " map\n" \
-          " eom\n" \
-          : \
-          : \
-          : "a", "x", "y", "z");
-
-#define RESTORE_CS \
-    __asm(" .extern map_restore_cs\n" \
-          " plx\n" \
-          " pla\n" \
-          " jsr map_restore_cs\n" \
-          : \
-          : \
-          : "a", "x", "y", "z");
-
-#define RESTORE_DS \
-    __asm(" .extern map_restore_ds\n" \
-          " plz\n" \
-          " ply\n" \
-          " jsr map_restore_ds\n" \
-          : \
-          : \
-          : "a", "x", "y", "z");
-
-// code functions
+/* ---- functions ------------------------------------------------------------ */
 void map_init(void);
+void map_ds_near(void);
+/* Slots 4-6 and res_mapped (whose value depends on the mapping). */
+#define MAP_DS_SAVE_SIZE 5
+void map_save_ds(uint8_t *saved);
+void map_restore_ds(const uint8_t *saved);
 
-/**
-  * @brief Map the DS to the specified address.
-  *
-  * Will map DS to the address of ptr in a way that the first
-  * address of the memory ptr is pointing to will land in the
-  * first 256 bytes page of the mapped DS. The total mapped window will 
-  * always be at 0x8000-0xbfff.
-  *
-  * Example: If mapping 0x12345 to DS, then 0x12300 will be mapped
-  * to 0x8000 and the first byte of the mapped memory will be available
-  * at 0x8045. The function will then return the pointer (uint8_t *)0x8045.
-  *
-  * @param ptr A 28 bit pointer to map to DS
-  * @return The pointer to the mapped memory (pointer will be between
-  *         0x8000 and 0x80ff)
-  */
-uint8_t *map_ds_ptr(void __huge *ptr);
+/* Map heap page `page` (256-byte units from the start of the resource
+ * heap) into the data window and return a pointer to it. */
+uint8_t *map_ds_heap_page(uint16_t page);
+#define map_ds_resource(page) map_ds_heap_page(page)
 
-/**
-  * @brief Maps a resource slot to DS (0x8000-0xbfff)
-  * 
-  * Resource slots are located at RESOURCE_MEMORY (0x18000-0x27fff). 
-  * This function maps the memory starting at 0x18000 + (res_page * 256) to 0x8000.
-  * We are always mapping 16KB of memory.
-  *
-  * @param res_page The resource slot to map. The slot is 0-indexed.
-  *
-  * Code section: code
-  */
-void map_ds_resource(uint8_t res_page);
+/* Map a physical address (0-$7FFFF) into the data window and return a
+ * pointer to it; replaces MEGASPUTM's map_ds_ptr for __huge pointers. */
+uint8_t *map_ds_phys(uint32_t addr);
 
-/**
-  * @brief Maps a room offset to DS
-  *
-  * Maps a room offset to DS. The room offset is a 16-bit value that points to a location
-  * in the room data. The room data is stored in the resource memory.
-  *
-  * The room data is mapped so that the specified offset will be between 0x8000 and 0x80ff.
-  * The mapped block is 16kb in size (mapped to 0x8000 - 0xbfff).
-  * 
-  * @param room_offset The room offset to map
-  * @return* The pointer to the mapped room offset (is between 0x8000 and 0x80ff)
-  *
-  * Code section: code
-  */
-uint8_t *map_ds_room_offset(uint16_t room_offset);
+/* In map_coco.asm. Called only through the AUTO_RESTORE macros. */
+void map_arm_auto_cs(uint8_t *frame_anchor);
+void map_arm_auto_ds(uint8_t *frame_anchor);
+extern uint8_t map_auto_depth;   /* entries on the restore stack */
 
-void map_ds_sfx(uint8_t sfx_slot_id);
-
+#endif

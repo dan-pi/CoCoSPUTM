@@ -24,7 +24,6 @@
 #include "error.h"
 #include "gfx.h"
 #include "inventory.h"
-#include "io.h"
 #include "map.h"
 #include "memory.h"
 #include "resource.h"
@@ -32,6 +31,9 @@
 #include "sound_sid.h"
 #include "util.h"
 #include "vm.h"
+// read straight from vm_state: a call into vm.c's bank for every opcode costs
+// two bank switches each time (CoCo)
+#define vm_get_active_proc_state_and_flags() (vm_state.proc_state[active_script_slot])
 #include "walk_box.h"
 #include <stdint.h>
 #include <stdlib.h>
@@ -46,133 +48,296 @@
 #endif
 
 // private functions
-static uint8_t run_active_slot();
+static uint8_t run_active_slot(void);
 static uint8_t run_slot_stacked(uint8_t slot);
 static void run_script_first_time(uint8_t slot);
 static uint8_t find_free_script_slot(void);
 static void reset_script_slot(uint8_t slot, uint8_t type, uint16_t script_or_object_id, uint8_t res_slot, uint16_t offset);
 static uint8_t find_matching_running_script(uint8_t type_mask, uint8_t type_match, uint16_t script_or_object_id);
 static void debug_header();
+/* The v3 handlers are not static: the opcode table (script_ops_v3.h) is
+ * assembly and names them. HS_LOOM / HS_INDY are the two games' own. */
+#ifdef SCUMM_V3
+#define HSTATIC
+#ifdef GAME_LOOM
+#define HS_LOOM
+#define HS_INDY static
+#else
+#define HS_LOOM static
+#define HS_INDY
+#endif
+#else
+#define HSTATIC static
+#define HS_LOOM static
+#define HS_INDY static
+#endif
 static void exec_opcode(uint8_t opcode);
 static uint8_t read_byte(void);
+static void say_line_with_actor(uint8_t actor_id);
+static char *message_dest(void);
+static void say_line_finish(uint8_t actor_id, char last_char);
+
+/* Variable references: v2 a byte (a global variable); v3 a word, as
+ * ScummVM's ScummEngine_v3 reads them: bit 15 a bit variable, bit 14 one of
+ * the script's local variables, bit 13 indexed (another word follows),
+ * else a global variable. */
+#ifdef SCUMM_V3
+typedef uint16_t varref_t;
+static varref_t read_varref(void);
+static uint16_t v3_read_var(varref_t ref);
+static void v3_write_var(varref_t ref, uint16_t value);
+#define READ_VAR(r)     v3_read_var(r)
+#define READ_VAR8(r)    ((uint8_t)v3_read_var(r))
+#define WRITE_VAR(r, v) v3_write_var((r), (v))
+#define READ_VAR_DIRECT(r) v3_read_var(r)
+/* (in script_v3_data.c: kept in bank 1 with this file, out of the fixed
+ *  data window that the v2 engines fill) */
+extern uint8_t  v3_bitvars[256];                  /* 2,048 bit variables */
+extern uint16_t v3_locals[NUM_SCRIPT_SLOTS][16];  /* each script's locals */
+extern uint16_t v3_args[16];                      /* a call's arguments, */
+extern uint8_t  v3_cutscene_depth;
+static uint8_t  v3_args_n;                        /*  for its locals */
+static void v3_take_args(uint8_t slot);
+#else
+typedef uint8_t varref_t;
+#define read_varref()   read_byte()
+#define READ_VAR(r)     vm_read_var(r)
+#define READ_VAR8(r)    vm_read_var8(r)
+#define WRITE_VAR(r, v) vm_write_var((r), (v))
+#define READ_VAR_DIRECT(r) VAR_DIRECT(r)
+#endif
 static uint16_t read_word(void);
 static uint32_t read_24bits(void);
 static uint8_t resolve_next_param8(void);
 static uint16_t resolve_next_param16(void);
 static void read_null_terminated_string(char *dest);
+#ifndef GAME_MM
 static char read_encoded_string_null_terminated(char *dest);
+#endif
 static void jump_if_or_if_not_class_set(uint8_t class);
 
-static void stop_or_break(void);
+HSTATIC void stop_or_break(void);
+#ifndef SCUMM_V3
 static void put_actor(void);
-static void start_music(void);
-static void actor_room(void);
+#endif
+HSTATIC void start_music(void);
+HSTATIC void actor_room(void);
+#ifndef SCUMM_V3
 static void jump_if_greater(void);
-static void draw_object(void);
-static void assign_array(void);
-static void jump_if_equal(void);
-static void face_towards(void);
+#endif
+HSTATIC void draw_object(void);
+HSTATIC void assign_array(void);
+HSTATIC void jump_if_equal(void);
+HSTATIC void face_towards(void);
+#ifndef SCUMM_V3
 static void assign_variable_indirect(void);
+#endif
 static void set_preposition(void);
+#ifndef SCUMM_V3
 static void state_of(void);
+#endif
 static void resource_cmd(void);
-static void walk_to_actor(void);
-static void put_actor_at_object(void);
-static void owner_of(void);
+HSTATIC void walk_to_actor(void);
+HSTATIC void put_actor_at_object(void);
+HSTATIC void owner_of(void);
+#ifndef SCUMM_V3
 static void do_animation(void);
+#endif
+#ifndef SCUMM_V3
 static void camera_pan_to(void);
+#endif
+#ifndef SCUMM_V3
 static void actor_ops(void);
+#endif
 static void say_line(void);
 static void find_actor(void);
-static void random_number(void);
+HSTATIC void random_number(void);
 static void set_or_clear_untouchable(void);
 static void jump_or_restart(void);
-static void do_sentence(void);
-static void assign_variable(void);
+HSTATIC void do_sentence(void);
+HSTATIC void assign_variable(void);
 static void assign_bit_variable(void);
-static void start_sound(void);
+HSTATIC void start_sound(void);
+#ifndef SCUMM_V3
 static void jump_if_not_class_of(void);
+#endif
+#ifndef SCUMM_V3
 static void walk_to(void);
-static void savegame_operation(void);
-static void actor_y(void);
+#endif
+HSTATIC void savegame_operation(void);
+HSTATIC void actor_y(void);
 static void come_out_door(void);
-static void jump_if_or_if_not_equal_zero(void);
-static void set_owner_of(void);
+HSTATIC void jump_if_or_if_not_equal_zero(void);
+HSTATIC void set_owner_of(void);
 static void sleep_for_variable(void);
 static void blank_else_draw_sentence(void);
+#ifndef SCUMM_V3
 static void put_actor_in_room(void);
-static void subtract(void);
-static void wait_for_actor(void);
-static void stop_sound(void);
+#endif
+HSTATIC void subtract(void);
+HS_INDY void wait_for_actor(void);
+HSTATIC void stop_sound(void);
 static void actor_elevation(void);
+HSTATIC void get_actor_elevation(void);
+HSTATIC void get_actor_facing(void);
 static void jump_if_or_if_not_untouchable(void);
 static void jump_if_or_if_not_pickupable(void);
-static void add(void);
+HSTATIC void add(void);
+#ifndef SCUMM_V3
 static void sleep_for_or_wait_for_message(void);
+#endif
 static void jump_if_or_if_not_locked(void);
-static void set_box(void);
+HSTATIC void set_box(void);
 static void assign_from_bit_variable(void);
+#ifndef SCUMM_V3
 static void camera_at(void);
+#endif
 static void update_room(void);
-static void proximity(void);
+HSTATIC void proximity(void);
 static void get_object_at_position(void);
-static void walk_to_object(void);
+HSTATIC void walk_to_object(void);
 static void set_or_clear_pickupable(void);
+#ifndef SCUMM_V3
 static void jump_if_smaller(void);
+#endif
+#ifndef SCUMM_V3
 static void cut_scene(void);
-static void start_script(void);
-static void actor_x(void);
+#endif
+HSTATIC void start_script(void);
+static uint8_t current_script_is(uint8_t script_id);
+HSTATIC void actor_x(void);
+#ifndef SCUMM_V3
 static void jump_if_smaller_or_equal(void);
-static void increment_or_decrement(void);
-static void jump_if_not_equal(void);
+#endif
+HSTATIC void increment_or_decrement(void);
+HSTATIC void jump_if_not_equal(void);
+#ifndef SCUMM_V3
 static void chain_script(void);
-static void wait_for_sentence_else_psuedo_room(void);
+#endif
+HSTATIC void wait_for_sentence_else_psuedo_room(void);
 static void jump_if_object_active_or_not_active(void);
-static void pick_up_object(void);
-static void camera_follows_actor(void);
-static void new_name_of(void);
-static void actor_moving(void);
+HSTATIC void pick_up_object(void);
+HSTATIC void camera_follows_actor(void);
+HSTATIC void new_name_of(void);
+HSTATIC void actor_moving(void);
+#ifndef SCUMM_V3
 static void begin_override_or_say_line_selected_actor(void);
+#endif
 static void begin_override(void);
 static void cursor(void);
-static void stop_script(void);
-static void closest_actor(void);
+HSTATIC void stop_script(void);
+HSTATIC void closest_actor(void);
 static void lock_or_unlock(void);
-static void script_running(void);
+HSTATIC void script_running(void);
+#ifndef SCUMM_V3
 static void preposition(void);
+#endif
 static void no_operation(void);
-static void lights(void);
-static void actor_costume(void);
-static void current_room(void);
+HSTATIC void lights(void);
+HSTATIC void actor_costume(void);
+HS_INDY void current_room(void);
+#ifndef SCUMM_V3
 static void jump_if_greater_or_equal(void);
+#endif
+#ifndef SCUMM_V3
 static void verb(void);
-static void actor_box(void);
-static void sound_running(void);
-static void say_line_selected_actor(void);
+#endif
+HSTATIC void sound_running(void);
+HSTATIC void actor_box(void);
+#ifndef SCUMM_V3
 static void add_or_sub_var_indirect(void);
-static void unimplemented_opcode(void);
+#endif
+HSTATIC void unimplemented_opcode(void);
 
 //----------------------------------------------------------------------
 
-#pragma clang section bss="zzpage"
 
 // private zeropage variables
 uint8_t __attribute__((zpage)) parallel_script_count;
 static uint8_t __attribute__((zpage)) opcode;
 static uint8_t __attribute__((zpage)) param_mask;
 static uint8_t * __attribute__((zpage)) pc;
+#ifdef PERF_STATS
+extern uint16_t perf_ops;
+#endif
 
 //----------------------------------------------------------------------
 
-#pragma clang section bss="zdata"
 
 // private variables
+#ifndef SCUMM_V3
 static void (*opcode_jump_table[128])(void);
+#endif
 static uint8_t break_script = 0;
 static uint8_t backup_opcode;
 static uint8_t backup_param_mask;
 static uint8_t *backup_pc;
 static uint8_t backup_break_script;
+
+/* Live call frames are invalidated on stop/reuse/load. Unlike a wrapping
+ * generation counter, this also handles arbitrarily repeated same-slot starts. */
+struct script_frame {
+  struct script_frame *previous;
+  uint8_t slot;
+  uint8_t valid;
+};
+static struct script_frame *script_frames;
+
+static void invalidate_script_frames(uint8_t slot)
+{
+  struct script_frame *frame;
+  for (frame = script_frames; frame; frame = frame->previous) {
+    if (frame->slot == slot) frame->valid = 0;
+  }
+}
+
+void script_restore_context(void)
+{
+  struct script_frame *frame;
+  uint8_t slot;
+  for (frame = script_frames; frame; frame = frame->previous) frame->valid = 0;
+  for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
+#ifdef SCUMM_V3
+    /* Older V3 saves may have a frozen bit without a stored depth. */
+    if ((vm_state.proc_state[slot] & PROC_FLAGS_FROZEN) &&
+        !(vm_state.proc_state[slot] & PROC_FLAGS_V3_FREEZE_COUNT)) {
+      vm_state.proc_state[slot] |= PROC_FLAGS_V3_FREEZE_STEP;
+    }
+#else
+    /* Old Zak saves can carry the retired per-cycle reuse flag. */
+    vm_state.proc_state[slot] &= U8(~0x40);
+#endif
+  }
+}
+
+void script_prepare_save(void)
+{
+#ifdef GAME_MM
+  uint8_t slot, count = 0;
+  /* Keep old serialized fields populated for legacy MM saves/readers. */
+  memset(vm_state.proc_slot_table, 0xff, sizeof(vm_state.proc_slot_table));
+  memset(vm_state.proc_parent, 0xff, sizeof(vm_state.proc_parent));
+  for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
+    if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE)
+      vm_state.proc_slot_table[count++] = slot;
+  }
+  vm_state.num_active_proc_slots = count;
+#endif
+}
+
+void script_run_cycle(void)
+{
+  uint8_t slot;
+  active_script_slot = 0xff;
+  /* V0-V2 do not suppress didexec: a newly started higher slot may run
+   * immediately and again when the scan reaches it, as in ScummVM. */
+  for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
+    if (vm_state.proc_state[slot] == PROC_STATE_RUNNING)
+      script_execute_slot(slot);
+    if (vm_flags & VM_FLAGS_RESET_LOADED_GAME) break;
+  }
+  active_script_slot = 0xff;
+}
 #ifdef DEBUG_SCRIPTS
   uint16_t active_script_id;
 #endif
@@ -184,7 +349,6 @@ static uint8_t backup_break_script;
   * @defgroup script_init Script Init Functions
   * @{
   */
-#pragma clang section text="code_init" rodata="cdata_init" data="data_init" bss="zdata"
 
 /**
   * @brief Initializes the script module.
@@ -194,139 +358,28 @@ static uint8_t backup_break_script;
   *
   * Code section: code_init
   */
+#ifdef SCUMM_V3
+#include "script_ops_v3.h"
+#endif
+
 void script_init(void)
 {
+#ifdef SCUMM_V3
+  v3_cutscene_depth = 0;
+  v3_args_n = 0;
+  v3_text_init();
+#endif
+#ifndef GAME_MM
   // script module lives in bank0 at CS window, make it visible by unmapping CS
   UNMAP_CS
 
+#endif
+#ifndef SCUMM_V3
   for (uint8_t i = 0; i < 128; i++) {
     opcode_jump_table[i] = &unimplemented_opcode;
   }
-
-  opcode_jump_table[0x00] = &stop_or_break;
-  opcode_jump_table[0x01] = &put_actor;
-  opcode_jump_table[0x02] = &start_music;
-  opcode_jump_table[0x03] = &actor_room;
-  opcode_jump_table[0x04] = &jump_if_greater;
-  opcode_jump_table[0x05] = &draw_object;
-  opcode_jump_table[0x07] = &state_of;
-  opcode_jump_table[0x08] = &jump_if_equal;
-  opcode_jump_table[0x09] = &face_towards;
-  opcode_jump_table[0x0a] = &assign_variable_indirect;
-  opcode_jump_table[0x0b] = &set_preposition;
-  opcode_jump_table[0x0c] = &resource_cmd;
-  opcode_jump_table[0x0d] = &walk_to_actor;
-  opcode_jump_table[0x0e] = &put_actor_at_object;
-  opcode_jump_table[0x0f] = &jump_if_object_active_or_not_active;
-  opcode_jump_table[0x10] = &owner_of;
-  opcode_jump_table[0x11] = &do_animation;
-  opcode_jump_table[0x12] = &camera_pan_to;
-  opcode_jump_table[0x13] = &actor_ops;
-  opcode_jump_table[0x14] = &say_line;
-  opcode_jump_table[0x15] = &find_actor;
-  opcode_jump_table[0x16] = &random_number;
-  opcode_jump_table[0x17] = &set_or_clear_untouchable;
-  opcode_jump_table[0x18] = &jump_or_restart;
-  opcode_jump_table[0x19] = &do_sentence;
-  opcode_jump_table[0x1a] = &assign_variable;
-  opcode_jump_table[0x1b] = &assign_bit_variable;
-  opcode_jump_table[0x1c] = &start_sound;
-  opcode_jump_table[0x1d] = &jump_if_not_class_of;
-  opcode_jump_table[0x1e] = &walk_to;
-  opcode_jump_table[0x1f] = &jump_if_or_if_not_untouchable;
-  opcode_jump_table[0x20] = &stop_or_break;
-  opcode_jump_table[0x21] = &put_actor;
-  opcode_jump_table[0x22] = &savegame_operation;
-  opcode_jump_table[0x23] = &actor_y;
-  opcode_jump_table[0x24] = &come_out_door;
-  opcode_jump_table[0x25] = &draw_object;
-  opcode_jump_table[0x26] = &assign_array;
-  opcode_jump_table[0x27] = &lock_or_unlock;
-  opcode_jump_table[0x28] = &jump_if_or_if_not_equal_zero;
-  opcode_jump_table[0x29] = &set_owner_of;
-  opcode_jump_table[0x2a] = &add_or_sub_var_indirect;
-  opcode_jump_table[0x2b] = &sleep_for_variable;
-  opcode_jump_table[0x2c] = &blank_else_draw_sentence;
-  opcode_jump_table[0x2d] = &put_actor_in_room;
-  opcode_jump_table[0x2e] = &sleep_for_or_wait_for_message;
-  opcode_jump_table[0x2f] = &jump_if_or_if_not_locked;
-  opcode_jump_table[0x30] = &set_box;
-  opcode_jump_table[0x31] = &assign_from_bit_variable;
-  opcode_jump_table[0x32] = &camera_at;
-  opcode_jump_table[0x33] = &update_room;
-  opcode_jump_table[0x34] = &proximity;
-  opcode_jump_table[0x35] = &get_object_at_position;
-  opcode_jump_table[0x36] = &walk_to_object;
-  opcode_jump_table[0x37] = &set_or_clear_pickupable;
-  opcode_jump_table[0x38] = &jump_if_smaller;
-  opcode_jump_table[0x39] = &do_sentence;
-  opcode_jump_table[0x3a] = &subtract;
-  opcode_jump_table[0x3b] = &wait_for_actor;
-  opcode_jump_table[0x3c] = &stop_sound;
-  opcode_jump_table[0x3d] = &actor_elevation;
-  opcode_jump_table[0x3e] = &walk_to;
-  opcode_jump_table[0x3f] = &jump_if_or_if_not_pickupable;
-  opcode_jump_table[0x40] = &cut_scene;
-  opcode_jump_table[0x41] = &put_actor;
-  opcode_jump_table[0x42] = &start_script;
-  opcode_jump_table[0x43] = &actor_x;
-  opcode_jump_table[0x44] = &jump_if_smaller_or_equal;
-  opcode_jump_table[0x45] = &draw_object;
-  opcode_jump_table[0x46] = &increment_or_decrement;
-  opcode_jump_table[0x47] = &state_of;
-  opcode_jump_table[0x48] = &jump_if_not_equal;
-  opcode_jump_table[0x49] = &face_towards;
-  opcode_jump_table[0x4a] = &chain_script;
-  opcode_jump_table[0x4b] = &set_preposition;
-  opcode_jump_table[0x4c] = &wait_for_sentence_else_psuedo_room;
-  opcode_jump_table[0x4d] = &walk_to_actor;
-  opcode_jump_table[0x4e] = &put_actor_at_object;
-  opcode_jump_table[0x4f] = &jump_if_object_active_or_not_active;
-  opcode_jump_table[0x50] = &pick_up_object;
-  opcode_jump_table[0x51] = &do_animation;
-  opcode_jump_table[0x52] = &camera_follows_actor;
-  opcode_jump_table[0x53] = &actor_ops;
-  opcode_jump_table[0x54] = &new_name_of;
-  opcode_jump_table[0x55] = &find_actor;
-  opcode_jump_table[0x56] = &actor_moving;
-  opcode_jump_table[0x57] = &set_or_clear_untouchable;
-  opcode_jump_table[0x58] = &begin_override_or_say_line_selected_actor;
-  opcode_jump_table[0x59] = &do_sentence;
-  opcode_jump_table[0x5a] = &add;
-  opcode_jump_table[0x5b] = &assign_bit_variable;
-  opcode_jump_table[0x5d] = &jump_if_not_class_of;
-  opcode_jump_table[0x5e] = &walk_to;
-  opcode_jump_table[0x5f] = &jump_if_or_if_not_untouchable;
-  opcode_jump_table[0x60] = &cursor;
-  opcode_jump_table[0x61] = &put_actor;
-  opcode_jump_table[0x62] = &stop_script;
-  opcode_jump_table[0x64] = &come_out_door;
-  opcode_jump_table[0x65] = &draw_object;
-  opcode_jump_table[0x66] = &closest_actor;
-  opcode_jump_table[0x67] = &lock_or_unlock;
-  opcode_jump_table[0x68] = &script_running;
-  opcode_jump_table[0x69] = &set_owner_of;
-  opcode_jump_table[0x6a] = &add_or_sub_var_indirect;
-  opcode_jump_table[0x6c] = &preposition;
-  opcode_jump_table[0x6d] = &put_actor_in_room;
-  opcode_jump_table[0x6e] = &no_operation;
-  opcode_jump_table[0x6f] = &jump_if_or_if_not_locked;
-  opcode_jump_table[0x70] = &lights;
-  opcode_jump_table[0x71] = &actor_costume;
-  opcode_jump_table[0x72] = &current_room;
-  opcode_jump_table[0x73] = &update_room;
-  opcode_jump_table[0x74] = &proximity;
-  opcode_jump_table[0x75] = &get_object_at_position;
-  opcode_jump_table[0x76] = &walk_to_object;
-  opcode_jump_table[0x77] = &set_or_clear_pickupable;
-  opcode_jump_table[0x78] = &jump_if_greater_or_equal;
-  opcode_jump_table[0x79] = &do_sentence;
-  opcode_jump_table[0x7a] = &verb;
-  opcode_jump_table[0x7b] = &actor_box;
-  opcode_jump_table[0x7c] = &sound_running;
-  opcode_jump_table[0x7d] = &actor_elevation;
-  opcode_jump_table[0x7e] = &walk_to;
-  opcode_jump_table[0x7f] = &jump_if_or_if_not_pickupable;
+#include "script_ops_v2.h"
+#endif
 }
 
 /// @} // script_init
@@ -337,14 +390,12 @@ void script_init(void)
   * @defgroup script_public Script Public Functions
   * @{
   */
-#pragma clang section text="code_script" rodata="cdata_script" data="data_script" bss="zdata"
 
 void script_schedule_init_script(void)
 {
-  uint8_t script_id = 1;
-  uint8_t script1_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
-  res_activate_slot(script1_page);
-  reset_script_slot(0, PROC_TYPE_GLOBAL, script_id, script1_page, 4 /* skipping script header directly to first opcode*/);
+  uint8_t page = res_provide(RES_TYPE_SCRIPT, 1, 0);
+  res_activate_slot(page);
+  reset_script_slot(0, PROC_TYPE_GLOBAL, 1, page, 4);
 }
 
 uint8_t script_execute_slot(uint8_t slot)
@@ -391,29 +442,52 @@ void script_break(void)
   *
   * Code section: code_script
   */
+#ifdef SCUMM_V3
+static uint8_t script_start_flags(uint8_t script_id, uint8_t flags)
+{
+  uint8_t slot, page, type = PROC_TYPE_GLOBAL;
+  if (!script_id) return 0xff;
+  if (!(flags & 0x40)) script_stop(script_id);
+  if (flags & 0x20) type |= PROC_TYPE_FREEZE_RESISTANT;
+  if (flags & 0x40) type |= PROC_TYPE_RECURSIVE;
+  slot = find_free_script_slot();
+  page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
+  res_activate_slot(page);
+  reset_script_slot(slot, type, script_id, page, 4);
+  run_script_first_time(slot);
+  return slot;
+}
+#endif
+
+#ifdef SCUMM_V3
+/* ScummVM runScript(script, 0, 0, args) with three arguments: the verb,
+ * sentence and input scripts get theirs this way. */
+void script_start_args_v3(uint8_t script_id, uint16_t a, uint16_t b, uint16_t c)
+{
+  v3_args[0] = a;
+  v3_args[1] = b;
+  v3_args[2] = c;
+  v3_args_n  = 3;
+  script_start_flags(script_id, 0);
+  v3_args_n  = 0;
+}
+#endif
+
 uint8_t script_start(uint8_t script_id)
 {
-  uint8_t slot = vm_get_first_script_slot_by_script_id(script_id);
-  if (slot != 0xff) {
-    //debug_out("Script %d already running in slot %d", script_id, slot);
-    script_stop(script_id);
-  }
-  else {
-    slot = find_free_script_slot();
-  }
-
-  uint8_t new_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
-  res_activate_slot(new_page);
-  proc_res_slot[slot] = new_page;
-
-  // init script slot
-  reset_script_slot(slot, PROC_TYPE_GLOBAL, script_id, new_page, 4 /* skipping script header directly to first opcode*/);
-
-  //debug_out("Starting global script %d in slot %d", script_id, slot);
-
+#ifdef SCUMM_V3
+  return script_start_flags(script_id, 0);
+#else
+  uint8_t slot, page;
+  if (!script_id) return 0xff;
+  script_stop(script_id);
+  slot = find_free_script_slot();
+  page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
+  res_activate_slot(page);
+  reset_script_slot(slot, PROC_TYPE_GLOBAL, script_id, page, 4);
   run_script_first_time(slot);
-
   return slot;
+#endif
 }
 
 /**
@@ -482,18 +556,12 @@ void script_execute_object_script(uint8_t verb, uint16_t global_object_id, uint8
   uint8_t match = type & (PROC_TYPE_BACKGROUND | PROC_TYPE_REGULAR_VERB);
   script_slot = find_matching_running_script(mask, match, global_object_id);
   if (script_slot != 0xff) {
-    if (script_slot == active_script_slot) {
-      //debug_out("Current script tried to execute object script %d again, ignoring", global_object_id);
-      return;
-    }
-    //debug_out("stopping script slot %d for object %d verb %d", script_slot, global_object_id, verb);
+    /* V2 restarts a matching object invocation in its physical slot. */
     script_stop_slot(script_slot);
   }
   else {
     script_slot = find_free_script_slot();
   }
-
-  //debug_out("start object script %d verb %d type %d in slot %d", global_object_id, verb, type, script_slot);
   reset_script_slot(script_slot, type, global_object_id, res_slot, script_offset);
 
   run_script_first_time(script_slot);
@@ -511,41 +579,22 @@ void script_execute_object_script(uint8_t verb, uint16_t global_object_id, uint8
   */
 void script_stop_slot(uint8_t slot)
 {
+  invalidate_script_frames(slot);
+  if ((vm_state.proc_state[slot] & 7) == PROC_STATE_FREE) return;
   vm_state.proc_state[slot] = PROC_STATE_FREE;
-  
-  if (!script_is_room_object_script(slot)) {
-    //debug_out("Script %d stopped slot %d", vm_state.proc_script_or_object_id[slot], slot);
+  if (!script_is_room_object_script(slot))
     res_deactivate_slot(proc_res_slot[slot]);
-  }
-  else {
-    //debug_out("Object script %d stopped slot %d", 
-              // make16(vm_state.proc_script_or_object_id[slot], vm_state.proc_object_id_msb[slot]), 
-              // slot);
-  }
-
-#ifdef DEBUG_SCRIPTS
-    vm_print_slots();
-#endif
 }
 
 void script_stop(uint8_t script_id)
 {
-  // check active script
-  if (active_script_slot != 0xff &&
-      vm_state.proc_type[active_script_slot] == PROC_TYPE_GLOBAL &&
-      vm_state.proc_script_or_object_id[active_script_slot] == script_id)
-  {
-    script_stop_slot(active_script_slot);
-  }
-
-  // check all scripts in slot table
-  for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-    if (vm_state.proc_state[slot] != PROC_STATE_FREE &&
-        vm_state.proc_type[slot] == PROC_TYPE_GLOBAL &&
+  uint8_t slot;
+  if (!script_id) return;
+  for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
+    if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
+        (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) &&
         vm_state.proc_script_or_object_id[slot] == script_id)
-    {
       script_stop_slot(slot);
-    }
   }
 }
 
@@ -554,7 +603,6 @@ uint8_t script_is_room_object_script(uint8_t slot)
   return (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) == 0;
 }
 
-#pragma clang section text="code"
 
 /**
   * @brief Executes the function for the given opcode.
@@ -575,16 +623,17 @@ uint8_t script_is_room_object_script(uint8_t slot)
  //__attribute__((section("code")))
 void exec_opcode(uint8_t opcode)
 {
-  //opcode_jump_table[opcode]();
-  __asm (" asl a\n"
-         " tax\n"
-         " jsr (opcode_jump_table, x)"
-         : /* no output operands */
-         : "Ka" (opcode)
-         : "x");
+#ifdef SCUMM_V3
+  call_v3_op(opcode & 0x7f);
+#else
+#ifdef SCUMM_V3
+  call_v3_op(opcode & 0x7f);
+#else
+  opcode_jump_table[opcode & 0x7f]();
+#endif
+#endif
 }
 
-#pragma clang section text="code_script"
 
 /**
   * @brief Runs the next script cycle of the currently active script slot.
@@ -595,62 +644,49 @@ void exec_opcode(uint8_t opcode)
   */
 static uint8_t run_active_slot(void)
 {
-  if (parallel_script_count == 15) {
-    fatal_error(ERR_SCRIPT_RECURSION);
-  }
-
+  struct script_frame frame;
+  uint8_t result;
+  if (parallel_script_count == SCRIPT_MAX_NESTING) fatal_error(ERR_SCRIPT_RECURSION);
   ++parallel_script_count;
-
+  frame.previous = script_frames;
+  frame.slot = active_script_slot;
+  frame.valid = 1;
+  script_frames = &frame;
   break_script = 0;
-
-#ifdef DEBUG_SCRIPTS
-  char *script_type  = vm_state.proc_type[active_script_slot] & PROC_TYPE_GLOBAL ? "S" : 
-                       vm_state.proc_type[active_script_slot] & PROC_TYPE_INVENTORY ? "I" : "R";
-  active_script_id = make16(vm_state.proc_script_or_object_id[active_script_slot], vm_state.proc_object_id_msb[active_script_slot]);
-#endif
-
   SAVE_DS_AUTO_RESTORE
-  if (vm_state.proc_type[active_script_slot] & PROC_TYPE_INVENTORY) {
-    // Object scripts in inventory are stored in unmapped address range at 0x8000, so have to 
-    // explicitly unmap DS to make them visible.
+  if (vm_state.proc_type[frame.slot] & PROC_TYPE_INVENTORY) {
     UNMAP_DS
   }
   else {
-    map_ds_resource(proc_res_slot[active_script_slot]);
+    map_ds_resource(proc_res_slot[frame.slot]);
   }
-  pc = NEAR_U8_PTR(RES_MAPPED) + vm_state.proc_pc[active_script_slot];
-  // Check for PROC_STATE_RUNNING and ignore PROC_STATE_FROZEN as that flag shall only get evaluated on top level.
-  // If PROC_FLAGS_REUSED_LAST_CYCLE is set we won't continue.
-  while ((vm_get_active_proc_state_and_flags() & ~PROC_FLAGS_FROZEN) == PROC_STATE_RUNNING && !(break_script)) {
-    opcode = read_byte();
-    param_mask = 0x80;
-#ifdef DEBUG_SCRIPTS
-    if (vm_flags & VM_FLAGS_DEBUG_SCRIPTS) {
-      debug_out("[%d]%s %d (%x) %x", 
-        active_script_slot, 
-        script_type,
-        active_script_id,
-        (uint16_t)(pc - NEAR_U8_PTR(RES_MAPPED) - 5), 
-        opcode);
-      }
+  pc = NEAR_U8_PTR(RES_MAPPED) + vm_state.proc_pc[frame.slot];
+  /* A frozen ancestor may finish its nested call until its next break;
+   * only top-level scheduling excludes frozen scripts in V2. */
+  while (frame.valid &&
+         (vm_state.proc_state[frame.slot] & U8(~PROC_FLAGS_FROZEN)) == PROC_STATE_RUNNING &&
+         !break_script) {
+    opcode = *pc++;                     /* (inline: no call a byte) */
+#ifdef PERF_STATS
+    ++perf_ops;
 #endif
-    exec_opcode(opcode);
+    param_mask = 0x80;
+#ifdef SCUMM_V3
+    call_v3_op(opcode & 0x7f);
+#else
+#ifdef SCUMM_V3
+    call_v3_op(opcode & 0x7f);
+#else
+    opcode_jump_table[opcode & 0x7f]();
+#endif
+#endif
   }
-
-  // Check if the PROC_FLAGS_REUSED_LAST_CYCLE flag has been set on our slot. This means that we got stopped and 
-  // the slot is now already re-used by another script. We may not update the PC in that case, as this is not
-  // our process anymore.
-  uint8_t state = vm_get_active_proc_state_and_flags();
-  if (((state & 0x07) != PROC_STATE_FREE) && !(state & PROC_FLAGS_REUSED_LAST_CYCLE)) {
-    vm_state.proc_pc[active_script_slot] = (uint16_t)(pc - NEAR_U8_PTR(RES_MAPPED));
-  }
-  else {
-    //debug_out(" - reuse detected slot %u", active_script_slot);
-  }
-
+  result = frame.valid ? vm_state.proc_state[frame.slot] : PROC_STATE_FREE;
+  if (frame.valid && (result & 7) != PROC_STATE_FREE)
+    vm_state.proc_pc[frame.slot] = (uint16_t)(pc - NEAR_U8_PTR(RES_MAPPED));
+  script_frames = frame.previous;
   --parallel_script_count;
-
-  return vm_get_active_proc_state_and_flags();
+  return result;
 }
 
 static uint8_t run_slot_stacked(uint8_t slot)
@@ -681,22 +717,9 @@ static uint8_t run_slot_stacked(uint8_t slot)
 
 static void run_script_first_time(uint8_t slot)
 {
-  // execute new script immediately (like subroutine)
   script_execute_slot(slot);
-
-  if ((vm_get_proc_state(slot) != PROC_STATE_FREE)) {
-    // Script is still running after its first execution cycle (eg. because it hit a break-here).
-    // As we were running for the first time in this slot we shall indicate that it potentially 
-    // got re-used so any execution waiting in the callstack will detect this when it returns.
-    vm_state.proc_state[slot] |= PROC_FLAGS_REUSED_LAST_CYCLE;
-#ifdef DEBUG_SCRIPTS
-    vm_print_slots();
-#endif
-  }
 }
 
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wreturn-type"
 /**
   * @brief Finds a free script slot
   *
@@ -712,7 +735,7 @@ static uint8_t find_free_script_slot(void)
   uint8_t slot;
   for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot)
   {
-    if (vm_get_proc_state(slot) == PROC_STATE_FREE)
+    if ((vm_state.proc_state[slot] & 7) == PROC_STATE_FREE)
     {
       return slot;
     }
@@ -720,33 +743,28 @@ static uint8_t find_free_script_slot(void)
 
   fatal_error(ERR_OUT_OF_SCRIPT_SLOTS);
 }
-#pragma clang diagnostic pop
 
 static void reset_script_slot(uint8_t slot, uint8_t type, uint16_t script_or_object_id, uint8_t res_slot, uint16_t offset)
 {
+  invalidate_script_frames(slot);
   vm_state.proc_script_or_object_id[slot] = LSB(script_or_object_id);
   vm_state.proc_object_id_msb[slot]       = MSB(script_or_object_id);
   vm_state.proc_state[slot]               = PROC_STATE_RUNNING;
+
   vm_state.proc_type[slot]                = type;
   proc_res_slot[slot]                     = res_slot;
   vm_state.proc_pc[slot]                  = offset;
+#ifdef SCUMM_V3
+  v3_take_args(slot);
+#endif
 }
 
-/**
- * @brief Finds a running script matching the given criteria
- *
- * Iterates over all running scripts and returns the index of the first script
- * slot that matches the given criteria.
- *
- * @param type_mask Mask to apply to the script type
- * @param type_match Value to match after applying the mask
- * @param script_or_object_id Script or object id to match
- * @return The index of the matching script slot, or 0xff if no match is found
- */
+
+
 static uint8_t find_matching_running_script(uint8_t type_mask, uint8_t type_match, uint16_t script_or_object_id)
 {
   for (uint8_t s = 0; s < NUM_SCRIPT_SLOTS; ++s) {
-    if (vm_get_proc_state(s) == PROC_STATE_FREE) {
+    if ((vm_state.proc_state[s] & 7) == PROC_STATE_FREE) {
       continue;
     }
     if (((uint8_t)(vm_state.proc_type[s] & type_mask)) != type_match) {
@@ -789,54 +807,23 @@ static uint16_t read_word(void)
 {
   uint16_t value;
 
-  // value = *NEAR_U16_PTR(pc);
-  // pc += 2;
-  __asm (" ldy #0\n"
-         " lda (pc),y\n"
-         " sta %0\n"
-         " inw pc\n"
-         " lda (pc),y\n"
-         " sta %0+1\n"
-         " inw pc"
-         : "=Kzp16" (value)
-         :
-         : "a", "y");
+  // little-endian, as in the game data
+  value = (uint16_t)pc[0] | ((uint16_t)pc[1] << 8);
+  pc += 2;
 
   return value;
 }
 
-/**
-  * @brief Reads 24 bits from the script.
-  *
-  * The value is stored in a 32-bit signed integer.
-  * 
-  * @return The read value.
-  *
-  * Code section: code_script
-  */
-static int32_t read_int24(void)
+/** Read V2's complemented 24-bit delay into the port's increasing counter.
+ * The encoded value E means delay D = 0xFFFFFF - E. Our timer stores
+ * N = -D - 1 = E - 0x1000000, always negative (not a signed-24 value).
+ */
+static int32_t read_v2_delay_counter(void)
 {
-  int32_t value;
-
-  __asm (" ldz #0\n"
-         " ldq (pc),z\n"
-         " sta %0\n"
-         " stx %0+1\n"
-         " sty %0+2\n"
-         " ldz #0\n"
-         " tya\n"
-         " bpl positive\n"
-         " dez\n"
-         "positive:\n"
-         " stz %0+3\n"
-         " inw pc\n"
-         " inw pc\n"
-         " inw pc\n"
-         : "=Kzp32" (value)
-         :
-         : "a", "x", "y", "z");
-
-  return value;
+  uint32_t encoded = (uint32_t)pc[0] | ((uint32_t)pc[1] << 8) |
+                     ((uint32_t)pc[2] << 16);
+  pc += 3;
+  return (int32_t)(encoded | 0xFF000000UL);
 }
 
 /**
@@ -855,10 +842,10 @@ static uint8_t resolve_next_param8(void)
   uint8_t param;
   uint8_t masked_opcode = opcode & param_mask;
   if (masked_opcode) {
-    param = vm_read_var8(read_byte());
+    param = READ_VAR8(read_varref());
   }
   else {
-    param = read_byte();
+    param = *pc++;
   }
   param_mask >>= 1;
   return param;
@@ -878,10 +865,11 @@ static uint16_t resolve_next_param16(void)
   uint16_t param;
   uint8_t masked_opcode = opcode & param_mask;
   if (masked_opcode) {
-    param = vm_read_var(read_byte());
+    param = READ_VAR(read_varref());
   }
   else {
-    param = read_word();
+    param = (uint16_t)pc[0] | ((uint16_t)pc[1] << 8);
+    pc += 2;
   }
   param_mask >>= 1;
   return param;
@@ -896,10 +884,15 @@ static uint16_t resolve_next_param16(void)
   *
   * Code section: code_script
   */
+#ifdef SCUMM_V3
+#include "objects_v3.h"
+#include "script_v3.inc"
+#endif
+
 static void read_null_terminated_string(char *dest)
 {
   char c;
-  while ((c = read_byte())) {
+  while ((c = read_byte()) != 0) {
     *dest++ = c;
   }
   *dest = 0;
@@ -921,7 +914,7 @@ static char read_encoded_string_null_terminated(char *dest)
 {
   char c;
   char last_char = '\0';
-  while ((c = read_byte())) {
+  while ((c = read_byte()) != 0) {
     if (c & 0x80) {
       *dest = c & 0x7f;
       ++dest;
@@ -978,23 +971,29 @@ static void jump_if_or_if_not_class_set(uint8_t class)
   }
 }
 
-static void say_line_with_actor(uint8_t actor_id)
+/* Where the next message's text goes: after an unfinished one (it ended in
+ * 0x02, "keep text") or at the start of the buffer. */
+static char *message_dest(void)
 {
-  // check if old message buffer ended with 0x02 (continuation of message)
-  uint8_t len = strlen(message_buffer);
-  char *msg_ptr;
+  uint8_t len = U8(strlen(message_buffer));
   if (len > 0 && message_buffer[len - 1] == 0x02) {
-    msg_ptr = message_buffer + len - 1;
+    return message_buffer + len - 1;
   }
-  else {
-    msg_ptr = message_buffer;
-  }
-  char last_char = read_encoded_string_null_terminated(msg_ptr);
+  return message_buffer;
+}
 
+/* The message is in the buffer: say it, if its actor is here. */
+static void say_line_finish(uint8_t actor_id, char last_char)
+{
   if (actor_id == 0xff || actors.room[actor_id] == VAR_DIRECT8(VAR_SELECTED_ROOM)) {
     vm_say_line(actor_id);
     vm_write_var(VAR_MESSAGE_GOING, last_char != 0x02);
   }
+}
+
+static void say_line_with_actor(uint8_t actor_id)
+{
+  say_line_finish(actor_id, read_encoded_string_null_terminated(message_dest()));
 }
 
 /**
@@ -1014,7 +1013,7 @@ static void say_line_with_actor(uint8_t actor_id)
   * 
   * Code section: code_script
   */
-static void stop_or_break(void)
+HSTATIC void stop_or_break(void)
 {
   if (opcode == 0x80) {
     //debug_scr("break-here");
@@ -1047,6 +1046,7 @@ static void stop_or_break(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void put_actor(void)
 {
   uint8_t actor_id = resolve_next_param8();
@@ -1055,8 +1055,9 @@ static void put_actor(void)
   //debug_scr("put-actor at %d, %d", x, y);
   actor_place_at(actor_id, x, y);
 }
+#endif
 
-static void start_music(void)
+HSTATIC void start_music(void)
 {
   //debug_msg("Start music");
   uint8_t music_id = resolve_next_param8();
@@ -1068,12 +1069,12 @@ static void start_music(void)
   }
 }
 
-static void actor_room(void)
+HSTATIC void actor_room(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   //debug_scr("actor-room %d", actor_id);
-  vm_write_var(var_idx, actors.room[actor_id]);
+  WRITE_VAR(var_idx, actor_id < NUM_ACTORS ? actors.room[actor_id] : 0);
 }
 
 /**
@@ -1091,39 +1092,74 @@ static void actor_room(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void jump_if_greater(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  //debug_scr("if (VAR[%d]=%d <= %d(ind))", var_idx, vm_read_var(var_idx), value);
-  if (vm_read_var(var_idx) > value) {
+  //debug_scr("if (VAR[%d]=%d <= %d(ind))", var_idx, READ_VAR(var_idx), value);
+  if (READ_VAR(var_idx) > value) {
     pc += offset;
   }
 }
+#endif
 
-static void draw_object(void)
+/* The formats use different coordinate widths but share lookup and draw. */
+HSTATIC void draw_object(void)
 {
-  //debug_msg("Show object");
-  uint16_t obj_id = resolve_next_param16();
+  uint16_t obj = resolve_next_param16();
+#ifdef SCUMM_V3
+  uint16_t x = resolve_next_param16();
+  uint16_t y = resolve_next_param16();
+#else
   uint8_t x = resolve_next_param8();
   uint8_t y = resolve_next_param8();
-
-  //debug_scr("draw-object %d", obj_id);
-  uint8_t local_object_id = vm_get_local_object_id(obj_id);
-  if (local_object_id != 0xff) {
-    vm_draw_object(local_object_id, x, y);
+#endif
+  uint8_t local_id;
+#ifdef SCUMM_V3
+#ifdef GAME_LOOM
+  /* ScummVM: in the early EGA releases the staircase at the right of
+   * room 32 glitches when Bobbin leaves by it, having come in by the other
+   * stairs: drawing 540 (position kept) with 541 set is 541 at state 0 */
+  if (obj == 540 && x == 0xFF && y == 0xFF && VAR_DIRECT8(VAR_SELECTED_ROOM) == 32 &&
+      script_is_room_object_script(active_script_slot) &&
+      (v3_obj_byte(541, V3_OBJ_OWNER_STATE) >> 4) == 1) {
+    obj = 541;
+  }
+#endif
+#ifdef GAME_INDY3
+  /* ScummVM: the first close-up frame of Indy's reaction to the Grail
+   * (room 87, script 200, object 899) is lost behind the second: reset the
+   * frames drawn before it starts */
+  if (obj == 899 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 87 && current_script_is(200) &&
+      v3_read_var(VAR_TIMER_NEXT) != 12) {
+    uint8_t i;
+    for (i = 0; i < num_objects; ++i) {
+      uint16_t o = obj_id[i];
+      if (o) {
+        v3_obj_set_byte(o, V3_OBJ_OWNER_STATE,
+                        (uint8_t)(v3_obj_byte(o, V3_OBJ_OWNER_STATE) & 0x0F));
+      }
+    }
+  }
+#endif
+#endif
+  local_id = vm_get_local_object_id(obj);
+  if (local_id != 0xff) {
+    vm_draw_object(local_id, (uint8_t)x, (uint8_t)y);
   }
 }
 
-static void assign_array(void)
+HSTATIC void assign_array(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t array_size = read_byte();
   //debug_scr("assign array at VAR[%d] (size=%d)", var_idx, array_size);
   do {
-    uint16_t value = (opcode & 0x80) ? read_word() : read_byte();
-    vm_write_var(var_idx, value);
+    /* setVarRange byte operands are unsigned in both V2 and V3. */
+    uint16_t value = (opcode & 0x80) ? read_word() : U16(read_byte());
+    WRITE_VAR(var_idx, value);
     ++var_idx;
   } 
   while (--array_size);
@@ -1142,65 +1178,101 @@ static void assign_array(void)
   *
   * Code section: code_script
   */
-static void jump_if_equal(void)
+HSTATIC void jump_if_equal(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  //debug_scr("if (VAR[%d]=%d != %d(ind))", var_idx, vm_read_var(var_idx), value);
-  if (vm_read_var(var_idx) == value) {
+  //debug_scr("if (VAR[%d]=%d != %d(ind))", var_idx, READ_VAR(var_idx), value);
+  if (READ_VAR(var_idx) == value) {
     pc += offset;
   }
 }
 
-static void face_towards(void)
+HSTATIC void face_towards(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint16_t object_or_actor_id = resolve_next_param16();
-  
+
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id == 0xff) {
     return;
   }
 
   uint8_t x1 = actors.x[actor_id];
-  uint8_t y1 = actors.y[actor_id] - actors.elevation[actor_id];
-
   uint8_t x2, y2;
+#ifdef SCUMM_V3
+  uint8_t y1 = actors.y[actor_id] - actors.elevation[actor_id];
   if (vm_get_object_position(object_or_actor_id, &x2, &y2)) {
+#ifndef GAME_MM
     walkbox_correct_position_to_closest_box(actor_id, &x2, &y2);
+#endif
     uint8_t diff_x = abs8((int8_t)x2 - (int8_t)x1);
     uint8_t diff_y = abs8((int8_t)y2 - (int8_t)y1);
     uint8_t new_dir;
     if (diff_x > diff_y) {
-      if (x2 > x1) {
-        new_dir = FACING_RIGHT;
-      }
-      else {
-        new_dir = FACING_LEFT;
-      }
+      new_dir = x2 > x1 ? FACING_RIGHT : FACING_LEFT;
     }
     else {
-      if (y2 > y1) {
-        new_dir = FACING_FRONT;
-      }
-      else {
-        new_dir = FACING_BACK;
-      }
+      new_dir = y2 > y1 ? FACING_FRONT : FACING_BACK;
     }
-    
     actor_stop_and_turn(actor_id, new_dir);
   }
+#else
+  uint8_t target_kind;
+  /* An inventory object's position is its owner's, even if its original
+   * room object is still present in the room resource. */
+  if (object_or_actor_id >= NUM_ACTORS &&
+      object_or_actor_id < sizeof(vm_state.global_game_objects) &&
+      inv_object_available(object_or_actor_id)) {
+    uint8_t owner = vm_state.global_game_objects[object_or_actor_id] & 0x0f;
+    if (owner != 0 && owner < NUM_ACTORS && actors.local_id[owner] != 0xff) {
+      x2 = actors.x[owner];
+      y2 = actors.y[owner];
+      target_kind = 2;
+    }
+    else {
+      target_kind = 0;
+    }
+  }
+  else {
+    target_kind = vm_get_object_position(object_or_actor_id, &x2, &y2);
+  }
+  if (target_kind) {
+    uint8_t y1 = actors.y[actor_id];
+    uint8_t distance_x = x2 > x1 ? x2 - x1 : x1 - x2;
+    uint8_t new_dir;
+    /* Actor::faceToObject uses logical positions and a two-column threshold. */
+    if (target_kind == 1) {
+      y2 = actors.y[object_or_actor_id];
+    }
+    if (distance_x < 2) {
+      new_dir = y1 > y2 ? FACING_BACK : FACING_FRONT;
+    }
+    else {
+      new_dir = x1 < x2 ? FACING_RIGHT : FACING_LEFT;
+    }
+    actor_turn_v2(actor_id, new_dir);
+  }
+#endif
 }
 
+#ifndef SCUMM_V3
 static void assign_variable_indirect(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   var_idx = vm_state.variables_lo[var_idx]; // direct read, avoid any automatic indirection that might happen with vm_read_var8
   uint16_t value = resolve_next_param16();
-  vm_write_var(var_idx, value);
+  WRITE_VAR(var_idx, value);
 }
+#endif
 
+#ifdef SCUMM_V3
+/* v3 overrides these opcodes (its object header has no preposition) */
+static void set_preposition(void)
+{
+}
+#else
 static void set_preposition(void)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1208,11 +1280,12 @@ static void set_preposition(void)
   uint16_t obj_id = resolve_next_param16();
   uint8_t preposition = read_byte();
 
-  __auto_type obj_hdr = vm_get_object_hdr(obj_id);
+  struct object_code *obj_hdr = vm_get_object_hdr(obj_id);
   if (obj_hdr) {
     obj_hdr->walk_to_y_and_preposition = (obj_hdr->walk_to_y_and_preposition & 0x1f) | (preposition << 5);
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x07: state-of
@@ -1225,12 +1298,13 @@ static void set_preposition(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void state_of(void)
 {
   uint16_t obj_id = resolve_next_param16();
   if (opcode & 0x40) {
     //debug_scr("state-of %d is OFF", obj_id);
-    vm_state.global_game_objects[obj_id] &= ~OBJ_STATE;
+    vm_state.global_game_objects[obj_id] &= U8(~OBJ_STATE);
   }
   else {
     //debug_scr("state-of %d is ON", obj_id);
@@ -1241,6 +1315,7 @@ static void state_of(void)
     vm_update_actors();
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x0c: Resource cmd
@@ -1280,10 +1355,14 @@ static void resource_cmd(void)
       break;
     case 0x31:
       //debug_scr("load-room %d", resource_id);
+#ifdef GAME_MM
+      res_provide(RES_TYPE_ROOM, resource_id, 0);
+#else
       // rooms we will not really load into heap (just one room shall be present there, as our heap is very limited)
       // we will just do a pre-cache operation which will make sure it is in attic ram disk cache in case we are
       // running from real physical floppy disks.
       res_precache(RES_TYPE_ROOM, resource_id);
+#endif
       break;
     case 0x32:
       //debug_scr("unlock-room %d", resource_id);
@@ -1318,17 +1397,49 @@ static void resource_cmd(void)
       res_lock(RES_TYPE_SOUND, resource_id, 0);
       break;
     default:
+#ifdef GAME_MM
+      //debug_out("unknown sub-opcode %x", sub_opcode);
+      fatal_error(ERR_UNKNOWN_RESOURCE_OPERATION);
+#else
       debug_out("unknown sub-opcode %x", sub_opcode);
       //fatal_error(ERR_UNKNOWN_RESOURCE_OPERATION);
+#endif
   }
 }
 
-static void walk_to_actor(void)
+HSTATIC void walk_to_actor(void)
 {
   uint8_t actor_id1 = resolve_next_param8();
   uint8_t actor_id2 = resolve_next_param8();
   uint8_t target_distance = read_byte();
 
+#ifdef SCUMM_V3
+  actor_v3_t *actor, *target;
+  uint16_t distance;
+  int16_t x, y;
+  /* ScummVM's shared walkActorToActor requires both actors in the room.
+   * V3 positions and distances are pixels, not the V2 display units. */
+  if (actor_id1 >= NUM_ACTORS || actor_id2 >= NUM_ACTORS ||
+      actor_id1 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) ||
+      actor_id2 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) ||
+      actors.room[actor_id1] != VAR_DIRECT8(VAR_SELECTED_ROOM) ||
+      actors.room[actor_id2] != VAR_DIRECT8(VAR_SELECTED_ROOM)) return;
+  actor = &actors.v3[actor_id1];
+  target = &actors.v3[actor_id2];
+  distance = target_distance;
+  if (target_distance == 0xff) {
+    uint16_t actor_width = actor->scale_x == 255 ? (uint16_t)actor->width :
+        (uint16_t)actor->scale_x * actor->width / 255u;
+    uint16_t target_width = target->scale_x == 255 ? (uint16_t)target->width :
+        (uint16_t)target->scale_x * target->width / 255u;
+    distance = actor_width + target_width / 2;
+  }
+  x = target->x;
+  y = target->y;
+  if (x < actor->x) x += (int16_t)distance;
+  else x -= (int16_t)distance;
+  actor_walk_pixels_v3(actor_id1, x, y, 0xff);
+#else
   if (actor_id1 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) || 
       actor_id2 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) || 
       actors.room[actor_id1] != actors.room[actor_id2]) {
@@ -1354,15 +1465,23 @@ static void walk_to_actor(void)
   }
 
   actor_walk_to(actor_id1, x, y, 0xff);
+#endif
 }
 
-static void put_actor_at_object(void)
+HSTATIC void put_actor_at_object(void)
 {
-  uint8_t  actor_id  = resolve_next_param8();
+  uint8_t actor_id = resolve_next_param8();
   uint16_t object_id = resolve_next_param16();
-
+#ifdef SCUMM_V3
+  int16_t x, y;
+  uint8_t dir;
+  if (!vm_get_object_walk_v3(object_id, &x, &y, &dir)) {
+    x = 240;
+    y = 120;
+  }
+  actor_place_pixels_v3(actor_id, x, y);
+#else
   uint8_t x, y;
-
   if (vm_get_object_position(object_id, &x, &y) == 0) {
     x = 30;
     y = 60;
@@ -1370,23 +1489,27 @@ static void put_actor_at_object(void)
   else {
     walkbox_correct_position_to_closest_box(actor_id, &x, &y);
   }
-
   actor_place_at(actor_id, x, y);
+#endif
 }
 
-static void owner_of(void)
+HSTATIC void owner_of(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t obj_id = resolve_next_param16();
   //debug_scr("owner-of %d is %d", obj_id, vm_state.global_game_objects[obj_id] & 0x0f);
-  vm_write_var(var_idx, vm_state.global_game_objects[obj_id] & 0x0f);
+  WRITE_VAR(var_idx, vm_state.global_game_objects[obj_id] & 0x0f);
 }
 
+#ifndef SCUMM_V3
 static void do_animation(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint8_t animation_id = resolve_next_param8();
-  //debug_scr("do-animation (actor=)%d (anim=)%d", actor_id, animation_id);
+  // Some V2 scripts use script IDs as actor IDs; ScummVM ignores them.
+  if (actor_id >= NUM_ACTORS) {
+    return;
+  }
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id != 0xff) {
     if (animation_id < 0xf4) {
@@ -1401,13 +1524,16 @@ static void do_animation(void)
     }
   }
 }
+#endif
 
+#ifndef SCUMM_V3
 static void camera_pan_to(void)
 {
   uint8_t x = resolve_next_param8();
   //debug_scr("camera-pan-to %d", x);
   vm_camera_pan_to(x);
 }
+#endif
 
 /**
   * @brief Opcode 0x13: Actor ops
@@ -1419,6 +1545,7 @@ static void camera_pan_to(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void actor_ops(void)
 {
   //debug_msg("Actor ops");
@@ -1448,6 +1575,7 @@ static void actor_ops(void)
       break;
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x14: say-line (or print-line)
@@ -1472,11 +1600,11 @@ static void say_line(void)
 
 static void find_actor(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t x = resolve_next_param8();
   uint8_t y = resolve_next_param8();
   //debug_scr("find-actor %d at %d, %d", actor_id, x, y);
-  vm_write_var(var_idx, actor_find(x, y));
+  WRITE_VAR(var_idx, actor_find(x, y));
 }
 
 /**
@@ -1489,14 +1617,13 @@ static void find_actor(void)
   *
   * Code section: code_script
   */
-static void random_number(void)
+HSTATIC void random_number(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t upper_bound = resolve_next_param8();
   //debug_scr("VAR[%d] = random %d", var_idx, upper_bound);
-  while (RNDRDY & 0x80); // wait for random number generator to be ready
-  uint8_t rnd_number = (RNDGEN * (upper_bound + 1)) >> 8;
-  vm_write_var(var_idx, rnd_number);
+  uint8_t rnd_number = (uint8_t)(((uint16_t)util_random() * (uint16_t)(upper_bound + 1)) >> 8);
+  WRITE_VAR(var_idx, rnd_number);
 }
 
 static void set_or_clear_untouchable(void)
@@ -1528,7 +1655,8 @@ static void set_or_clear_untouchable(void)
 static void jump_or_restart(void)
 {
   if (!(opcode & 0x80)) {
-    pc += read_word(); // will effectively jump backwards if the offset is negative
+    int16_t offset = (int16_t)read_word();
+    pc += offset;
     //debug_scr("jump %x", (uint16_t)(pc - NEAR_U8_PTR(RES_MAPPED) - 4));
   }
   else {
@@ -1548,11 +1676,21 @@ static void jump_or_restart(void)
   *
   * Code section: code_script
   */
-static void assign_variable(void)
+HSTATIC void assign_variable(void)
 {
   //debug_scr("assign-variable");
-  uint8_t var_idx = read_byte();
-  vm_write_var(var_idx, resolve_next_param16());
+  varref_t var_idx = read_varref();
+  uint16_t value = resolve_next_param16();
+#if defined(GAME_MM) && !defined(SCUMM_V3)
+  // As the manual says (ScummVM restores it): a click on the sentence line
+  // does the sentence. The input script (4) clears variable 34 for it, where
+  // Zak's sets it.
+  if (var_idx == 34 && value == 0 && current_script_is(SCRIPT_ID_INPUT_EVENT) &&
+      VAR_DIRECT8(VAR_INPUT_EVENT) == INPUT_EVENT_SENTENCE_CLICK) {
+    value = 1;
+  }
+#endif
+  WRITE_VAR(var_idx, value);
 }
 
 static void jump_if_or_if_not_untouchable(void)
@@ -1565,24 +1703,30 @@ static void jump_if_or_if_not_untouchable(void)
 static void assign_bit_variable(void)
 {
   //debug_scr("assign-bit-variable");
-  uint16_t bit_var_hi = read_word() + resolve_next_param8();
-  uint8_t bit_var_lo = bit_var_hi & 0x0f;
+  uint16_t bit_var_hi = read_word();   // (two statements: the order of the reads
+  bit_var_hi += resolve_next_param8(); //  matters, and C leaves it to the compiler)
+  uint8_t bit_var_lo = U8(bit_var_hi & 0x0f);
   bit_var_hi >>= 4;
   if (resolve_next_param8()) {
     //debug_scr("set bit variable %x.%x", bit_var_hi, bit_var_lo);
-    vm_write_var(bit_var_hi, vm_read_var(bit_var_hi) | (1 << bit_var_lo));
+    vm_write_var(U8(bit_var_hi), vm_read_var(U8(bit_var_hi)) | (1 << bit_var_lo));
   }
   else {
     //debug_scr("clear bit variable %x.%x", bit_var_hi, bit_var_lo);
-    vm_write_var(bit_var_hi, vm_read_var(bit_var_hi) & ~(1 << bit_var_lo));
+    vm_write_var(U8(bit_var_hi), vm_read_var(U8(bit_var_hi)) & ~(1 << bit_var_lo));
   }
 }
 
-static void start_sound(void)
+HSTATIC void start_sound(void)
 {
   //debug_scr("start-sound");
   uint8_t sound_id = resolve_next_param8();
+#if !defined(GAME_MM) || defined(SCUMM_V3)
   vm_write_var(VAR_LAST_SOUND, sound_id);
+#endif
+#ifdef SCUMM_V3
+  vm_write_var(VAR_MUSIC_TIMER, 0);       /* (ScummVM's o5_startSound) */
+#endif
 
   if (use_sid_sounds) {
     c64_start_sound(sound_id, C64SOUND_FLAG_SCRIPT);
@@ -1592,6 +1736,7 @@ static void start_sound(void)
   }
 }
 
+#ifndef SCUMM_V3
 static void jump_if_not_class_of(void)
 {
   uint16_t obj_id = resolve_next_param16();
@@ -1599,12 +1744,14 @@ static void jump_if_not_class_of(void)
   int16_t offset = read_word();
 
   SAVE_DS_AUTO_RESTORE
-  __auto_type obj_hdr = vm_get_object_hdr(obj_id);
-  if (!obj_hdr || !(obj_hdr->classes & class)) {
+  struct object_code *obj_hdr = vm_get_object_hdr(obj_id);
+  if (!obj_hdr || (obj_hdr->classes & class) != class) {
     pc += offset;
   }
 }
+#endif
 
+#ifndef SCUMM_V3
 static void walk_to(void)
 {
   uint8_t actor_id = resolve_next_param8();
@@ -1612,12 +1759,13 @@ static void walk_to(void)
   uint8_t y = resolve_next_param8();
   actor_walk_to(actor_id, x, y, 0xff);
 }
+#endif
 
-static void savegame_operation(void)
+HSTATIC void savegame_operation(void)
 {
   char savegame_filename[10];
 
-  uint8_t var_idx        = read_byte();
+  varref_t var_idx       = read_varref();
   uint8_t sub_opcode     = resolve_next_param8();
   uint8_t savegame_slot  = sub_opcode & 0x1f;
   
@@ -1657,7 +1805,9 @@ static void savegame_operation(void)
       break;
     
     case 0xc0:
+#ifndef GAME_MM
       vm_insert_savegames_image();
+#endif
       if (vm_savegame_exists(savegame_slot)) {
         result = 6;
       }
@@ -1668,16 +1818,26 @@ static void savegame_operation(void)
     
   }
 
-  vm_write_var(var_idx, result);
+  WRITE_VAR(var_idx, result);
 }
 
-static void actor_y(void)
+/* V2 keeps actor positions in display units; V3 stores logical pixels. */
+HSTATIC void actor_y(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  vm_write_var(var_idx, actors.y[actor_id]);
+#ifdef SCUMM_V3
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].y);
+#else
+  WRITE_VAR(var_idx, actors.y[actor_id]);
+#endif
 }
 
+#ifdef SCUMM_V3
+static void come_out_door(void)
+{
+}
+#else
 static void come_out_door(void)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1699,7 +1859,7 @@ static void come_out_door(void)
   // we must not access any further script bytes anymore past this point.
   vm_set_current_room(new_room_id);
 
-  __auto_type obj_hdr = vm_get_room_object_hdr(arrive_at_object_id);
+  struct object_code *obj_hdr = vm_get_room_object_hdr(arrive_at_object_id);
   uint8_t x = obj_hdr->walk_to_x;
   uint8_t y = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
   uint8_t dir = actor_invert_direction(obj_hdr->height_and_actor_dir & 0x03);
@@ -1708,15 +1868,22 @@ static void come_out_door(void)
   actor_stop_and_turn(actor_id, dir);
   vm_set_camera_to(actors.x[actor_id]);
   vm_set_camera_follow_actor(actor_id);
+#ifdef GAME_MM
+  vm_revert_sentence();
+#endif
 
-  if (walk_to_x != 0xff && walk_to_y != 0xff) {
+  /* The two trailing V2 coordinates are signed; any negative value skips the walk. */
+  if (walk_to_x < 0x80 && walk_to_y < 0x80) {
     actor_walk_to(actor_id, walk_to_x, walk_to_y, 0xff);
   }
+#ifndef GAME_MM
 
   // Make sure we don't try to execute the next opcode. Our slot if not valid anymore, might have
   // assigned to another script even, so we can't rely on the proc state still being FREE still.
   break_script = 1;
+#endif
 }
+#endif
 
 /**
   * @brief Opcode 0x28: Jump if equal or not equal zero
@@ -1732,25 +1899,25 @@ static void come_out_door(void)
   *
   * Code section: code_script
   */
-static void jump_if_or_if_not_equal_zero(void)
+HSTATIC void jump_if_or_if_not_equal_zero(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   int16_t offset = read_word();
   if (opcode & param_mask) {
     //debug_msg("Jump if equal zero");
-    if (vm_read_var(var_idx) == 0) {
+    if (READ_VAR(var_idx) == 0) {
       pc += offset;
     }
   }
   else {
     //debug_msg("Jump if not equal zero");
-    if (vm_read_var(var_idx) != 0) {
+    if (READ_VAR(var_idx) != 0) {
       pc += offset;
     }
   }
 }
 
-static void set_owner_of(void)
+HSTATIC void set_owner_of(void)
 {
   uint16_t obj_id   = resolve_next_param16();
   uint8_t  owner_id = resolve_next_param8();
@@ -1773,8 +1940,16 @@ static void set_owner_of(void)
   }
   vm_state.global_game_objects[obj_id] = (vm_state.global_game_objects[obj_id] & 0xf0) | owner_id;
   vm_update_inventory();
+#ifdef SCUMM_V3
+  /* V3 keeps a separate owner/state table alongside the VM's mirror. */
+  if (obj_id && obj_id < V3_NUM_OBJECTS) {
+    v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
+        (uint8_t)((v3_obj_byte(obj_id, V3_OBJ_OWNER_STATE) & 0xf0) | (owner_id & 0x0f)));
+  }
+#endif
 }
 
+#ifndef SCUMM_V3
 static void add_or_sub_var_indirect(void)
 {
   uint8_t var_idx = read_byte();
@@ -1784,6 +1959,7 @@ static void add_or_sub_var_indirect(void)
   value = (opcode & 0x40) ? value - diff : value + diff;
   vm_write_var(var_idx, value);
 }
+#endif
 
 /**
   * @brief Opcode 0x2B: sleep-for using value from a variable
@@ -1796,9 +1972,14 @@ static void add_or_sub_var_indirect(void)
   */
 static void sleep_for_variable(void)
 {
-  //debug_msg("sleep-for with variable");
-  uint8_t var_idx = read_byte();
-  int32_t negative_ticks = -1 - (int32_t)vm_read_var(var_idx);
+#ifndef SCUMM_V3
+  /* 0xAB is switchCostumeSet: a no-op for the Amiga V2 games. */
+  if (opcode & 0x80) {
+    return;
+  }
+#endif
+  varref_t var_idx = read_varref();
+  int32_t negative_ticks = -1 - (int32_t)READ_VAR(var_idx);
   vm_set_script_wait_timer(negative_ticks);
 }
 
@@ -1806,6 +1987,11 @@ static void blank_else_draw_sentence(void)
 {
   if (opcode & 0x80) {
     vm_print_sentence();
+  }
+  else {
+    varref_t var_idx = read_varref();
+    uint8_t value = read_byte();
+    WRITE_VAR(var_idx, value);
   }
 }
 
@@ -1819,13 +2005,30 @@ static void blank_else_draw_sentence(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void put_actor_in_room(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint8_t room_id = resolve_next_param8();
   actor_put_in_room(actor_id, room_id);
+  /* V2 room zero removes the actor and resets its logical position. */
+  if (room_id == 0) {
+    actors.x[actor_id] = 0;
+    actors.y[actor_id] = 0;
+  }
+#ifndef GAME_MM
+  // ScummVM bug #2285: after the blue crystal's cutscene (object 344 locked)
+  // the Caponian (actor 7) is put in his disguise (variable 245 = $18), but
+  // not into the space ship (room 10), the phone company's back room (16),
+  // or from the space ship.
+  if (actor_id == 7 && (vm_state.global_game_objects[344] & OBJ_CLASS_LOCKED) &&
+      room_id != 10 && room_id != 16 && VAR_DIRECT8(VAR_SELECTED_ROOM) != 10) {
+    vm_write_var(245, 0x18);
+  }
+#endif
   //debug_scr("put-actor %d in-room %d", actor_id, room_id);
 }
+#endif
 
 /**
   * @brief Opcode 0x2E/0xAE: sleep-for or wait-for-message
@@ -1842,11 +2045,12 @@ static void put_actor_in_room(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void sleep_for_or_wait_for_message(void)
 {
   if (!(opcode & 0x80)) {
     //debug_scr("sleep-for");
-    int32_t negative_ticks = read_int24();
+    int32_t negative_ticks = read_v2_delay_counter();
     vm_set_script_wait_timer(negative_ticks);
   }
   else {
@@ -1857,18 +2061,23 @@ static void sleep_for_or_wait_for_message(void)
     }
   }
 }
+#endif
 
 static void jump_if_or_if_not_locked(void)
 {
   jump_if_or_if_not_class_set(OBJ_CLASS_LOCKED);
 }
 
-static void set_box(void)
+HSTATIC void set_box(void)
 {
   uint8_t box_id = resolve_next_param8();
   uint8_t class  = read_byte();
   //debug_out("set-box %d to %d", box_id, class);
+#ifdef SCUMM_V3
+  walkbox_set_classes_v3(box_id, class);
+#else
   walk_box_classes[box_id] = class;
+#endif
 }
 
 /**
@@ -1884,35 +2093,38 @@ static void set_box(void)
   */
 static void assign_from_bit_variable(void)
 {
-  uint8_t var_idx = read_byte();
-  uint16_t bit_var_hi = read_word() + resolve_next_param8();
-  uint8_t bit_var_lo = bit_var_hi & 0x0f;
+  varref_t var_idx = read_varref();
+  uint16_t bit_var_hi = read_word();   // (two statements: the order of the reads
+  bit_var_hi += resolve_next_param8(); //  matters, and C leaves it to the compiler)
+  uint8_t bit_var_lo = U8(bit_var_hi & 0x0f);
   bit_var_hi >>= 4;
   //debug_scr("VAR[%d] = bit-variable %x.%x", var_idx, bit_var_hi, bit_var_lo);
-  vm_write_var(var_idx, (vm_read_var(bit_var_hi) >> bit_var_lo) & 1);
+  WRITE_VAR(var_idx, (vm_read_var(U8(bit_var_hi)) >> bit_var_lo) & 1);
 }
 
+#ifndef SCUMM_V3
 static void camera_at(void)
 {
-  uint16_t new_camera_x = resolve_next_param8();
+  uint8_t new_camera_x = resolve_next_param8();
   //debug_scr("camera-at %d", new_camera_x);
   vm_set_camera_to(new_camera_x);
 }
+#endif
 
 static void update_room(void)
 {
   uint8_t var1 = resolve_next_param8();
   uint8_t var2 = resolve_next_param8();
 
-  uint8_t sub_opcode = read_byte();
+  uint8_t sub_opcode = read_byte() & 0x1f;
   switch (sub_opcode) {
     case 1: {
       uint16_t max_cam = room_width_chars - 20;
       //debug_out("room width %u var1 %u var2 %u", room_width_chars, var1, var2);
       var1 = max(var1, U8(20));
       var2 = max(var2, U8(20));
-      var1 = min(var1, max_cam);
-      var2 = min(var2, max_cam);
+      var1 = U8(min(U16(var1), max_cam));
+      var2 = U8(min(U16(var2), max_cam));
       vm_write_var(VAR_CAMERA_MIN, var1);
       vm_write_var(VAR_CAMERA_MAX, var2);
       break;
@@ -1928,16 +2140,16 @@ static void update_room(void)
   }
 }
 
-static void proximity(void)
+HSTATIC void proximity(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t object1_id = resolve_next_param16();
   uint16_t object2_id = resolve_next_param16();
 
-  vm_write_var(var_idx, vm_calc_proximity(object1_id, object2_id));
+  WRITE_VAR(var_idx, vm_calc_proximity(object1_id, object2_id));
 }
 
-static void do_sentence(void)
+HSTATIC void do_sentence(void)
 {
   //debug_scr("do-sentence");
   uint8_t sentence_verb = resolve_next_param8();
@@ -1947,7 +2159,11 @@ static void do_sentence(void)
     vm_revert_sentence();
     return;
   }
+#ifdef SCUMM_V3
+  else if (sentence_verb == 0xfe) {   /* v3's stop (v2's is 0xFC) */
+#else
   else if (sentence_verb == 0xfc) {
+#endif
     //debug_scr("  sentence_verb: %d = STOP", sentence_verb);
     sentence_stack.num_entries = 0;
     script_stop(SCRIPT_ID_SENTENCE);
@@ -1956,7 +2172,28 @@ static void do_sentence(void)
 
   uint16_t sentence_noun1 = resolve_next_param16(); // will be script id in case of a "special verb"
   uint16_t sentence_noun2 = resolve_next_param16();
+#ifdef GAME_LOOM
+  /* ScummVM: in room 38 clicking the open cell door (623) lets Bobbin walk
+   * through the shut one; its wall (609) checks the door */
+  if (sentence_noun1 == 623 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 38) {
+    sentence_noun1 = 609;
+  }
+#endif
 
+#ifdef SCUMM_V3
+  /* v3 has no sub-opcode: the sentence is queued (v2's immediate and print
+   * forms below are v2 only) */
+  if (sentence_stack.num_entries == CMD_STACK_SIZE) {
+    fatal_error(ERR_CMD_STACK_OVERFLOW);
+  }
+  sentence_stack.verb[sentence_stack.num_entries]  = sentence_verb;
+  sentence_stack.noun1[sentence_stack.num_entries] = sentence_noun1;
+  sentence_stack.noun2[sentence_stack.num_entries] = sentence_noun2;
+  sentence_stack.freeze[sentence_stack.num_entries] = 0;
+  ++sentence_stack.num_entries;
+}
+
+#else
   uint8_t sub_opcode = read_byte();
   switch (sub_opcode) {
     case 0:
@@ -1986,9 +2223,10 @@ static void do_sentence(void)
       else if (sentence_verb == 0xfe) {
         // search for a non-global script (object or inventory) with given id
         uint8_t mask = PROC_TYPE_GLOBAL;
-        uint8_t slot = find_matching_running_script(mask, 0, sentence_noun1);
-        if (slot != 0xff) {
-          script_stop_slot(slot);
+        uint8_t slot;
+        if (sentence_noun1) {
+          while ((slot = find_matching_running_script(mask, 0, sentence_noun1)) != 0xff)
+            script_stop_slot(slot);
         }
         break;
       }
@@ -2012,18 +2250,19 @@ static void do_sentence(void)
   }
   
 }
+#endif
 
 static void get_object_at_position(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t x = resolve_next_param8();
   uint8_t y = resolve_next_param8();
   uint16_t obj_id = vm_get_object_at(x, y);
   //debug_scr("object-at %d, %d is %d", x, y, obj_id);
-  vm_write_var(var_idx, obj_id);
+  WRITE_VAR(var_idx, obj_id);
 }
 
-static void walk_to_object(void)
+HSTATIC void walk_to_object(void)
 {
   //debug_msg("Walk to object");
   uint8_t actor_id = resolve_next_param8();
@@ -2057,16 +2296,18 @@ static void set_or_clear_pickupable(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void jump_if_smaller(void)
 {
   //debug_msg("Jump if smaller");
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  if (vm_read_var(var_idx) < value) {
+  if (READ_VAR(var_idx) < value) {
     pc += offset;
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x3A: Subtract
@@ -2080,14 +2321,14 @@ static void jump_if_smaller(void)
   *
   * Code section: code_script
   */
-static void subtract(void)
+HSTATIC void subtract(void)
 {
   //debug_msg("Subtract");
-  uint8_t var_idx = read_byte();
-  vm_write_var(var_idx, VAR_DIRECT(var_idx) - resolve_next_param16());
+  varref_t var_idx = read_varref();
+  WRITE_VAR(var_idx, READ_VAR_DIRECT(var_idx) - resolve_next_param16());
 }
 
-static void wait_for_actor(void)
+HS_INDY void wait_for_actor(void)
 {
   //debug_msg("Wait for actor");
   uint8_t actor_id = resolve_next_param8();
@@ -2106,7 +2347,7 @@ static void wait_for_actor(void)
   }
 }
 
-static void stop_sound(void)
+HSTATIC void stop_sound(void)
 {
   //debug_msg("Stop sound");
   uint8_t sound_id = resolve_next_param8();
@@ -2117,6 +2358,25 @@ static void stop_sound(void)
   else {
     sound_stop(sound_id);
   }
+}
+
+/* V2 elevation is a signed byte; V3 uses a signed 16-bit value. */
+HSTATIC void get_actor_elevation(void)
+{
+  varref_t var_idx = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+#ifdef SCUMM_V3
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].elevation);
+#else
+  WRITE_VAR(var_idx, (int16_t)(int8_t)actors.elevation[actor_id]);
+#endif
+}
+
+HSTATIC void get_actor_facing(void)
+{
+  varref_t var_idx = read_varref();
+  uint8_t actor_id = resolve_next_param8();
+  WRITE_VAR(var_idx, actors.dir[actor_id] & 3);
 }
 
 static void actor_elevation(void)
@@ -2148,6 +2408,7 @@ static void jump_if_or_if_not_pickupable(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void cut_scene(void)
 {
   //debug_msg("cut-scene");
@@ -2160,6 +2421,7 @@ static void cut_scene(void)
     vm_cut_scene_end();
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x42: Start script
@@ -2171,22 +2433,66 @@ static void cut_scene(void)
   *
   * Code section: code_script
   */
-static void start_script(void)
+/// Is the running script global script id? (ScummVM's currentScriptSlotIs)
+static uint8_t current_script_is(uint8_t script_id)
 {
-  //debug_msg("Start script");
-  uint8_t script_id = resolve_next_param8();
-  //debug_scr("start-script %d", script_id);
-
-
-  script_start(script_id);
+  return (vm_state.proc_type[active_script_slot] & PROC_TYPE_GLOBAL) &&
+         vm_state.proc_script_or_object_id[active_script_slot] == script_id;
 }
 
-static void actor_x(void)
+/* The opcode tables share dispatch and script-id decoding; arguments,
+ * flags and game-specific compatibility remain version-specific. */
+HSTATIC void start_script(void)
 {
-  uint8_t var_idx = read_byte();
+  uint8_t script_id = resolve_next_param8();
+#ifdef SCUMM_V3
+  read_word_vararg();
+#ifdef GAME_LOOM
+  /* ScummVM: the way the original skipped the code wheel (the "Classic
+   * Adventures" release): room 69's script 201 runs 205 instead */
+  if (script_id == 201 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 69) {
+    script_id = 205;
+  }
+#endif
+#ifdef GAME_INDY3
+  /* ScummVM, Trac#5709 (also in the original): script 106 can give the
+   * 15 IQ points of puzzle 30 where puzzle 29's 10 are due (script 125's
+   * arguments); var 115 != 2 is that case */
+  if (script_id == 125 && current_script_is(106) && v3_read_var(115) != 2 &&
+      v3_args_n >= 2) {
+    v3_args[0] = 29;
+    v3_args[1] = 10;
+  }
+#endif
+  script_start_flags(script_id, opcode);
+  v3_args_n = 0;                          /* script zero may not start */
+#else
+#ifdef GAME_MM
+  // ScummVM bug #2524: the door bell (script 87 sends Ted to the door) must
+  // not take Ted away while he captures (88) or locks up (89) a kid.
+  if (script_id == 87 && (vm_is_script_running(88) || vm_is_script_running(89))) {
+    return;
+  }
+  // ScummVM bug #4556: once the lab has been stormed (variable 120), the
+  // Purple Tentacle cutscene (155) would leave him in the lab for good.
+  if (script_id == 155 && VAR_DIRECT8(120) == 1) {
+    return;
+  }
+#endif
+  script_start(script_id);
+#endif
+}
+
+/* V2 keeps actor positions in display units; V3 stores logical pixels. */
+HSTATIC void actor_x(void)
+{
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  //debug_scr("VAR[%d] = actor-x %d", var_idx, actor_id);
-  vm_write_var(var_idx, actors.x[actor_id]);
+#ifdef SCUMM_V3
+  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].x);
+#else
+  WRITE_VAR(var_idx, actors.x[actor_id]);
+#endif
 }
 
 /**
@@ -2204,16 +2510,18 @@ static void actor_x(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void jump_if_smaller_or_equal(void)
 {
   //debug_msg("Jump if smaller or equal");
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  if (vm_read_var(var_idx) <= value) {
+  if (READ_VAR(var_idx) <= value) {
     pc += offset;
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x46: Increment or decrement
@@ -2226,16 +2534,16 @@ static void jump_if_smaller_or_equal(void)
   *
   * Code section: code_script
   */
-static void increment_or_decrement(void)
+HSTATIC void increment_or_decrement(void)
 {
   //debug_msg("Increment variable");
-  uint8_t var_idx = read_byte();
-  uint16_t value = vm_read_var(var_idx);
+  varref_t var_idx = read_varref();
+  uint16_t value = READ_VAR(var_idx);
   if (opcode & 0x80) {
-    vm_write_var(var_idx, value - 1);
+    WRITE_VAR(var_idx, value - 1);
   }
   else {
-    vm_write_var(var_idx, value + 1);
+    WRITE_VAR(var_idx, value + 1);
   }
 }
 
@@ -2252,13 +2560,13 @@ static void increment_or_decrement(void)
   * 
   * Code section: code_script
   */
-static void jump_if_not_equal(void)
+HSTATIC void jump_if_not_equal(void)
 {
   //debug_msg("Jump if not equal");
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  if (vm_read_var(var_idx) != value) {
+  if (READ_VAR(var_idx) != value) {
     pc += offset;
   }
 }
@@ -2279,45 +2587,33 @@ static void jump_if_not_equal(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 void chain_script(void)
 {
-  //debug_msg("chain-script");
-  uint8_t script_id = resolve_next_param8();
-  
-  //debug_out("Chaining script %d from script %d slot %d", script_id, vm_state.proc_script_or_object_id[active_script_slot], active_script_slot);
-
-  if (script_is_room_object_script(active_script_slot)) {
-    fatal_error(ERR_CHAINING_ROOM_SCRIPT);
-  }
-
-  res_deactivate_slot(proc_res_slot[active_script_slot]);
-
-  script_stop(script_id);
-
-  uint8_t new_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
-  res_activate_slot(new_page);
-  map_ds_resource(new_page);
-
-  proc_res_slot[active_script_slot]                     = new_page;
-  vm_state.proc_pc[active_script_slot]                  = 4; // skipping script header directly to first opcode
-  vm_state.proc_script_or_object_id[active_script_slot] = script_id;
-  vm_state.proc_object_id_msb[active_script_slot]       = 0;
-
-#ifdef DEBUG_SCRIPTS
-    //vm_print_slots();
-#endif
-
-  pc = NEAR_U8_PTR(RES_MAPPED) + vm_state.proc_pc[active_script_slot];
+  uint8_t next = resolve_next_param8();
+  uint8_t current = vm_state.proc_script_or_object_id[active_script_slot];
+  if (script_is_room_object_script(active_script_slot)) fatal_error(ERR_CHAINING_ROOM_SCRIPT);
+  script_stop(current);
+  script_start(next);
+  break_script = 1;
 }
+#endif
 
 /**
   * @brief Opcode 0x4C: wait-for-sentence or pseudo-room
   */
-static void wait_for_sentence_else_psuedo_room(void)
+HSTATIC void wait_for_sentence_else_psuedo_room(void)
 {
   if (!(opcode & 0x80)) {
     // wait-for-sentence opcode
+#ifdef SCUMM_V3
+    if (sentence_stack.num_entries ?
+        (sentence_stack.freeze[sentence_stack.num_entries - 1] &&
+         !vm_is_script_running((uint8_t)v3_read_var(33))) :
+        !vm_is_script_running((uint8_t)v3_read_var(33))) {
+#else
     if (sentence_stack.num_entries == 0 && !vm_is_script_running(SCRIPT_ID_SENTENCE)) {
+#endif
       return;
     }
 
@@ -2329,7 +2625,7 @@ static void wait_for_sentence_else_psuedo_room(void)
     uint8_t real_room_idx = read_byte();
     uint8_t pseudo_room_idx;
     while ((pseudo_room_idx = read_byte()) != 0) {
-      if (pseudo_room_idx > 0x80) {
+      if (pseudo_room_idx >= 0x80) {
         vm_state.pseudo_room_map[pseudo_room_idx & 0x7F] = real_room_idx;
       }
     }
@@ -2370,23 +2666,23 @@ static void jump_if_object_active_or_not_active(void)
   }
 }
 
-static void pick_up_object(void)
+HSTATIC void pick_up_object(void)
 {
   uint16_t obj_id = resolve_next_param16();
   //debug_scr("pick-up-object %d", obj_id);
 
   if (obj_id == 0xffff) {
-    return;
+    goto pickup_finished;
   }
 
   if (inv_object_available(obj_id)) {
     // already in inventory
-    return;
+    goto pickup_finished;
   }
 
   uint8_t local_object_id = vm_get_local_object_id(obj_id);
   if (local_object_id == 0xff) {
-    return;
+    goto pickup_finished;
   }
 
   inv_add_object(local_object_id);
@@ -2397,16 +2693,27 @@ static void pick_up_object(void)
   vm_update_bg();
   vm_update_actors();
   vm_update_inventory();
+
+pickup_finished:
+#ifdef SCUMM_V3
+  /* Match the V3 wrapper even when the object was already carried. */
+  if (obj_id && obj_id != 0xffff && inv_object_available(obj_id)) {
+    v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
+                    (uint8_t)((1 << 4) | (VAR_DIRECT8(VAR_SELECTED_ACTOR) & 0x0f)));
+    v3_obj_put_class(obj_id, 24, 1);
+  }
+#endif
+  return;
 }
 
-static void camera_follows_actor(void)
+HSTATIC void camera_follows_actor(void)
 {
   //debug_msg("Camera follows actor");
   uint8_t actor_id = resolve_next_param8();
   vm_set_camera_follow_actor(actor_id);
 }
 
-static void new_name_of(void)
+HSTATIC void new_name_of(void)
 {
   uint16_t obj_id = resolve_next_param16();
 
@@ -2417,13 +2724,19 @@ static void new_name_of(void)
   vm_update_inventory();
 }
 
-static void actor_moving(void)
+HSTATIC void actor_moving(void)
 {
-  uint8_t var_idx  = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
   uint8_t local_id = actors.local_id[actor_id];
   uint8_t moving   = local_id == 0xff ? 0 : local_actors.walking[local_id];
-  vm_write_var(var_idx, moving);
+#ifndef SCUMM_V3
+  /* FINISHED has completed the walk; STOPPED is reached on the next tick. */
+  if (moving == WALKING_STATE_FINISHED) {
+    moving = 0;
+  }
+#endif
+  WRITE_VAR(var_idx, moving);
 }
 
 /**
@@ -2436,6 +2749,7 @@ static void actor_moving(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 void begin_override_or_say_line_selected_actor(void)
 {
   if (!(opcode & 0x80)) {
@@ -2445,6 +2759,7 @@ void begin_override_or_say_line_selected_actor(void)
     say_line_with_actor(VAR_DIRECT8(VAR_SELECTED_ACTOR));
   }
 }
+#endif
 
 /**
   * @brief Opcode 0x58: Begin override
@@ -2465,6 +2780,7 @@ static void begin_override(void)
   pc += 3; // Skip the jump command
 }
 
+
 /**
   * @brief Opcode 0x5A: Add
   * 
@@ -2477,11 +2793,11 @@ static void begin_override(void)
   *
   * Code section: code_script
   */
-static void add(void)
+HSTATIC void add(void)
 {
   //debug_msg("Add");
-  uint8_t var_idx = read_byte();
-  vm_write_var(var_idx, VAR_DIRECT(var_idx) + resolve_next_param16());
+  varref_t var_idx = read_varref();
+  WRITE_VAR(var_idx, READ_VAR_DIRECT(var_idx) + resolve_next_param16());
 }
 
 /**
@@ -2499,16 +2815,25 @@ static void cursor(void)
 {
   uint16_t param = resolve_next_param16();
   if (param & 0xff) {
-    vm_write_var(VAR_CURSOR_STATE, param & 0xff);
+    CURSOR_STATE_SET(param & 0xff);
   }
-  vm_change_ui_flags(param >> 8);
+  vm_change_ui_flags(U8(param >> 8));
   //debug_scr("cursor cursor-state %x ui-flags %x", param & 0xff, param >> 8);
 }
 
-static void stop_script(void)
+HSTATIC void stop_script(void)
 {
   uint8_t script_id = resolve_next_param8();
   //debug_scr("stop-script %d", script_id);
+#if defined(GAME_MM) && !defined(SCUMM_V3)
+  // ScummVM bug #4112: entering the lab (room 4; its entry script 163 stops
+  // 143) while Dr. Fred has the power off for the Zom-B-Matic would leave it
+  // off for good: the power (object 157) goes back on.
+  if (script_id == 143 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 4 &&
+      vm_is_script_running(143) && current_script_is(163)) {
+    vm_state.global_game_objects[157] &= (uint8_t)~OBJ_STATE;
+  }
+#endif
   if (script_id == 0) {
     script_stop_slot(active_script_slot);
   }
@@ -2517,32 +2842,35 @@ static void stop_script(void)
   }
 }
 
-static void closest_actor(void)
+HSTATIC void closest_actor(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t actor_or_object_id = resolve_next_param16();
 
-  uint8_t cur_actor        = VAR_DIRECT(VAR_ACTOR_RANGE_MAX);
-  uint8_t min_actor        = VAR_DIRECT(VAR_ACTOR_RANGE_MIN);
+  uint8_t cur_actor        = VAR_DIRECT8(VAR_ACTOR_RANGE_MAX);
+  uint8_t min_actor        = VAR_DIRECT8(VAR_ACTOR_RANGE_MIN);
   uint8_t closest_actor    = 0xff;
   uint8_t closest_distance = 0xff;
 
   uint8_t room_id = vm_get_actor_or_object_room(actor_or_object_id);
   if (room_id != 0xff) {
-    do {
-      if (cur_actor != actor_or_object_id && actors.room[cur_actor] == room_id) {
+    for (;;) {
+      if (cur_actor < NUM_ACTORS && actors.room[cur_actor] == room_id) {
         uint8_t distance = vm_calc_proximity(actor_or_object_id, cur_actor);
-        //debug_out("dist a%d a%d = %d", actor_or_object_id, cur_actor, distance);
         if (distance < closest_distance) {
           closest_distance = distance;
           closest_actor    = cur_actor;
         }
       }
+      /* Avoid wrapping an 8-bit counter when the minimum is zero. */
+      if (cur_actor <= min_actor) {
+        break;
+      }
+      --cur_actor;
     }
-    while (--cur_actor >= min_actor);
   }
 
-  vm_write_var(var_idx, closest_actor);
+  WRITE_VAR(var_idx, closest_actor);
 }
 
 static void lock_or_unlock(void)
@@ -2558,40 +2886,41 @@ static void lock_or_unlock(void)
   }
 }
 
-static void script_running(void)
+HSTATIC void script_running(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t script_id = resolve_next_param8();
   //debug_scr("VAR[%d] = script-running %d", var_idx, script_id);
   if (vm_is_script_running(script_id)) {
-    vm_write_var(var_idx, 1);
+    WRITE_VAR(var_idx, 1);
   }
   else {
-    vm_write_var(var_idx, 0);
+    WRITE_VAR(var_idx, 0);
   }
 }
 
+#ifndef SCUMM_V3
 static void preposition(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t obj_id = resolve_next_param16();
 
   SAVE_DS_AUTO_RESTORE
   uint8_t preposition = 0xff;
-
   struct object_code *obj_hdr = vm_get_object_hdr(obj_id);
   if (obj_hdr != NULL) {
     preposition = obj_hdr->walk_to_y_and_preposition >> 5;
   }
 
-  vm_write_var(var_idx, preposition);
+  WRITE_VAR(var_idx, preposition);
 }
+#endif
 
 static void no_operation(void)
 {
 }
 
-static void lights(void)
+HSTATIC void lights(void)
 {
   uint8_t x = resolve_next_param8();
   uint8_t y = read_byte();
@@ -2603,8 +2932,8 @@ static void lights(void)
     // if (x == 0) {
     //   x = 12;
     // }
-    if (VAR_DIRECT8(VAR_CURRENT_LIGHTS) != x) {
-      vm_write_var(VAR_CURRENT_LIGHTS, x);
+    if (LIGHTS_VALUE() != x) {
+      LIGHTS_SET(x);
       vm_update_bg();
       vm_update_actors();
       vm_update_flashlight();
@@ -2618,11 +2947,11 @@ static void lights(void)
   }
 }
 
-static void actor_costume(void)
+HSTATIC void actor_costume(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  vm_write_var(var_idx, actors.costume[actor_id]);
+  WRITE_VAR(var_idx, actors.costume[actor_id]);
 }
 
 /**
@@ -2633,7 +2962,7 @@ static void actor_costume(void)
   * 
   * Code section: code_script
   */
-static void current_room(void)
+HS_INDY void current_room(void)
 {
   uint8_t room_no = resolve_next_param8();
   vm_set_current_room(room_no);
@@ -2655,17 +2984,20 @@ static void current_room(void)
   *
   * Code section: code_script
   */
+#ifndef SCUMM_V3
 static void jump_if_greater_or_equal(void)
 {
   //debug_msg("Jump if greater or equal");
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
-  if (vm_read_var(var_idx) >= value) {
+  if (READ_VAR(var_idx) >= value) {
     pc += offset;
   }
 }
+#endif
 
+#ifndef SCUMM_V3
 static void verb(void)
 {
   uint8_t verb_id = read_byte();
@@ -2679,7 +3011,17 @@ static void verb(void)
   }
   
   if (verb_id == 0xff) {
-    fatal_error(ERR_UNKNOWN_VERB);
+    uint8_t id = read_byte();
+    uint8_t mode = read_byte();
+    for (uint8_t i = 0; i < MAX_VERBS; ++i) {
+      if (vm_state.verbs.id[i] == id) {
+        /* V2 saves predate verb modes; zero means enabled in those saves. */
+        vm_state.verbs.state[i] = mode == 0 ? 1 : (mode == 1 ? 0 : mode);
+        vm_update_verbs();
+        break;
+      }
+    }
+    return;
   }
 
   // add verb
@@ -2691,23 +3033,24 @@ static void verb(void)
   read_null_terminated_string(name);
   vm_verb_new(slot, verb_id, x, y, name);
 }
+#endif
 
-static void actor_box(void)
+HSTATIC void actor_box(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t actor_id = resolve_next_param8();
-  vm_write_var(var_idx, actor_get_walkbox(actor_id));
+  WRITE_VAR(var_idx, actor_get_walkbox(actor_id));
 }
 
-static void sound_running(void)
+HSTATIC void sound_running(void)
 {
-  uint8_t var_idx = read_byte();
+  varref_t var_idx = read_varref();
   uint8_t sound_id = resolve_next_param8();
   if (use_sid_sounds) {
-    vm_write_var(var_idx, c64_sound_is_playing(sound_id, C64SOUND_FLAG_SCRIPT));
+    WRITE_VAR(var_idx, c64_sound_is_playing(sound_id, C64SOUND_FLAG_SCRIPT));
   }
   else {
-    vm_write_var(var_idx, sound_is_playing(sound_id));
+    WRITE_VAR(var_idx, sound_is_playing(sound_id));
   }
 }
 
@@ -2716,9 +3059,11 @@ static void sound_running(void)
   * 
   * Code section: code_script
   */
-static void unimplemented_opcode(void)
+HSTATIC void unimplemented_opcode(void)
 {
   debug_out("Unimplemented opcode: %x at %x", opcode, (uint16_t)(pc - 1));
-  VICIV.bordercol = 4;
   fatal_error(ERR_UNKNOWN_OPCODE);
 }
+
+
+

@@ -1,0 +1,166 @@
+/* SPUTM-CoCo - engine start-up (banked part), messages and the small heap
+ *
+ * The banked part of the engine's start-up (engine_coco.c's main() sets up
+ * the machine and calls engine_start), the fatal error and disk swap
+ * messages, and the small allocator for verb names and interface strings.
+ * Inventory objects have their own heap (heap_coco.c).
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+#include "platform.h"
+#include "memmap.h"
+#include "input.h"
+#include "map.h"
+#include "gamedisk.h"
+#include "room.h"
+#include "util.h"
+#include "vm.h"
+#include "irq.h"
+#include "gfx.h"
+#include "resource.h"
+#include "inventory.h"
+#include "script.h"
+#include "actor.h"
+#include <stdlib.h>
+
+void gfx_cursor_hide(void);
+void irq_wait_vsync(void);
+extern uint8_t engine_error;
+extern uint8_t engine_stage;
+
+void fatal_error_int(uint8_t err)
+{
+  char msg[] = "Error 000";
+  engine_error = err;
+  msg[6] = (char)('0' + err / 100);
+  msg[7] = (char)('0' + err / 10 % 10);
+  msg[8] = (char)('0' + err % 10);
+  asm { orcc #$50 }
+  gfx_cursor_hide();
+  video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 4);   /* both screens: either may be shown */
+  video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 4);
+  text_draw(BLK_SCREEN_A, 0, 0, msg, 15, 4);
+  text_draw(BLK_SCREEN_B, 0, 0, msg, 15, 4);
+  for (;;) {
+  }
+}
+
+void __far *memcpy_chipram(void __far *dest, const void __far *src, size_t n)
+{
+  return memcpy(dest, src, n);
+}
+
+void __far *memcpy_far(void __far *dest, const void __far *src, size_t n)
+{
+  return memcpy(dest, src, n);
+}
+
+/* A small first-fit allocator for the engine's few dynamic strings (verb
+ * names, object names). Blocks carry a 2-byte size; bit 15 marks a free one. */
+#ifdef SCUMM_V3
+#define ARENA_SIZE 1152          /* (the v3 builds' low window is full: strings, text) */
+#else
+#define ARENA_SIZE 1536
+#endif
+static uint8_t arena[ARENA_SIZE];
+static uint8_t arena_ready;
+
+void *malloc(size_t n)
+{
+  uint16_t at = 0;
+  n = (n + 1) & ~1u;
+  if (!arena_ready) {
+    *(uint16_t *)arena = 0x8000 | (ARENA_SIZE - 2);
+    arena_ready = 1;
+  }
+  while (at < ARENA_SIZE) {
+    uint16_t hdr = *(uint16_t *)(arena + at);
+    uint16_t size = hdr & 0x7FFF;
+    if ((hdr & 0x8000) && size >= n) {
+      if (size >= n + 4) {             /* split */
+        *(uint16_t *)(arena + at + 2 + n) = 0x8000 | (size - n - 2);
+        size = (uint16_t)n;
+      }
+      *(uint16_t *)(arena + at) = size;
+      return (void *)(arena + at + 2);
+    }
+    at += 2 + size;
+  }
+  return 0;
+}
+
+void free(void *p)
+{
+  uint16_t at, hdr, next;
+  if (!p) {
+    return;
+  }
+  at = (uint16_t)((uint8_t *)p - arena) - 2;
+  *(uint16_t *)(arena + at) |= 0x8000;
+  /* merge free neighbours, front to back */
+  at = 0;
+  while (at < ARENA_SIZE) {
+    hdr = *(uint16_t *)(arena + at);
+    next = at + 2 + (hdr & 0x7FFF);
+    if ((hdr & 0x8000) && next < ARENA_SIZE && (*(uint16_t *)(arena + next) & 0x8000)) {
+      *(uint16_t *)(arena + at) = 0x8000 | ((hdr & 0x7FFF) + 2 + (*(uint16_t *)(arena + next) & 0x7FFF));
+      continue;
+    }
+    at = next;
+  }
+}
+
+/* A message on the dialog line (both screens) until a key or a click. */
+void engine_prompt(const char *msg)
+{
+  gfx_cursor_hide();
+  video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
+  video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
+  text_draw(BLK_SCREEN_A, 0, 0, msg, 14, 0);
+  text_draw(BLK_SCREEN_B, 0, 0, msg, 14, 0);
+  /* ENTER, any other key or a click: emulators don't all pass ENTER on */
+  input_key_pressed = 0;
+  input_button_pressed = 0;
+  while (!input_key_pressed && !(input_button_pressed & INPUT_BUTTON_LEFT)) {
+    irq_wait_vsync();
+  }
+  while (input_button_pressed & INPUT_BUTTON_LEFT) {   /* not a click in the game */
+    irq_wait_vsync();
+  }
+  input_key_pressed = 0;
+  video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
+  video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
+}
+
+static uint8_t ask_for_disk(uint8_t disk)
+{
+  char msg[] = "Insert disk 0 and press a key";
+  msg[12] = (char)('0' + disk);
+  engine_prompt(msg);
+  return 1;
+}
+
+void sound_coco_init(void);
+
+void engine_start(void)
+{
+  gamedisk_swap_hook = ask_for_disk;
+  engine_stage = 3;
+  res_init();
+  engine_stage = 4;
+  inv_init();
+  engine_stage = 5;
+  script_init();
+  engine_stage = 6;
+  actor_init();
+  engine_stage = 7;
+  vm_init();
+  sound_coco_init();
+  engine_stage = 8;
+  vm_mainloop();
+}
+

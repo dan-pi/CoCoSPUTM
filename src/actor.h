@@ -24,13 +24,36 @@
 #include "vm.h"
 #include <stdint.h>
 
+#ifdef GAME_MM
+#define NUM_ACTORS         25
+#else
 #define NUM_ACTORS         13
+#endif
 #define MAX_LOCAL_ACTORS    6
 #define ACTOR_NAME_LEN     16
 #define CEL_LEVELS         16
 
+#ifdef SCUMM_V3
+/* Script-configurable v3 properties, retained independently of whether
+ * an actor currently has a local costume slot. Units are game pixels. */
 typedef struct {
+  uint8_t speed_x, speed_y;
+  uint8_t init_frame, walk_frame, stand_frame, talk_start, talk_stop;
+  uint8_t width, scale_x, scale_y, ignore_boxes, anim_speed;
+  int16_t x, y, dest_x, dest_y;             /* logical v3 pixel positions */
+  int16_t elevation;
+  int16_t last_box_x, last_box_y;
+} actor_v3_t;
+#endif
+
+typedef struct {
+#ifdef SCUMM_V3
+  actor_v3_t v3[NUM_ACTORS];
+#endif
   uint8_t       sound[NUM_ACTORS];
+#ifdef GAME_MM
+  uint8_t       palette_idx[NUM_ACTORS];
+#endif
   char          name[NUM_ACTORS][ACTOR_NAME_LEN];
   uint8_t       costume[NUM_ACTORS];
   uint8_t       talk_color[NUM_ACTORS];
@@ -44,15 +67,19 @@ typedef struct {
 
 typedef struct {
   uint8_t       global_id[MAX_LOCAL_ACTORS];                              // index into actors_t
+#ifdef GAME_MM
+  uint8_t       local_id[MAX_LOCAL_ACTORS];
+#endif
   uint8_t       res_slot[MAX_LOCAL_ACTORS];                               // resource slot where actor's costume is loaded
   uint8_t       bounding_box_x[MAX_LOCAL_ACTORS];                         // bounding box for actor collision detection (upper left x), in chars (8 pixels)
   uint8_t       bounding_box_y[MAX_LOCAL_ACTORS];                         // bounding box for actor collision detection (upper left y), in 2-pixel units
   uint8_t       bounding_box_width[MAX_LOCAL_ACTORS];                     // bounding box for actor collision detection (width), in chars (8 pixels)
   uint8_t       bounding_box_height[MAX_LOCAL_ACTORS];                    // bounding box for actor collision detection (height), in 2-pixel units
   uint8_t       cel_level_animation[MAX_LOCAL_ACTORS][CEL_LEVELS];        // current animation for each cel level
-  uint8_t       cel_level_cmd_offs[MAX_LOCAL_ACTORS][CEL_LEVELS];         // current command offset for each cel level
+  uint16_t      cel_level_cmd_offs[MAX_LOCAL_ACTORS][CEL_LEVELS];         // current command offset for each cel level
   uint8_t       cel_level_first_cmd_offs[MAX_LOCAL_ACTORS][CEL_LEVELS];   // first command offset for each cel level
   uint8_t       cel_level_num_cmd_offs[MAX_LOCAL_ACTORS][CEL_LEVELS];     // number of commands for each cel level
+
   uint8_t       walking[MAX_LOCAL_ACTORS];                                // current walking state (see enum WALKING_STATE_*)
   uint8_t       x_accum[MAX_LOCAL_ACTORS];                                // accumulator for walking steps in x direction
   uint8_t       y_accum[MAX_LOCAL_ACTORS];                                // accumulator for walking steps in y direction
@@ -82,6 +109,8 @@ enum {
   WALKING_STATE_CONTINUE = 2,
   WALKING_STATE_STOPPING = 3,
   WALKING_STATE_FINISHED = 4,
+  WALKING_FACE_MASK      = 0x70, // pending V2 turn and encoded direction
+  WALKING_FACE_PENDING   = 0x40,
   WALKING_STATE_RESTART  = 0x80
 };
 
@@ -101,6 +130,14 @@ extern local_actors_t local_actors;
 
 // init functions
 void actor_init(void);
+#ifdef SCUMM_V3
+void actor_defaults_v3(uint8_t actor_id);
+void actor_start_frame_v3(uint8_t local_id, uint8_t frame);
+void actor_ignore_boxes_v3(uint8_t actor_id);
+void actor_place_pixels_v3(uint8_t actor_id, int16_t x, int16_t y);
+void actor_walk_pixels_v3(uint8_t actor_id, int16_t x, int16_t y, uint8_t dir);
+void actor_speed_v3(uint8_t actor_id, uint8_t x, uint8_t y);
+#endif
 
 // main functions
 void actor_map_palette(uint8_t actor_id, uint8_t dest_idx, uint8_t src_idx);
@@ -113,6 +150,9 @@ void actor_place_at(uint8_t actor_id, uint8_t x, uint8_t y);
 void actor_walk_to(uint8_t actor_id, uint8_t x, uint8_t y, uint8_t target_dir);
 void actor_walk_to_object(uint8_t actor_id, uint16_t object_id);
 void actor_stop_and_turn(uint8_t actor_id, uint8_t dir);
+#ifndef SCUMM_V3
+void actor_turn_v2(uint8_t actor_id, uint8_t dir);
+#endif
 void actor_next_step(uint8_t local_id);
 void actor_start_animation(uint8_t local_id, uint8_t animation);
 void actor_update_animation(uint8_t local_id);
@@ -125,9 +165,9 @@ void actor_change_direction(uint8_t local_id, uint8_t dir);
 uint8_t actor_get_walkbox(uint8_t actor_id);
 
 // inline main functions
-#pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
 static inline uint8_t actor_is_in_current_room(uint8_t actor_id)
 {
-  // This will return 0 (false) if local_id is 0xff, otherwise non-zero (true)
-  return actors.local_id[actor_id] + 1;
+  return actors.local_id[actor_id] != 0xff;
 }
+
+

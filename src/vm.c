@@ -27,7 +27,6 @@
 #include "gfx.h"
 #include "input.h"
 #include "inventory.h"
-#include "io.h"
 #include "irq.h"
 #include "map.h"
 #include "memory.h"
@@ -38,6 +37,9 @@
 #include "ui_strings.h"
 #include "util.h"
 #include "walk_box.h"
+#ifdef SCUMM_V3
+#include "objects_v3.h"
+#endif
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,28 +56,41 @@ struct room_header {
   uint16_t unused3;
   uint16_t unused4;
   uint8_t  num_objects;
+#ifdef SCUMM_V3
+  uint16_t walk_boxes_offset;
+#else
   uint8_t  walk_boxes_offset;
+#endif
   uint8_t  num_sounds;
   uint8_t  num_scripts;
   uint16_t exit_script_offset;
   uint16_t entry_script_offset;  
 };
 
-#pragma clang section bss="zzpage"
+#ifndef GAME_MM
 uint16_t  bootflags;
+#endif
 
-
-#pragma clang section bss="zdata"
 
 struct vm vm_state;
 uint8_t vm_flags;
+#ifdef GAME_MM
+uint8_t game_paused;
 uint8_t proc_res_slot[NUM_SCRIPT_SLOTS];
+#else
+uint8_t proc_res_slot[NUM_SCRIPT_SLOTS];
+#endif
 uint8_t lang;
 uint8_t restart_key_yes;
+#ifdef GAME_MM
+
+volatile uint8_t script_watchdog;
+#else
 uint8_t game_paused;
 
 volatile uint8_t script_watchdog;
 uint8_t need_fadein;
+#endif
 uint8_t ui_state;
 uint16_t camera_x;
 uint16_t camera_target;
@@ -93,6 +108,9 @@ uint8_t print_message_num_chars;
 
 // room and object data
 uint8_t  room_res_slot;
+#ifdef GAME_MM
+uint16_t room_width;
+#endif
 uint8_t  room_width_chars;
 uint8_t  num_objects;
 uint8_t  obj_page[MAX_OBJECTS];
@@ -114,10 +132,21 @@ uint8_t last_selected_actor;
 
 uint8_t use_sid_sounds;
 
+#ifdef SCUMM_V3
+#include "save_v3.h"                    /* the v3 saves carry the game's name (version 1) */
+#define MM_SAVE_VERSION SAVE_V3_VERSION
+#else
+#define MM_SAVE_VERSION 0
+#endif
+#ifdef GAME_MM
+static const uint8_t savegame_magic[] = {'M', '6', '5', 'M', 'C', 'M', 'P'};  /* (P: with the pseudo-room map) */
+static char savegame_file[] = "MM.SAV.0";
+#else
 #define SAVEGAME_VERSION 3
 static const uint8_t savegame_magic[] = {'M', '6', '5', 'Z', 'A', 'K', 'M'};
 static char savegame_file[] = "ZAK.SAV.0";
 static uint8_t savegames_image_mounted;
+#endif
 static const uint8_t verb_keys[] = {
   0x71, 0x77, 0x65, 0x72, 0x74, // q w e r t
   0x61, 0x73, 0x64, 0x66, 0x67, // a s d f g
@@ -136,9 +165,19 @@ static void process_dialog(uint8_t jiffies_elapsed);
 static void stop_current_actor_talking(void);
 static void stop_all_dialog(void);
 static uint8_t wait_for_jiffy(void);
+extern uint8_t diskio_save_slot;
+void gfx_get_remap(uint8_t *dst);
+void gfx_set_remap(const uint8_t *src);
+#ifndef GAME_MM
+void gfx_cursor_refresh(void);
+#endif
 static void read_objects(void);
 static void redraw_screen(void);
 static void handle_input(void);
+#ifdef SCUMM_V3
+static void update_timers_v3(uint8_t delta);
+#endif
+
 static uint8_t match_parent_object_state(uint8_t parent, uint8_t expected_state);
 static void update_script_timers(uint8_t elapsed_jiffies);
 static const char *get_object_name(uint16_t global_object_id);
@@ -155,7 +194,9 @@ static void add_string_to_sentence(const char *str, uint8_t prepend_space);
 static void update_verb_interface(void);
 static void update_verb_highlighting(void);
 static uint8_t get_verb_slot_by_id(uint8_t verb_id);
+#ifndef SCUMM_V3
 static void select_verb(uint8_t verb_id);
+#endif
 static const char *get_preposition_name(uint8_t preposition);
 static void update_inventory_interface();
 static void update_inventory_highlighting(void);
@@ -164,7 +205,9 @@ static uint8_t inventory_ui_pos_to_x(uint8_t pos);
 static uint8_t inventory_ui_pos_to_y(uint8_t pos);
 static void inventory_scroll_up(void);
 static void inventory_scroll_down(void);
+#ifndef SCUMM_V3
 static void select_inventory(uint8_t inventory_ui_slot);
+#endif
 static void show_helpscreen(void);
 
 // Private functions (code_main_private)
@@ -174,6 +217,9 @@ static void update_camera(void);
 static uint8_t get_hovered_verb_slot(void);
 static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const char* name);
 static void verb_delete(uint8_t slot);
+#ifdef SCUMM_V3
+static uint8_t verb_left_v3(uint8_t slot);
+#endif
 static void freeze_non_active_scripts(void);
 static void unfreeze_scripts(void);
 static void add_string_to_sentence_priv(const char *str, uint8_t prepend_space);
@@ -188,7 +234,6 @@ static uint8_t key_to_inventory(uint8_t key_code);
   * @defgroup vm_init VM Init Functions
   * @{
   */
-#pragma clang section text="code_init" rodata="cdata_init" data="data_init" bss="bss_init"
 
 /**
   * @brief Initializes the virtual machine
@@ -201,8 +246,12 @@ void vm_init(void)
 {
   if (!diskio_load_index()) {
     MAP_CS_GFX
-    VICII.ctrl1 = 0x1b;
+    // (the MEGA65 turns its screen on here)
+#ifdef GAME_MM
+    gfx_print_dialog(0x0e, "Loading 00.lfl (Amiga/EN) failed", 32);
+#else
     gfx_print_dialog(0x0e, "Loading 00.lfl (Amiga) failed", 32);
+#endif
     fatal_error(ERR_INDEX_LOAD_FAILED);
   }
 
@@ -213,9 +262,11 @@ void vm_init(void)
       break;
     case LANG_DE:
       init_strings_de();
+#ifndef GAME_MM
       break;
     case LANG_ES:
       init_strings_es();
+#endif
       break;
     default:
       fatal_error(ERR_LANG_NOT_SUPPORTED);
@@ -229,7 +280,13 @@ void vm_init(void)
   camera_x = 20;
   camera_state = 0;
   camera_follow_actor_id = 0xff;
+#ifdef GAME_MM
+  vm_write_var(VAR_ACTOR_TALKING, 0);
   ui_state = 0;
+  CURSOR_STATE_SET(3);
+#else
+  ui_state = 0;
+#endif
   vm_state.message_speed = 6;
   prev_verb_highlighted = 0xff;
   prev_inventory_highlighted = 0xff;
@@ -237,8 +294,10 @@ void vm_init(void)
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
     vm_state.verbs.id[i] = 0xff;
   }
+#ifndef GAME_MM
 
   game_paused = 0;
+#endif
 }
 
 /** @} */ // vm_init
@@ -249,7 +308,6 @@ void vm_init(void)
   * @defgroup vm_public VM Public Functions
   * @{
   */
-#pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
 
 /**
   * @brief Main loop of the virtual machine
@@ -266,20 +324,29 @@ void vm_init(void)
   *
   * Code section: code_main
   */
+#ifdef PERF_STATS
+void perf_cycle(uint16_t elapsed);
+void perf_begin(void);
+extern volatile uint8_t perf_vsync_lo, perf_vsync_hi;
+#endif
 __task void vm_mainloop(void)
 {
-  // We will never return, so reset the stack pointer to the top of the stack
-  __asm(" ldx #0xff\n"
-        " txs"
-        : /* no output operands */
-        : /* no input operands */
-        : "x" /* clobber list */);
+#ifdef PERF_STATS
+  uint16_t perf_last_vsync = 0;
+  uint8_t perf_started = 0;
+#endif
+  // (the MEGA65 resets its stack here; vm_mainloop is the CoCo's last call
+  // from main, so its stack is already near the top)
 
   MAP_CS_GFX
   gfx_start();
   UNMAP_CS
 
+#ifdef GAME_MM
+  vm_flags |= VM_FLAGS_RESET_RESTART;
+#else
   vm_flags = VM_FLAGS_RESET_RESTART | VM_FLAGS_DEBUG_SCRIPTS;
+#endif
 
   while (1) {
     if (vm_flags & VM_FLAGS_RESET_RESTART) {
@@ -293,9 +360,14 @@ __task void vm_mainloop(void)
         sound_reset();
       }
 
+#ifdef GAME_MM
+      MAP_CS_GFX
+      gfx_fade_out();
+#else
       MAP_CS_GFX2
       gfx2_fade_out();
       MAP_CS_GFX
+#endif
       gfx_clear_bg_image();
       gfx_reset_actor_drawing();
       gfx_reset_palettes();
@@ -304,6 +376,24 @@ __task void vm_mainloop(void)
       MAP_CS_MAIN_PRIV
       reset_game_state();
       UNMAP_CS
+#ifdef SCUMM_V3
+      {
+        /* the sound card the scripts see (ScummVM's VAR_SOUNDCARD, 48:
+         * 0 PC speaker, 1 PCjr/Tandy, 3 AdLib, 4 Roland), from the hardware
+         * sound_init found: Loom's scripts then ask for its Roland set */
+        extern uint8_t sound_v3_card;   /* (sound.c works it out) */
+        vm_write_var(48, sound_v3_card);
+        /* ScummVM resetScummVars (EGA): video mode 13, the lights on, the
+         * actor count; Loom also has its sound count and heap space */
+        vm_write_var(49, 13);
+        vm_write_var(VAR_CURRENT_LIGHTS, 11);
+        vm_write_var(VAR_NUMBER_OF_ACTORS, 13);
+#ifdef GAME_LOOM
+        vm_write_var(39, 80);
+        vm_write_var(40, 1400);
+#endif
+      }
+#endif
 
       script_schedule_init_script();
       wait_for_jiffy(); // this resets the elapsed jiffies timer
@@ -311,13 +401,52 @@ __task void vm_mainloop(void)
   
     script_watchdog = 0;
 
+#ifdef GAME_MM
+    uint8_t elapsed_jiffies = 0;
+    uint8_t jiffy_threshold = VAR_DIRECT8(VAR_TIMER_NEXT);
+    do {
+      elapsed_jiffies += wait_for_jiffy();
+    }
+    while (jiffy_threshold && elapsed_jiffies < jiffy_threshold);
+#else
     uint8_t elapsed_jiffies;
-    uint8_t jiffy_threshold = VAR_DIRECT(VAR_TIMER_NEXT);
+    uint8_t jiffy_threshold = VAR_DIRECT8(VAR_TIMER_NEXT);
+    gfx_cursor_refresh();   // the CoCo's cursor is drawn in software, from here
+    uint8_t seen_quarters = jiffy_quarters;
     do {
       elapsed_jiffies = jiffy_quarters >> 2;
+      if (jiffy_quarters != seen_quarters) {   // once a frame: it cycles its colour
+        seen_quarters = jiffy_quarters;
+        gfx_cursor_refresh();
+      }
     }
     while (elapsed_jiffies < jiffy_threshold);
     jiffy_quarters = 0;
+#endif
+
+#ifdef PERF_STATS
+    /* Sample physical vertical syncs once per game cycle, including time
+     * spent in multiple timer waits and the previous cycle's work. */
+    {
+      uint8_t hi, lo;
+      uint16_t now;
+      /* The IRQ can interrupt either byte read: retry if the high byte
+       * changed, without masking the sound or video interrupts. */
+      do {
+        hi = perf_vsync_hi;
+        lo = perf_vsync_lo;
+      } while (hi != perf_vsync_hi);
+      now = ((uint16_t)hi << 8) | lo;
+      if (perf_started) {
+        perf_cycle((uint16_t)(now - perf_last_vsync));
+      }
+      else {
+        perf_begin();
+        perf_started = 1;
+      }
+      perf_last_vsync = now;
+    }
+#endif
 
     if (elapsed_jiffies > 15) {
       elapsed_jiffies = 15;
@@ -335,30 +464,15 @@ __task void vm_mainloop(void)
     
     UNMAP_CS
 
-#ifdef DEBUG_SCRIPTS
-    if (vm_flags & VM_FLAGS_DEBUG_SCRIPTS) {
-      debug_msg("--- NEW CYCLE ---");
-    }
-#endif
     active_script_slot = 0xff;
+#ifdef SCUMM_V3
+    update_timers_v3(elapsed_jiffies);
+#endif
     handle_input();
 
     update_script_timers(elapsed_jiffies);
 
-    //debug_out("New cycle, %d scripts active", vm_state.num_active_proc_slots);
-
-   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-      // Only execute scripts in state running which are not frozen
-      uint8_t state_and_flags = vm_state.proc_state[slot];
-      if ((state_and_flags & 0x07) == PROC_STATE_RUNNING &&
-          (state_and_flags & PROC_FLAGS_FROZEN) == 0)
-      {
-        script_execute_slot(slot);
-      }
-      if (vm_flags & VM_FLAGS_RESET_LOADED_GAME) {
-        break;
-      }
-    }
+    script_run_cycle();
 
     if (vm_flags & VM_FLAGS_RESET_LOADED_GAME) {
       wait_for_jiffy(); // this resets the elapsed jiffies timer
@@ -368,15 +482,9 @@ __task void vm_mainloop(void)
 
     execute_sentence_stack();
 
-    // Reset any PROC_FLAGS_REUSED_LAST_CYCLE in the list for the next scheduler iteration
-    for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
-      vm_state.proc_state[i] &= ~PROC_FLAGS_REUSED_LAST_CYCLE;
-    }
-
     process_dialog(elapsed_jiffies);
     update_actors();
     animate_actors();
-
     MAP_CS_MAIN_PRIV
     update_camera();
     UNMAP_CS
@@ -394,12 +502,14 @@ __task void vm_mainloop(void)
       }
       last_selected_actor = VAR_DIRECT8(VAR_SELECTED_ACTOR);
     }
+#ifndef GAME_MM
 
     // Special variable just for the intro timing correction hack
     uint8_t objects_drawn = (num_objects_drawn > 0);
+#endif
 
 
-    uint8_t flashlight_on = VAR_DIRECT8(VAR_CURRENT_LIGHTS) == 12;
+    uint8_t flashlight_on = LIGHTS_VALUE() == 12;
     //debug_out("Flashlight on: %d", flashlight_on);
 
     if (screen_update_needed) {
@@ -418,38 +528,61 @@ __task void vm_mainloop(void)
         vm_update_actors();
       }
       if (screen_update_needed & SCREEN_UPDATE_BG) {
+#ifndef GAME_MM
         objects_drawn++;
+#endif
         redraw_screen();
       }
       if (screen_update_needed & SCREEN_UPDATE_ACTORS) {
+#ifndef GAME_MM
         objects_drawn++;
+#endif
         actor_sort_and_draw_all();
       }
 
       //VICIV.bordercol = 0x00;
+      /* CoCo play-area updates are prepared off-screen and flipped at
+       * vsync. Only text/interface updates also write the shown screen. */
+      if (screen_update_needed & (SCREEN_UPDATE_DIALOG | SCREEN_UPDATE_VERBS |
+                                  SCREEN_UPDATE_INVENTORY | SCREEN_UPDATE_SENTENCE))
+#ifdef GAME_MM
+      gfx_wait_vsync();
+#else
       irq_wait_vsync();
+#endif
       //VICIV.bordercol = 0x03;
       if (screen_update_needed & SCREEN_UPDATE_DIALOG) {
         if (print_message_ptr) {
+#ifdef SCUMM_V3
+          gfx_overlay_dirty(1, 1);           /* (the speech: script_v3_text.c draws it) */
+#else
           gfx_print_dialog(message_color, print_message_ptr, print_message_num_chars);
+#endif
         }
         else {
           gfx_clear_dialog();
+#ifdef SCUMM_V3
+          gfx_overlay_dirty(1, 0);
+#endif
         }
       }
 
       if (screen_update_needed & (SCREEN_UPDATE_BG | SCREEN_UPDATE_ACTORS)) {
+#ifndef GAME_MM
         if (need_fadein) {
           MAP_CS_GFX2
           gfx2_fade_in();
           MAP_CS_GFX
           need_fadein = 0;
         }
+#endif
         gfx_update_main_screen();
       }
 
       if (screen_update_needed & SCREEN_UPDATE_VERBS) {
+#ifndef GAME_MM
         objects_drawn += 60;
+#endif
         update_verb_interface();
       }
 
@@ -458,7 +591,9 @@ __task void vm_mainloop(void)
       }
 
       if (screen_update_needed & SCREEN_UPDATE_SENTENCE) {
+#ifndef GAME_MM
         objects_drawn++;
+#endif
         update_sentence_line();
       }
 
@@ -470,7 +605,11 @@ __task void vm_mainloop(void)
     if (flashlight_on) {
       //VICIV.bordercol = 0x01;
       MAP_CS_GFX2
+#ifdef GAME_MM
+      gfx_update_flashlight();
+#else
       gfx2_update_flashlight();
+#endif
       UNMAP_CS
       //VICIV.bordercol = 0x00;
       //gfx_flashlight_irq_update(1);
@@ -480,6 +619,7 @@ __task void vm_mainloop(void)
     update_verb_highlighting();
     update_inventory_highlighting();
 
+#ifndef GAME_MM
     //dengland Here we are going to try to emulate the A500's terrible time at drawing objects, playing music and 
     //loading all at once...?  The method seems pretty good now, giving good audio cues and visual updates.  This is 
     //for NTSC though.  PAL could be slightly different again...
@@ -508,10 +648,12 @@ __task void vm_mainloop(void)
         wait_for_jiffy();
       }
     }
+#endif
     //VICIV.bordercol = 0x00;
   }
 }
 
+#ifndef GAME_MM
 #ifdef DEBUG_SCRIPTS
 void vm_print_slots(void)
 {
@@ -547,6 +689,7 @@ void vm_print_slots(void)
   }
   debug_out("");
 }
+#endif
 #endif
 
 uint8_t vm_get_proc_state(uint8_t slot)
@@ -589,8 +732,8 @@ void vm_change_ui_flags(uint8_t flags)
   }
 
   if (flags & UI_FLAGS_APPLY_INTERFACE) {
-    ui_state = (ui_state & ~(UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS)) |
-                (flags & (UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS));
+    ui_state = U8((ui_state & ~(UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS)) |
+                (flags & (UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS)));
     screen_update_needed |= SCREEN_UPDATE_SENTENCE | SCREEN_UPDATE_VERBS | SCREEN_UPDATE_INVENTORY;
     MAP_CS_GFX
     if (ui_state & UI_FLAGS_ENABLE_SENTENCE) {
@@ -629,7 +772,7 @@ void vm_set_current_room(uint8_t room_no)
   // save DS
   SAVE_DS_AUTO_RESTORE
 
-  __auto_type room_hdr = (struct room_header *)RES_MAPPED;
+  struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
 
   if (script_is_room_object_script(active_script_slot)) {
     script_stop_slot(active_script_slot);
@@ -642,6 +785,12 @@ void vm_set_current_room(uint8_t room_no)
 
   MAP_CS_GFX
   gfx_clear_dialog();
+#ifdef GAME_MM
+  gfx_fade_out();
+  UNMAP_CS
+
+  if (VAR_DIRECT(VAR_SELECTED_ROOM) != 0) {
+#else
   MAP_CS_GFX2
   gfx2_fade_out();
   MAP_CS_GFX
@@ -649,16 +798,30 @@ void vm_set_current_room(uint8_t room_no)
   UNMAP_CS
 
   if (VAR_DIRECT8(VAR_SELECTED_ROOM) != 0) {
+#endif
     map_ds_resource(room_res_slot);
-    uint16_t exit_script_offset = room_hdr->exit_script_offset;
+    room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
+    uint16_t exit_script_offset = V3_RESOURCE_WORD(room_hdr->exit_script_offset);
+#ifdef SCUMM_V3
+    UNMAP_CS                     /* ScummVM runExitScript: the game's script, the room's, the game's second */
+    script_start((uint8_t)VAR_DIRECT8(VAR_EXIT_SCRIPT));
+    map_ds_resource(room_res_slot);
+#endif
     if (exit_script_offset) {
       UNMAP_CS
       script_execute_room_script(exit_script_offset);
     }
+#ifdef SCUMM_V3
+    script_start((uint8_t)VAR_DIRECT8(VAR_EXIT_SCRIPT2));
+#endif
 
     // stop all room scripts before deactivating the room
     for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
+#ifdef GAME_MM
+      if (vm_state.proc_state[i] != PROC_STATE_FREE && script_is_room_object_script(i)) {
+#else
       if (vm_get_proc_state(i) != PROC_STATE_FREE && script_is_room_object_script(i)) {
+#endif
         script_stop_slot(i);
       }
     }
@@ -667,40 +830,68 @@ void vm_set_current_room(uint8_t room_no)
   }
 
   vm_write_var(VAR_SELECTED_ROOM, room_no);
+#ifndef GAME_MM
   vm_write_var(VAR_REAL_SELECTED_ROOM, room_no & 0x80 ? vm_state.pseudo_room_map[room_no & 0x7f] : room_no);
+#endif
+#ifndef SCUMM_V3
   vm_write_var(VAR_CAMERA_MIN, 20);
   vm_write_var(VAR_CAMERA_MAX, 0xff);
+#endif
   actor_remove_all();
 
   if (room_no == 0) {
     MAP_CS_GFX
+#ifdef GAME_MM
+    room_width = 40;
+#endif
     room_width_chars = 120;
     gfx_clear_bg_image();
     num_objects = 0;
   }
   else {
-    //debug_out("Activating new room %d", room_no);
-    // activate new room data - note this will also map room_res_slot to DS
+#ifdef GAME_MM
+    load_room(room_no);
+#else
     load_room(VAR_DIRECT8(VAR_REAL_SELECTED_ROOM));
-    camera_x = clamp_camera_x(camera_x);
-    vm_write_var(VAR_CAMERA_X, camera_x);
+#endif
+#ifdef SCUMM_V3
+    /* ScummVM room.cpp: the camera's limits are the room's, in pixels */
+    vm_write_var(VAR_CAMERA_MIN, 160);
+    vm_write_var(VAR_CAMERA_MAX, (uint16_t)room_width_chars * 8 - 160);
+#endif
+    /* V2 preserves the horizontal camera, constrained by the new room. */
+    camera_x = clamp_camera_x(U8(camera_x));
+    CAMERA_VAR_SET();
     actor_new_room();
   
     // run entry script
-    uint16_t entry_script_offset = room_hdr->entry_script_offset;
+    room_hdr = (struct room_header *)RES_MAPPED;   // (load_room left the room mapped)
+    uint16_t entry_script_offset = V3_RESOURCE_WORD(room_hdr->entry_script_offset);
+#ifdef SCUMM_V3
+    UNMAP_CS                     /* ScummVM runEntryScript, in the same order */
+    script_start((uint8_t)VAR_DIRECT8(VAR_ENTRY_SCRIPT));
+#endif
     if (entry_script_offset) {
       UNMAP_CS
       script_execute_room_script(entry_script_offset);
     }
+#ifdef SCUMM_V3
+    script_start((uint8_t)VAR_DIRECT8(VAR_ENTRY_SCRIPT2));
+#endif
   }
 
+#ifdef GAME_MM
+  redraw_screen();
+#else
   need_fadein = 1;
 
+#endif
   vm_update_bg();
   vm_print_sentence();
   UNMAP_CS
-
-  script_start(5);
+#ifndef SCUMM_V3
+  if (room_no != 0) script_start(5);
+#endif
 }
 
 uint8_t vm_get_room_object_script_offset(uint8_t verb, uint8_t local_object_id, uint8_t is_inventory)
@@ -768,12 +959,15 @@ void vm_set_script_wait_timer(int32_t negative_ticks)
   */
 void vm_cut_scene_begin(void)
 {
-  vm_state.cs_cursor_state = VAR_DIRECT8(VAR_CURSOR_STATE);
+#ifdef GAME_MM
+  vm_state.cs_room = VAR_DIRECT8(VAR_SELECTED_ROOM);
+#endif
+  CURSOR_STATE_SAVE();
   vm_state.cs_proc_slot = 0xff;
   vm_state.cs_override_pc = 0;
   vm_state.cs_camera_state = camera_state;
   vm_state.cs_ui_state = ui_state;
-  vm_write_var(VAR_CURSOR_STATE, 0x80);
+  CURSOR_STATE_SET(200);
   vm_change_ui_flags(UI_FLAGS_APPLY_FREEZE | UI_FLAGS_ENABLE_FREEZE |
                      UI_FLAGS_APPLY_CURSOR |
                      UI_FLAGS_APPLY_INTERFACE);
@@ -785,16 +979,14 @@ void vm_cut_scene_begin(void)
 
 void vm_cut_scene_end(void)
 {
-  //debug_out("cut-scene ended");
+  /* V2 restores user state, then follows the selected actor for both games.
+   * Restoring MM's previous room/camera mode is a V1-only rule. */
   vm_write_var(VAR_OVERRIDE_HIT, 0);
-  camera_state = vm_state.cs_camera_state;
-  vm_set_camera_follow_actor(VAR_DIRECT8(VAR_SELECTED_ACTOR));
-  vm_write_var(VAR_CURSOR_STATE, vm_state.cs_cursor_state);
-  vm_change_ui_flags(vm_state.cs_ui_state | UI_FLAGS_APPLY_CURSOR | UI_FLAGS_APPLY_FREEZE | UI_FLAGS_APPLY_INTERFACE);
   vm_state.cs_proc_slot = 0xff;
   vm_state.cs_override_pc = 0;
-
-  //debug_out("  cursor state %d, ui state %d", VAR_DIRECT8(VAR_CURSOR_STATE), ui_state);
+  CURSOR_STATE_SET(vm_state.cs_cursor_state);
+  vm_change_ui_flags(vm_state.cs_ui_state | UI_FLAGS_APPLY_CURSOR | UI_FLAGS_APPLY_FREEZE | UI_FLAGS_APPLY_INTERFACE);
+  vm_set_camera_follow_actor(VAR_DIRECT8(VAR_SELECTED_ACTOR));
 }
 
 void vm_begin_override(void)
@@ -803,9 +995,14 @@ void vm_begin_override(void)
   vm_state.cs_override_pc = script_get_current_pc();
 }
 
+/// V2 player actors use variables 42 through 43 in both games.
 uint8_t vm_is_player(uint8_t actor_id)
 {
+#ifdef SCUMM_V3
+  return v3_obj_class(actor_id, 23);      /* old-header player class */
+#else
   return actor_id >= VAR_DIRECT8(42) && actor_id <= VAR_DIRECT8(43);
+#endif
 }
 
 /**
@@ -851,14 +1048,14 @@ void vm_say_line(uint8_t actor_id)
   print_message_ptr = NULL;
   message_ptr = message_buffer;
   message_timer = 0;
-  vm_write_var(VAR_MSGLEN, 0);
+  MSGLEN_SET(0);
 }
 
 uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id)
 {
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-    if (vm_state.proc_state[slot] != PROC_STATE_FREE &&
-        vm_state.proc_type[slot] == PROC_TYPE_GLOBAL &&
+    if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
+        (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) &&
         vm_state.proc_script_or_object_id[slot] == script_id)
     {
       return slot;
@@ -870,16 +1067,7 @@ uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id)
 
 uint8_t vm_is_script_running(uint8_t script_id)
 {
-  for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot)
-  {
-    if (vm_state.proc_script_or_object_id[slot] == script_id &&
-        vm_state.proc_type[slot] == PROC_TYPE_GLOBAL &&
-        vm_state.proc_state[slot] != PROC_STATE_FREE)
-    {
-      return 1;
-    }
-  }
-  return 0;
+  return vm_get_first_script_slot_by_script_id(script_id) != 0xff;
 }
 
 /**
@@ -983,10 +1171,10 @@ uint16_t vm_get_object_at(uint8_t x, uint8_t y)
 
   for (uint8_t i = 0; i < num_objects; ++i) {
     map_ds_resource(obj_page[i]);
-    __auto_type obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
-    //debug_out("Checking object %d at %d, %d state %d - parent_state %d", obj_hdr->id, obj_hdr->pos_x, obj_hdr->pos_y_and_parent_state & 0x7f, vm_state.global_game_objects[obj_hdr->id] & OBJ_STATE, obj_hdr->pos_y_and_parent_state & 0x80);
-    //debug_out("  obj_state %x", vm_state.global_game_objects[obj_hdr->id]);
-    if (vm_state.global_game_objects[obj_hdr->id] & OBJ_CLASS_UNTOUCHABLE) {
+    struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
+    //debug_out("Checking object %d at %d, %d state %d - parent_state %d", OBJ_ID(obj_hdr), obj_hdr->pos_x, obj_hdr->pos_y_and_parent_state & 0x7f, vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE, obj_hdr->pos_y_and_parent_state & 0x80);
+    //debug_out("  obj_state %x", vm_state.global_game_objects[OBJ_ID(obj_hdr)]);
+    if (vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_CLASS_UNTOUCHABLE) {
       continue;
     }
     if (obj_hdr->parent != 0) {
@@ -1002,7 +1190,7 @@ uint16_t vm_get_object_at(uint8_t x, uint8_t y)
 
     if (x >= obj_x && x < obj_x + width && y >= obj_y && y < obj_y + height)
     {
-      found_obj_id = obj_hdr->id;
+      found_obj_id = OBJ_ID(obj_hdr);
       break;
     }
   }
@@ -1021,17 +1209,28 @@ uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y
       return 0;
     }
     *x = actors.x[global_object_id];
+#ifdef SCUMM_V3
     *y = actors.y[global_object_id] - actors.elevation[global_object_id];
+#else
+    *y = actors.y[global_object_id];
+#endif
     return 1;
   }
 
   // check if object is in current room
-  __auto_type obj_hdr = vm_get_room_object_hdr(global_object_id);
+  struct object_code *obj_hdr = vm_get_room_object_hdr(global_object_id);
   if (!obj_hdr) {
     return 0;
   }
+#ifdef SCUMM_V3
+  *x = (uint8_t)(OBJ_WALK_X(obj_hdr) >> 3);
+  *y = (uint8_t)(OBJ_WALK_Y(obj_hdr) >> 1);
+#else
   *x = obj_hdr->walk_to_x;
-  *y = obj_hdr->walk_to_y_and_preposition & 0x7f;
+  /* V2 stores walk Y in eight-pixel cells, with preposition in the high bits.
+   * Actor Y uses two-pixel units. */
+  *y = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
+#endif
   return 2;
 }
 
@@ -1052,7 +1251,7 @@ char *vm_append_object_name(uint16_t global_object_id, char *str)
   const char *name_ptr = get_object_name(global_object_id);
   if (name_ptr) {
     char c;
-    while ((c = *name_ptr)) {
+    while ((c = *name_ptr) != 0) {
       if (c != '@') {
         *str = c;
         ++str;
@@ -1109,18 +1308,28 @@ uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object
   if (room_id1 != room_id2) {
     return 0xff;
   }
+#ifndef SCUMM_V3
+  /* ScummVM treats two actors together in another nonzero room as colocated.
+   * Otherwise positions outside the current room are unavailable. */
+  if (room_id1 != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
+    if (is_actor1 && is_actor2 && room_id1 != 0) {
+      return 0;
+    }
+    return 0xff;
+  }
+#endif
 
   if (is_actor1 && !is_actor2) {
     // if object1 is an actor and object2 is an object, we need to correct the walk-to position
     // of the object to be in the closest box (seems walk-to positions are often outside of
     // walk boxes, eg. the doorbell in MM). Use the actor id of #1 in that case, as this is
     // then considering all reachable boxes for that actor. 
-    walkbox_correct_position_to_closest_box(actor_or_object_id1, &x2, &y2);
+    walkbox_correct_position_to_closest_box(U8(actor_or_object_id1), &x2, &y2);
   }
 
   // calculate the distance between the two objects
-  uint8_t dx = abs8((int8_t)x1 - (int8_t)x2);
-  uint8_t dy = abs8((int8_t)y1 - (int8_t)y2);
+  uint8_t dx = x1 >= x2 ? x1 - x2 : x2 - x1;
+  uint8_t dy = y1 >= y2 ? y1 - y2 : y2 - y1;
 
   return max(dx, dy);
 }
@@ -1129,46 +1338,46 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
 {
   SAVE_DS_AUTO_RESTORE
   SAVE_CS_AUTO_RESTORE
-
-  uint16_t global_id = obj_id[local_id];
-  vm_state.global_game_objects[global_id] |= OBJ_STATE;
-
   map_ds_resource(obj_page[local_id]);
-  __auto_type obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[local_id]);
-  
-  uint8_t width  = obj_hdr->width;
-  uint8_t height = obj_hdr->height_and_actor_dir >> 3;
+  struct object_code *obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[local_id]);
 
-  if (x == 0xff) {
-    x = obj_hdr->pos_x;
-    y = obj_hdr->pos_y_and_parent_state & 0x7f;
-  }
-  else {
-    // if a position is provided, we overwrite the default object position in the room data
-    uint8_t old_pos_x = obj_hdr->pos_x;
-    uint8_t old_pos_y = obj_hdr->pos_y_and_parent_state & 0x7f;
-    uint8_t old_walk_to_y = obj_hdr->walk_to_y_and_preposition & 0x1f;
-
-    obj_hdr->walk_to_x = obj_hdr->walk_to_x + x - old_pos_x;
-    obj_hdr->walk_to_y_and_preposition = (obj_hdr->walk_to_y_and_preposition & 0xe0) | (old_walk_to_y + y - old_pos_y);
-
+  /* V2 uses x=FF to retain both coordinates. Walk-to and object positions
+   * are encoded in the same eight-pixel units in the room header. */
+  if (x != 0xff) {
+    uint8_t old_y = obj_hdr->pos_y_and_parent_state & 0x7f;
+#ifdef SCUMM_V3
+    /* the walk-to point moves with the object (ScummVM o5_drawObject);
+     * it is in pixels here, the position in 8-pixel cells */
+    {
+      int16_t wx = OBJ_WALK_X(obj_hdr) + (((int16_t)x - (int16_t)obj_hdr->pos_x) << 3);
+      int16_t wy = OBJ_WALK_Y(obj_hdr) + (((int16_t)y - (int16_t)old_y) << 3);
+      obj_hdr->walk_x_lo = (uint8_t)wx; obj_hdr->walk_x_hi = (uint8_t)(wx >> 8);
+      obj_hdr->walk_y_lo = (uint8_t)wy; obj_hdr->walk_y_hi = (uint8_t)(wy >> 8);
+    }
+#else
+    obj_hdr->walk_to_x += x - obj_hdr->pos_x;
+    uint8_t walk_y = U8((obj_hdr->walk_to_y_and_preposition & 0x1f) + y - old_y);
+    obj_hdr->walk_to_y_and_preposition = (obj_hdr->walk_to_y_and_preposition & 0xe0) | (walk_y & 0x1f);
+#endif
     obj_hdr->pos_x = x;
-    obj_hdr->pos_y_and_parent_state = (obj_hdr->pos_y_and_parent_state & 0x80) | y;
+    obj_hdr->pos_y_and_parent_state = (obj_hdr->pos_y_and_parent_state & 0x80) | (y & 0x7f);
   }
 
   MAP_CS_MAIN_PRIV
   clear_all_other_object_states(local_id);
-    
-  int8_t screen_x = (int8_t)x - camera_x + 20;
-
-  if (screen_x >= 40 || screen_x + width <= 0 || y >= 16) {
-    return;
+#ifdef SCUMM_V3
+  v3_obj_set_byte(obj_id[local_id], V3_OBJ_OWNER_STATE,
+      (uint8_t)((v3_obj_byte(obj_id[local_id], V3_OBJ_OWNER_STATE) & 0x0f) | 0x10));
+  if (obj_id[local_id] < sizeof(vm_state.global_game_objects)) {
+    vm_state.global_game_objects[obj_id[local_id]] |= OBJ_STATE;
   }
-  
-  UNMAP_DS
-  MAP_CS_GFX
-  gfx_draw_object(local_id, x, y, screen_x);
+#else
+  vm_state.global_game_objects[obj_id[local_id]] |= OBJ_STATE;
+#endif
 
+  /* Queue one composite redraw: removing the old position/replacement is
+   * necessary even if the new object lies entirely outside the viewport. */
+  vm_update_bg();
   vm_update_actors();
 }
 
@@ -1201,7 +1410,7 @@ void vm_camera_at(uint8_t x)
 void vm_set_camera_to(uint8_t x)
 {
   camera_x = clamp_camera_x(x);
-  vm_write_var(VAR_CAMERA_X, camera_x);
+  CAMERA_VAR_SET();
   vm_update_bg();
   vm_update_actors();
   camera_state = 0;
@@ -1214,6 +1423,10 @@ void vm_camera_pan_to(uint8_t x)
   camera_state           = CAMERA_STATE_MOVE_TO_TARGET_POS | CAMERA_STATE_MOVING;
 }
 
+#ifdef SCUMM_V3
+void vm_print_sentence(void)  { }   /* (v3 scripts draw their own sentence line) */
+void vm_revert_sentence(void) { }
+#else
 void vm_print_sentence(void)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1274,6 +1487,7 @@ void vm_revert_sentence(void)
   vm_write_var(VAR_SENTENCE_NOUN2, 0);
   vm_write_var(VAR_SENTENCE_PREPOSITION, 0);
 }
+#endif
 
 void vm_verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const char* name)
 {
@@ -1294,11 +1508,58 @@ void vm_verb_set_state(uint8_t slot, uint8_t state)
   vm_state.verbs.state[slot] = state;
 }
 
+
+#ifdef SCUMM_V3
+static uint8_t verb_find_save(uint8_t verb_id, uint8_t saveid)
+{
+  for (uint8_t i = 0; i < MAX_VERBS; ++i) {
+    if (vm_state.verbs.id[i] == verb_id && vm_state.verbs.saveid[i] == saveid) {
+      return i;
+    }
+  }
+  return 0xff;
+}
+
+/* saveRestoreVerbs, as ScummVM's: save (1) hides the live verbs a..b under
+ * the save id c, restore (2) kills the live ones and brings the saved back,
+ * delete (3) kills the saved. */
+void vm_verb_save_restore(uint8_t sub, uint8_t a, uint8_t b, uint8_t c)
+{
+  uint8_t slot, live;
+  for (;; ++a) {
+    if (sub == 1) {
+      slot = verb_find_save(a, 0);
+      if (slot != 0xff && c) {
+        vm_state.verbs.saveid[slot] = c;
+        vm_state.verbs.sstate[slot] = vm_state.verbs.state[slot];
+        vm_state.verbs.state[slot] = 0;
+      }
+    } else {
+      slot = verb_find_save(a, c);
+      if (slot != 0xff) {
+        if (sub == 2) {
+          live = verb_find_save(a, 0);
+          if (live != 0xff) verb_delete(live);
+          vm_state.verbs.saveid[slot] = 0;
+          vm_state.verbs.state[slot] = vm_state.verbs.sstate[slot];
+        } else if (sub == 3) {
+          verb_delete(slot);
+        }
+      }
+    }
+    if (a >= b) break;
+  }
+  vm_update_verbs();
+}
+
+#endif
+
 char *vm_verb_get_name(uint8_t slot)
 {
   return vm_state.verbs.name[slot];
 }
 
+#ifndef GAME_MM
 void vm_insert_savegames_image(void)
 {
   if (savegames_image_mounted) {
@@ -1309,19 +1570,32 @@ void vm_insert_savegames_image(void)
   diskio_insert_savegames_image();
   savegames_image_mounted = 1;
 }
+#endif
 
 uint8_t vm_savegame_exists(uint8_t slot)
 {
+#ifdef GAME_MM
+  savegame_file[7] = slot + 0x30;
+  MAP_CS_DISKIO
+  uint8_t exists = diskio_file_exists(savegame_file);
+  UNMAP_CS
+#else
   SAVE_CS_AUTO_RESTORE
   MAP_CS_DISKIO
   savegame_file[8] = slot + 0x30;
   uint8_t exists = diskio_file_exists(savegame_file);
+#endif
   return exists;
 }
 
 uint8_t vm_save_game(uint8_t slot)
 {
+#ifdef GAME_MM
+  char    filename[11];
+  uint8_t version = MM_SAVE_VERSION;
+#else
   uint8_t version = SAVEGAME_VERSION;
+#endif
 
   uint8_t   heap_slot;
   uint16_t *locked_resources;
@@ -1337,12 +1611,30 @@ uint8_t vm_save_game(uint8_t slot)
   num_locked_resources = res_get_locked_resources(locked_resources, 255);
 
   uint8_t *pal_ptr = NEAR_U8_PTR(RES_MAPPED + 0x200);
-  memcpy(pal_ptr, (const void *)0xd100, 0x300);
+  gfx_get_remap(pal_ptr);        // the CoCo's actor palettes: remap tables
 
+#ifdef GAME_MM
+  savegame_file[7] = slot + 0x30;
+#else
   savegame_file[8] = slot + 0x30;
+#endif
+  diskio_save_slot = slot;       // the CoCo writes the slot as the stream comes
   diskio_open_for_writing();
   diskio_write((uint8_t __huge *)savegame_magic, sizeof(savegame_magic));
   diskio_write((uint8_t __huge *)&version, 1);
+#ifdef SCUMM_V3
+  {                                      /* the name the script put in its string */
+    char name[SAVE_NAME_LEN];
+    const char *str = v3_str(slot + V3_NAME_STR0);
+    uint8_t i;
+    for (i = 0; i < SAVE_NAME_LEN; ++i) {    /* (cut, and 0 to the end) */
+      name[i] = i < SAVE_NAME_LEN - 1 && str[i] ? str[i] : 0;
+    }
+    diskio_write((uint8_t __huge *)name, SAVE_NAME_LEN);
+  }
+#endif
+
+  script_prepare_save();
 
   // write global vm state
   diskio_write((uint8_t __huge *)&vm_state, sizeof(vm_state));
@@ -1350,9 +1642,9 @@ uint8_t vm_save_game(uint8_t slot)
   // write inventory objects
   UNMAP_DS
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    __auto_type object = vm_state.inv_objects[i];
+    struct object_code *object = vm_state.inv_objects[i];
     if (object) {
-      diskio_write((uint8_t __huge *)object, object->chunk_size);
+      diskio_write((uint8_t __huge *)object, OBJ_SIZE(object));
     } 
   }
 
@@ -1361,10 +1653,11 @@ uint8_t vm_save_game(uint8_t slot)
 
   // write locked resources states
   diskio_write((uint8_t __huge *)&num_locked_resources, 1);
-  diskio_write(res_get_huge_ptr(heap_slot), num_locked_resources * 2);
+  map_ds_resource(heap_slot);    // a huge pointer is a heap offset here
+  diskio_write((uint8_t __huge *)locked_resources, num_locked_resources * 2);
 
   // write palettes
-  diskio_write(res_get_huge_ptr(heap_slot + 2), 0x300);
+  diskio_write((uint8_t __huge *)pal_ptr, 0x300);
 
   diskio_close_for_writing(savegame_file, FILE_TYPE_SEQ);
 
@@ -1375,13 +1668,19 @@ uint8_t vm_save_game(uint8_t slot)
 
 uint8_t vm_load_game(uint8_t slot)
 {
+#ifdef GAME_MM
+  char     filename[11];
+#endif
   uint8_t  magic_hdr[8];
   uint8_t  num_locked_resources;
 
+#ifdef GAME_MM
+  uint16_t     cur_pc           = script_get_current_pc();
+#endif
   uint8_t      cur_script_id    = vm_state.proc_script_or_object_id[active_script_slot];
   uint8_t      heap_slot        = res_reserve_heap(5);
-  __auto_type  heap_obj_huge    = (struct object_code __huge *)res_get_huge_ptr(heap_slot);
-  __auto_type  heap_obj_near    = (struct object_code *)RES_MAPPED;
+  struct object_code *  heap_obj_huge    = (struct object_code *)res_get_huge_ptr(heap_slot);
+  struct object_code *  heap_obj_near    = (struct object_code *)RES_MAPPED;
   uint16_t    *locked_resources = NEAR_U16_PTR(RES_MAPPED);
   uint8_t     *pal_ptr          = NEAR_U8_PTR(RES_MAPPED + 0x200);
 
@@ -1396,7 +1695,11 @@ uint8_t vm_load_game(uint8_t slot)
 
   MAP_CS_DISKIO
 
+#ifdef GAME_MM
+  savegame_file[7] = slot + 0x30;
+#else
   savegame_file[8] = slot + 0x30;
+#endif
   diskio_open_for_reading(savegame_file, FILE_TYPE_SEQ);
   diskio_read(magic_hdr, sizeof(magic_hdr));
   for (uint8_t i = 0; i < 7; ++i) {
@@ -1406,29 +1709,42 @@ uint8_t vm_load_game(uint8_t slot)
     }
   }
   // check version
+#ifdef GAME_MM
+  if (magic_hdr[7] != MM_SAVE_VERSION) {
+#else
   if (magic_hdr[7] != SAVEGAME_VERSION) {
+#endif
     diskio_close_for_reading();
     return 1;
   }
 
+#ifdef SCUMM_V3
+  {                                      /* (the name is for the list) */
+    uint8_t name[SAVE_NAME_LEN];
+    diskio_read(name, SAVE_NAME_LEN);
+  }
+#endif
   MAP_CS_MAIN_PRIV
   reset_game_state();
   MAP_CS_DISKIO
 
   // read data from disk
   diskio_read((uint8_t *)&vm_state, sizeof(vm_state));
+  script_restore_context();
 
-  // read inventory objects
+  // read inventory objects; older saves may have a stale inventory count
+  vm_state.inv_num_objects = 0;
   map_ds_resource(heap_slot);
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
     if (!vm_state.inv_objects[i]) {
       continue;
     }
     diskio_read((uint8_t *)heap_obj_near, 2);
-    diskio_read(((uint8_t *)heap_obj_near) + 2, heap_obj_near->chunk_size - 2);
+    diskio_read(((uint8_t *)heap_obj_near) + 2, OBJ_SIZE(heap_obj_near) - 2);
     // This will overwrite the inventory pointer vm_state.inv_objects[i] as it will
     // allocate new memory for the object via malloc.
-    inv_copy_object_data(i, heap_obj_huge);
+    inv_copy_object_data(i, heap_obj_near);   // (the heap slot is mapped)
+    ++vm_state.inv_num_objects;
   }
 
   // read actors
@@ -1444,37 +1760,22 @@ uint8_t vm_load_game(uint8_t slot)
 
   diskio_close_for_reading();
 
-  // restore palettes
-  memcpy((void *)0xd100, pal_ptr, 0x300);
-
+  map_ds_resource(heap_slot);
+  gfx_set_remap(pal_ptr);
   load_room(VAR_DIRECT8(VAR_SELECTED_ROOM));
-  map_ds_resource(heap_slot); // load_room is mapping the room data to DS, so we need to restore it
-
-  // ensure active scripts are in memory and update their res_slot
+  map_ds_resource(heap_slot);
   for (uint8_t proc_slot = 0; proc_slot < NUM_SCRIPT_SLOTS; ++proc_slot) {
-    if (vm_state.proc_state[proc_slot] == PROC_STATE_FREE) {
-      continue;
-    }
-    uint8_t proc_type = vm_state.proc_type[proc_slot];
-    if (proc_type & PROC_TYPE_INVENTORY) {
-      // We are not fixing any script offsets of inventory scripts in the process list, but there should be no
-      // such script running at the moment of saving, anyway. Should never happen...
-      fatal_error(ERR_UNEXPECTED_INVENTORY_SCRIPT_IN_SAVEGAME);
-    }
-    
-    if (proc_type == PROC_TYPE_GLOBAL) {
-      uint8_t script_id = vm_state.proc_script_or_object_id[proc_slot];
-      if (script_id == cur_script_id) {
-        // found the slot where the active script is running
-        active_script_slot = proc_slot;
-      }
-      uint8_t script_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
-      res_activate_slot(script_page);
-      proc_res_slot[proc_slot] = script_page;
+    if ((vm_state.proc_state[proc_slot] & 7) == PROC_STATE_FREE) continue;
+    uint8_t type = vm_state.proc_type[proc_slot];
+    if (type & PROC_TYPE_INVENTORY) fatal_error(ERR_NOT_IMPLEMENTED);
+    if (type & PROC_TYPE_GLOBAL) {
+      uint8_t id = vm_state.proc_script_or_object_id[proc_slot];
+      if (id == cur_script_id) active_script_slot = proc_slot;
+      uint8_t page = res_provide(RES_TYPE_SCRIPT, id, 0);
+      res_activate_slot(page);
+      proc_res_slot[proc_slot] = page;
     }
     else {
-      // We also need to fix any room scripts, as their res_slots were pointing to the slot holding the room data
-      // when saving. This has now changed, of course.
       proc_res_slot[proc_slot] = room_res_slot;
     }
   }
@@ -1503,13 +1804,22 @@ void vm_handle_error_wrong_disk(uint8_t expected_disk)
   SAVE_DS_AUTO_RESTORE
   UNMAP_DS
 
+#ifdef GAME_MM
+  char error_str[41];
+  sprintf(error_str, ui_strings[UI_STR_SWITCH_DISK], expected_disk);
+#else
   char error_str[81];
-  uint8_t num_chars = sprintf(error_str, ui_strings[UI_STR_SWITCH_DISK], expected_disk);
+  uint8_t num_chars = U8(sprintf(error_str, ui_strings[UI_STR_SWITCH_DISK], expected_disk));
+#endif
 
   input_key_pressed = 0; // ack the latest key in the queue
   MAP_CS_GFX
   gfx_clear_dialog();
+#ifdef GAME_MM
+  gfx_print_interface_text(0, 0, error_str, TEXT_STYLE_SENTENCE);
+#else
   gfx_print_dialog(TEXT_STYLE_SENTENCE, error_str, num_chars);
+#endif
   script_watchdog = WATCHDOG_TIMEOUT;
   wait_for_jiffy();  // this resets the elapsed jiffies timer
 
@@ -1542,7 +1852,6 @@ void vm_handle_error_wrong_disk(uint8_t expected_disk)
   * @{
   */
 
-#pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
 static void set_proc_state(uint8_t slot, uint8_t state)
 {
   vm_state.proc_state[slot] &= ~0x07; // clear state without changing flags
@@ -1601,7 +1910,7 @@ static void process_dialog(uint8_t jiffies_elapsed)
       ++timer_chars;
     }
 
-    vm_write_var(VAR_MSGLEN, VAR_DIRECT8(VAR_MSGLEN) + print_message_num_chars);
+    MSGLEN_ADD(print_message_num_chars);
 
     print_message_ptr = message_ptr;
     vm_update_dialog();
@@ -1617,7 +1926,14 @@ static void process_dialog(uint8_t jiffies_elapsed)
       
       // Message timer is only started if we have a completed message in message_ptr 
       // (VAR_MESSAGE_GOING is set)
+#ifdef SCUMM_V3
+      /* ScummVM v3: the talk delay is 60 ticks and VAR_CHARINC (variable 37, set
+       * by the game and by the speed keys) for every character shown */
+      message_timer = 60 + (uint16_t)print_message_num_chars * VAR_DIRECT8(37);
+      (void)timer_chars;
+#else
       message_timer = 60 + (uint16_t)timer_chars * (uint16_t)vm_state.message_speed;
+#endif
     }
     return;
   }
@@ -1641,13 +1957,13 @@ static void process_dialog(uint8_t jiffies_elapsed)
 static void stop_current_actor_talking(void)
 {
   uint8_t actor_talking = VAR_DIRECT8(VAR_ACTOR_TALKING);
-  if (actor_talking != 0xff) {
+  if (actor_talking) {
     actor_stop_talking(actor_talking);
   }
   print_message_ptr = NULL;
   vm_update_dialog();
   vm_write_var(VAR_MESSAGE_GOING, 0);
-  vm_write_var(VAR_MSGLEN, 0);
+  MSGLEN_SET(0);
   vm_write_var(VAR_ACTOR_TALKING, 0);
 }
 
@@ -1660,7 +1976,7 @@ static void stop_all_dialog(void)
   // stop talking animation for all actors
   actor_stop_talking(0xff);
   vm_write_var(VAR_MESSAGE_GOING, 0);
-  vm_write_var(VAR_MSGLEN, 0);
+  MSGLEN_SET(0);
   vm_write_var(VAR_ACTOR_TALKING, 0);
 }
 
@@ -1677,8 +1993,14 @@ static void stop_all_dialog(void)
   */
 static uint8_t wait_for_jiffy(void)
 {
+#ifdef GAME_MM
+  SAVE_CS_AUTO_RESTORE
+  MAP_CS_GFX
+  uint8_t num_jiffies_elapsed = gfx_wait_for_jiffy_timer();
+#else
   uint8_t num_jiffies_elapsed = irq_wait_for_jiffy_timer();
   jiffy_quarters = 0;
+#endif
   return num_jiffies_elapsed;
 }
 
@@ -1705,7 +2027,7 @@ static void read_objects(void)
 
   uint8_t __huge* room_ptr = res_get_huge_ptr(room_res_slot);
 
-  __auto_type room_hdr = (struct room_header *)RES_MAPPED;
+  struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
   num_objects = room_hdr->num_objects;
 
   uint16_t *image_offset = NEAR_U16_PTR(RES_MAPPED + sizeof(struct room_header));
@@ -1716,7 +2038,7 @@ static void read_objects(void)
     // read object and image offsets
     uint8_t cur_obj_offset = obj_hdr_offset->lsb;
     uint8_t cur_obj_page = room_res_slot + obj_hdr_offset->msb;
-    uint16_t cur_image_offset = *image_offset;
+    uint16_t cur_image_offset = V3_RESOURCE_WORD(*image_offset);
     ++obj_hdr_offset;
     ++image_offset;
     obj_offset[i] = cur_obj_offset;
@@ -1724,8 +2046,8 @@ static void read_objects(void)
 
     // read object metadata from header
     map_ds_resource(cur_obj_page);
-    __auto_type obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + cur_obj_offset);
-    obj_id[i] = obj_hdr->id;
+    struct object_code * obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + cur_obj_offset);
+    obj_id[i] = OBJ_ID(obj_hdr);
     //debug_out("obj %u is local %u", obj_id[i], i);
 
     // read object image
@@ -1753,7 +2075,11 @@ static void redraw_screen(void)
 {
   MAP_CS_GFX
 
-  uint8_t lights_on = VAR_DIRECT8(VAR_CURRENT_LIGHTS) == 11;
+#ifdef GAME_MM
+  // draw background
+  gfx_draw_bg(LIGHTS_VALUE() == 11);
+#else
+  uint8_t lights_on = LIGHTS_VALUE() == 11;
 
   if (!lights_on) {
     need_fadein = 0;
@@ -1761,14 +2087,15 @@ static void redraw_screen(void)
 
   // draw background
   gfx_draw_bg(lights_on);
+#endif
 
   // draw all visible room objects
   for (int8_t i = num_objects - 1; i >= 0; --i)
   {
     map_ds_resource(obj_page[i]);
-    __auto_type obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[i]);
+    struct object_code * obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[i]);
     // OBJ_STATE is used to determine visibility of object in this room
-    if (!(vm_state.global_game_objects[obj_hdr->id] & OBJ_STATE)) {
+    if (!(vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE)) {
       continue;
     }
     if (obj_hdr->parent != 0) {
@@ -1777,8 +2104,8 @@ static void redraw_screen(void)
       }
     }
     uint8_t x = obj_hdr->pos_x;
-    int8_t screen_x = x - camera_x + 20;
-    if (screen_x >= 40 || screen_x + obj_hdr->width <= 0) {
+    int8_t screen_x = I8(x - camera_x + 20);
+    if (screen_x >= 40 || (int16_t)screen_x + (int16_t)obj_hdr->width <= 0) {
       continue;
     }
     int8_t screen_y = obj_hdr->pos_y_and_parent_state & 0x7f;
@@ -1788,6 +2115,132 @@ static void redraw_screen(void)
   }
 }
 
+#ifdef SCUMM_V3
+extern uint8_t sound_music_on;
+
+/* ScummVM runInputScript: the verb script (variable 32) with the click
+ * area (1 verbs and the interface, 2 the scene, 4 a key), a value and a
+ * mode. */
+static void run_input_script(uint8_t area, uint16_t val, uint8_t mode)
+{
+  UNMAP_CS
+  script_start_args_v3((uint8_t)VAR_DIRECT8(VAR_VERB_SCRIPT), area, val, mode);
+}
+
+/* ScummVM scummLoop's timers (in jiffies), and the music timer the music
+ * engine would supply. */
+static void update_timers_v3(uint8_t delta)
+{
+  uint8_t i;
+  vm_write_var(VAR_TIMER, delta);
+  vm_write_var(VAR_TIMER_TOTAL, VAR_DIRECT(VAR_TIMER_TOTAL) + delta);
+  for (i = VAR_TMR_1; i <= VAR_TMR_3; ++i) {
+    vm_write_var(i, VAR_DIRECT(i) + delta);
+  }
+#ifdef GAME_INDY3
+  for (i = 39; i <= 41; ++i) {          /* the PC version's three extra timers */
+    vm_write_var(i, VAR_DIRECT(i) + delta);
+  }
+#endif
+  if (sound_music_on) {
+    vm_write_var(VAR_MUSIC_TIMER, VAR_DIRECT(VAR_MUSIC_TIMER) + delta);
+  }
+}
+
+/* ScummVM's parseEvents + checkExecVerbs for v3: the mouse variables, the
+ * cutscene key, the verbs' shortcut keys, and the input script for keys and
+ * clicks (the scripts do the rest: the sentence line, walking, inventory). */
+static void handle_input(void)
+{
+  static uint8_t last_button;
+  uint8_t  button = input_button_pressed;
+  uint8_t  key    = input_key_pressed;
+  uint8_t  y      = input_cursor_y;
+  uint8_t  i;
+
+  vm_write_var(VAR_MOUSE_X, input_cursor_x);
+  vm_write_var(VAR_MOUSE_Y, y);
+  vm_write_var(VAR_SCENE_CURSOR_X, input_cursor_x + (uint16_t)(camera_x - 20) * 8);
+  vm_write_var(VAR_SCENE_CURSOR_Y, y >= 16 && y < 144 ? (uint16_t)(y - 16) : (uint16_t)0xFFFF);
+
+  if (key) {
+    input_key_pressed = 0;
+    if (key == 0x20) {                       /* pause */
+      MAP_CS_GFX
+      UNMAP_DS
+      gfx_print_interface_text(0, 0, ui_strings[UI_STR_PAUSED], 0x8F);
+      sound_mute_sounds(1);
+      for (;;) {
+        uint8_t k = input_key_pressed;
+        script_watchdog = WATCHDOG_TIMEOUT;
+        if (k) {
+          input_key_pressed = 0;
+          if (k == 0x20) break;
+        }
+      }
+      sound_mute_sounds(0);
+      gfx_clear_dialog();
+      UNMAP_CS
+      wait_for_jiffy();                      /* (resets the elapsed jiffies) */
+      return;
+    }
+    if (key == 8) {                          /* restart (the CoCo's 8 key): ask first */
+      MAP_CS_GFX
+      UNMAP_DS
+      gfx_print_interface_text(0, 0, ui_strings[UI_STR_RESTART], 0x8F);
+      script_watchdog = WATCHDOG_TIMEOUT;
+      for (;;) {
+        uint8_t k = input_key_pressed;
+        if (k) {
+          input_key_pressed = 0;
+          if (k == restart_key_yes) {
+            vm_flags |= VM_FLAGS_RESET_RESTART;
+          }
+          break;
+        }
+      }
+      gfx_clear_dialog();
+      UNMAP_CS
+      wait_for_jiffy();
+      return;
+    }
+    if (key == 0x1f) {                       /* help */
+      show_helpscreen();
+      wait_for_jiffy();
+      return;
+    }
+    if (key == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
+      override_cutscene();
+    }
+    if (!(ui_state & UI_FLAGS_ENABLE_CURSOR)) {
+      return;                                /* userPut is off */
+    }
+    for (i = 1; i < MAX_VERBS; ++i) {        /* a verb's shortcut key */
+      if (vm_state.verbs.id[i] != 0xff && !vm_state.verbs.saveid[i] &&
+          vm_state.verbs.state[i] == 1 && vm_state.verbs.key[i] == key) {
+        run_input_script(1, vm_state.verbs.id[i], 1);
+        return;
+      }
+    }
+    /* the CoCo's 1-5 keys are F1-F5; the scripts see ScummVM's 315-319 (F5: save/load) */
+    run_input_script(4, key < 6 ? (uint16_t)key + 314 : (uint16_t)key, 1);
+    return;
+  }
+
+  if (button != last_button) {
+    last_button = button;
+    if (button && (ui_state & UI_FLAGS_ENABLE_CURSOR)) {
+      i = get_hovered_verb_slot();
+      if (i != 0xff) {
+        run_input_script(1, vm_state.verbs.id[i], 0);
+      }
+      else {
+        run_input_script(y >= 16 && y < 144 ? 2 : 1, 0, 0);
+      }
+    }
+  }
+}
+#else
 static void handle_input(void)
 {
   // mouse cursor handling
@@ -1795,7 +2248,7 @@ static void handle_input(void)
   uint8_t current_button_pressed = input_button_pressed;
   uint8_t current_key_pressed    = input_key_pressed;
 
-  uint8_t camera_offset = camera_x - 20;
+  uint8_t camera_offset = U8(camera_x - 20);
 
   vm_write_var(VAR_SCENE_CURSOR_X, (INPUT_CURSOR_X2 >> 2) + camera_offset);
   vm_write_var(VAR_SCENE_CURSOR_Y, (input_cursor_y >> 1) - 8);
@@ -1812,7 +2265,7 @@ static void handle_input(void)
       input_key_pressed = 0; // ack the space key
       MAP_CS_GFX
       UNMAP_DS
-      gfx_print_interface_text(0, 18, ui_strings[UI_STR_PAUSED], prev_sentence_highlighted ? TEXT_STYLE_HIGHLIGHTED : TEXT_STYLE_SENTENCE);
+      gfx_print_interface_text(0, 18, ui_strings[UI_STR_PAUSED], U8(prev_sentence_highlighted ? TEXT_STYLE_HIGHLIGHTED : TEXT_STYLE_SENTENCE));
       script_watchdog = WATCHDOG_TIMEOUT;
 
       game_paused = 1;
@@ -1848,6 +2301,10 @@ static void handle_input(void)
       vm_print_sentence();
     }
     else if (current_key_pressed == 0x1f) {
+#ifdef GAME_MM
+      // handle HELP key
+      show_helpscreen();
+#else
       if (use_sid_sounds) {
         c64_mute_sounds(1);
       }
@@ -1859,6 +2316,7 @@ static void handle_input(void)
         c64_mute_sounds(0);
       }
 
+#endif
       wait_for_jiffy(); // this resets the elapsed jiffies timer
     }
     else if (current_key_pressed == 8) {
@@ -1866,12 +2324,12 @@ static void handle_input(void)
       input_key_pressed = 0; // ack the F8 restart key
 
       uint8_t actor_talking = VAR_DIRECT8(VAR_ACTOR_TALKING);
-      if (actor_talking != 0xff) {
+      if (actor_talking) {
         actor_stop_talking(actor_talking);
       }
       MAP_CS_GFX
       UNMAP_DS
-      gfx_print_dialog(2, ui_strings[UI_STR_RESTART], strlen(ui_strings[UI_STR_RESTART]));
+      gfx_print_dialog(2, ui_strings[UI_STR_RESTART], U8(strlen(ui_strings[UI_STR_RESTART])));
       script_watchdog = WATCHDOG_TIMEOUT;
       
       while (1) {
@@ -1967,17 +2425,19 @@ static void handle_input(void)
   }
 }
 
+#endif /* !SCUMM_V3 */
+
 static uint8_t match_parent_object_state(uint8_t parent, uint8_t expected_state)
 {
   SAVE_DS_AUTO_RESTORE
   map_ds_resource(obj_page[parent]);
 
-  __auto_type obj_hdr  = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[parent]);
+  struct object_code * obj_hdr  = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[parent]);
   uint8_t new_parent   = obj_hdr->parent;
-  uint8_t cur_state    = vm_state.global_game_objects[obj_hdr->id] & OBJ_STATE;
+  uint8_t cur_state    = vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE;
   uint8_t parent_state = obj_hdr->pos_y_and_parent_state & 0x80;
 
-  //debug_out("  check parent %d state %d - expected_state %d", obj_hdr->id, cur_state, expected_state);
+  //debug_out("  check parent %d state %d - expected_state %d", OBJ_ID(obj_hdr), cur_state, expected_state);
 
   if (cur_state != expected_state) {
     return 0;
@@ -1992,12 +2452,16 @@ static uint8_t match_parent_object_state(uint8_t parent, uint8_t expected_state)
 
 static void update_script_timers(uint8_t elapsed_jiffies)
 {
+  // elapsed_jiffies is already the platform's logical tick count, including
+  // PAL compensation. Do not apply a second, game-specific adjustment.
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot)
   {
     // checking for equality will also make sure we won't update slots that are frozen
     if (vm_state.proc_state[slot] == PROC_STATE_WAITING_FOR_TIMER)
     {
       vm_state.proc_wait_timer[slot] += elapsed_jiffies;
+      // This port stores N = -delay - 1. ScummVM resumes when delay < 0;
+      // with our increasing counter, the equivalent boundary is N >= 0.
       if (vm_state.proc_wait_timer[slot] >= 0)
       {
         set_proc_state(slot, PROC_STATE_RUNNING);
@@ -2008,7 +2472,7 @@ static void update_script_timers(uint8_t elapsed_jiffies)
 
 static const char *get_object_name(uint16_t global_object_id)
 {
-  if (global_object_id <= VAR_NUMBER_OF_ACTORS) {
+  if (global_object_id < NUM_ACTORS) {   // an actor (ScummVM: objIsActor)
     return actors.name[global_object_id];
   }
 
@@ -2033,14 +2497,43 @@ static const char *get_object_name(uint16_t global_object_id)
   return NULL;
 }
 
+#ifdef SCUMM_V3
+/* ScummVM checkAndRunSentenceScript: when the sentence script (variable 33)
+ * is not running, the newest sentence is its arguments. */
 static void execute_sentence_stack(void)
 {
-  if (sentence_stack.num_entries == 0) {
+  uint8_t script = (uint8_t)VAR_DIRECT8(VAR_SENTENCE_SCRIPT);
+  uint8_t slot, n = sentence_stack.num_entries;
+  for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
+    if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
+        vm_state.proc_script_or_object_id[slot] == script &&
+        (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) &&
+        !(vm_state.proc_state[slot] & (PROC_FLAGS_FROZEN | PROC_FLAGS_V3_FREEZE_COUNT))) {
+      return;
+    }
+  }
+  if (!n || sentence_stack.freeze[n - 1]) {
     return;
   }
-
-  uint8_t sentence_script_slot = vm_get_first_script_slot_by_script_id(SCRIPT_ID_SENTENCE);
-  if (sentence_script_slot != 0xff && !(vm_state.proc_state[sentence_script_slot] & PROC_FLAGS_FROZEN)) {
+  --sentence_stack.num_entries;
+  n = sentence_stack.num_entries;
+  if (sentence_stack.noun2[n] && sentence_stack.noun1[n] == sentence_stack.noun2[n]) {
+    return;
+  }
+  active_script_slot = 0xff;
+  UNMAP_CS
+  script_start_args_v3(script, sentence_stack.verb[n], sentence_stack.noun1[n], sentence_stack.noun2[n]);
+}
+#else
+static void execute_sentence_stack(void)
+{
+  /* V2 freeze uses a status bit, not a freeze counter: an existing
+   * sentence script still owns the queue while frozen. */
+  if (sentence_stack.num_entries == 0 || vm_is_script_running(SCRIPT_ID_SENTENCE)
+#ifdef SCUMM_V3
+      || sentence_stack.freeze[sentence_stack.num_entries - 1]   /* frozen: waits */
+#endif
+      ) {
     return;
   }
 
@@ -2048,6 +2541,7 @@ static void execute_sentence_stack(void)
   uint8_t  verb  = sentence_stack.verb[sentence_stack.num_entries];
   uint16_t noun1 = sentence_stack.noun1[sentence_stack.num_entries];
   uint16_t noun2 = sentence_stack.noun2[sentence_stack.num_entries];
+  if (noun2 && noun1 == noun2) return;
 
   vm_write_var(VAR_CURRENT_VERB, verb);
   vm_write_var(VAR_CURRENT_NOUN1, noun1);
@@ -2068,38 +2562,36 @@ static void execute_sentence_stack(void)
   if (local_object_id != 0xff) {
     script_offset = vm_get_room_object_script_offset(verb, local_object_id, is_inventory);
   }
-  
+
   vm_write_var(VAR_VALID_VERB, script_offset != 0);
 
   //debug_out(" verb %d, noun1 %d, noun2 %d, valid_verb %d", verb, noun1, noun2, script_offset != 0);
 
-  uint8_t slot = script_start(SCRIPT_ID_SENTENCE);
-  //debug_out("Sentence script verb %d noun1 %d noun2 %d valid-verb %d", verb, noun1, noun2, script_offset != 0);
+  script_start(SCRIPT_ID_SENTENCE);
 }
 
-/**
- * @brief Loads the room data and does basic initialisation
- *
- * Will load the room identified by room_no into resource memory, init bg image and mask, read all objects, and
- * load walkbox data.
- *
- * The function will make the room data available at RES_MAPPED, so DS will be mapped to room_res_slot when returning.
- * Be aware that this means DS is not restored!
- */
+#endif /* !SCUMM_V3 */
+
 static void load_room(uint8_t room_no)
 {
-  __auto_type room_hdr = (struct room_header *)RES_MAPPED;
+  struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
+#ifndef GAME_MM
 
   // reset flag indicating that a savegame image was already mounted when loading any room
   savegames_image_mounted = 0;
+#endif
 
   room_res_slot = res_provide(RES_TYPE_ROOM, room_no, 0);
   res_activate_slot(room_res_slot);
   map_ds_resource(room_res_slot);
-  uint16_t room_width_px = room_hdr->bg_width;
-  room_width_chars = room_width_px / 8;
-  uint16_t bg_data_offset = room_hdr->bg_data_offset;
-  uint16_t bg_masking_offset = room_hdr->bg_attr_offset;
+  room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
+  uint16_t room_width_px = V3_RESOURCE_WORD(room_hdr->bg_width);
+#ifdef GAME_MM
+  room_width = room_width_px;
+#endif
+  room_width_chars = U8(room_width_px / 8);
+  uint16_t bg_data_offset = V3_RESOURCE_WORD(room_hdr->bg_data_offset);
+  uint16_t bg_masking_offset = V3_RESOURCE_WORD(room_hdr->bg_attr_offset);
 
   MAP_CS_GFX
   uint8_t __huge* bg_data = res_get_huge_ptr(room_res_slot) + bg_data_offset;
@@ -2115,6 +2607,18 @@ static void load_room(uint8_t room_no)
 
 static uint8_t clamp_camera_x(uint8_t x)
 {
+#ifdef SCUMM_V3
+  /* the limits are the scripts' variables, in pixels (centre of the view) */
+  uint8_t max_camera_x = (uint8_t)(VAR_DIRECT(VAR_CAMERA_MAX) >> 3);
+  uint8_t min_camera_x = (uint8_t)(VAR_DIRECT(VAR_CAMERA_MIN) >> 3);
+  if (max_camera_x > room_width_chars - 20) {
+    max_camera_x = room_width_chars - 20;
+  }
+  if (x > max_camera_x) {
+    return max_camera_x;
+  }
+  return max(x, max(min_camera_x, U8(20)));
+#else
   uint8_t max_camera_x = VAR_DIRECT8(VAR_CAMERA_MAX);
   if (max_camera_x == 0xff) {
     max_camera_x = room_width_chars - 20;
@@ -2128,6 +2632,7 @@ static uint8_t clamp_camera_x(uint8_t x)
     return max(x, min_camera_x);
   }
   return x;
+#endif
 }
 
 static void update_actors(void)
@@ -2171,12 +2676,17 @@ static void override_cutscene(void)
   if (vm_state.cs_override_pc) {
     vm_state.proc_pc[vm_state.cs_proc_slot] = vm_state.cs_override_pc;
     vm_state.cs_override_pc = 0;
-    vm_state.proc_state[vm_state.cs_proc_slot] &= ~PROC_FLAGS_FROZEN;
+#ifdef SCUMM_V3
+    vm_state.proc_state[vm_state.cs_proc_slot] &= U8(~(PROC_FLAGS_FROZEN | PROC_FLAGS_V3_FREEZE_COUNT));
+#else
+    vm_state.proc_state[vm_state.cs_proc_slot] &= U8(~PROC_FLAGS_FROZEN);
+#endif
     if (vm_state.proc_state[vm_state.cs_proc_slot] == PROC_STATE_WAITING_FOR_TIMER) {
       vm_state.proc_state[vm_state.cs_proc_slot] = PROC_STATE_RUNNING;
     }
     vm_write_var(VAR_OVERRIDE_HIT, 1);
   }
+#ifndef GAME_MM
   else {
     UNMAP_CS
     // no cutscene was running, provide override key press to input event script
@@ -2184,6 +2694,7 @@ static void override_cutscene(void)
     vm_write_var(VAR_CURRENT_KEY, VAR_DIRECT8(VAR_OVERRIDE_KEY));
     script_start(SCRIPT_ID_INPUT_EVENT);
   }
+#endif
 }
 
 static void update_sentence_line(void)
@@ -2237,12 +2748,31 @@ static void update_verb_interface(void)
     UNMAP_DS
     for (uint8_t i = 0; i < MAX_VERBS; ++i) {
       if (vm_state.verbs.id[i] != 0xff) {
-        gfx_print_interface_text(vm_state.verbs.x[i], vm_state.verbs.y[i], vm_state.verbs.name[i], TEXT_STYLE_NORMAL);
+#ifdef SCUMM_V3
+        if (vm_state.verbs.state[i] && vm_state.verbs.name[i]) {
+          uint8_t color = vm_state.verbs.state[i] == 2 ? vm_state.verbs.dimcolor[i] : vm_state.verbs.color[i];
+          gfx_print_interface_text(verb_left_v3(i), vm_state.verbs.y[i], vm_state.verbs.name[i], 0x80 | color);
+        }
+#else
+        if (vm_state.verbs.state[i] != 1) {
+          uint8_t style = vm_state.verbs.state[i] == 2 ? TEXT_STYLE_DIM : TEXT_STYLE_NORMAL;
+          gfx_print_interface_text(vm_state.verbs.x[i], vm_state.verbs.y[i], vm_state.verbs.name[i], style);
+        }
+#endif
       }
     }
     prev_verb_highlighted = 0xff;
   }
 }
+
+#ifdef SCUMM_V3
+static uint8_t verb_left_v3(uint8_t slot)
+{
+  uint8_t x = vm_state.verbs.x[slot];
+  uint8_t half = vm_state.verbs.len[slot] >> 1;
+  return vm_state.verbs.center[slot] ? (x > half ? x - half : (uint8_t)0) : x;
+}
+#endif
 
 static void update_verb_highlighting(void)
 {
@@ -2251,7 +2781,11 @@ static void update_verb_highlighting(void)
   }
 
   uint8_t cur_verb = 0xff;
+#ifdef SCUMM_V3
+  if (input_cursor_y < 200) {
+#else
   if (input_cursor_y >= 19 * 8 && input_cursor_y < 22 * 8) {
+#endif
     MAP_CS_MAIN_PRIV
     cur_verb = get_hovered_verb_slot();
   }
@@ -2259,16 +2793,29 @@ static void update_verb_highlighting(void)
   if (cur_verb != prev_verb_highlighted) {
     MAP_CS_GFX
     if (prev_verb_highlighted != 0xff) {
+#ifdef SCUMM_V3
+      gfx_change_interface_text_style(verb_left_v3(prev_verb_highlighted),
+                                      vm_state.verbs.y[prev_verb_highlighted],
+                                      vm_state.verbs.len[prev_verb_highlighted],
+                                      0x80 | vm_state.verbs.color[prev_verb_highlighted]);
+#else
       gfx_change_interface_text_style(vm_state.verbs.x[prev_verb_highlighted], 
                                       vm_state.verbs.y[prev_verb_highlighted], 
                                       vm_state.verbs.len[prev_verb_highlighted], 
                                       TEXT_STYLE_NORMAL);
+#endif
     }
     if (cur_verb != 0xff) {
+#ifdef SCUMM_V3
+      gfx_change_interface_text_style(verb_left_v3(cur_verb), vm_state.verbs.y[cur_verb],
+                                      vm_state.verbs.len[cur_verb],
+                                      0x80 | vm_state.verbs.hicolor[cur_verb]);
+#else
       gfx_change_interface_text_style(vm_state.verbs.x[cur_verb], 
                                       vm_state.verbs.y[cur_verb], 
                                       vm_state.verbs.len[cur_verb], 
                                       TEXT_STYLE_HIGHLIGHTED);
+#endif
     }
     prev_verb_highlighted = cur_verb;
   }
@@ -2279,13 +2826,18 @@ static void update_verb_highlighting(void)
 static uint8_t get_verb_slot_by_id(uint8_t verb_id)
 {
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
-    if (vm_state.verbs.id[i] == verb_id) {
+    if (vm_state.verbs.id[i] == verb_id
+#ifdef SCUMM_V3
+        && !vm_state.verbs.saveid[i]
+#endif
+        ) {
       return i;
     }
   }
   return 0xff;
 }
 
+#ifndef SCUMM_V3
 static void select_verb(uint8_t verb_id)
 {
   if (verb_id == 0xff) {
@@ -2295,6 +2847,8 @@ static void select_verb(uint8_t verb_id)
   vm_write_var(VAR_SELECTED_VERB, verb_id);
   script_start(SCRIPT_ID_INPUT_EVENT);
 }
+
+#endif
 
 static const char *get_preposition_name(uint8_t preposition)
 {
@@ -2353,11 +2907,11 @@ static void update_inventory_highlighting(void)
   if (cur_inventory != prev_inventory_highlighted) {
     MAP_CS_GFX
     if (prev_inventory_highlighted != 0xff) {
-      uint8_t col = (prev_inventory_highlighted & 4) ? TEXT_STYLE_INVENTORY_ARROW : TEXT_STYLE_INVENTORY;
+      uint8_t style = (prev_inventory_highlighted & 4) ? TEXT_STYLE_INVENTORY_ARROW : TEXT_STYLE_INVENTORY;
       gfx_change_interface_text_style(inventory_ui_pos_to_x(prev_inventory_highlighted), 
                                       inventory_ui_pos_to_y(prev_inventory_highlighted), 
                                       prev_inventory_highlighted & 4 ? 4 : 18, 
-                                      col);
+                                      style);
     }
     if (cur_inventory != 0xff) {
       gfx_change_interface_text_style(inventory_ui_pos_to_x(cur_inventory), 
@@ -2447,12 +3001,13 @@ static void inventory_scroll_down(void)
   }
 }
 
+#ifndef SCUMM_V3
 static void select_inventory(uint8_t inventory_ui_slot)
 {
   if (inventory_ui_slot < 4 && 
       inventory_ui_slot < inv_ui_entries.num_entries) {
     uint8_t inventory_item_id = inv_ui_entries.displayed_ids[inventory_ui_slot];
-    if (inventory_item_id < vm_state.inv_num_objects) {
+    if (inventory_item_id < MAX_INVENTORY && vm_state.inv_objects[inventory_item_id]) {
       vm_write_var(VAR_INPUT_EVENT, INPUT_EVENT_INVENTORY_CLICK);
       vm_write_var(VAR_CLICKED_NOUN, inv_get_global_object_id(inventory_item_id));
       script_start(SCRIPT_ID_INPUT_EVENT);
@@ -2469,11 +3024,18 @@ static void select_inventory(uint8_t inventory_ui_slot)
   }
 }
 
+#endif
+
 static void show_helpscreen(void)
 {
+#ifdef GAME_MM
+  MAP_CS_GFX
+  gfx_fade_out();
+#else
   MAP_CS_GFX2
   gfx2_fade_out();
   MAP_CS_GFX
+#endif
   gfx_clear_dialog();
   gfx_clear_sentence();
   gfx_clear_verbs();
@@ -2496,16 +3058,21 @@ static void show_helpscreen(void)
 
 /// @} // vm_private
 
-#pragma clang section text="code_main_private"
 static void reset_game_state(void)
 {
   for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
     vm_state.proc_state[i]               = PROC_STATE_FREE;
     vm_state.proc_script_or_object_id[i] = 0xff;
+#ifdef GAME_MM
+    vm_state.proc_parent[i]              = 0xff;
+    vm_state.proc_wait_timer[i]          = 0;
+  }
+#else
     vm_state.proc_wait_timer[i]          = 0;
   }
 
   memset(vm_state.pseudo_room_map, 0, sizeof(vm_state.pseudo_room_map));
+#endif
 
   UNMAP_DS
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
@@ -2514,7 +3081,7 @@ static void reset_game_state(void)
   }
   memset(&vm_state.verbs.name, 0, sizeof(vm_state.verbs.name));
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    free(vm_state.inv_objects[i]);
+    INV_FREE(vm_state.inv_objects[i]);
   }
   memset(&vm_state.inv_objects, 0, sizeof(vm_state.inv_objects));
   res_deactivate_and_unlock_all();
@@ -2529,6 +3096,9 @@ static void reset_game_state(void)
   memset(&actors, 0, sizeof(actors));
   for (uint8_t i = 0; i < NUM_ACTORS; ++i) {
     actors.local_id[i] = 0xff;
+#ifdef GAME_MM
+    actors.palette_idx[i] = 1; // default actor palette is index 1
+#endif
     if (i < MAX_LOCAL_ACTORS) {
       local_actors.global_id[i] = 0xff;
     }
@@ -2542,6 +3112,9 @@ static void reset_game_state(void)
   camera_x                   = 20;
   camera_state               = 0;
   camera_follow_actor_id     = 0xff;
+#ifdef GAME_MM
+  vm_write_var(VAR_ACTOR_TALKING, 0);
+#endif
   // this ensures that inventory_pos won't get reset to 0
   // (which should not happen when loading a savegame)
   last_selected_actor        = 0xff;
@@ -2553,17 +3126,27 @@ static void reset_game_state(void)
   prev_inventory_highlighted = 0xff;
 
   ui_state = UI_FLAGS_ENABLE_CURSOR | UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS;
+#ifdef GAME_MM
+  CURSOR_STATE_SET(3);
+#endif
 }
+
+
 
 static void read_walk_boxes(void)
 {
-  __auto_type room_hdr = (struct room_header *)RES_MAPPED;
-  __auto_type box_ptr = NEAR_U8_PTR(RES_MAPPED + room_hdr->walk_boxes_offset);
+  struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
+#ifdef SCUMM_V3
+  walkbox_load_v3(V3_RESOURCE_WORD(room_hdr->walk_boxes_offset),
+                  V3_RESOURCE_WORD(room_hdr->bg_data_offset),
+                  V3_RESOURCE_WORD(room_hdr->chunk_size));
+#else
+  uint8_t *box_ptr = NEAR_U8_PTR(RES_MAPPED + room_hdr->walk_boxes_offset);
   num_walk_boxes = *box_ptr++;
   walk_boxes = (struct walk_box *)box_ptr;
   //debug_out("Reading %d walk boxes", num_walk_boxes);
   for (uint8_t i = 0; i < num_walk_boxes; ++i) {
-    __auto_type box = (struct walk_box *)box_ptr;
+    struct walk_box * box = (struct walk_box *)box_ptr;
     //debug_out("Walk box %d:", i);
     //debug_out("  uy:  %d", box->top_y);
     //debug_out("  ly:  %d", box->bottom_y);
@@ -2579,6 +3162,7 @@ static void read_walk_boxes(void)
     box_ptr += sizeof(struct walk_box);
   }
   walk_box_matrix = box_ptr;
+#endif
   /*
   for (uint8_t i = 0; i < num_walk_boxes; ++i) {
     debug_out("  row offset %d = %d", i, *box_ptr++);
@@ -2606,12 +3190,12 @@ static void clear_all_other_object_states(uint8_t local_object_id)
   SAVE_DS_AUTO_RESTORE
 
   map_ds_resource(obj_page[local_object_id]);
-  __auto_type obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[local_object_id]);
+  struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[local_object_id]);
   uint8_t width = obj_hdr->width;
   uint8_t height = obj_hdr->height_and_actor_dir >> 3;
   uint8_t x = obj_hdr->pos_x;
   uint8_t y = obj_hdr->pos_y_and_parent_state & 0x7f;
-  uint16_t global_object_id = obj_hdr->id;
+  uint16_t global_object_id = OBJ_ID(obj_hdr);
 
   for (uint8_t i = 0; i < num_objects; ++i)
   {
@@ -2621,16 +3205,25 @@ static void clear_all_other_object_states(uint8_t local_object_id)
     }
 
     map_ds_resource(obj_page[i]);
-    __auto_type obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
+    struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
     if (obj_hdr->width == width && 
        (obj_hdr->height_and_actor_dir >> 3) == height &&
         obj_hdr->pos_x == x && 
        (obj_hdr->pos_y_and_parent_state & 0x7f) == y)
     {
-      vm_state.global_game_objects[obj_hdr->id] &= ~OBJ_STATE;
+#ifdef SCUMM_V3
+      uint16_t id = OBJ_ID(obj_hdr);
+      v3_obj_set_byte(id, V3_OBJ_OWNER_STATE,
+          (uint8_t)(v3_obj_byte(id, V3_OBJ_OWNER_STATE) & 0x0f));
+      if (id < sizeof(vm_state.global_game_objects)) {
+        vm_state.global_game_objects[id] &= U8(~OBJ_STATE);
+      }
+#else
+      vm_state.global_game_objects[OBJ_ID(obj_hdr)] &= U8(~OBJ_STATE);
+#endif
       // since actors could potentially be affected, we need to redraw those as well
       vm_update_actors();
-      //debug_out("Cleared state of object %d due to identical position and size", obj_hdr->id);
+      //debug_out("Cleared state of object %d due to identical position and size", OBJ_ID(obj_hdr));
     }
   }
 }
@@ -2646,8 +3239,8 @@ static void update_camera(void)
   uint16_t old_camera_x = camera_x;
   uint16_t max_camera_x = 0xff;
   uint16_t min_camera_x = 0;
-  max_camera_x = clamp_camera_x(max_camera_x);
-  min_camera_x = clamp_camera_x(min_camera_x);
+  max_camera_x = clamp_camera_x(U8(max_camera_x));
+  min_camera_x = clamp_camera_x(U8(min_camera_x));
 
   if (camera_state & CAMERA_STATE_FOLLOW_ACTOR)
   {
@@ -2710,7 +3303,7 @@ static void update_camera(void)
   }
 
   if (camera_x != old_camera_x) {
-    vm_write_var(VAR_CAMERA_X, camera_x);
+    CAMERA_VAR_SET();
     //debug_out("camera_x: %d", camera_x);
     vm_update_bg();
     vm_update_actors();
@@ -2720,17 +3313,38 @@ static void update_camera(void)
 static uint8_t get_hovered_verb_slot(void)
 {
   uint8_t row = input_cursor_y >> 3;
+#ifdef SCUMM_V3
   uint8_t col = INPUT_CURSOR_X2 >> 2;
-  for (uint8_t i = 0; i < MAX_VERBS; ++i) {
-    if (vm_state.verbs.id[i] != 0xff) {
-      uint8_t verb_x = vm_state.verbs.x[i];
-      uint8_t verb_x_end = verb_x + vm_state.verbs.len[i];
-      if (row == vm_state.verbs.y[i] && col >= verb_x && col < verb_x_end) {
+  uint8_t i;
+  for (i = 1; i < MAX_VERBS; ++i) {
+    if (vm_state.verbs.id[i] != 0xff && vm_state.verbs.state[i] == 1) {
+      uint8_t x = verb_left_v3(i);
+      if (row == vm_state.verbs.y[i] && col >= x && (uint16_t)col < (uint16_t)x + vm_state.verbs.len[i]) {
         return i;
       }
     }
   }
   return 0xff;
+#else
+#ifdef GAME_MM
+  for (uint8_t i = 0; i < MAX_VERBS; ++i) {
+    uint8_t col = INPUT_CURSOR_X2 >> 2;
+    if (vm_state.verbs.id[i] != 0xff && vm_state.verbs.state[i] == 0) {
+      if (row == vm_state.verbs.y[i] && col >= vm_state.verbs.x[i] && col < vm_state.verbs.x[i] + vm_state.verbs.len[i]) {
+#else
+  uint8_t col = INPUT_CURSOR_X2 >> 2;
+  for (uint8_t i = 0; i < MAX_VERBS; ++i) {
+    if (vm_state.verbs.id[i] != 0xff && vm_state.verbs.state[i] == 0) {
+      uint8_t verb_x = vm_state.verbs.x[i];
+      uint8_t verb_x_end = verb_x + vm_state.verbs.len[i];
+      if (row == vm_state.verbs.y[i] && col >= verb_x && col < verb_x_end) {
+#endif
+        return i;
+      }
+    }
+  }
+  return 0xff;
+#endif
 }
 
 /**
@@ -2753,22 +3367,36 @@ static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const 
   SAVE_DS_AUTO_RESTORE
   UNMAP_DS
 
+#if !defined(GAME_MM) || defined(SCUMM_V3)
   if (vm_state.verbs.id[slot] != 0xff) {
     verb_delete(slot);
   }
+#endif
   vm_state.verbs.id[slot] = verb_id;
+#ifndef SCUMM_V3
+  /* Zero is the V2 enabled state, including in existing saves. */
+  vm_state.verbs.state[slot] = 0;
+#endif
+#ifdef SCUMM_V3
+  vm_state.verbs.saveid[slot] = 0;
+#endif
   vm_state.verbs.x[slot]  = x;
   vm_state.verbs.y[slot]  = y;
 
-  uint8_t len = strlen(name);
+  uint8_t len = U8(strlen(name));
   vm_state.verbs.len[slot] = len;
   ++len; // include null terminator
-  __auto_type heap_ptr = (char *)malloc(len);
+#if defined(GAME_MM) && !defined(SCUMM_V3)
+  vm_state.verbs.name[slot] = (char *)malloc(len);
+  strcpy(vm_state.verbs.name[slot], name);
+#else
+  char *heap_ptr = (char *)malloc(len);
   if (!heap_ptr) {
     fatal_error(ERR_OUT_OF_HEAP_MEMORY);
   }
   strcpy(heap_ptr, name);
   vm_state.verbs.name[slot] = heap_ptr;
+#endif
 
   vm_update_verbs();
 }
@@ -2788,6 +3416,9 @@ static void verb_delete(uint8_t slot)
   SAVE_DS_AUTO_RESTORE
 
   vm_state.verbs.id[slot] = 0xff;
+#ifdef SCUMM_V3
+  vm_state.verbs.saveid[slot] = 0;
+#endif
   UNMAP_DS
   free(vm_state.verbs.name[slot]);
   vm_state.verbs.name[slot] = NULL;
@@ -2798,13 +3429,13 @@ static void verb_delete(uint8_t slot)
 static void freeze_non_active_scripts(void)
 {
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-    // Mark script slot as frozen (paused during cutscenes) if
-    // - the slot is not executing the currently active script
-    // - the slot has an active script (not a free slot)
-    // - the script in the slot does not have the background flag set
-    if (slot != active_script_slot && 
-        vm_get_proc_state(slot) != PROC_STATE_FREE && 
-        !(vm_state.proc_type[slot] & PROC_TYPE_BACKGROUND)) {
+    if (slot != active_script_slot &&
+        (vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
+        !(vm_state.proc_type[slot] & PROC_TYPE_BACKGROUND)
+#ifdef SCUMM_V3
+        && !(vm_state.proc_type[slot] & PROC_TYPE_FREEZE_RESISTANT)
+#endif
+        ) {
       vm_state.proc_state[slot] |= PROC_FLAGS_FROZEN;
     }
   }
@@ -2813,7 +3444,7 @@ static void freeze_non_active_scripts(void)
 static void unfreeze_scripts(void)
 {
   for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-    vm_state.proc_state[slot] &= ~PROC_FLAGS_FROZEN;
+    vm_state.proc_state[slot] &= U8(~PROC_FLAGS_FROZEN);
   }
 }
 
@@ -2842,7 +3473,7 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
   if (object_or_actor_id < VAR_DIRECT(VAR_NUMBER_OF_ACTORS)) {
     // is an actor
     is_actor = 1;
-    actor_id = object_or_actor_id;
+    actor_id = U8(object_or_actor_id);
   }
   else {
     // is an object
@@ -2862,14 +3493,19 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
   }
 
   // is room object
-  __auto_type obj_hdr = vm_get_room_object_hdr(object_or_actor_id);
+  struct object_code *obj_hdr = vm_get_room_object_hdr(object_or_actor_id);
   if (!obj_hdr) {
     *room_id = 0xff;
   } 
   else {
+#ifdef SCUMM_V3
+    *x       = (uint8_t)(OBJ_WALK_X(obj_hdr) >> 3);
+    *y       = (uint8_t)(OBJ_WALK_Y(obj_hdr) >> 1);
+#else
     *x       = obj_hdr->walk_to_x;
     *y       = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
-    *room_id = VAR_DIRECT(VAR_SELECTED_ROOM);
+#endif
+    *room_id = VAR_DIRECT8(VAR_SELECTED_ROOM);
   }
   return 0;
 }
@@ -2902,6 +3538,16 @@ static void output_text_rate(uint8_t color)
 
 static uint8_t key_to_verb(uint8_t key_code)
 {
+#ifdef SCUMM_V3
+  uint8_t i;
+  if ((ui_state & UI_FLAGS_ENABLE_VERBS) && key_code) {
+    for (i = 1; i < MAX_VERBS; ++i) {
+      if (vm_state.verbs.id[i] != 0xff && vm_state.verbs.state[i] == 1 &&
+          vm_state.verbs.key[i] == key_code) return i;
+    }
+  }
+  return 0xff;
+#else
   if (ui_state & UI_FLAGS_ENABLE_VERBS) {
     for (uint8_t i = 0; i < sizeof(verb_keys); ++i) {
       if (verb_keys[i] == key_code) {
@@ -2910,6 +3556,7 @@ static uint8_t key_to_verb(uint8_t key_code)
     }
   }
   return 0xff;
+#endif
 }
 
 static uint8_t key_to_inventory(uint8_t key_code)
@@ -2925,3 +3572,6 @@ static uint8_t key_to_inventory(uint8_t key_code)
 }
 
 //-----------------------------------------------------------------------------------------------
+
+
+

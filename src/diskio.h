@@ -41,10 +41,14 @@ uint8_t diskio_file_exists(const char *filename);
 void diskio_load_file(uint8_t disk_num, const char *filename, uint8_t __far *address);
 void diskio_load_game_objects(void);
 uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id);
+uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
 void diskio_continue_resource_loading(uint8_t __huge *target_ptr);
+/* Heap page number, rather than a CPU pointer into a transient MMU view. */
+void diskio_continue_resource_loading_page(uint8_t page);
 void diskio_open_for_reading(const char *filename, uint8_t file_type);
 void diskio_read(uint8_t *target_ptr, uint16_t size);
 void diskio_close_for_reading(void);
 void diskio_open_for_writing(void);
 void diskio_write(const uint8_t __huge *data, uint16_t size);
 void diskio_close_for_writing(const char *filename, uint8_t file_type);
+

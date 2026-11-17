@@ -1,0 +1,129 @@
+/* SPUTM-CoCo - 512K memory map
+ *
+ * The CoCo 3 MMU maps 8K physical blocks ($00-$3F on a 512K machine) into
+ * eight 8K CPU slots. At power-on Disk BASIC uses blocks $38-$3F for the
+ * 64K CPU view; the engine runs from $39, $3B and $3F and reuses the rest
+ * (BASIC's ROM copy and workspace are overwritten once the loader hands
+ * over: the engine never returns to BASIC).
+ * See the porting plan, "Memory map and banking".
+ *
+ * Data window (decided 9 Nov 2026): 24K, slots 4-6. The MEGA65 maps its
+ * 16K data window at 256-byte granularity, so a mapped resource always
+ * starts at $8000; the CoCo 3 maps 8K blocks. The engine therefore maps
+ * the three blocks holding the start of a resource and reads its address
+ * from res_mapped (see map.h), which keeps MEGASPUTM's guarantee that at
+ * least 16K from the start of the resource is visible.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+#ifndef SPUTM_MEMMAP_H
+#define SPUTM_MEMMAP_H
+
+/* ---- CPU view while the engine runs -------------------------------
+ *
+ *   slot 0  $0000-$1FFF  low: stack (below $0600), low code (room, fdc,
+ *                        input, font), low bss          block $39
+ *   slots 1-2 $2000-$5FFF  one of four 16K code banks   blocks $18-$1F
+ *   slot 3  $6000-$7FFF  fixed code: C runtime, interrupt hook, platform,
+ *                        bank thunks; the tightest part block $3B
+ *   slots 4-6 $8000-$DFFF  data window (24K): a resource, the near data
+ *                        (UNMAP_DS), or a drawing routine's borrowed blocks
+ *   slot 7  $E000-$FDFF  data: VM state, globals      block $3F
+ *                        ($FE00-$FEFF vectors, $FF00 up I/O)
+ *
+ * (The test programs m0-m9 are single images at $4000 and use the same
+ * physical blocks for screens, room and heap.) */
+#define SLOT_RUNTIME     0
+#define SLOT_CODE_WINDOW 1  /* banks: slots 1-2 */
+#define SLOT_MAIN_LO     2
+#define SLOT_MAIN_HI     3  /* fixed code */
+#define SLOT_DATA0       4
+#define SLOT_DATA1       5
+#define SLOT_DATA2       6
+#define SLOT_TOP         7
+
+#define CODE_WINDOW_ADDR 0x2000
+#define DATA_WINDOW_ADDR 0x8000
+#define DATA_WINDOW_SIZE 0x6000   /* 24K */
+
+/* ---- Physical blocks (512K = $00-$3F) ---------------------------------
+ * Sizes checked 9 Nov 2026 against both games:                        */
+#define BLK_SCREEN_A     0x00  /* 7 blocks: 200 rows of 256 bytes (51,200): */
+                               /*   the GIME's 512-pixel virtual line, so  */
+                               /*   rooms scroll by its horizontal offset  */
+#define BLK_SCREEN_B     0x07  /* 7 blocks (double buffering)                */
+#define SCREEN_BLOCKS    7
+#define BLK_VIEW_MASK    0x06  /* the view mask, 5,120 bytes from $0800 in   */
+#define VIEW_MASK_OFF    0x0800 /*  screen A's last block (past its $C800)   */
+#define BLK_ROOM_BITMAP  0x0E  /* 8 blocks: widest room 960 px = 61,440      */
+#define BLK_ROOM_MASK    0x16  /* 2 blocks: 960 px = 15,360                  */
+#define BLK_OBJECT_CACHE 0x2A  /* 3 blocks: composite, 20,480                */
+#define BLK_ACTOR_WORK   0x2D  /* 2 blocks: actor canvases (16K), nothing    */
+                               /*   else                                     */
+#define BLK_MODULES      0x18  /* 10 blocks: five 16K code banks; bank 4    */
+                               /*   ($20-$21) is the sound player            */
+#define BLK_SOUND_CODE   0x20
+#define BLK_HEAP_FIRST   0x22  /* resource heap: 8 blocks, 64K ($22-$29);    */
+#define BLK_HEAP_COUNT   8     /*   resource.c indexes it by 256-byte page   */
+                               /*   in a uint8_t, as MEGASPUTM does          */
+/* resource cache: $37 and $3C-$3E (32K, diskio_coco.c); the blocks it
+ * had at $2A-$2E went to the wider screens */
+#define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
+#ifdef SCUMM_V3
+#define BLK_SOUND_COUNT  6     /*   (sound_coco.c); the largest is 38K       */
+#else
+#define BLK_SOUND_COUNT  5     /* v2: the 6th block ($34) holds the PCjr     */
+#define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* player (DRV_PCJR.BIN, in slot 4) */
+#endif
+/* v3: a sound may run past the sound area into the first SOUND_SPILL bytes
+ * of $35 (heap_coco.h keeps the inventory heap off them) */
+#define SOUND_SPILL      0x600u
+#define BLK_NEAR_DATA    0x35  /* 3 blocks: what UNMAP_DS maps at $8000;     */
+                               /*   the inventory heap is its first 16K      */
+                               /*   (heap_coco.c); $37 is resource cache     */
+#define BLK_DISK_DIR     0x38  /* game disk directory (gamedisk.c)           */
+#define BLK_ENGINE_LOW   0x39  /* slot 0 while the engine runs               */
+#define BLK_DISK_SCRATCH 0x3A  /* raw sector scratch (the loader's block     */
+                               /*   until it hands over)                     */
+#define BLK_ENGINE_FIXED 0x3B  /* slot 3                                     */
+#define BLK_FREE_FIRST   0x3C  /* $3C-$3E (24K): resource cache; Disk BASIC's */
+                               /*   blocks, reused once the loader is done   */
+#define BLK_FREE_COUNT   3
+#ifdef SCUMM_V3
+#define BLK_V3_CODE      0x3C  /* bank 6: navigation/auxiliaries; no cache in $3C-$3D */
+#define BLK_V3_OBJECTS   0x3E  /* (v3 builds) the object table (objects_v3.c), */
+#endif                         /*   out of the resource cache (no xSID there) */
+#define BLK_ENGINE_DATA  0x3F  /* slot 7                                     */
+
+/* One-block code modules: only the M2 mapping test (m2/m2_map_test.c) still
+ * uses these (map.h without SPUTM_BANKLINK); the engine has four 16K banks. */
+#define BLK_MOD_SCRIPT     (BLK_MODULES + 0)
+#define BLK_MOD_MAIN_PRIV  (BLK_MODULES + 1)
+#define BLK_MOD_DISKIO     (BLK_MODULES + 2)
+#define BLK_MOD_GFX        (BLK_MODULES + 3)
+#define BLK_MOD_GFX2       (BLK_MODULES + 4)
+#define BLK_MOD_SOUND      (BLK_MODULES + 5)
+#define BLK_MOD_HELPSCREEN (BLK_MODULES + 6)
+
+/* Blocks Disk BASIC leaves in the CPU map at boot (the loader and the test
+ * programs start from this map) */
+#define BLK_BOOT_SLOT0   0x38
+#define BLK_BOOT_SLOT1   0x39
+#define BLK_BOOT_SLOT2   0x3A
+#define BLK_BOOT_SLOT3   0x3B
+#define BLK_BOOT_SLOT4   0x3C
+#define BLK_BOOT_SLOT5   0x3D
+#define BLK_BOOT_SLOT6   0x3E
+#define BLK_BOOT_SLOT7   0x3F
+
+/* ---- Display -------------------------------------------------------- */
+#define SCREEN_WIDTH        320
+#define SCREEN_HEIGHT       200
+#define SCREEN_BYTES_PER_ROW 256  /* 160 shown, from the horizontal offset */
+
+#endif
+

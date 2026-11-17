@@ -28,8 +28,29 @@
 
 //----------------------------------------------------------------------------------------------
 
-#pragma clang section data="data_main" rodata="cdata_main" bss="zdata"
+/* Both formats search boxes back-to-front, keeping the first box at a
+ * given distance. Geometry and coordinates remain version-specific. */
+#define WALKBOX_FOR_EACH_ELIGIBLE(actor_id, box_idx) \
+  for ((box_idx) = (num_walk_boxes) - 1; (box_idx) >= 0; --(box_idx)) \
+    if (!(walk_box_classes[box_idx] & WALKBOX_CLASS_BOX_INVISIBLE) || \
+        ((walk_box_classes[box_idx] & WALKBOX_CLASS_BOX_PLAYER_ONLY) && \
+         !vm_is_player(actor_id)))
 
+#define WALKBOX_KEEP_CLOSER(distance, best_distance, box_idx, best_box, \
+                            candidate_x, candidate_y, best_x, best_y) \
+  do { \
+    if ((distance) < (best_distance)) { \
+      (best_distance) = (distance); \
+      (best_box) = (uint8_t)(box_idx); \
+      (best_x) = (candidate_x); \
+      (best_y) = (candidate_y); \
+    } \
+  } while (0)
+
+
+#ifdef SCUMM_V3
+#include "walk_box_v3.inc"
+#else
 uint8_t          num_walk_boxes;
 struct walk_box *walk_boxes;
 uint8_t         *walk_box_matrix;
@@ -49,31 +70,6 @@ static uint16_t dist(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2);
   * @defgroup walkbox_public Walk Box Public Functions
   * @{
   */
-#pragma clang section text="code_main" data="data_main" rodata="cdata_main" bss="zdata"
-
-uint8_t walkbox_get_next_box(uint8_t cur_box, uint8_t target_box)
-{
-  __auto_type matrix_row = walk_box_matrix + num_walk_boxes + walk_box_matrix[cur_box];
-  __auto_type box_ptr = walk_box_matrix;
-
-  //debug_out("walk_box_matrix %p matrix_row %p", walk_box_matrix, matrix_row);
-  uint8_t next_box = matrix_row[target_box];
-  return next_box;
-}
-
-uint8_t walkbox_get_box_masking(uint8_t box_id)
-{
-  SAVE_DS_AUTO_RESTORE
-  map_ds_resource(room_res_slot);
-  __auto_type box = walk_boxes[box_id];
-  uint8_t masking = box.mask;
-  return masking;
-}
-
-uint8_t walkbox_get_box_classes(uint8_t box_id)
-{
-  return walk_box_classes[box_id];
-}
 
 uint8_t walkbox_correct_position_to_closest_box(uint8_t actor_id, uint8_t *x, uint8_t *y)
 {
@@ -88,14 +84,8 @@ uint8_t walkbox_correct_position_to_closest_box(uint8_t actor_id, uint8_t *x, ui
   struct walk_box *walk_box;
 
   //debug_out("Correct pos %d, %d", *x, *y);
-  for (box_idx = num_walk_boxes - 1, walk_box = &walk_boxes[num_walk_boxes - 1]; box_idx >= 0; --box_idx, --walk_box) {
-    // skip invisible walk boxes when determining a point within one of the available walk boxes
-    uint8_t class = walk_box_classes[box_idx];
-    if (class & WALKBOX_CLASS_BOX_INVISIBLE) {
-      if (vm_is_player(actor_id) || !(class & WALKBOX_CLASS_BOX_PLAYER_ONLY)) {
-        continue;
-      }
-    }
+  WALKBOX_FOR_EACH_ELIGIBLE(actor_id, box_idx) {
+    walk_box = &walk_boxes[box_idx];
     uint8_t walk_box_x = *x;
     uint8_t walk_box_y = *y;
     //debug_out("Checking box %d", box_idx);
@@ -107,12 +97,8 @@ uint8_t walkbox_correct_position_to_closest_box(uint8_t actor_id, uint8_t *x, ui
       *y = walk_box_y;
       return box_idx;
     }
-    if (distance < min_distance) {
-      min_distance = distance;
-      corr_pos_x = walk_box_x;
-      corr_pos_y = walk_box_y;
-      dest_walk_box = box_idx;
-    }
+    WALKBOX_KEEP_CLOSER(distance, min_distance, box_idx, dest_walk_box,
+                       walk_box_x, walk_box_y, corr_pos_x, corr_pos_y);
   }
 
   //debug_out("wb crrct final %d, %d wb %d", corr_pos_x, corr_pos_y, dest_walk_box);
@@ -285,7 +271,6 @@ return_closest:
   * @defgroup walkbox_private Walk Box Private Functions
   * @{
   */
-#pragma clang section text="code_main_private"
 
 static uint8_t binary_search_xy(uint8_t x1, uint8_t x2, uint8_t y1, uint8_t y2, uint8_t yc)
 {
@@ -352,10 +337,12 @@ static void find_closest_point_on_line(uint8_t x1, uint8_t y1, uint8_t x2, uint8
   }
 
   // General case: non-vertical, non-horizontal line
-  int16_t dx = x2 - x1;
-  int16_t dy = y2 - y1;  // always >= 0 per contract (y1 <= y2)
-  int16_t x_diff = *px - x1;
-  int16_t y_diff = *py - y1;
+  // (CMOC subtracts two bytes as bytes: widen first, or a negative delta
+  //  comes out as 256 less its size)
+  int16_t dx = (int16_t)x2 - (int16_t)x1;
+  int16_t dy = (int16_t)y2 - (int16_t)y1;  // always >= 0 per contract (y1 <= y2)
+  int16_t x_diff = (int16_t)*px - (int16_t)x1;
+  int16_t y_diff = (int16_t)*py - (int16_t)y1;
 
   // Use two's-complement products from hw_mul16 directly. With the <128 contract
   // all deltas are in [-127,127], so signed 16-bit interpretation is safe
@@ -374,7 +361,8 @@ static void find_closest_point_on_line(uint8_t x1, uint8_t y1, uint8_t x2, uint8
   }
 
   // Calculate the projection factor t in 8-bit fixed point (0x00 means 0.0, 0xff means close to 1.0)
-  int16_t t = (dot << 8) / I32(len_sq);
+  // Under the <128 delta contract, the quotient fits signed 16 bits.
+  int16_t t = I16((dot << 8) / I32(len_sq));
   if (t < 0) t = 0;
   else if (t > 0xff) t = 0xff;
 
@@ -383,8 +371,8 @@ static void find_closest_point_on_line(uint8_t x1, uint8_t y1, uint8_t x2, uint8
   // Use i16_div_by_256 (not >>8) to truncate toward zero rather than toward -infinity for negative dx
   int16_t dxt = hw_mul16(U16(dx), U8(t));
   int16_t dyt = hw_mul16(U16(dy), U8(t));
-  *px = x1 + i16_div_by_256(dxt);
-  *py = y1 + i16_div_by_256(dyt);
+  *px = U8(x1 + i16_div_by_256(dxt));
+  *py = U8(y1 + i16_div_by_256(dyt));
 
   // Ensure the point is clamped within the segment
   uint8_t x_min = x1 < x2 ? x1 : x2;
@@ -411,3 +399,72 @@ static uint16_t dist(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2)
 }
 
 /** @} */ // walkbox_private
+
+
+
+#endif
+
+/* Shared walkbox interface. Resource layout and routing are chosen at
+ * compile time so each engine retains its native format and arithmetic. */
+uint8_t walkbox_get_next_box(uint8_t from, uint8_t to)
+{
+#ifdef SCUMM_V3
+  SAVE_DS_AUTO_RESTORE
+  const uint8_t *p;
+  uint8_t row, result = 255;
+  if (to == 255 || to >= num_walk_boxes) return 255;
+  if (from == to || from == 255) return to;
+  if (from >= num_walk_boxes || !walk_box_matrix) return 255;
+#ifdef GAME_INDY3
+  /* ScummVM (bugs #1017, #1052): room 46's matrix is cut short in the data;
+   * Indy meets Hitler in Berlin by this way */
+  if (from == 1 && to == 0 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 46) return 0;
+#endif
+  map_ds_resource(room_res_slot);
+  p = walk_box_matrix;
+  if (p < v3_matrix_end && *p == 255) ++p;
+  for (row = 0; row < from; ++row) {
+    while (p < v3_matrix_end && *p != 255) {
+      if (v3_matrix_end - p < 3) return 255;
+      p += 3;
+    }
+    if (p == v3_matrix_end) return 255;
+    ++p;
+  }
+  while (p < v3_matrix_end && *p != 255) {
+    if (v3_matrix_end - p < 3) return 255;
+    if (p[0] <= to && to <= p[1]) result = p[2];
+    p += 3;
+  }
+  return result < num_walk_boxes ? result : (uint8_t)255;
+#else
+  uint8_t *matrix_row = walk_box_matrix + num_walk_boxes + walk_box_matrix[from];
+  return matrix_row[to];
+#endif
+}
+
+uint8_t walkbox_get_box_masking(uint8_t id)
+{
+  SAVE_DS_AUTO_RESTORE
+#ifdef SCUMM_V3
+  if (!num_walk_boxes || id == 255) return 0;
+  if (id == num_walk_boxes) --id;
+  if (id >= num_walk_boxes) return 0;
+#endif
+  map_ds_resource(room_res_slot);
+#ifdef SCUMM_V3
+  return ((const uint8_t *)walk_boxes)[(uint16_t)id * 18 + 16];
+#else
+  return walk_boxes[id].mask;
+#endif
+}
+
+uint8_t walkbox_get_box_classes(uint8_t id)
+{
+#ifdef SCUMM_V3
+  if (num_walk_boxes && id == num_walk_boxes) --id;
+  return id < num_walk_boxes ? walk_box_classes[id] : (uint8_t)0;
+#else
+  return walk_box_classes[id];
+#endif
+}

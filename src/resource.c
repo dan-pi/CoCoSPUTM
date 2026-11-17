@@ -35,7 +35,6 @@
 
 //-----------------------------------------------------------------------------------------------
 
-#pragma clang section rodata="cdata_main" data="data_main" bss="zdata"
 
 //-----------------------------------------------------------------------------------------------
 
@@ -51,6 +50,9 @@ enum heap_strategy_t {
 
 uint8_t page_res_type[256];
 uint8_t page_res_index[256];
+#ifdef GAME_MM
+uint8_t music_res_loaded = 0;
+#endif
 
 //-----------------------------------------------------------------------------------------------
 
@@ -63,7 +65,7 @@ static uint16_t find_and_set_flags(uint8_t type, uint8_t id, uint8_t hint, uint8
 static uint16_t find_and_clear_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t flags);
 static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages);
 static uint16_t allocate(uint8_t type, uint8_t id, uint8_t num_pages, uint8_t start_page, uint8_t end_page);
-static uint16_t find_free_block_range(uint8_t num_pages, enum heap_strategy_t strategy, uint8_t start_page, uint8_t end_page);
+static uint16_t find_free_block_range(uint8_t num_pages, uint8_t strategy, uint8_t start_page, uint8_t end_page);
 static void free_resource(uint8_t slot);
 static uint8_t defragment_memory(void);
 static void clear_inactive_blocks(void);
@@ -76,7 +78,6 @@ static void print_heap(void);
   * @defgroup res_init Resource Init Functions
   * @{
   */
-#pragma clang section text="code_init" rodata="cdata_init" data="data_init" bss="bss_init"
 
 /**
   * @brief Initializes the resource memory
@@ -100,7 +101,6 @@ void res_init(void)
   * @defgroup res_public Resource Public Functions
   * @{
   */
-#pragma clang section text="code_main" rodata="cdata_main" data="data_main" bss="zdata"
 
 /**
   * @brief Ensure a resource is available in memory
@@ -110,9 +110,9 @@ void res_init(void)
   * the page of the resource in the resource memory. Use map_ds_resource() to
   * map the resource memory to the data segment.
   *
-  * There is an exception for larger MOD sound resources which will not be loaded into 
+  * In Zak, larger MOD sound resources will not be loaded into
   * heap to avoid out of memory issues after heap fragmentation (the mod sounds are large).
-  * Therefore, we only do a dummy load into NULL, which will make sure the file blocks are 
+  * Therefore, we only do a dummy load into NULL, which will make sure the file blocks are
   * at least in attic ram disk cache and can be quickly loaded via res_load_sound() later.
   *
   * The resource is identified by a type and an id. The type is a combination of
@@ -132,6 +132,25 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
   SAVE_CS_AUTO_RESTORE
   
   if (type == RES_TYPE_SOUND) {
+    // Sound resource numbering and preload policy differ between the games.
+#ifdef GAME_MM
+    if (use_sid_sounds) {
+      if (id < 6) {
+        return 0;
+      }
+    }
+    else {
+      // we don't load sounds 6 and 63 as those are never used
+      if (id == 6 || id == 63) {
+        return 0;
+      }
+      MAP_CS_SOUND
+      if (sound_is_music_id(id)) {
+        res_provide_music(id);
+        return 0;
+      }
+    }
+#else
     if (use_sid_sounds) {
       if ((id < 6) && (id != 2)) {
         return 0;
@@ -151,6 +170,7 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
     }
 
     //debug_out("res_prov sound %d", id);
+#endif
   }
 
   uint8_t i = hint;
@@ -171,12 +191,24 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
   }
  
   MAP_CS_MAIN_PRIV
-  uint8_t num_pages = (chunk_size + 255) / 256;
+  uint8_t num_pages = U8((chunk_size + 255) / 256);
   uint8_t allocated_page = allocate_optimized(type, id, num_pages);
-  __auto_type dest = HUGE_U8_PTR(RESOURCE_BASE + (uint16_t)allocated_page * 256);
-  
   MAP_CS_DISKIO
-  diskio_continue_resource_loading(dest);
+  diskio_continue_resource_loading_page(allocated_page);
+#ifdef GAME_MM
+
+  if (type == RES_TYPE_SCRIPT && id == 167) {
+    uint8_t saved_ds[MAP_DS_SAVE_SIZE];
+    uint8_t *dest;
+    map_save_ds(saved_ds);
+    dest = map_ds_resource(allocated_page);
+    if (dest[0x129] == 0xa8 && dest[0x12a] == 67) {
+      dest[0x129] = 0x6e;
+      dest[0x12a] = 0x18;
+    }
+    map_restore_ds(saved_ds);
+  }
+#endif
 
 #ifdef HEAP_DEBUG_OUT  
   MAP_CS_MAIN_PRIV
@@ -186,6 +218,19 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
   return allocated_page;
 }
 
+#ifdef GAME_MM
+void res_provide_music(uint8_t id)
+{
+  if (music_res_loaded == id) {
+    return;
+  }
+  SAVE_CS_AUTO_RESTORE
+  MAP_CS_DISKIO
+  uint16_t chunk_size = diskio_start_resource_loading(RES_TYPE_SOUND, id);
+  diskio_continue_resource_loading(HUGE_U8_PTR(MUSIC_DATA));
+  music_res_loaded = id;
+}
+#else
 /**
  * @brief Pre-caches a resource by doing a dummy load on it
  *
@@ -218,44 +263,7 @@ void res_precache(uint8_t type, uint8_t id)
  *
  * Small sounds will still get loaded into heap first to make access faster later, and then copied to dest.
  */
-void res_load_sound(uint8_t id, uint8_t __huge *dest)
-{
-  SAVE_CS_AUTO_RESTORE
-  MAP_CS_MAIN_PRIV
-
-  uint16_t page = find_resource(RES_TYPE_SOUND, id, 0);
-
-  uint8_t __huge *src;
-  uint16_t chunk_size;
-  if (page != 0xffff) {
-    // sfx is already available in the heap
-    src = res_get_huge_ptr(LSB(page));
-    chunk_size = *HUGE_U16_PTR(src); // size of the resource is in the first two bytes
-  }
-  else {
-    MAP_CS_DISKIO
-    chunk_size = diskio_start_resource_loading(RES_TYPE_SOUND, id);
-    if (chunk_size > (SMALL_RES_THRESHOLD - 1) * 256) {
-      // large resource, load directly to dest, bypassing heap
-      diskio_continue_resource_loading(dest);
-      return;
-    }
-    else {
-      // small resource
-      uint8_t num_pages = MSB(chunk_size + 255);
-      MAP_CS_MAIN_PRIV // needed for allocation function
-      uint8_t allocated_page = allocate_optimized(RES_TYPE_SOUND, id, num_pages);
-      MAP_CS_DISKIO // switch back for diskio function
-      src = HUGE_U8_PTR(RESOURCE_BASE + (uint16_t)allocated_page * 256);
-      diskio_continue_resource_loading(src);
-    }
-  }
-
-  if (dest) {
-    // if we reach this point, the sfx was loaded to the heap only, make sure it also is available at dest
-    memcpy_far(FAR_U8_PTR(dest), FAR_U8_PTR(src), chunk_size);
-  }
-}
+#endif
 
 /**
   * @brief Deactivates all resources in memory
@@ -269,7 +277,7 @@ void res_deactivate_and_unlock_all(void)
   uint8_t i = 0;
   do {
     if ((page_res_type[i] & RES_TYPE_MASK) != RES_TYPE_HEAP) {
-      page_res_type[i] &= ~(RES_ACTIVE_MASK | RES_LOCKED_MASK);
+      page_res_type[i] &= U8(~(RES_ACTIVE_MASK | RES_LOCKED_MASK));
     }
   }
   while (++i != 0);
@@ -475,7 +483,7 @@ uint8_t res_reserve_heap(uint8_t size_blocks)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
   uint8_t free_heap_index = get_free_heap_index();
-  uint8_t slot = allocate(RES_TYPE_HEAP, free_heap_index, size_blocks, 0, 0);
+  uint8_t slot = U8(allocate(RES_TYPE_HEAP, free_heap_index, size_blocks, 0, 0));
   set_flags(slot, RES_ACTIVE_MASK);
   return slot;
 }
@@ -496,7 +504,6 @@ void res_free_heap(uint8_t slot)
   * @{
   */
 
-#pragma clang section text="code_main_private" rodata="cdata_main_private" data="data_main_private"
 
 /**
   * @brief Sets flags for a resource
@@ -678,7 +685,7 @@ static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
     }
   }
 
-  return allocated_page;
+  return (uint8_t)allocated_page;
 }
 
 /**
@@ -721,7 +728,7 @@ static uint16_t allocate(uint8_t type, uint8_t id, uint8_t num_pages, uint8_t st
 
   // At this point, there is no contiguos free block available to allocate
   // Check whether there is enough free memory if freeing locked memory 
-  for (enum heap_strategy_t strategy = HEAP_STRATEGY_ALLOW_UNLOCKED; strategy <= HEAP_STRATEGY_ALLOW_LOCKED; ++strategy) {
+  for (uint8_t strategy = HEAP_STRATEGY_ALLOW_UNLOCKED; strategy <= HEAP_STRATEGY_ALLOW_LOCKED; ++strategy) {
     //debug_out("Trying heap allocation strategy %d", strategy);
     result = find_free_block_range(num_pages, strategy, start_page, end_page);
     if (result != 0xffff) {
@@ -764,7 +771,7 @@ static uint16_t allocate(uint8_t type, uint8_t id, uint8_t num_pages, uint8_t st
   *
   * Code section: code_main_private
   */
-uint16_t find_free_block_range(uint8_t num_pages, enum heap_strategy_t strategy, uint8_t start_page, uint8_t end_page)
+uint16_t find_free_block_range(uint8_t num_pages, uint8_t strategy, uint8_t start_page, uint8_t end_page)
 {
   uint8_t current_start = 0;
   uint8_t best_fit_start = 0;
@@ -933,3 +940,4 @@ static void print_heap(void)
 /** @} */ // res_private
 
 //-----------------------------------------------------------------------------------------------
+
