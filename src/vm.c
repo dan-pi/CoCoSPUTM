@@ -1122,7 +1122,11 @@ uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y
       return 0;
     }
     *x = actors.x[global_object_id];
+#ifdef SCUMM_V3
     *y = actors.y[global_object_id] - actors.elevation[global_object_id];
+#else
+    *y = actors.y[global_object_id];
+#endif
     return 1;
   }
 
@@ -1136,7 +1140,9 @@ uint8_t vm_get_object_position(uint16_t global_object_id, uint8_t *x, uint8_t *y
   *y = (uint8_t)(OBJ_WALK_Y(obj_hdr) >> 1);
 #else
   *x = obj_hdr->walk_to_x;
-  *y = obj_hdr->walk_to_y_and_preposition & 0x7f;
+  /* V2 stores walk Y in eight-pixel cells, with preposition in the high bits.
+   * Actor Y uses two-pixel units. */
+  *y = (obj_hdr->walk_to_y_and_preposition & 0x1f) << 2;
 #endif
   return 2;
 }
