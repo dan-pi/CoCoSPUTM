@@ -219,7 +219,7 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
   return len;
 }
 
-#ifdef GAME_LOOM
+#if defined(GAME_LOOM) || defined(GAME_INDY3)
 /* 1 if the sound resource in `block` is a Roland one (size, 2 bytes, C8 00) */
 uint8_t v3_native_roland(uint8_t block)
 {
