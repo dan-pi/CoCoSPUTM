@@ -237,7 +237,6 @@ uint8_t v3_native_roland(uint8_t block)
   return r;
 }
 
-#ifdef GAME_INDY3
 /* the priority of the PCjr resource in `block` (its fifth byte) */
 uint8_t v3_native_priority(uint8_t block)
 {
@@ -247,7 +246,6 @@ uint8_t v3_native_priority(uint8_t block)
   MAP_MMU(SLOT_DATA0)=saved;
   return r;
 }
-#endif
 #endif
 #endif
 
