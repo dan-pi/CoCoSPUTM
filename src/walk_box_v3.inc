@@ -188,49 +188,6 @@ void walkbox_load_v3(uint16_t offset, uint16_t image_offset, uint16_t room_size)
   v3_matrix_end = base + image_offset;
 }
 
-uint8_t walkbox_get_next_box(uint8_t from, uint8_t to)
-{
-  SAVE_DS_AUTO_RESTORE
-  const uint8_t *p;
-  uint8_t row, result = 255;
-  if (to == 255 || to >= num_walk_boxes) return 255;
-  if (from == to || from == 255) return to;
-  if (from >= num_walk_boxes || !walk_box_matrix) return 255;
-  map_ds_resource(room_res_slot);
-  p = walk_box_matrix;
-  if (p < v3_matrix_end && *p == 255) ++p;
-  for (row = 0; row < from; ++row) {
-    while (p < v3_matrix_end && *p != 255) {
-      if (v3_matrix_end - p < 3) return 255;
-      p += 3;
-    }
-    if (p == v3_matrix_end) return 255;
-    ++p;
-  }
-  while (p < v3_matrix_end && *p != 255) {
-    if (v3_matrix_end - p < 3) return 255;
-    if (p[0] <= to && to <= p[1]) result = p[2];
-    p += 3;
-  }
-  return result < num_walk_boxes ? result : (uint8_t)255;
-}
-
-uint8_t walkbox_get_box_masking(uint8_t id)
-{
-  SAVE_DS_AUTO_RESTORE
-  if (!num_walk_boxes || id == 255) return 0;
-  if (id == num_walk_boxes) --id;
-  if (id >= num_walk_boxes) return 0;
-  map_ds_resource(room_res_slot);
-  return ((const uint8_t *)walk_boxes)[(uint16_t)id * 18 + 16];
-}
-
-uint8_t walkbox_get_box_classes(uint8_t id)
-{
-  if (num_walk_boxes && id == num_walk_boxes) --id;
-  return id < num_walk_boxes ? walk_box_classes[id] : (uint8_t)0;
-}
-
 uint8_t walkbox_contains_pixels(uint8_t id, int16_t x, int16_t y)
 {
   SAVE_DS_AUTO_RESTORE
