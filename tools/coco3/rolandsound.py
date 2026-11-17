@@ -52,10 +52,12 @@ def load_roland(gamedir, flag=0):
     return out
 
 
-def midi_to_ro(smf):
+def midi_to_ro(smf, loop=False):
     """A standard MIDI file (one track) in MidiParser_RO's form: its events
     as they are, the time between them as F0/F1 delays (240 a second, as the
-    RO tracks run); meta events and iMuse's own SysEx ($7D) left out."""
+    RO tracks run); meta events and iMuse's own SysEx ($7D) left out. It ends
+    with 00 (stop), or with FF (play again from the start) after the delay to
+    the file's end if loop."""
     fmt, ntr, div = struct.unpack_from(">HHH", smf, smf.index(b"MThd") + 8)
     t = smf.index(b"MTrk")
     tr = smf[t + 8:t + 8 + struct.unpack_from(">I", smf, t + 4)[0]]
@@ -100,6 +102,13 @@ def midi_to_ro(smf):
             sent += d
         out += bytes([st]) + tr[i:i + n]
         i += n
+    if loop:
+        due = round(now * 240)
+        while due - sent > 0:
+            d = min(due - sent, 511)
+            out += bytes([0xF1, d - 256]) if d >= 256 else bytes([0xF0, d])
+            sent += d
+        return bytes(out) + b"\xff"
     return bytes(out) + b"\x00"
 
 
