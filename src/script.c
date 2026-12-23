@@ -2843,6 +2843,16 @@ HSTATIC void stop_script(void)
       vm_is_script_running(143) && current_script_is(163)) {
     vm_state.global_game_objects[157] &= (uint8_t)~OBJ_STATE;
   }
+  // ScummVM bug #1529: room 26's exit script must not stop script 116 when
+  // the room is left because a kid is being locked up (89). Room scripts run
+  // as script $FFFF, and the room variable is still 26 while it runs.
+  if (script_id == 116 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 26 &&
+      !(vm_state.proc_type[active_script_slot] & PROC_TYPE_GLOBAL) &&
+      vm_state.proc_script_or_object_id[active_script_slot] == 0xff &&
+      vm_state.proc_object_id_msb[active_script_slot] == 0xff &&
+      vm_is_script_running(89)) {
+    return;
+  }
 #endif
   if (script_id == 0) {
     script_stop_slot(active_script_slot);
