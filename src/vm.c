@@ -1718,6 +1718,11 @@ uint8_t vm_load_game(uint8_t slot)
     return 1;
   }
 
+  if (diskio_verify_save()) {            /* (all of it, while this game is whole) */
+    diskio_close_for_reading();
+    return 1;
+  }
+
 #ifdef SCUMM_V3
   {                                      /* (the name is for the list) */
     uint8_t name[SAVE_NAME_LEN];

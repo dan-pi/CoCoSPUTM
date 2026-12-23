@@ -331,7 +331,7 @@ def music_player_checks():
     check(m.ssc_resets == 1 and init == bytes([0xAF, 7, 0xFF, 8, 0, 9, 0, 10, 0]),
           f"cartridge reset, direct sound-chip mode, all silent ({init.hex(' ')})")
     if os.environ.get("SSC_MUSIC", "0") != "1":
-        check(m.read_byte(sym["_sound_music_device"]) != 1, "no music on the AY (SSC_MUSIC=0)")
+        check(m.read_byte(sym["_sound_music_device"]) == 1, "the cartridge is the sound device without an FM+")
         return
 
     def press(k):

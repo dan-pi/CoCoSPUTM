@@ -79,16 +79,22 @@ SHARE ?= 1
 CHARGEN ?=
 FONT_ASM = $(if $(CHARGEN),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
 SSC_MUSIC ?= 0
+# SSC: 1 (default) looks for a Speech/Sound Cartridge when there is no FM+ and
+# plays the PCjr's three-voice sound on its AY. SSC_SLOT: its Multi-Pak slot
+# (1-4), 0 to look for it. The cartridge is taken to be one modified for 1.79 MHz.
+SSC ?= 1
+SSC_SLOT ?= 0
+SSC_AY = $(if $(filter 1,$(SSC_MUSIC)),1,$(SSC))
 # GMC: 1 looks for a Games Master Cartridge (probing the Multi-Pak's slots) and
 # plays the DOS version's PCjr sound on it; 0 (default) leaves it alone.
 GMC ?= 0
-LWASM_DEFS = --define=DAC_SOUND=$(DAC_SOUND) --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_MUSIC=$(SSC_MUSIC) --define=DISK_TRACKS=$(DISK_TRACKS)
+LWASM_DEFS = --define=DAC_SOUND=$(DAC_SOUND) --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_AY=$(SSC_AY) --define=DISK_TRACKS=$(DISK_TRACKS)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
 # switch it to native mode and the assembly uses its instructions; on a
 # 6809 they run as 6809 code. One build serves both.
 
-CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS)
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS)
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
@@ -363,7 +369,7 @@ endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_MUSIC=$(SSC_MUSIC) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
@@ -394,6 +400,9 @@ E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
 # Use the low-memory space recovered from the old renderer for native loading.
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_BANK1 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK1))
+# (bank 6 is full with the save code: the inventory goes to bank 2)
+E_BANK6 := $(filter-out $(LOGIC)/inventory.c,$(E_BANK6))
+E_BANK2 += $(LOGIC)/inventory.c
 E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
 E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
 E_BANK3 += $(PLAT)/v3_lfl_disk.c $(PLAT)/v3_native_strip.c
