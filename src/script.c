@@ -443,17 +443,50 @@ void script_break(void)
   * Code section: code_script
   */
 #ifdef SCUMM_V3
+/* The table follows the room header, its objects' offsets and its sound and
+ * script lists: (id, offset low, offset high) until a zero id (ScummVM
+ * room.cpp; tools/coco3/v3data.py room_scripts). */
+uint16_t script_local_offset(uint8_t script_id)
+{
+#ifdef SCUMM_V4
+  /* v4 rooms hold each local script in its own LS block, not in the v3
+   * header's table: not read yet (the Monkey Island plan, stage 4) */
+  fatal_error(ERR_NOT_IMPLEMENTED);
+  return script_id;
+#else
+  SAVE_DS_AUTO_RESTORE
+  uint8_t *room, *p;
+  map_ds_resource(room_res_slot);
+  room = NEAR_U8_PTR(RES_MAPPED);
+  p = room + 29 + (uint16_t)room[20] * 4 + room[23] + room[24];
+  for (; *p; p += 3) {
+    if (*p == script_id) return (uint16_t)(p[1] | ((uint16_t)p[2] << 8));
+  }
+  fatal_error(ERR_RESOURCE_NOT_FOUND);
+  return 0;
+#endif
+}
+
 static uint8_t script_start_flags(uint8_t script_id, uint8_t flags)
 {
   uint8_t slot, page, type = PROC_TYPE_GLOBAL;
+  uint16_t offset = 4;
   if (!script_id) return 0xff;
   if (!(flags & 0x40)) script_stop(script_id);
   if (flags & 0x20) type |= PROC_TYPE_FREEZE_RESISTANT;
   if (flags & 0x40) type |= PROC_TYPE_RECURSIVE;
   slot = find_free_script_slot();
-  page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
-  res_activate_slot(page);
-  reset_script_slot(slot, type, script_id, page, 4);
+  if (script_id >= V3_FIRST_LOCAL_SCRIPT) {
+    offset = script_local_offset(script_id);
+    type |= PROC_TYPE_LOCAL;
+    page = room_res_slot + MSB(offset);
+    offset = LSB(offset);
+  }
+  else {
+    page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
+    res_activate_slot(page);
+  }
+  reset_script_slot(slot, type, script_id, page, offset);
   run_script_first_time(slot);
   return slot;
 }
@@ -582,7 +615,7 @@ void script_stop_slot(uint8_t slot)
   invalidate_script_frames(slot);
   if ((vm_state.proc_state[slot] & 7) == PROC_STATE_FREE) return;
   vm_state.proc_state[slot] = PROC_STATE_FREE;
-  if (!script_is_room_object_script(slot))
+  if (!script_is_room_object_script(slot) && !SCRIPT_IS_LOCAL(slot))
     res_deactivate_slot(proc_res_slot[slot]);
 }
 
@@ -1338,6 +1371,11 @@ static void resource_cmd(void)
 {
   uint8_t resource_id = resolve_next_param8();
   uint8_t sub_opcode = read_byte();
+
+#ifdef SCUMM_V3
+  /* a local script (load, unlock, lock) is part of its room */
+  if ((sub_opcode & 0xF0) == 0x50 && resource_id >= V3_FIRST_LOCAL_SCRIPT) return;
+#endif
 
   switch (sub_opcode) {
     case 0x21: {

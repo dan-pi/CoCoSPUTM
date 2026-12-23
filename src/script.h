@@ -43,6 +43,11 @@ void script_restore_context(void);
 uint8_t script_execute_slot(uint8_t slot);
 uint16_t script_get_current_pc(void);
 void script_break(void);
+#ifdef SCUMM_V3
+#define V3_FIRST_LOCAL_SCRIPT 200
+/* offset of a room's local script from the start of the room resource */
+uint16_t script_local_offset(uint8_t script_id);
+#endif
 uint8_t script_start(uint8_t script_id);
 void script_execute_room_script(uint16_t room_script_offset);
 void script_execute_object_script(uint8_t verb, uint16_t object, uint8_t background);

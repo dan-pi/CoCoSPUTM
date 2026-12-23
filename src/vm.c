@@ -781,7 +781,8 @@ void vm_set_current_room(uint8_t room_no)
 
   struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
 
-  if (script_is_room_object_script(active_script_slot)) {
+  if (script_is_room_object_script(active_script_slot) ||
+      SCRIPT_IS_LOCAL(active_script_slot)) {
     script_stop_slot(active_script_slot);
   }
 
@@ -824,8 +825,9 @@ void vm_set_current_room(uint8_t room_no)
 
     // stop all room scripts before deactivating the room
     for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
-#ifdef GAME_MM
-      if (vm_state.proc_state[i] != PROC_STATE_FREE && script_is_room_object_script(i)) {
+#ifdef GAME_MM  /* (the v3 games define it too) */
+      if (vm_state.proc_state[i] != PROC_STATE_FREE &&
+          (script_is_room_object_script(i) || SCRIPT_IS_LOCAL(i))) {
 #else
       if (vm_get_proc_state(i) != PROC_STATE_FREE && script_is_room_object_script(i)) {
 #endif
@@ -1783,6 +1785,13 @@ uint8_t vm_load_game(uint8_t slot)
     if (type & PROC_TYPE_GLOBAL) {
       uint8_t id = vm_state.proc_script_or_object_id[proc_slot];
       if (id == cur_script_id) active_script_slot = proc_slot;
+#ifdef SCUMM_V3
+      if (type & PROC_TYPE_LOCAL) {
+        /* its pc is from the 256-byte page the script starts in */
+        proc_res_slot[proc_slot] = room_res_slot + MSB(script_local_offset(id));
+        continue;
+      }
+#endif
       uint8_t page = res_provide(RES_TYPE_SCRIPT, id, 0);
       res_activate_slot(page);
       proc_res_slot[proc_slot] = page;
