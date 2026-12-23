@@ -2196,7 +2196,7 @@ static void handle_input(void)
       wait_for_jiffy();                      /* (resets the elapsed jiffies) */
       return;
     }
-    if (key == 8) {                          /* restart (the CoCo's 8 key): ask first */
+    if (key == KEY_RESTART) {                /* (the CoCo's F2): ask first */
       MAP_CS_GFX
       UNMAP_DS
       gfx_print_interface_text(0, 0, ui_strings[UI_STR_RESTART], 0x8F);
@@ -2234,8 +2234,8 @@ static void handle_input(void)
         return;
       }
     }
-    /* the CoCo's 1-5 keys are F1-F5; the scripts see ScummVM's 315-319 (F5: save/load) */
-    run_input_script(4, key < 6 ? (uint16_t)key + 314 : (uint16_t)key, 1);
+    /* the scripts see ScummVM's 319 (F5: save/load) for the CoCo's F1 */
+    run_input_script(4, key == KEY_SAVE ? (uint16_t)319 : (uint16_t)key, 1);
     return;
   }
 

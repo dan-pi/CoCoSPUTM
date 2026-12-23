@@ -1609,11 +1609,17 @@ void gfx_helpscreen(void)
   help_line(y++, 11, "Thanks to the ScummVM team");
   ++y;
   help_line(y++, 11, "Keys");
+#ifdef SCUMM_V3
+  help_line(y++, 15, "F1          Load/save game");
+  help_line(y++, 15, "F2          Restart game");
+  help_line(y++, 15, "CTRL        This help");
+#else
 #ifdef GAME_MM
   help_line(y++, 15, "1 2 3       Select kid");
 #endif
   help_line(y++, 15, "5           Load/save game");
   help_line(y++, 15, "8           Restart game");
+#endif
   help_line(y++, 15, "BREAK       Skip cutscene");
   help_line(y++, 15, ", .         Change text rate");
   help_line(y++, 15, "SPACE       Pause game");

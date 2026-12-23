@@ -55,6 +55,15 @@ enum {
 
 extern uint16_t input_cursor_x;        /* 0-319 */
 #define INPUT_CURSOR_X2 ((uint8_t)(input_cursor_x >> 1))   /* half x, as MEGASPUTM keeps it */
+/* The restart key, and on v3 the save/load key (the CoCo's F2 and F1; v2's
+ * digit keys are its function keys, 8 restart). */
+#ifdef SCUMM_V3
+#define KEY_SAVE     0x90
+#define KEY_RESTART  0x91
+#else
+#define KEY_RESTART  8
+#endif
+
 extern uint8_t  input_cursor_y;        /* 0-199 */
 extern uint8_t  input_button_pressed;  /* INPUT_BUTTON_* bits */
 extern uint8_t  input_key_pressed;     /* 0 = none; the engine clears it */
