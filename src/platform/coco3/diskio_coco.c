@@ -12,10 +12,15 @@
  * length, big-endian) and the saved stream. The engine names a slot by the
  * last character of the file name ("ZAK.SAV.3" is slot 3).
  *
- * Writing goes straight to the slot (vm.c tells diskio_save_slot first),
- * sector by sector through a buffer in the engine's always-mapped data
- * block: the old header is cleared first and the new one written last, so
- * a slot is only valid once all of it is there. Reading goes the same way.
+ * A slot's data need not be in its own place: there is one data area more
+ * than there are slots (the last SLOT_SECTORS - 1 sectors of a 40-track
+ * disk), and the header says which one it uses. A save is written to an area
+ * no header names, and only then is the slot's header rewritten, so a failed
+ * save leaves the old one as it was. Header bytes 6 (area + 1) and 7-8 (a
+ * 16-bit sum of the stream) are 0 in saves from before this; those use the
+ * slot's own area and have no sum. Data passes sector by sector through a
+ * buffer in the engine's always-mapped data block.
+ *
  * Whatever the caller has mapped stays mapped.
  *
  * This program is free software: you can redistribute it and/or modify
@@ -769,21 +774,19 @@ static uint16_t s_pos;              /* bytes of the stream so far */
 static uint16_t s_len;              /* reading: its length */
 static uint8_t  s_slot;
 static uint8_t  s_error;
+static uint8_t  s_area;             /* which data area the stream is in */
+static uint8_t  s_verified;         /* reading: all of it has been read once */
+static uint16_t s_sum;              /* writing: the stream's sum; reading: the header's */
+#define SAVE_AREAS      (SAVE_SLOTS + 1)
 uint8_t         diskio_save_slot;   /* set by vm_save_game before it writes */
 
-#ifdef SCUMM_V3
+/* sbuf is in low BSS (slot 0, physical block $39) in every build, so its
+ * address is its offset in that block. */
 #define SAVE_BUFFER_BLOCK BLK_ENGINE_LOW
-#else
-#define SAVE_BUFFER_BLOCK BLK_ENGINE_DATA
-#endif
 
 static uint16_t sbuf_offset(void)
 {
-#ifdef SCUMM_V3
-  return (uint16_t)sbuf;     /* this buffer is in low BSS, physical $39 */
-#else
-  return (uint16_t)sbuf - DATA_BLOCK_ADDR;
-#endif
+  return (uint16_t)sbuf;
 }
 
 /* raw sector index on the save disk -> track, side, sector */
@@ -792,11 +795,14 @@ static uint8_t save_io(uint16_t index, uint8_t block, uint16_t offset, uint8_t w
   uint8_t track = (uint8_t)(index / 36);
   uint8_t side = (uint8_t)((index / 18) & 1);
   uint8_t sector = (uint8_t)(index % 18 + 1);
+  uint8_t sound, bad;
   motor_ticks = 0;
-  if (write) {
-    return fdc_write(track, side, sector, block, offset);
-  }
-  return fdc_read(track, side, sector, block, offset);
+  sound = *(volatile uint8_t *)0xFF23;           /* no hanging notes */
+  *(volatile uint8_t *)0xFF23 = (uint8_t)(sound & 0xF7);
+  bad = write ? fdc_write(track, side, sector, block, offset)
+              : fdc_read(track, side, sector, block, offset);
+  *(volatile uint8_t *)0xFF23 = sound;
+  return bad;
 }
 
 static uint8_t read_sbuf(uint16_t index)
@@ -857,13 +863,34 @@ void diskio_insert_savegames_image(void)
   need_save_disk();
 }
 
+/* One message for all of them: the fixed data window is nearly full. */
+static void save_error(void)
+{
+  engine_prompt("Save disk error. Press a key");
+}
+
+static uint16_t area_base(uint8_t area)
+{
+  return area < SAVE_SLOTS ? (uint16_t)(slot_base(area) + 1) : (uint16_t)(1 + SAVE_SLOTS * SLOT_SECTORS);
+}
+
+/* A slot's header: 0 it can't be read, 1 no save, 2 a save (s_area set). */
+static uint8_t read_header(uint8_t slot)
+{
+  if (read_sbuf(slot_base(slot))) {
+    return 0;
+  }
+  if (sbuf[0] != 'S' || sbuf[1] != 'A' || sbuf[2] != 'V' || sbuf[3] != 'E' || sbuf[6] > SAVE_AREAS) {
+    return 1;
+  }
+  s_area = sbuf[6] ? (uint8_t)(sbuf[6] - 1) : slot;
+  return 2;
+}
+
 uint8_t diskio_file_exists(const char *filename)
 {
   need_save_disk();
-  if (read_sbuf(slot_base(slot_of(filename)))) {
-    return 0;
-  }
-  return sbuf[0] == 'S' && sbuf[1] == 'A' && sbuf[2] == 'V' && sbuf[3] == 'E';
+  return read_header(slot_of(filename)) == 2;
 }
 
 void diskio_load_file(uint8_t disk_num, const char *filename, uint8_t __far *address)
@@ -873,14 +900,65 @@ void diskio_load_file(uint8_t disk_num, const char *filename, uint8_t __far *add
 
 void diskio_open_for_reading(const char *filename, uint8_t file_type)
 {
+  uint8_t r;
   (void)file_type;
   need_save_disk();
   s_slot = slot_of(filename);
   s_pos = 0;
   s_len = 0;
-  if (!read_sbuf(slot_base(s_slot)) && sbuf[0] == 'S' && sbuf[1] == 'A') {
+  s_verified = 0;
+  r = read_header(s_slot);
+  if (r == 2) {
     s_len = ((uint16_t)sbuf[4] << 8) | sbuf[5];
+    s_sum = ((uint16_t)sbuf[7] << 8) | sbuf[8];
+    s_verified = sbuf[6] ? 0 : 2;          /* (2: an old save, with no sum) */
   }
+  else if (r == 0) {
+    save_error();
+  }
+}
+
+/* The stream's current sector into sbuf. Once diskio_verify_save has read all
+ * of it, a failure is passing: ask and try again rather than hand out zeros. */
+static void read_stream_sector(void)
+{
+  while (s_pos >= s_len || read_sbuf(area_base(s_area) + (s_pos >> 8))) {
+    if (s_pos >= s_len || s_verified != 1) {
+      memset(sbuf, 0, sizeof sbuf);        /* past the end, or unreadable: zeros */
+      break;
+    }
+    fdc_motor_off();
+    save_error();
+  }
+}
+
+/* Read the whole of the open save and check it, before any of the running game
+ * is thrown away. 0 if it is good. */
+uint8_t diskio_verify_save(void)
+{
+  uint16_t at, i, n, sum = 0;
+  for (at = 0; at < s_len; at += n) {
+    n = s_len - at;
+    if (n > 256) {
+      n = 256;
+    }
+    if (read_sbuf(area_base(s_area) + (at >> 8))) {
+      break;
+    }
+    for (i = 0; i < n; ++i) {
+      sum += sbuf[i];
+    }
+  }
+  if (!s_len || at < s_len || (s_verified != 2 && sum != s_sum)) {
+    s_len = 0;
+    save_error();
+    return 1;
+  }
+  s_verified = 1;
+  if ((uint8_t)s_pos) {                    /* put back the sector being read */
+    read_stream_sector();
+  }
+  return 0;
 }
 
 void diskio_read(uint8_t *target_ptr, uint16_t size)
@@ -888,10 +966,8 @@ void diskio_read(uint8_t *target_ptr, uint16_t size)
   while (size) {
     uint8_t at = (uint8_t)s_pos;
     uint16_t n = 256 - at;
-    if (at == 0 || s_pos == 0) {
-      if (s_pos >= s_len || read_sbuf(slot_base(s_slot) + 1 + (s_pos >> 8))) {
-        memset(sbuf, 0, sizeof sbuf);        /* past the end: zeros */
-      }
+    if (at == 0) {
+      read_stream_sector();
     }
     if (n > size) {
       n = size;
@@ -915,14 +991,29 @@ static void write_sbuf(uint16_t index)
   }
 }
 
+/* Choose a data area no slot's header names (there is always one). */
 void diskio_open_for_writing(void)
 {
+  uint16_t used = 0;
+  uint8_t i, r;
   need_save_disk();
   s_slot = diskio_save_slot < SAVE_SLOTS ? diskio_save_slot : 0;
   s_pos = 0;
+  s_sum = 0;
   s_error = 0;
-  memset(sbuf, 0, sizeof sbuf);            /* the slot is invalid until done */
-  write_sbuf(slot_base(s_slot));
+  for (i = 0; i < SAVE_SLOTS; ++i) {
+    r = read_header(i);
+    if (r == 2) {
+      used |= (uint16_t)1 << s_area;
+    }
+    else if (r == 0 && i != s_slot) {
+      s_error = 1;                         /* can't tell what is free */
+    }
+  }
+  for (i = SAVE_AREAS - 1; i && (used & ((uint16_t)1 << i)); --i) {
+  }
+  s_area = i;
+  memset(sbuf, 0, sizeof sbuf);
 }
 
 void diskio_write(const uint8_t __huge *data, uint16_t size)
@@ -930,6 +1021,7 @@ void diskio_write(const uint8_t __huge *data, uint16_t size)
   while (size) {
     uint8_t at = (uint8_t)s_pos;
     uint16_t n = 256 - at;
+    uint16_t i;
     if (n > size) {
       n = size;
     }
@@ -938,11 +1030,14 @@ void diskio_write(const uint8_t __huge *data, uint16_t size)
       return;
     }
     memcpy(sbuf + at, (const uint8_t *)data, n);   /* with the caller's mapping */
+    for (i = 0; i < n; ++i) {
+      s_sum += sbuf[at + i];
+    }
     data += n;
     size -= n;
     s_pos += n;
     if (((uint8_t)s_pos) == 0) {           /* a full sector */
-      write_sbuf(slot_base(s_slot) + (s_pos >> 8));
+      write_sbuf(area_base(s_area) + (s_pos >> 8) - 1);
     }
   }
 }
@@ -952,19 +1047,26 @@ void diskio_close_for_writing(const char *filename, uint8_t file_type)
   (void)filename; (void)file_type;
   need_save_disk();
   if ((uint8_t)s_pos) {                    /* the last, partial sector */
-    write_sbuf(slot_base(s_slot) + 1 + (s_pos >> 8));
+    write_sbuf(area_base(s_area) + (s_pos >> 8));
   }
   if (!s_error) {
     memset(sbuf, 0, sizeof sbuf);
     sbuf[0] = 'S'; sbuf[1] = 'A'; sbuf[2] = 'V'; sbuf[3] = 'E';
     sbuf[4] = (uint8_t)(s_pos >> 8);
     sbuf[5] = (uint8_t)s_pos;
-    write_sbuf(slot_base(s_slot));
+    sbuf[6] = (uint8_t)(s_area + 1);
+    sbuf[7] = (uint8_t)(s_sum >> 8);
+    sbuf[8] = (uint8_t)s_sum;
+    write_sbuf(slot_base(s_slot));         /* one sector: now it is the save */
   }
   fdc_motor_off();
   if (s_error) {
-    engine_prompt(fdc_last & 0x40 ? "Save disk is write-protected. Press a key"
-                                  : "Could not save the game. Press a key");
+    if (fdc_last & 0x40) {
+      engine_prompt("Save disk is write-protected. Press a key");
+    }
+    else {
+      save_error();
+    }
   }
 }
 
