@@ -48,6 +48,7 @@ void diskio_continue_resource_loading_page(uint8_t page);
 void diskio_open_for_reading(const char *filename, uint8_t file_type);
 void diskio_read(uint8_t *target_ptr, uint16_t size);
 void diskio_close_for_reading(void);
+uint8_t diskio_verify_save(void);   /* reads the whole open save: 0 if it is good */
 void diskio_open_for_writing(void);
 void diskio_write(const uint8_t __huge *data, uint16_t size);
 void diskio_close_for_writing(const char *filename, uint8_t file_type);

@@ -16,7 +16,7 @@ SSC_PORT        EQU     $FF7E
 SSC_SETTLE      EQU     2               ; ready this many interrupts before a byte
 GIME_FIRQENR    EQU     $FF93
 SILENCE         EQU     $82
-QMASK           EQU     $7F             ; cartridge queue: 128 bytes
+QMASK           EQU     $3F             ; cartridge queue: 64 bytes
 ACIA_ST         EQU     $FF6E           ; the MIDI Maestro (SCUMM_V3: MT-32 music)
 ACIA_DATA       EQU     $FF6F
 MQMASK          EQU     $3F             ; its queue: 64 bytes
@@ -34,11 +34,11 @@ queue           EXPORT
         IMPORT  wr_s
         IMPORT  ring
         IMPORT  q_rd
+        IMPORT  _ssc_sel
         IMPORT  q_wr
         IMPORT  ssc_ok
-        IFNE    SSC_MUSIC
-        IMPORT  q
-        ENDC
+
+MPAK_SEL        EQU     $FF7F
 
 ; ---- FIRQ: one sample -------------------------------------------------------
 _sound_firq
@@ -58,16 +58,20 @@ firq_empty
         LDB     #SILENCE
         STB     DAC
 firq_ssc
-        IFNE    SSC_MUSIC
+        IFNE    SSC_AY
         LDA     q_rd                    ; anything for the cartridge?
         CMPA    q_wr
         BEQ     firq_out
+        LDB     MPAK_SEL
+        STB     ssc_back
+        LDB     _ssc_sel
+        STB     MPAK_SEL                ; the cartridge's slot
         LDB     SSC_PORT
         BPL     firq_busy               ; bit 7 clear: still busy
         INC     ssc_ok
         LDB     ssc_ok
         CMPB    #SSC_SETTLE
-        BLO     firq_out
+        BLO     firq_back
         LDX     #q
         LDB     A,X
         STB     SSC_PORT
@@ -76,6 +80,9 @@ firq_ssc
         STA     q_rd
 firq_busy
         CLR     ssc_ok
+firq_back
+        LDB     ssc_back
+        STB     MPAK_SEL
         ENDC
 firq_out
         IFDEF   SCUMM_V3
@@ -95,6 +102,11 @@ firq_done
         ENDC
         PULS    A,B,X
         RTI
+        IFNE    SSC_AY
+q               EXPORT
+q               RMB     QMASK+1         ; the cartridge queue (in the code: the data is full)
+ssc_back        RMB     1
+        ENDC
 
         IFDEF   SCUMM_V3
 q_head  RMB     1                       ; (mt32_player.asm fills it)

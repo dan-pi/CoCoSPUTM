@@ -92,7 +92,7 @@ Sub-op 2 is done (`script_v3_save.c`, in the new code bank 5):
 - Indy 3 IQ points: string 7 (73 bytes) is saved by a (7,7) save and loaded
   by a (9,9) load, as ScummVM does (the episode string is written, the series
   one is read back into string 7). They go in save slot 13 of the save disk.
-  Not done: ScummVM's updateIQPoints (an engine-side merge it runs itself).
+  ScummVM's updateIQPoints merge is done too (see below).
 
 Strings (stringOps) are ScummVM-style sized strings from the engine's arena
 (script_v3_str.c, low window): createString makes one of the size asked
