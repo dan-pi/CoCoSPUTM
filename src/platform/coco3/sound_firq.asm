@@ -24,6 +24,7 @@ MQMASK          EQU     $3F             ; its queue: 64 bytes
         SECTION code
 
 _sound_firq             EXPORT
+_sound_music_on         EXPORT
         IFDEF   SCUMM_V3
 q_head          EXPORT                  ; the MIDI queue (mt32_player.asm's)
 q_tail          EXPORT
@@ -113,5 +114,7 @@ q_head  RMB     1                       ; (mt32_player.asm fills it)
 q_tail  RMB     1
 queue   RMB     MQMASK+1
         ENDC
+
+_sound_music_on FCB     0               ; here: code in several banks reads it
 
         ENDSECTION

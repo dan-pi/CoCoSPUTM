@@ -50,6 +50,10 @@
 #define DATA_WINDOW_ADDR 0x8000
 #define DATA_WINDOW_SIZE 0x6000   /* 24K */
 
+/* Resources the disk cache can track at once (diskio_coco.c), 5 bytes
+ * each. More of them matter with RAM past 512K, where pages are plentiful. */
+#define CACHE_SLOTS  128
+
 /* ---- Physical blocks (512K = $00-$3F) ---------------------------------
  * Sizes checked 9 Nov 2026 against both games:                        */
 #define BLK_SCREEN_A     0x00  /* 7 blocks: 200 rows of 256 bytes (51,200): */

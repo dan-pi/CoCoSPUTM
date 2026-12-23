@@ -173,7 +173,7 @@ _gmc_detect     EXPORT
         ENDC
 q_pair          EXPORT
         ENDC
-_sound_music_on         EXPORT
+        IMPORT  _sound_music_on         ; sound_firq.asm: read from any bank
         IFDEF   SCUMM_V3
 ; the v3 games' AdLib music on the SuperSprite FM+ (opll_player.asm) and
 ; Roland MT-32 music on the MIDI Maestro (mt32_player.asm)
@@ -1607,7 +1607,6 @@ s_looplen       RMB     2
 saved5          RMB     1
 saved6          RMB     1
 timer_on        RMB     1
-_sound_music_on RMB     1
 _sound_music_dev RMB    1
 m_flags         RMB     1
 m_wait          RMB     1
