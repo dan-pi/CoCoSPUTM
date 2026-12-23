@@ -37,6 +37,9 @@
  */
 
 #include "gfx.h"
+#ifdef GAME_LOOM
+#include "v3_picverbs.h"
+#endif
 #include <string.h>
 #include "vm.h"
 #include "resource.h"
@@ -1173,6 +1176,16 @@ static uint8_t actor_kept(uint8_t b, uint8_t i)
          shown_y[b][i] == act_y[i] && shown_w[b][i] == act_w[i] && shown_h[b][i] == act_h[i];
 }
 
+#ifdef GAME_LOOM
+static uint8_t pic_on;           /* picture verbs are on rows 18-23 */
+uint8_t gfx_picture_screen(uint8_t b, uint8_t show)
+{
+  gfx_cursor_hide();
+  pic_on = show;
+  return b ? scr_xoff_b : scr_xoff_a;
+}
+#endif
+
 /* Move a screen's text rows to its new horizontal offset; rows with no
  * text are blank all along (clear_rows clears whole rows). */
 static void text_follow(uint8_t scr, uint8_t from, uint8_t to)
@@ -1184,7 +1197,11 @@ static void text_follow(uint8_t scr, uint8_t from, uint8_t to)
     }
     for (c = 0; c < TEXT_COLS && text_chr[KEPT(r)][c] == ' '; ++c) {
     }
-    if (c < TEXT_COLS) {
+    if (c < TEXT_COLS
+#ifdef GAME_LOOM
+        || (pic_on && r >= 18)
+#endif
+        ) {
       text_shift(scr, from, to, (uint8_t)(r * 8), 8);
     }
   }

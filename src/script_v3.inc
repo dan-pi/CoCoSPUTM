@@ -267,6 +267,19 @@ HSTATIC void verb_ops_v3(void)
     opcode = sub;
     param_mask = 0x80;
     switch (sub & 0x1f) {
+    case 1:                                 /* a picture for the verb (Loom's */
+      x = resolve_next_param16();           /* distaff): it leaves the text   */
+#ifdef GAME_LOOM
+      {                                     /* verbs' slots                   */
+        uint16_t at = slot == 0xff ? (uint16_t)0
+                      : (uint16_t)(((uint16_t)vm_state.verbs.y[slot] << 8) | vm_state.verbs.x[slot]);
+        if (slot != 0xff && v3_picverb(PV_IMAGE, verb_id, x, at)) {
+          vm_verb_delete(slot);
+          slot = 0xff;
+        }
+      }
+#endif
+      break;
     case 2: {                               /* inline name */
       uint8_t n = 0, ch;
       while ((ch = read_byte()) != 0) {
@@ -293,19 +306,34 @@ HSTATIC void verb_ops_v3(void)
         vm_state.verbs.x[slot] = (uint8_t)(x >> 3);
         vm_state.verbs.y[slot] = (uint8_t)(y >> 3);
       }
+#ifdef GAME_LOOM
+      else v3_picverb(PV_POS, verb_id, x >> 3, y >> 3);
+#endif
       break;
     case 6:
       if (slot != 0xff) vm_verb_set_state(slot, 1);
+#ifdef GAME_LOOM
+      else { v3_picverb(PV_STATE, verb_id, 1, 0); vm_update_verbs(); }
+#endif
       break;
     case 7:
       if (slot != 0xff) vm_verb_set_state(slot, 0);
+#ifdef GAME_LOOM
+      else { v3_picverb(PV_STATE, verb_id, 0, 0); vm_update_verbs(); }
+#endif
       break;
     case 8:
       if (slot != 0xff) vm_verb_delete(slot);
+#ifdef GAME_LOOM
+      else { v3_picverb(PV_DELETE, verb_id, 0, 0); vm_update_verbs(); }
+#endif
       slot = 0xff;
       break;
     case 9: {
       uint8_t fresh = slot == 0xff;
+#ifdef GAME_LOOM
+      v3_picverb(PV_DELETE, verb_id, 0, 0);  /* a new verb of this id */
+#endif
       if (slot == 0xff) {
         for (i = 1; i < MAX_VERBS; ++i) {
           if (vm_state.verbs.id[i] == 0xff) {
@@ -334,6 +362,9 @@ HSTATIC void verb_ops_v3(void)
       break;
     case 17:
       if (slot != 0xff) vm_verb_set_state(slot, 2);
+#ifdef GAME_LOOM
+      else { v3_picverb(PV_STATE, verb_id, 2, 0); vm_update_verbs(); }
+#endif
       break;
     case 18:
       i = resolve_next_param8();
