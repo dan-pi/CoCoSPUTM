@@ -20,6 +20,9 @@
  */
 
 #include "vm.h"
+#ifdef GAME_LOOM
+#include "v3_picverbs.h"
+#endif
 #include "actor.h"
 #include "costume.h"
 #include "diskio.h"
@@ -142,7 +145,11 @@ uint8_t use_sid_sounds;
 static const uint8_t savegame_magic[] = {'M', '6', '5', 'M', 'C', 'M', 'P'};  /* (P: with the pseudo-room map) */
 static char savegame_file[] = "MM.SAV.0";
 #else
+#ifdef GAME_LOOM
+#define SAVEGAME_VERSION 4     /* (and the picture verbs) */
+#else
 #define SAVEGAME_VERSION 3
+#endif
 static const uint8_t savegame_magic[] = {'M', '6', '5', 'Z', 'A', 'K', 'M'};
 static char savegame_file[] = "ZAK.SAV.0";
 static uint8_t savegames_image_mounted;
@@ -289,6 +296,9 @@ void vm_init(void)
 #endif
   vm_state.message_speed = 6;
   prev_verb_highlighted = 0xff;
+#ifdef GAME_LOOM
+  v3_picverb(PV_RESET, 0, 0, 0);
+#endif
   prev_inventory_highlighted = 0xff;
 
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
@@ -1535,6 +1545,9 @@ static uint8_t verb_find_save(uint8_t verb_id, uint8_t saveid)
 void vm_verb_save_restore(uint8_t sub, uint8_t a, uint8_t b, uint8_t c)
 {
   uint8_t slot, live;
+#ifdef GAME_LOOM
+  v3_picverb(PV_SAVERESTORE, sub, (uint16_t)(a | ((uint16_t)b << 8)), c);
+#endif
   for (;; ++a) {
     if (sub == 1) {
       slot = verb_find_save(a, 0);
@@ -1667,6 +1680,9 @@ uint8_t vm_save_game(uint8_t slot)
 
   // write palettes
   diskio_write((uint8_t __huge *)pal_ptr, 0x300);
+#ifdef GAME_LOOM
+  v3_picverb(PV_SAVE, 0, 0, 0);
+#endif
 
   diskio_close_for_writing(savegame_file, FILE_TYPE_SEQ);
 
@@ -1771,6 +1787,9 @@ uint8_t vm_load_game(uint8_t slot)
 
   // read palettes
   diskio_read(pal_ptr, 0x300);
+#ifdef GAME_LOOM
+  v3_picverb(PV_LOAD, 0, 0, 0);
+#endif
 
   diskio_close_for_reading();
 
@@ -2256,6 +2275,11 @@ static void handle_input(void)
         run_input_script(1, vm_state.verbs.id[i], 0);
       }
       else {
+#ifdef GAME_LOOM
+        i = v3_picdraw(PV_AT, 0, INPUT_CURSOR_X2 >> 2, input_cursor_y >> 3);
+        if (i) run_input_script(1, i, 0);
+        else
+#endif
         run_input_script(y >= 16 && y < 144 ? 2 : 1, 0, 0);
       }
     }
@@ -2794,6 +2818,9 @@ static void update_verb_interface(void)
     }
     prev_verb_highlighted = 0xff;
   }
+#ifdef GAME_LOOM
+  v3_picdraw(PV_DRAW, 0, (ui_state & UI_FLAGS_ENABLE_VERBS) != 0, 0);
+#endif
 }
 
 #ifdef SCUMM_V3
@@ -3091,6 +3118,9 @@ static void show_helpscreen(void)
 
 static void reset_game_state(void)
 {
+#ifdef GAME_LOOM
+  v3_picverb(PV_RESET, 0, 0, 0);
+#endif
   for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
     vm_state.proc_state[i]               = PROC_STATE_FREE;
     vm_state.proc_script_or_object_id[i] = 0xff;

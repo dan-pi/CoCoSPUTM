@@ -411,6 +411,12 @@ E_BANK2 += $(LOGIC)/inventory.c
 E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
 E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
 E_BANK3 += $(PLAT)/v3_lfl_disk.c
+ifeq ($(GAME),loom)    # picture verbs; the index loader makes room
+E_BANK2 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK2))
+E_BANK0 += $(PLAT)/v3_lfl_index_load.c
+E_BANK2 += $(PLAT)/v3_picverbs.c
+E_BANK6 += $(PLAT)/v3_picdraw.c
+endif
 # the picture decoders and the object drawing share a bank with their asm
 E_UC0 := $(filter-out $(PLAT)/v3_renderer_object.c,$(E_UC0))
 E_BANK6 += $(PLAT)/v3_native_strip.c $(PLAT)/v3_renderer_object.c

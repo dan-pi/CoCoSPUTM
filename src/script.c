@@ -20,6 +20,9 @@
  */
 
 #include "script.h"
+#ifdef GAME_LOOM
+#include "v3_picverbs.h"
+#endif
 #include "actor.h"
 #include "error.h"
 #include "gfx.h"
