@@ -46,6 +46,20 @@ uint8_t  input_analog_y;
 
 /* The CoCo 3 keyboard matrix, [row][column], translated to the codes
  * MEGASPUTM's engine expects (see input.h). */
+#ifdef SCUMM_V3
+/* Loom and Indy 3: the digit keys are digits (Indy 3's fights, the names of
+ * saved games), the CoCo's F1 and F2 are the game's save and restart keys
+ * and CTRL is help. */
+static const uint8_t key_map[7][8] = {
+  /* row 0 */ { K_IGNORE, 'a', 'b', 'c', 'd', 'e', 'f', 'g' },
+  /* row 1 */ { 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o' },
+  /* row 2 */ { 'p', 'q', 'r', 's', 't', 'u', 'v', 'w' },
+  /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
+  /* row 4 */ { '0', '1', '2', '3', '4', '5', '6', '7' },
+  /* row 5 */ { '8', '9', K_IGNORE, K_IGNORE, '<', K_IGNORE, '>', K_IGNORE },
+  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, 0x1f, KEY_SAVE, KEY_RESTART, K_IGNORE }
+};
+#else
 static const uint8_t key_map[7][8] = {
   /* row 0 */ { K_IGNORE, 'a', 'b', 'c', 'd', 'e', 'f', 'g' },
   /* row 1 */ { 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o' },
@@ -55,6 +69,7 @@ static const uint8_t key_map[7][8] = {
   /* row 5 */ { 8, K_IGNORE, K_IGNORE, K_IGNORE, '<', K_IGNORE, '>', K_IGNORE },
   /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, K_IGNORE, 1, 2, K_IGNORE }
 };
+#endif
 
 #define ARROW_SPEED     2   /* pixels per frame, as the MEGA65 joystick port */
 #define JOY_DEADZONE    6   /* analog units around the centre (32) */
