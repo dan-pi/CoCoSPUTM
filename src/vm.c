@@ -329,6 +329,10 @@ void perf_cycle(uint16_t elapsed);
 void perf_begin(void);
 extern volatile uint8_t perf_vsync_lo, perf_vsync_hi;
 #endif
+#ifdef GAME_LOOM
+static uint8_t fire_jiffies;       /* since the fire's last step */
+#endif
+
 __task void vm_mainloop(void)
 {
 #ifdef PERF_STATS
@@ -422,6 +426,9 @@ __task void vm_mainloop(void)
     }
     while (elapsed_jiffies < jiffy_threshold);
     jiffy_quarters = 0;
+#ifdef GAME_LOOM
+    fire_jiffies = fire_jiffies < 200 ? fire_jiffies + elapsed_jiffies : 200;
+#endif
 #endif
 
 #ifdef PERF_STATS
@@ -2671,6 +2678,16 @@ static void animate_actors(void)
   for (uint8_t local_id = 0; local_id < MAX_LOCAL_ACTORS; ++local_id)
   {
     if (local_actors.global_id[local_id] != 0xff) {
+#ifdef GAME_LOOM
+      /* ScummVM's Loom workaround (script.cpp): script 44 drops the frame
+       * delay when the nymph flies to wake Bobbin; the fire (actor 4) keeps
+       * its pace. By the clock, as this machine's frames aren't a jiffy. */
+      if (local_actors.global_id[local_id] == 4 && !VAR_DIRECT8(VAR_TIMER_NEXT) &&
+          vm_is_script_running(44)) {
+        if (fire_jiffies < 7) continue;
+        fire_jiffies = 0;
+      }
+#endif
       actor_update_animation(local_id);
     }
   }
