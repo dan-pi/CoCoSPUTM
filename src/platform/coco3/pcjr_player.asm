@@ -121,6 +121,8 @@ pb_sh   CLR     ,X
         COM     ,X+                     ; ($FF: not a value written)
         DECB
         BNE     pb_sh
+        STB     pj_all                  ; (nonzero: a period of $FF is real)
+        INC     pj_all
         CLR     acc
         LDX     #gshadow                ; (GMC: everything written afresh)
         LDB     #12
@@ -658,9 +660,11 @@ ou_vols LDX     #vol
         LDY     #shadow
         CLRA
 ou_w    LDB     A,X
+        TST     pj_all
+        BNE     ou_wr
         CMPB    A,Y
         BEQ     ou_wn
-        STB     A,Y
+ou_wr   STB     A,Y
         PSHS    A,X,Y
         PSHS    CC
         ORCC    #$50
@@ -670,6 +674,7 @@ ou_w    LDB     A,X
 ou_wn   INCA
         CMPA    #11
         BLO     ou_w
+        CLR     pj_all
         RTS
 
 noise_bit
@@ -1039,6 +1044,7 @@ sgn             RMB     1
 sv5             RMB     1
 sv6             RMB     1
 regs            RMB     14
+pj_all          RMB     1
 shadow          RMB     14
 vol             RMB     3
 nvol            RMB     1
