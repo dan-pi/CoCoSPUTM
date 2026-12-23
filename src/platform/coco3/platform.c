@@ -241,7 +241,9 @@ void video_init(uint8_t screen_block)
     pal_src[i] = i;
     set_colour(i);
   }
-  GIME_VMODE   = VMODE_GRAPHICS;
+  /* Bit 3 keeps a 50 Hz machine at 50 Hz; the frame hook then counts 6 ticks
+   * in 5 frames. */
+  GIME_VMODE   = video_50hz ? (VMODE_GRAPHICS | 0x08) : VMODE_GRAPHICS;
   GIME_VRES    = VRES_320x200x16;
   GIME_BORDER  = PAL_RGB_BLACK;
   GIME_VSCROLL = 0;

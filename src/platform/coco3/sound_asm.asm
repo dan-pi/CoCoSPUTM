@@ -103,7 +103,7 @@ REFILL_MAX      EQU     160             ; bytes per refill (one frame needs ~100
 NO_LOOP         EQU     $FFFF
 UNIT            EQU     $0100
 FULL            EQU     31
-QMASK           EQU     $7F             ; cartridge queue: 128 bytes
+QMASK           EQU     $3F             ; cartridge queue: 64 bytes
 MUS_WIN         EQU     $C000           ; slot 6 while reading music
 MUS_END         EQU     $FF
 MUS_WAIT        EQU     $80
@@ -141,9 +141,12 @@ rd_s                    EXPORT
 wr_s                    EXPORT
 ring                    EXPORT
 q_rd                    EXPORT
+        IFNE    SSC_AY
+        IMPORT  q
+        ENDC
+_ssc_sel                EXPORT
 q_wr                    EXPORT
 ssc_ok                  EXPORT
-q                       EXPORT
 _sound_state            EXPORT
 _sound_voltab           EXPORT
 _sound_mixtab           EXPORT
@@ -1152,7 +1155,14 @@ fw_wait DECA
 ; q_pair: queue register A = value B for the cartridge (dropped if full).
 q_pair
         PSHS    B
-        BSR     q_put
+        LDB     q_rd                    ; room for both? half a pair would
+        SUBB    q_wr                    ;  put the cartridge out of step
+        DECB
+        ANDB    #QMASK
+        CMPB    #2
+        BHS     qp_two
+        PULS    B,PC
+qp_two  BSR     q_put
         PULS    A
 q_put
         PSHS    X,B
@@ -1564,8 +1574,8 @@ _sound_mixtab   RMB     2048
 _sound_clamptab RMB     256
 mixbuf          RMB     REFILL_MAX
 ; the player's other state, also only used here and by sound.c
-        IFEQ    SSC_MUSIC
-q               RMB     128             ; (no cartridge music: never read)
+        IFEQ    SSC_AY
+q               RMB     QMASK+1         ; (no cartridge: never read)
         ENDC
 bank_blk        RMB     1
 scr_blk         RMB     1
@@ -1622,8 +1632,6 @@ ring            RMB     256
 q_rd            RMB     1
 q_wr            RMB     1
 ssc_ok          RMB     1
-        IFNE    SSC_MUSIC
-q               RMB     128             ; the cartridge queue
-        ENDC
+_ssc_sel        RMB     1               ; $FF7F for the cartridge (sound.c)
         ENDSECTION
 

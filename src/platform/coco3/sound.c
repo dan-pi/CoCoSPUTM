@@ -16,8 +16,11 @@
 #include "gamedisk.h"
 #include "memmap.h"
 
-#ifndef SSC_MUSIC
-#define SSC_MUSIC 0
+#ifndef SSC_SLOT
+#define SSC_SLOT 0                      /* Multi-Pak slot 1-4; 0: look for it */
+#endif
+#ifndef SSC_AY
+#define SSC_AY 1
 #endif
 
 #define BANK_WINDOW_SLOT 6
@@ -124,7 +127,10 @@ static void ssc_send(uint8_t b)
   SSC_PORT = b;
 }
 
-/* Reset the Speech/Sound Cartridge and put it in direct sound-chip mode,
+/* The Speech/Sound Cartridge is taken to be one modified for 1.79 MHz: an
+ * unmodified one plays an octave high and may distort.
+ *
+ * Reset it and put it in direct sound-chip mode,
  * all channels silent. Returns 0 if it isn't there: after a reset its
  * status reads ready with bits 0-4 set; an empty cartridge port doesn't. */
 static uint8_t ssc_init(void)
@@ -330,27 +336,62 @@ uint8_t sound_opl;                      /* it is an OPL2/3 (the Multi-Pak's) */
 uint8_t sound_v3_card;                  /* for the scripts (vm.c: variable 48) */
 #endif
 
+extern uint8_t ssc_sel;                 /* $FF7F while the FIRQ writes to it */
+
+/* Find the Speech/Sound Cartridge, in a Multi-Pak too. There its sound comes
+ * out only while bits 4-5 of $FF7F pick its slot, so they are left that way;
+ * bits 0-1 (the floppy controller's) are put back. SSC_SLOT forces a slot. */
+static uint8_t ssc_find(void)
+{
+  uint8_t saved = *(volatile uint8_t *)0xFF7F;
+  uint8_t i, slot, mpi;
+  *(volatile uint8_t *)0xFF7F = (uint8_t)(saved ^ 0x30);
+  mpi = ((*(volatile uint8_t *)0xFF7F ^ saved) & 0x33) == 0x30;
+  *(volatile uint8_t *)0xFF7F = saved;
+  ssc_sel = saved;
+  if (!mpi) {
+    return ssc_init();
+  }
+  for (i = 0; i < 4; ++i) {
+    slot = i < 2 ? (uint8_t)(1 - i) : i;     /* slots 2, 1, 3, 4 */
+    if (SSC_SLOT ? slot != (uint8_t)(SSC_SLOT - 1) : slot == (saved & 3)) {
+      continue;
+    }
+    ssc_sel = (uint8_t)((saved & 0xCC) | (slot << 4) | slot);
+    *(volatile uint8_t *)0xFF7F = ssc_sel;
+    if (ssc_init()) {
+      *(volatile uint8_t *)0xFF7F = (uint8_t)((saved & 0xCF) | (slot << 4));
+      return 1;
+    }
+  }
+  *(volatile uint8_t *)0xFF7F = saved;
+  ssc_sel = saved;
+  return 0;
+}
+
 uint8_t sound_init(uint8_t bank_block)
 {
   bank = bank_block;
   sound_current_id = SOUND_NONE;
   sound_music_id = SOUND_NONE;
   music_hw_stop();
-  /* Preference: xSID, then the Speech/Sound Cartridge, then the
-   * SuperSprite FM+, else the DAC. (Both cartridges answer at $FF7C-$FF7E;
-   * neither probe upsets the other.) */
-  sound_ssc_here = ssc_init();          /* (ssc_init silences the AY either way) */
-  if (sound_ssc_here && SSC_MUSIC) {
-    sound_music_device = MUSIC_SSC;
-  }
+  /* Preference: xSID, then the SuperSprite FM+, then the Speech/Sound
+   * Cartridge (looked for only without an FM+: its AY plays the PCjr's three
+   * voices), else the DAC. */
+  sound_ssc_here = 0;
+  sound_music_device = MUSIC_NONE;      /* music on the DAC where there is a DAC version */
 #if SUPERSPRITE_VM
-  else if (fm_detect()) {
+  if (fm_detect()) {
     sound_music_device = MUSIC_FM;
     fm_init();
   }
+  else
 #endif
-  else {
-    sound_music_device = MUSIC_NONE;    /* music on the DAC where there is a DAC version */
+  {
+    sound_ssc_here = ssc_find();
+    if (sound_ssc_here && SSC_AY) {
+      sound_music_device = MUSIC_SSC;
+    }
   }
 #if XSID
   sound_music_alt = sound_music_device;
@@ -373,14 +414,14 @@ uint8_t sound_init(uint8_t bank_block)
     if (sound_gmc) {
       gmc_slot = sound_gmc - 1;
     }
-    else if (!(SSC_MUSIC && sound_ssc_here)) {
+    else if (!(SSC_AY && sound_ssc_here)) {
       pj_ok = 0;                        /* nothing to play it on */
     }
   }
 #else
   /* (GMC=0, the default: the Games Master Cartridge is neither probed nor
    * used: no Multi-Pak slot is touched. The PCjr sound is for the SSC's AY.) */
-  pj_ok = SSC_MUSIC && sound_ssc_here;
+  pj_ok = SSC_AY && sound_ssc_here;
 #ifndef SCUMM_V3
   if (pj_ok) {
     pj_ok = gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1), BLK_PCJR_DRV, 0) == GAMEDISK_OK;
@@ -460,7 +501,7 @@ uint8_t sound_is_music(uint8_t id)
 uint8_t pcjr_effect(uint8_t id, uint8_t blk, uint8_t prio, uint8_t hi, uint16_t lo)
 {
   uint8_t gmc = sound_gmc != 0;
-  if (!pj_ok || (!gmc && !(SSC_MUSIC && sound_ssc_here))) {
+  if (!pj_ok || (!gmc && !(SSC_AY && sound_ssc_here))) {
     return 0;                       /* no chip for it */
   }
   if (pcjr_fx_on && prio < fx_priority) {
@@ -516,6 +557,11 @@ void sound_play(uint8_t id)
       dev = sound_music_alt;        /* no SID version: the other device */
     }
 #endif
+#if PCJR_MUSIC
+    if (dev == MUSIC_SSC && !(pj_ok && (h[13] | h[14] | h[15])) && !(h[1] | h[2] | h[3])) {
+      dev = MUSIC_NONE;             /* nothing here for the cartridge */
+    }
+#endif
     at = dev == MUSIC_SID ? 10 : dev == MUSIC_FM ? 4 : dev == MUSIC_SSC ? 1 : 7;
     hi = h[at];
     slo = ((uint16_t)h[at + 1] << 8) | h[at + 2];
@@ -526,6 +572,18 @@ void sound_play(uint8_t id)
       music_priority = h[0];
       sound_music_dev = MUSIC_GMC;
       pj_dev = 1;
+      pcjr_hw_start(bank, h[13], ((uint16_t)h[14] << 8) | h[15]);
+      return;
+    }
+#endif
+#if PCJR_MUSIC
+    if (dev == MUSIC_SSC && pj_ok && (h[13] | h[14] | h[15])) {
+      /* the DOS version's PCjr music, converted as it plays */
+      music_hw_stop();
+      sound_music_id = id;
+      music_priority = h[0];
+      sound_music_dev = dev;
+      pj_dev = 0;
       pcjr_hw_start(bank, h[13], ((uint16_t)h[14] << 8) | h[15]);
       return;
     }
@@ -550,14 +608,6 @@ void sound_play(uint8_t id)
     sound_music_id = id;            /* a new track replaces the old one */
     music_priority = h[0];
     sound_music_dev = dev;
-#if PCJR_MUSIC
-    if (dev == MUSIC_SSC && pj_ok && (h[13] | h[14] | h[15])) {
-      /* the DOS version's PCjr music, converted as it plays */
-      pj_dev = 0;
-      pcjr_hw_start(bank, h[13], ((uint16_t)h[14] << 8) | h[15]);
-      return;
-    }
-#endif
     music_hw_start(bank, hi, slo);
     return;
   }

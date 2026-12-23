@@ -74,7 +74,7 @@ static void raw_place(uint8_t boot, uint16_t index, uint8_t *track, uint8_t *sid
 
 /* Read `count` raw sectors from `index` on into memory from block:offset,
  * a track's worth at a time. */
-static uint8_t raw_read_many(uint8_t boot, uint16_t index, uint16_t count, uint8_t block, uint16_t offset)
+static uint8_t raw_read_tracks(uint8_t boot, uint16_t index, uint16_t count, uint8_t block, uint16_t offset)
 {
   while (count) {
     uint8_t track, side, sector, n;
@@ -95,6 +95,18 @@ static uint8_t raw_read_many(uint8_t boot, uint16_t index, uint16_t count, uint8
     }
   }
   return 0;
+}
+
+/* The interrupts that move the music on are masked during transfers, which
+ * would leave notes hanging: sound off (PIA1 CB2) until the read is done. */
+static uint8_t raw_read_many(uint8_t boot, uint16_t index, uint16_t count, uint8_t block, uint16_t offset)
+{
+  uint8_t sound = *(volatile uint8_t *)0xFF23;
+  uint8_t bad;
+  *(volatile uint8_t *)0xFF23 = (uint8_t)(sound & 0xF7);
+  bad = raw_read_tracks(boot, index, count, block, offset);
+  *(volatile uint8_t *)0xFF23 = sound;
+  return bad;
 }
 
 static uint8_t dir_byte(uint16_t offset)

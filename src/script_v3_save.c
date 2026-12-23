@@ -58,6 +58,10 @@ static void update_iq(void)
   }
   if (diskio_file_exists(file)) {
     diskio_open_for_reading(file, FILE_TYPE_SEQ);
+    if (diskio_verify_save()) {          /* don't write over what can't be read */
+      diskio_close_for_reading();
+      return;
+    }
     diskio_read(ser, IQ_POINTS);
     diskio_close_for_reading();
   }
@@ -96,7 +100,9 @@ void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b)
       }
       else if (diskio_file_exists(file)) {
         diskio_open_for_reading(file, FILE_TYPE_SEQ);
-        diskio_read((uint8_t *)v3_str(IQ_STRING), IQ_POINTS);
+        if (!diskio_verify_save()) {
+          diskio_read((uint8_t *)v3_str(IQ_STRING), IQ_POINTS);
+        }
         diskio_close_for_reading();
       }
       update_iq();
