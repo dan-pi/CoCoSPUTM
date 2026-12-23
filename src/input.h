@@ -31,6 +31,15 @@ enum {
 extern uint16_t input_cursor_x;
 extern uint8_t  input_cursor_y;
 extern uint8_t  input_button_pressed;
+/* The restart key, and on v3 the save/load key (the CoCo's F2 and F1; v2's
+ * digit keys are its function keys, 8 restart). */
+#ifdef SCUMM_V3
+#define KEY_SAVE     0x90
+#define KEY_RESTART  0x91
+#else
+#define KEY_RESTART  8
+#endif
+
 extern uint8_t  input_key_pressed;
 
 #define HOTSPOT_OFFSET_X 7
