@@ -74,9 +74,18 @@ enum {
   PROC_TYPE_INVENTORY    = 0x08,
 #ifdef SCUMM_V3
   PROC_TYPE_FREEZE_RESISTANT = 0x10,
-  PROC_TYPE_RECURSIVE    = 0x20
+  PROC_TYPE_RECURSIVE    = 0x20,
+  /* v3: a global-numbered script that lives in the room resource (ids from
+   * V3_FIRST_LOCAL_SCRIPT), so it ends with the room */
+  PROC_TYPE_LOCAL        = 0x40
 #endif
 };
+
+#ifdef SCUMM_V3
+#define SCRIPT_IS_LOCAL(slot) (vm_state.proc_type[slot] & PROC_TYPE_LOCAL)
+#else
+#define SCRIPT_IS_LOCAL(slot) 0
+#endif
 
 enum {
   INPUT_EVENT_VERB_SELECT     = 1,

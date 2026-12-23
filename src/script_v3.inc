@@ -735,16 +735,29 @@ HSTATIC void chain_script_v3(void)
 {
   uint8_t script_id = resolve_next_param8();
   uint8_t new_page;
+  uint16_t offset;
   read_word_vararg();
   if (script_is_room_object_script(active_script_slot)) {
     fatal_error(ERR_CHAINING_ROOM_SCRIPT);
   }
-  res_deactivate_slot(proc_res_slot[active_script_slot]);
-  new_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
-  res_activate_slot(new_page);
+  if (!(vm_state.proc_type[active_script_slot] & PROC_TYPE_LOCAL)) {
+    res_deactivate_slot(proc_res_slot[active_script_slot]);
+  }
+  if (script_id >= V3_FIRST_LOCAL_SCRIPT) {
+    offset = script_local_offset(script_id);
+    vm_state.proc_type[active_script_slot] |= PROC_TYPE_LOCAL;
+    new_page = room_res_slot + MSB(offset);
+    offset = LSB(offset);
+  }
+  else {
+    vm_state.proc_type[active_script_slot] &= (uint8_t)~PROC_TYPE_LOCAL;
+    new_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
+    res_activate_slot(new_page);
+    offset = 4;
+  }
   map_ds_resource(new_page);
   proc_res_slot[active_script_slot]                     = new_page;
-  vm_state.proc_pc[active_script_slot]                  = 4;
+  vm_state.proc_pc[active_script_slot]                  = offset;
   vm_state.proc_script_or_object_id[active_script_slot] = script_id;
   vm_state.proc_object_id_msb[active_script_slot]       = 0;
   v3_take_args(active_script_slot);
