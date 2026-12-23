@@ -289,6 +289,9 @@ class Machine:
         if vmode != 0x80 or vres != 0x3E:
             raise RuntimeError(f"unsupported video mode VMODE=${vmode:02X} VRES=${vres:02X}")
         start = (self.io[0x9D] << 11) | (self.io[0x9E] << 3)
+        # $FF9F: HVEN gives 256-byte rows, shown from a horizontal offset
+        hoff = self.io[0x9F]
+        stride, xoff = (256, (hoff & 0x7F) * 2) if hoff & 0x80 else (160, 0)
         lut = []
         for p in self.palette:
             r = ((p >> 4) & 2) | ((p >> 2) & 1)
@@ -297,9 +300,10 @@ class Machine:
             lut.append((r * 85, g * 85, b * 85))
         pixels = []
         for y in range(200):
-            row = start + y * 160
+            row = start + y * stride
             for x in range(160):
-                byte = self.ram[(row + x) & 0x7FFFF]
+                at = (xoff + x) & 0xFF if hoff & 0x80 else x
+                byte = self.ram[(row + at) & 0x7FFFF]
                 pixels.append(lut[byte >> 4])
                 pixels.append(lut[byte & 0x0F])
         return pixels
