@@ -133,8 +133,13 @@ def main():
     ap.add_argument("disks", nargs="+")
     ap.add_argument("--frames", type=int, default=600)
     ap.add_argument("--png")
+    ap.add_argument("--guard", metavar="ENG", help="check bank switching (bankguard.py); the build's m5/eng-GAME")
     a = ap.parse_args()
     e = Engine(a.disks)
+    guard = None
+    if a.guard:
+        import bankguard
+        guard = bankguard.Guard(a.guard, e)
     room_at = e.sym["_vm_state"] + 784
     state = {"room": -1}
 
@@ -150,6 +155,8 @@ def main():
         return True
 
     e.run_frames(a.frames, watch)
+    if guard:
+        print(f"bank guard: nothing wrong seen; stack down to ${guard.low_sp:04X}")
     print(f"stopped at frame {e.sim.frame}, pc ${e.sim.cpu.program_counter.value:04X}, "
           f"stage {e.byte('_engine_stage')}, {e.reads} sectors read")
     if a.png:

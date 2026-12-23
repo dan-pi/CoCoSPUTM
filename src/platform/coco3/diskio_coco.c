@@ -348,7 +348,6 @@ static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
 #endif
 #define SEG_N        ((uint8_t)sizeof seg_blk)
 #define CACHE_PAGES  c_total
-#define CACHE_SLOTS  64
 #define BLK_XRAM     0x40                  /* the first block past 512K */
 
 static uint16_t c_total = BASE_PAGES;
