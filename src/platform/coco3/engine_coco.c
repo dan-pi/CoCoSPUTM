@@ -59,7 +59,7 @@ uint8_t flip_hoff;                    /* its horizontal offset, with HVEN */
 static uint8_t pal_phase;
 #if SPLIT_SCROLL
 extern uint8_t split_hoff;            /* sound_firq.asm */
-void split_arm(void);
+extern volatile uint8_t split_due;
 #endif
 
 static void frame_hook(void)
@@ -86,12 +86,21 @@ static void frame_hook(void)
 #endif
   }
 #if SPLIT_SCROLL
-  split_arm();
+  split_due = 1;          /* (the sound tick arms the timer) */
 #endif
   frame_counter += ticks;
   if (jiffy_quarters < 0xF0) {
     jiffy_quarters += ticks << 2;     /* 60 Hz, like the MEGA65 in NTSC */
   }
+#if SPLIT_SCROLL
+  if (sound_coco_ready) {
+    sound_coco_tick();                /* the sound bank, through its thunk */
+    if (ticks == 2) {
+      sound_coco_tick();
+    }
+  }
+  input_update();
+#else
   input_update();
   if (sound_coco_ready) {
     sound_coco_tick();                /* the sound bank, through its thunk */
@@ -99,6 +108,7 @@ static void frame_hook(void)
       sound_coco_tick();
     }
   }
+#endif
   if (script_watchdog < WATCHDOG_TIMEOUT) {
     ++script_watchdog;
   }

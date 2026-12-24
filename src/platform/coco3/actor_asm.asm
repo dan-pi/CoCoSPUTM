@@ -72,6 +72,10 @@ VIEW_COLS       EQU     40
 SCREEN_ROW0     EQU     16              ; play area's first screen row
 
         SECTION code
+        IFDEF   SPLIT_SCROLL
+        IMPORT  _split_row0
+        IMPORT  _split_rows
+        ENDC
 
         IMPORT  _cpu_is_6309
         IMPORT  map_save_all            ; room_asm.asm: slots 1, 2, 4-6
@@ -97,6 +101,9 @@ scr_open                EXPORT
 scr_open_line           EXPORT
 scr_slide               EXPORT
 scr_xoff_of             EXPORT
+        IFDEF   SPLIT_SCROLL
+scr_xoff_row            EXPORT
+        ENDC
 scr_col                 EXPORT
 
 ; ---- map helpers (saving and restoring: room_asm.asm) ---------------------
@@ -113,6 +120,15 @@ map_canvas
 ; is a byte of what shows (0-159).
 ;
 ; scr_xoff_of: A = screen block -> B = its offset (A kept).
+        IFDEF   SPLIT_SCROLL
+; scr_xoff_row: the same for screen row B: text rows are not offset.
+scr_xoff_row
+        SUBB    _split_row0
+        CMPB    _split_rows
+        BLO     scr_xoff_of
+        CLRB
+        RTS
+        ENDC
 scr_xoff_of
         CMPA    #BLK_SCREEN_A
         BNE     sx_b
@@ -127,11 +143,10 @@ sx_b    LDB     _scr_xoff_b
 scr_open
         PSHS    B
         IFDEF   SPLIT_SCROLL
-        SUBB    #16                     ; text rows are not offset
-        CMPB    #128
-        BLO     so_pic
-        CLRB
-        BRA     so_add
+        BSR     scr_xoff_row
+        ELSE
+        BSR     scr_xoff_of
+        ENDC
 so_pic
         ENDC
         BSR     scr_xoff_of

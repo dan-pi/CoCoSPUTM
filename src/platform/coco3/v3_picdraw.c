@@ -10,7 +10,11 @@ static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
   const uint8_t *image = (const uint8_t *)(0xA000u + (v->data & 0x1FFF));
   const uint8_t *src;
   uint8_t screen = b ? BLK_SCREEN_B : BLK_SCREEN_A;
+#if SPLIT_SCROLL
+  gfx_picture_screen(b, 1);             /* (marks the panel; text rows: no offset) */
+#else
   uint8_t xoff = gfx_picture_screen(b, 1);
+#endif
   uint8_t s, r, col, row;
   uint16_t at, len, size, *out;
 
@@ -29,7 +33,11 @@ static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
     src = PV->scratch;
     for (r = 0, row = (uint8_t)(v->y * 8); r < v->h && row < SCREEN_HEIGHT; ++r, ++row) {
       MAP_MMU(SLOT_DATA0) = (uint8_t)(screen + (row >> 5));
+#if SPLIT_SCROLL
+      out = (uint16_t *)(0x8000u + ((uint16_t)(row & 31) << 8) + col);   /* (below the picture) */
+#else
       out = (uint16_t *)(0x8000u + ((uint16_t)(row & 31) << 8) + xoff + col);
+#endif
       if (clear) {
         out[0] = 0;
         out[1] = 0;

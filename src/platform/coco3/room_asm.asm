@@ -65,11 +65,16 @@ ROWS            EQU     128
 ROOM_STRIPS     EQU     120             ; 960 pixels: the blocks reserved
 
         SECTION code
+        IFDEF   SPLIT_SCROLL
+        ENDC
 
         IMPORT  _cpu_is_6309            ; platform.c: 1 on a 6309 (native mode)
         IMPORT  scr_open                ; actor_asm.asm: the screens
         IMPORT  scr_slide
         IMPORT  scr_xoff_of
+        IFDEF   SPLIT_SCROLL
+        IMPORT  scr_xoff_row
+        ENDC
         IMPORT  scr_col
 
         IFNDEF SCUMM_V3_FH_LIVE
@@ -814,18 +819,23 @@ td_bg   ANDA    #$0F
         BLO     td_tab
 td_tabok
         ; destination: row * 8 * 256 + col * 4 + the screen's offset
+        IFDEF   SPLIT_SCROLL
+        LDB     12,S                    ; the character row, in screen rows
+        LSLB
+        LSLB
+        LSLB
+        STB     dst_ptr
+        LDA     8,S
+        LBSR    scr_xoff_row
+        STB     tmp
+        LDB     10,S
+        LSLB
+        LSLB
+        ADDB    tmp
+        STB     dst_ptr+1
+        ELSE
         LDA     8,S
         LBSR    scr_xoff_of
-        IFDEF   SPLIT_SCROLL
-        PSHS    B
-        LDB     13,S                    ; the character row
-        SUBB    #2
-        CMPB    #16
-        PULS    B
-        BLO     td_off
-        CLRB
-td_off
-        ENDC
         STB     tmp
         LDB     10,S
         LSLB
@@ -836,6 +846,7 @@ td_off
         LSLA
         LSLA
         STD     dst_ptr
+        ENDC
         LDU     13,S
         LDA     10,S
         CMPA    #40

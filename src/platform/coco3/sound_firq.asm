@@ -26,65 +26,21 @@ MQMASK          EQU     $3F             ; its queue: 64 bytes
         SECTION code
 
         IFDEF   SPLIT_SCROLL
-; Split scrolling: the picture (rows 16-143) is shown from its own horizontal
-; offset, the text above and below from 0. The timer counts scanlines from
+; Split scrolling: the picture (_split_rows rows from _split_row0; v3 games
+; move it) is shown from its own horizontal offset, the text above and below from 0. The timer counts scanlines from
 ; the vsync to the picture's top, then to its bottom; the rest of the frame
 ; is the sound's.
-GIME_INIT0      EQU     $FF90
 GIME_INIT1      EQU     $FF91
 GIME_HOFF       EQU     $FF9F
-VEC_FIRQ        EQU     $FEF4
-TOP_60          EQU     62+16-1         ; lines from vsync to row 16, less one
-TOP_50          EQU     112+16-1
-PIC_LINES       EQU     128-1
-_split_arm      EXPORT
 _split_hoff     EXPORT
 split_phase     EXPORT
-        IMPORT  _gime_init0
-        IMPORT  _video_50hz
+_sound_firq     EXPORT
+_split_row0     EXPORT
+_split_rows     EXPORT
+_split_due      EXPORT
 
-; void split_arm(void): at each vsync, after any flip.
-_split_arm
-        PSHS    CC
-        ORCC    #$50
-        LDA     #$80
-        STA     GIME_HOFF               ; the top text rows
-        CMPA    _split_hoff
-        BNE     sa_on
-        TST     split_phase             ; no scroll: give the timer back
-        BEQ     sa_out
-        CLR     split_phase
-        CLR     GIME_FIRQENR
-        CLR     GIME_TIMER_HI
-        CLR     GIME_TIMER_LO
-        CLR     timer_on
-        BRA     sa_out
-sa_on   LDA     #$7E
-        STA     VEC_FIRQ
-        LDD     #_sound_firq
-        STD     VEC_FIRQ+1
-        CLR     GIME_INIT1              ; TINS = 0: count scanlines
-        LDA     _gime_init0
-        ORA     #$10                    ; FEN
-        STA     _gime_init0
-        STA     GIME_INIT0
-        LDA     #1
-        STA     split_phase
-        STA     timer_on
-        LDA     GIME_FIRQENR            ; drop anything pending
-        LDA     #$20
-        STA     GIME_FIRQENR
-        LDB     #TOP_60
-        TST     _video_50hz
-        BEQ     sa_top
-        LDB     #TOP_50
-sa_top  CLRA
-        STA     GIME_TIMER_HI
-        STB     GIME_TIMER_LO
-sa_out  PULS    CC,PC
         ENDC
 
-_sound_firq             EXPORT
 _sound_music_on         EXPORT
         IFDEF   SCUMM_V3
 q_head          EXPORT                  ; the MIDI queue (mt32_player.asm's)
@@ -114,9 +70,11 @@ _sound_firq
         BNE     firq_bottom
         LDA     _split_hoff             ; the picture's top
         STA     GIME_HOFF
-        LDD     #PIC_LINES
-        STA     GIME_TIMER_HI
-        STB     GIME_TIMER_LO
+        LDB     _split_rows
+        DECB
+        CLRA
+        STB     GIME_TIMER_LO           ; low first: the high byte's write
+        STA     GIME_TIMER_HI           ;  starts the count
         INC     split_phase
         LBRA     firq_rti
 firq_bottom
@@ -207,7 +165,15 @@ firq_rti
         RTI
         IFNE    SSC_AY
 q               EXPORT
+        IFDEF   Q_IN_DATA
+        ENDSECTION
+        SECTION bss
+q               RMB     QMASK+1         ; the cartridge queue
+        ENDSECTION
+        SECTION code
+        ELSE
 q               RMB     QMASK+1         ; the cartridge queue (in the code: the data is full)
+        ENDC
 ssc_back        RMB     1
         ENDC
 
@@ -218,8 +184,11 @@ queue   RMB     MQMASK+1
         ENDC
 
         IFDEF   SPLIT_SCROLL
+_split_due      FCB     0               ; a vsync: arm (sound_asm.asm)
 _split_hoff     FCB     $80             ; the shown screen's offset ($FF9F)
 split_phase     FCB     0               ; 1: to the picture, 2: in it
+_split_row0     FCB     16              ; the picture's first screen row
+_split_rows     FCB     128             ;  and how many
         ENDC
 _sound_music_on FCB     0               ; here: code in several banks reads it
 
