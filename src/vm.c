@@ -442,9 +442,18 @@ __task void vm_mainloop(void)
     }
 #endif
 
+#ifdef SCUMM_V3
+    /* A pass that redraws the room takes about a second: count it, or delays,
+     * speech and the music timer run at a quarter speed. (Capped so that a
+     * disk load doesn't expire them all.) */
+    if (elapsed_jiffies > 90) {
+      elapsed_jiffies = 90;
+    }
+#else
     if (elapsed_jiffies > 15) {
       elapsed_jiffies = 15;
     }
+#endif
 
     //VICIV.bordercol = 0x01;
 
