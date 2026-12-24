@@ -29,7 +29,9 @@ uint8_t v3_renderer_step(v3_fullheight_renderer *r, uint16_t budget)
 {
   uint8_t status, slot;
   if (r->ready) return 2;
-  if (!v3_cache_view_ready(&r->cache)) {
+  /* (checked before the first strip only: nothing loads while the strips are
+   * composed, and a new view starts again at column 0) */
+  if (!r->build_column && !v3_cache_view_ready(&r->cache)) {
     status=v3_cache_step(&r->cache,budget);
     if (!status) return 0;
     return 1;
