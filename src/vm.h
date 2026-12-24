@@ -39,7 +39,13 @@
 #else
 #define MAX_OBJECTS          55
 #endif
+#ifdef GAME_INDY3
+/* Indy 3 keeps its commands, inventory lines and dialogue choices in up to
+ * 41 slots at once (ScummVM allows 100); slot 0 is unused */
+#define MAX_VERBS            44
+#else
 #define MAX_VERBS            22
+#endif
 #define MAX_INVENTORY        80
 #define CMD_STACK_SIZE        6
 #define WATCHDOG_TIMEOUT     30
@@ -307,7 +313,9 @@ struct object_code {
 
 struct vm
 {
-#ifdef GAME_MM
+#ifdef SCUMM_V3
+  uint8_t global_game_objects[1000];     /* V3_NUM_OBJECTS */
+#elif defined(GAME_MM)
   uint8_t global_game_objects[780];
 #else
   uint8_t global_game_objects[NUM_GAME_OBJECTS];

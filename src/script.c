@@ -1866,13 +1866,36 @@ HSTATIC void savegame_operation(void)
 }
 
 /* V2 keeps actor positions in display units; V3 stores logical pixels. */
+#ifdef SCUMM_V3
+/* ScummVM o5_getActorX / Y: an actor's or an object's position. DOS Indy 3
+ * gives the number as a byte, Loom and Monkey Island as a word. */
+static uint16_t actor_or_object_pos(uint8_t want_y)
+{
+  uint16_t id;
+  uint8_t x, y;
+#ifdef GAME_INDY3
+  id = resolve_next_param8();
+#else
+  id = resolve_next_param16();
+#endif
+  if (id < NUM_ACTORS) {
+    return (uint16_t)(want_y ? actors.v3[id].y : actors.v3[id].x);
+  }
+  if (!vm_get_object_position(id, &x, &y)) {
+    return 0xFFFF;
+  }
+  return want_y ? (uint16_t)(y << 1) : (uint16_t)((uint16_t)x << 3);
+}
+#endif
+
 HSTATIC void actor_y(void)
 {
   varref_t var_idx = read_varref();
-  uint8_t actor_id = resolve_next_param8();
 #ifdef SCUMM_V3
-  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].y);
+  uint16_t value = actor_or_object_pos(1);
+  WRITE_VAR(var_idx, value);
 #else
+  uint8_t actor_id = resolve_next_param8();
   WRITE_VAR(var_idx, actors.y[actor_id]);
 #endif
 }
@@ -2531,10 +2554,11 @@ HSTATIC void start_script(void)
 HSTATIC void actor_x(void)
 {
   varref_t var_idx = read_varref();
-  uint8_t actor_id = resolve_next_param8();
 #ifdef SCUMM_V3
-  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].x);
+  uint16_t value = actor_or_object_pos(0);
+  WRITE_VAR(var_idx, value);
 #else
+  uint8_t actor_id = resolve_next_param8();
   WRITE_VAR(var_idx, actors.x[actor_id]);
 #endif
 }

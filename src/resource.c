@@ -55,7 +55,11 @@ enum heap_strategy_t {
 //-----------------------------------------------------------------------------------------------
 
 uint8_t page_res_type[256];
+#if defined(GAME_INDY3) || defined(SCUMM_V4)
+extern uint8_t page_res_index[256];    /* res_index.c */
+#else
 uint8_t page_res_index[256];
+#endif
 #ifdef GAME_MM
 uint8_t music_res_loaded = 0;
 #endif

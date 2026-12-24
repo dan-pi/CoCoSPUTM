@@ -140,7 +140,9 @@ def main():
     if a.guard:
         import bankguard
         guard = bankguard.Guard(a.guard, e)
-    room_at = e.sym["_vm_state"] + 784
+    # VAR_ROOM (4) follows the object table: 1000 entries for v3/v4, else 780
+    objects = 1000 if os.environ.get("GAME", "zak") in ("loom", "indy3", "monkey") else 780
+    room_at = e.sym["_vm_state"] + objects + 4
     state = {"room": -1}
 
     def watch(eng):
