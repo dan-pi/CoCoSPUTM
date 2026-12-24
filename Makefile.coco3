@@ -276,7 +276,8 @@ E_INV1 = $(LOGIC)/inventory.c
 E_HEAP1 = $(PLAT)/heap_coco.c
 E_UI1 = $(LOGIC)/ui_strings.c
 E_DC2 = $(PLAT)/diskio_coco.c
-E_VC3 = $(PLAT)/video_coco.c
+E_VC3 =
+E_VC4 = $(PLAT)/video_coco.c    # (bank 3 is full in Maniac Mansion)
 E_CURA3 = $(PLAT)/cursor_asm.asm
 E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/mask_zero.asm
 E_COMPA0 =
@@ -294,6 +295,7 @@ E_DC2 =
 E_UC0 = $(PLAT)/util_coco.c
 E_VC0 = $(PLAT)/video_coco.c
 E_VC3 =
+E_VC4 =
 E_AP2 = $(PLAT)/actor_private_v3.c $(PLAT)/actor_level_v3.c
 E_BANK6 = $(PLAT)/actor_scale_layout.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c $(LOGIC)/inventory.c $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c
 # (the xSID is for the v2 games only)
@@ -396,7 +398,7 @@ E_BANK2 += $(PLAT)/v3_lfl_index_load.c
 endif
 
 # Start-up/prompts/allocator need not share the crowded graphics bank.
-E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
+E_BANK4 = $(E_VC4) $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
 # the C64 version's own 6502 driver, translated from C64DISKS at build time
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls

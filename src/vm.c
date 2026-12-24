@@ -2153,6 +2153,9 @@ static void redraw_screen(void)
 #ifdef V3_PARTIAL
   while (gfx_objects_done());
 #endif
+#ifndef SCUMM_V3
+  gfx_mask_done();
+#endif
 }
 
 #ifdef SCUMM_V3
