@@ -2138,8 +2138,6 @@ static void redraw_screen(void)
 }
 
 #ifdef SCUMM_V3
-extern uint8_t sound_music_on;
-
 /* ScummVM runInputScript: the verb script (variable 32) with the click
  * area (1 verbs and the interface, 2 the scene, 4 a key), a value and a
  * mode. */
@@ -2150,7 +2148,9 @@ static void run_input_script(uint8_t area, uint16_t val, uint8_t mode)
 }
 
 /* ScummVM scummLoop's timers (in jiffies), and the music timer the music
- * engine would supply. */
+ * engine would supply: one step per 125 ticks of 236 Hz (Player_V2), about
+ * 32 jiffies. It runs whether or not this machine can play the tune, as
+ * scripts wait on it (Indy 3's opening). */
 static void update_timers_v3(uint8_t delta)
 {
   uint8_t i;
@@ -2164,8 +2164,11 @@ static void update_timers_v3(uint8_t delta)
     vm_write_var(i, VAR_DIRECT(i) + delta);
   }
 #endif
-  if (sound_music_on) {
-    vm_write_var(VAR_MUSIC_TIMER, VAR_DIRECT(VAR_MUSIC_TIMER) + delta);
+  {
+    static uint16_t music_jiffies;
+    for (music_jiffies += delta; music_jiffies >= 32; music_jiffies -= 32) {
+      vm_write_var(VAR_MUSIC_TIMER, VAR_DIRECT(VAR_MUSIC_TIMER) + 1);
+    }
   }
 }
 

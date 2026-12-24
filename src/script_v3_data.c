@@ -24,5 +24,6 @@ uint16_t v3_cutscene_arg[5];
 uint16_t v3_cutscene_pc[5];
 uint8_t  v3_cutscene_slot[5];
 uint8_t  v3_cutscene_depth;
+uint8_t  v3_cutscene_caller;               /* slot + 1 while its start script runs */
 
 

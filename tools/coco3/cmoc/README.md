@@ -30,3 +30,7 @@ Build the patched compiler (needs g++, bison, flex and LWTOOLS):
 
 The patch is GPL-3.0-or-later, like CMOC. `check_lostb.py`, run by the build,
 fails a build made with an unpatched compiler.
+
+A second rule, `removeUselessOps`, drops the index load in
+`array[byte_index++] = function();` and is not patched. Write it as two
+statements (`array[i] = v; ++i;`); `check_lostb.py` fails the build otherwise.

@@ -101,6 +101,7 @@ extern uint8_t  v3_bitvars[256];                  /* 2,048 bit variables */
 extern uint16_t v3_locals[NUM_SCRIPT_SLOTS][16];  /* each script's locals */
 extern uint16_t v3_args[16];                      /* a call's arguments, */
 extern uint8_t  v3_cutscene_depth;
+extern uint8_t  v3_cutscene_caller;
 static uint8_t  v3_args_n;                        /*  for its locals */
 static void v3_take_args(uint8_t slot);
 #else

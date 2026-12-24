@@ -572,7 +572,11 @@ HSTATIC void cut_scene_v3(void)
     script_id = (uint8_t)v3_read_var(36);
   }
   if (script_id) {
+    if (!(opcode & 0x80)) {
+      v3_cutscene_caller = (uint8_t)(active_script_slot + 1);
+    }
     script_start(script_id);
+    v3_cutscene_caller = 0;
   }
   /* A missing/already-running hook must not leak arguments to the next
    * script started by an unrelated opcode. */
@@ -908,6 +912,8 @@ HSTATIC void freeze_scripts_v3(void)
     if ((state & 7) == PROC_STATE_FREE) continue;
     if (scr) {
       if (slot == active_script_slot) continue;
+      /* (ScummVM freezeScripts: not the script whose cutscene this starts) */
+      if ((uint8_t)(slot + 1) == v3_cutscene_caller) continue;
       if (scr < 0x80 &&
           (vm_state.proc_type[slot] & PROC_TYPE_FREEZE_RESISTANT)) continue;
       /* Treat a legacy frozen slot with no stored depth as one freeze. */
@@ -1109,7 +1115,8 @@ static void expression_v3(void)
     param_mask = 0x80;
     switch (sub & 0x1F) {
     case 1:
-      if (sp < 8) stack[sp++] = (int16_t)resolve_next_param16();
+      /* (not stack[sp++] = f(): CMOC drops the load of sp; check_lostb.py) */
+      if (sp < 8) { i = (int16_t)resolve_next_param16(); stack[sp] = i; ++sp; }
       break;
     case 2:
       if (sp >= 2) { i = stack[--sp]; stack[sp - 1] = (int16_t)(stack[sp - 1] + i); }
@@ -1128,7 +1135,7 @@ static void expression_v3(void)
       opcode = op;
       param_mask = 0x80;
       exec_opcode(op);
-      if (sp < 8) stack[sp++] = (int16_t)v3_read_var(0);
+      if (sp < 8) { i = (int16_t)v3_read_var(0); stack[sp] = i; ++sp; }
       break;
     }
     default:
