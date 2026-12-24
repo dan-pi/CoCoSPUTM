@@ -40,6 +40,11 @@
 #include "fdc.h"
 void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 #include "map.h"
+#ifndef SCUMM_V3
+/* res_normalize.asm */
+uint8_t v2_normalize(uint8_t block,uint16_t offset,uint16_t length,
+                     uint8_t kind);
+#endif
 #ifdef SCUMM_V3
 #include "v3_lfl_banked.h"
 #include "v3_lfl_disk.h"
@@ -47,9 +52,9 @@ void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 #include "v3_lfl_locate.h"
 #include "v3_lfl_index.h"
 #include "v3_room_normalize.h"
-#ifdef SCUMM_V3_COSTUME_NORMALIZE
-uint8_t v3_costume_normalize(uint8_t block,uint16_t offset,uint16_t length);
-#endif
+/* v3_costume.asm */
+uint8_t v3_normalize(uint8_t block,uint16_t offset,uint16_t length,
+                     uint8_t kind);
 #include "objects_v3.h"
 extern v3_lfl_disk native_lfl_disk;
 extern v3_lfl_location native_pending;
@@ -721,20 +726,13 @@ void diskio_continue_resource_loading_page(uint8_t page)
     fatal_error(ERR_READ_TRACK_FAILED);
     return;
   }
-  if (native_pending_kind == V3_LFL_ROOM &&
-      !v3_room_normalize(BLK_HEAP_FIRST+(page >> 5),
-                         (uint16_t)(page & 31)*256,native_pending.length)) {
+  /* The disks hold the original files: swap their words now. */
+  if (!v3_normalize(BLK_HEAP_FIRST+(page >> 5),
+                    (uint16_t)(page & 31)*256,native_pending.length,
+                    native_pending_kind)) {
     fatal_error(ERR_READ_TRACK_FAILED);
     return;
   }
-  #ifdef SCUMM_V3_COSTUME_NORMALIZE
-  if (native_pending_kind == V3_LFL_COSTUME &&
-      !v3_costume_normalize(BLK_HEAP_FIRST+(page >> 5),
-                            (uint16_t)(page & 31)*256,native_pending.length)) {
-    fatal_error(ERR_READ_TRACK_FAILED);
-    return;
-  }
-  #endif
   motor_ticks=0;
 #else
   uint8_t heap_blk = (uint8_t)(BLK_HEAP_FIRST + (page >> 5));
@@ -757,6 +755,13 @@ void diskio_continue_resource_loading_page(uint8_t page)
     fatal_error(ERR_READ_TRACK_FAILED);
   }
   gamedisk_entry(pending_entry, &e);
+  /* The disk has the game's own bytes: convert them (the cache then keeps
+   * the converted copy). */
+  if (!v2_normalize(heap_blk, heap_off, e.length,
+                    pending_entry < GAMEDISK_MAX_ROOMS ? 0 :
+                    pending_entry < GAMEDISK_SCRIPT(0) ? 1 : 2)) {
+    fatal_error(ERR_SECTOR_DATA_CORRUPT);
+  }
   cache_put(pending_entry, heap_blk, heap_off, e.length);
 #endif
 }
