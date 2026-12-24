@@ -30,8 +30,9 @@
 ;   void comp_restore(uint8_t strip0, uint8_t strips, uint8_t row0,
 ;                     uint8_t rows, uint8_t screen_block);
 ;       copy strips strip0.. rows row0.. of the composite to the screen
-;   void view_mask_copy(uint8_t left);
-;       view mask = the room mask's columns left..left+39
+;   void view_mask_copy(uint8_t left, uint8_t first, uint8_t count);
+;       view mask columns first.. (count of them, 1-40) = the room mask's
+;       columns left+first..
 ;   uint16_t view_mask_object(uint8_t src_block, uint16_t src_off,
 ;                             uint8_t col0, uint8_t row0, uint8_t cols,
 ;                             uint8_t rows);
@@ -85,7 +86,9 @@ _actor_put_fullheight   EXPORT
         ENDC
 _comp_restore           EXPORT
 _screen_clear           EXPORT
+        IFNDEF  SCUMM_V3_FH_LIVE
 _view_mask_copy         EXPORT
+        ENDC
 _view_mask_object       EXPORT
 _scr_xoff_a             EXPORT
 _scr_xoff_b             EXPORT
@@ -814,6 +817,7 @@ sc_out  LBSR    map_restore_all
 
 ; ---- view_mask_copy(left) ---------------------------------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 left.
+        IFNDEF  SCUMM_V3_FH_LIVE        ; (v3 keeps its mask by strips)
 _view_mask_copy
         PSHS    Y,U
         PSHS    CC
@@ -824,31 +828,42 @@ _view_mask_copy
         STA     MMU_SLOT5
         LDA     #BLK_VIEW_MASK
         STA     MMU_SLOT6
-        LDA     8,S                     ; left * 128
+        LDA     8,S                     ; (left + first) * 128
+        ADDA    10,S
         CLRB
         LSRA
         RORB
         ADDD    #$8000
         TFR     D,X
-        LDU     #$C000+VM_OFF
+        LDA     10,S                    ; first * 128
+        LDB     #ROWS
+        MUL
+        ADDD    #$C000+VM_OFF
+        TFR     D,U
+        LDA     12,S                    ; count
         TST     _cpu_is_6309            ; 6309 code on a 6309
         LBEQ    cpu9_8
-        LDW     #VIEW_COLS*ROWS         ; a block move
+        LDB     #ROWS                   ; a block move
+        MUL
+        TFR     D,W
         TFM     X+,U+
         LBRA    cpuend_8
 cpu9_8
-        LDY     #VIEW_COLS*ROWS/2
+        LDB     #ROWS/2
+        MUL
+        TFR     D,Y
 vm_loop LDD     ,X++
         STD     ,U++
         LEAY    -1,Y
         BNE     vm_loop
 cpuend_8
-        CLRA                            ; every column's flags
-        LDB     #VIEW_COLS
+        LDA     10,S                    ; those columns' flags
+        LDB     12,S
         LBSR    mask_scan
         LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
+        ENDC
 
 ; ---- view_mask_object(src_block, src_off, col0, row0, cols, rows) -----------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 src_block, 9-10 src_off, 12 col0,

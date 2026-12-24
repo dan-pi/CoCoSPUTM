@@ -151,6 +151,10 @@ static uint8_t  bg_lit;                /* the last redraw's lighting */
  * so a redraw for a scroll only copies the objects that changed. */
 #define TRACK_MAX 16
 static uint8_t  co_n, po_n, co_over, redraw_open;
+#ifndef SCUMM_V3_FH_LIVE
+static uint8_t mask_full, mask_direct;  /* (gfx_mask_done) */
+static uint8_t mask_strip[VIEW_STRIPS];
+#endif
 /* (in cursor_asm.asm: this bank's memory) */
 extern uint16_t co_src[TRACK_MAX], po_src[TRACK_MAX];
 extern uint16_t co_end[TRACK_MAX], po_end[TRACK_MAX];
@@ -810,7 +814,6 @@ void gfx_draw_bg(uint8_t lights)
   uint8_t lit = (uint8_t)((lights || LIGHTS_VALUE() == 12) && room_strip_count);
   uint8_t hard = (uint8_t)(room_new || lit != bg_lit || ov_n || co_over || !room_strip_count);
   int16_t d;
-  uint8_t reset_mask;
   if (room_strip_count > WIN_STRIPS) {
     if (room_new || left < win_left || left > win_left + SCROLL_MAX) {
       int16_t w = (int16_t)left - SCROLL_MAX / 2;  /* the view in the middle */
@@ -862,16 +865,10 @@ void gfx_draw_bg(uint8_t lights)
       touch(0, (uint8_t)-d, 0, ROOM_ROWS);
     }
   }
-  /* With no previous objects and an unchanged view, the base room mask
-   * (and its column summaries) is already correct. New objects below can
-   * apply their masks directly. A previous object requires a fresh base
-   * so its old mask is removed even when it disappears this redraw. */
-  reset_mask = (uint8_t)(hard || !comp_valid || d || co_n);
+  mask_full = (uint8_t)(hard || !comp_valid || d);
+  mask_direct = 0;
   comp_left = left;
   comp_valid = 1;
-  if (room_strip_count && reset_mask) {
-    view_mask_copy(left);
-  }
   if (hard) {
     comp_changed = 1;
     co_n = 0;
@@ -1015,6 +1012,90 @@ uint8_t gfx_objects_done(void)
 }
 #endif
 
+#ifndef SCUMM_V3_FH_LIVE
+/* The view mask is the room's with each object's in its place. It is kept
+ * from one redraw to the next: only strips whose objects changed are copied
+ * from the room again and have their objects' masks put back. */
+
+/* An object's mask follows its picture in its data. */
+static void mask_apply(uint8_t j)
+{
+  view_mask_object(HEAP_BLOCK(co_src[j]), co_end[j], (uint8_t)(co_x[j] - view_left),
+                   (uint8_t)(co_y[j] * 8), co_w[j], (uint8_t)(co_h[j] * 8));
+}
+
+/* The object's strips in the view: 1 if one is marked (mark 0), or if one
+ * was not before being marked now (mark 1). */
+static uint8_t mask_span(uint8_t x, uint8_t w, uint8_t mark)
+{
+  int16_t s = (int16_t)x - view_left, e = s + w;
+  uint8_t found = 0;
+  if (s < 0) s = 0;
+  if (e > VIEW_STRIPS) e = VIEW_STRIPS;
+  for (; s < e; ++s) {
+    if (mark) {
+      if (!mask_strip[s]) found = 1;
+      mask_strip[s] = 1;
+    }
+    else if (mask_strip[s]) {
+      return 1;
+    }
+  }
+  return found;
+}
+
+/* After the objects. */
+void gfx_mask_done(void)
+{
+  uint8_t i, j, k, s, e;
+  if (!room_strip_count || mask_direct) {
+    return;
+  }
+  memset(mask_strip, mask_full, sizeof mask_strip);
+  if (!mask_full) {
+    /* the strips of objects gone, and of ones new or out of order */
+    k = 0;
+    for (i = 0; i < po_n; ++i) {
+      for (j = k; j < co_n; ++j) {
+        if (co_src[j] == po_src[i] && co_x[j] == po_x[i] && co_y[j] == po_y[i] &&
+            co_w[j] == po_w[i] && co_h[j] == po_h[i]) {
+          break;
+        }
+      }
+      if (j < co_n) {
+        for (; k < j; ++k) mask_span(co_x[k], co_w[k], 1);
+        ++k;
+      }
+      else {
+        mask_span(po_x[i], po_w[i], 1);
+      }
+    }
+    for (; k < co_n; ++k) mask_span(co_x[k], co_w[k], 1);
+    /* a mask is put back whole, so all its strips are renewed */
+    do {
+      s = 0;
+      for (j = 0; j < co_n; ++j) {
+        if (mask_span(co_x[j], co_w[j], 0)) {
+          s |= mask_span(co_x[j], co_w[j], 1);
+        }
+      }
+    } while (s);
+  }
+  for (s = 0; s < VIEW_STRIPS; s = e + 1) {
+    for (e = s; e < VIEW_STRIPS && mask_strip[e]; ++e) {
+    }
+    if (e > s) {
+      view_mask_copy(view_left, s, (uint8_t)(e - s));
+    }
+  }
+  for (j = 0; j < co_n; ++j) {
+    if (mask_span(co_x[j], co_w[j], 0)) {
+      mask_apply(j);
+    }
+  }
+}
+#endif
+
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
 {
 #ifdef SCUMM_V3_FH_LIVE
@@ -1068,8 +1149,11 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
   else {
     end = comp_object(src, screen_x, (uint8_t)y, w, h);
   }
-  /* its mask follows the picture: it replaces the room's under the object */
-  view_mask_object(HEAP_BLOCK(src), end, (uint8_t)screen_x, (uint8_t)(y * 8), w, (uint8_t)(h * 8));
+  if (co_n >= TRACK_MAX && !mask_direct) {
+    mask_full = 1;                /* too many to keep: mask them as they come */
+    gfx_mask_done();
+    mask_direct = 1;
+  }
   if (co_n < TRACK_MAX) {
     co_src[co_n] = src;
     co_end[co_n] = end;
@@ -1078,9 +1162,13 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
     co_w[co_n] = w;
     co_h[co_n] = h;
     ++co_n;
+    if (mask_direct) {
+      mask_apply((uint8_t)(co_n - 1));
+    }
   }
   else {
     co_over = 1;                          /* (the next redraw redraws all) */
+    view_mask_object(HEAP_BLOCK(src), end, (uint8_t)screen_x, (uint8_t)(y * 8), w, (uint8_t)(h * 8));
   }
   /* only its rectangle needs copying, unless the screens have it */
   if (!same && clip_rect((int16_t)screen_x * 8, (int16_t)y * 8, (uint8_t)(w * 8),
