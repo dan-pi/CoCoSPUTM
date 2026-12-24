@@ -8,7 +8,7 @@
 ; plays, it also feeds the cartridge: one byte from a 128-byte queue at a
 ; time, once the cartridge has reported ready ($FF7E bit 7) for SSC_SETTLE
 ; interrupts in a row, so the CPU never waits on it. It never touches the
-; MMU. The timer runs while either is busy. The SuperSprite's YM2413 needs
+; MMU. The timer runs only while an effect plays or a byte is waiting. The SuperSprite's YM2413 needs
 ; no queue: the 60 Hz tick writes it directly ($FF76 register, $FF77 value)
 ; with the short pauses the chip needs after each write.
 ;
@@ -147,6 +147,11 @@ q_rd                    EXPORT
 _ssc_sel                EXPORT
 q_wr                    EXPORT
 ssc_ok                  EXPORT
+timer_on                EXPORT
+        IFDEF   SCUMM_V3
+        IMPORT  q_head                  ; sound_firq.asm: the MIDI queue
+        IMPORT  q_tail
+        ENDC
 _sound_state            EXPORT
 _sound_voltab           EXPORT
 _sound_mixtab           EXPORT
@@ -187,6 +192,9 @@ _v3_drv_init            EXPORT
 _sound_music_dev        EXPORT
 _sound_mux              IMPORT
 _gime_init0     IMPORT
+        IFDEF   SPLIT_SCROLL
+        IMPORT  split_phase
+        ENDC
 
 ; ---- sound_hw_start(bank_block, script_hi, script_lo) -----------------------
 ; Stack after PSHS Y,U: 0-3 Y,U, 4-5 return, 7 bank_block, 9 script_hi,
@@ -230,6 +238,10 @@ _sound_hw_start
 ; timer_start: FIRQ handler in place, timer running, sound output on.
 ; Interrupts masked.
 timer_start
+        IFDEF   SPLIT_SCROLL
+        LDA     split_phase             ; the split has the timer: it goes
+        BNE     ts_out                  ;  over to the sound at its end
+        ENDC
         LDA     timer_on
         BNE     ts_out
         LDA     #$7E
@@ -254,31 +266,25 @@ ts_out  LDA     PIA1_CB                 ; sound output on (CB2 high)
         STA     PIA1_CB
         RTS
 
-; timer_maybe_stop: stop FIRQs once no effect plays, no music runs and the
-; cartridge queue is empty. Interrupts masked.
+; timer_maybe_stop: FIRQs run only while an effect plays or bytes wait for
+; the cartridge (or the MT-32): start them if bytes wait, stop them if not.
+; (The FIRQ handler stops itself when it sends the last one.) Interrupts
+; masked.
 timer_maybe_stop
+        IFDEF   SPLIT_SCROLL
+        LDA     split_phase
+        BNE     tm_out
+        ENDC
         LDA     _sound_state
         BNE     tm_out
-        LDA     _sound_music_on
-        BEQ     tm_fx
-        LDA     _sound_music_dev
-        CMPA    #DEV_SSC
-        BEQ     tm_out                  ; cartridge music needs the FIRQ
-        IFDEF   SCUMM_V3
-        CMPA    #DEV_MT32
-        BEQ     tm_out                  ; (and MT-32 music, to send its bytes)
-        ENDC
-tm_fx
-        IFNE    PCJR_MUSIC
-        LDA     _pcjr_fx_on             ; (and a PCjr effect on the AY)
-        BEQ     tm_nfx
-        TST     _pj_dev
-        BEQ     tm_out
-tm_nfx
-        ENDC
-tm_q    LDA     q_rd
+        LDA     q_rd
         CMPA    q_wr
-        BNE     tm_out
+        LBNE    timer_start
+        IFDEF   SCUMM_V3
+        LDA     q_head
+        CMPA    q_tail
+        LBNE    timer_start
+        ENDC
         LDA     timer_on
         BEQ     tm_out
         CLR     GIME_FIRQENR
@@ -1606,7 +1612,6 @@ s_base          RMB     2
 s_looplen       RMB     2
 saved5          RMB     1
 saved6          RMB     1
-timer_on        RMB     1
 _sound_music_dev RMB    1
 m_flags         RMB     1
 m_wait          RMB     1
@@ -1631,6 +1636,7 @@ ring            RMB     256
 q_rd            RMB     1
 q_wr            RMB     1
 ssc_ok          RMB     1
+timer_on        RMB     1
 _ssc_sel        RMB     1               ; $FF7F for the cartridge (sound.c)
         ENDSECTION
 

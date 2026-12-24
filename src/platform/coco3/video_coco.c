@@ -32,7 +32,11 @@ static uint8_t *video_line(uint8_t screen_block, uint16_t y)
 
 uint8_t *video_row(uint8_t screen_block, uint16_t y)
 {
-  return video_line(screen_block, y) + (screen_block == BLK_SCREEN_A ? scr_xoff_a : scr_xoff_b);
+  uint8_t *p = video_line(screen_block, y);
+#if SPLIT_SCROLL
+  if ((uint16_t)(y - 16) >= 128) return p;     /* text rows are not offset */
+#endif
+  return p + (screen_block == BLK_SCREEN_A ? scr_xoff_a : scr_xoff_b);
 }
 
 void video_fill_rect(uint8_t screen_block, uint16_t x, uint16_t y,

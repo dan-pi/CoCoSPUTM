@@ -57,6 +57,10 @@ uint8_t flip_hoff;                    /* its horizontal offset, with HVEN */
  * twice: 6 ticks in 5 frames, so the game's timers and the music run at
  * their 60 Hz speed. */
 static uint8_t pal_phase;
+#if SPLIT_SCROLL
+extern uint8_t split_hoff;            /* sound_firq.asm */
+void split_arm(void);
+#endif
 
 static void frame_hook(void)
 {
@@ -71,12 +75,19 @@ static void frame_hook(void)
   if (flip_pending) {
     GIME_VOFF_HI = (uint8_t)(flip_addr8 >> 8);
     GIME_VOFF_LO = (uint8_t)flip_addr8;
+#if SPLIT_SCROLL
+    split_hoff = flip_hoff;
+#else
     GIME_HOFF = flip_hoff;
+#endif
     flip_pending = 0;
 #ifdef PERF_STATS
     ++perf_flip_counter;                /* actual presented screen flips */
 #endif
   }
+#if SPLIT_SCROLL
+  split_arm();
+#endif
   frame_counter += ticks;
   if (jiffy_quarters < 0xF0) {
     jiffy_quarters += ticks << 2;     /* 60 Hz, like the MEGA65 in NTSC */

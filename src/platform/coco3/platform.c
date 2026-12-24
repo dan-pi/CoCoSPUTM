@@ -203,7 +203,13 @@ void platform_start_timer(void)
   GIME_INIT0 = gime_init0;
   GIME_IRQENR = GIME_IRQ_VBORD;
   (void)GIME_IRQENR;
+#if SPLIT_SCROLL
+  /* The split scroll's timer FIRQ: unmasked from the start (no source is
+   * on until split_arm or the sound asks for one). */
+  asm { andcc #$AF }
+#else
   asm { andcc #$EF }                       /* unmask IRQ */
+#endif
 }
 
 void platform_wait_vsync(void)

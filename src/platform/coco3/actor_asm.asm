@@ -126,7 +126,16 @@ sx_b    LDB     _scr_xoff_b
 ; scr_open_line: the same for the start of the row's 256 bytes (offset 0).
 scr_open
         PSHS    B
+        IFDEF   SPLIT_SCROLL
+        SUBB    #16                     ; text rows are not offset
+        CMPB    #128
+        BLO     so_pic
+        CLRB
+        BRA     so_add
+so_pic
+        ENDC
         BSR     scr_xoff_of
+so_add
         ADDB    scr_col
         BRA     so_go
 scr_open_line

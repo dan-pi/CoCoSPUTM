@@ -816,6 +816,16 @@ td_tabok
         ; destination: row * 8 * 256 + col * 4 + the screen's offset
         LDA     8,S
         LBSR    scr_xoff_of
+        IFDEF   SPLIT_SCROLL
+        PSHS    B
+        LDB     13,S                    ; the character row
+        SUBB    #2
+        CMPB    #16
+        PULS    B
+        BLO     td_off
+        CLRB
+td_off
+        ENDC
         STB     tmp
         LDB     10,S
         LSLB

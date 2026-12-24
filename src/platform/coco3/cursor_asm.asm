@@ -60,6 +60,16 @@ map_row                                 ; A = row: rows are 256 bytes
         ANDA    #$1F
         ADDA    #DATA_WINDOW/256
         LDB     cur_xoff                ; from the screen's offset
+        IFDEF   SPLIT_SCROLL
+        PSHS    B
+        LDB     cur_row
+        SUBB    #16
+        CMPB    #128
+        PULS    B
+        BLO     mr_off
+        CLRB                            ; (a text row)
+mr_off
+        ENDC
         STD     cur_ptr
         RTS
 
@@ -219,10 +229,30 @@ erase_done
 ; byte plus an offset from _cursor_off (built by cursor_init for an even and
 ; an odd left edge; bit 15 set = the low nibble, the odd pixel).
 fast
+        IFDEF   SPLIT_SCROLL
+        CLR     fast_xoff
+        LDA     cur_xoff
+        BEQ     f_go
+        LDA     cur_top+1
+        CMPA    #2                      ; all in the top text
+        BLO     f_go
+        CMPA    #144                    ; all below the picture
+        BHS     f_go
+        SUBA    #16
+        CMPA    #129-15                 ; all in the picture?
+        LBHI    slow                    ; no: it straddles an edge
+        LDA     cur_xoff
+        STA     fast_xoff
+f_go
+        ENDC
         LDD     cur_left
         LSRA
         RORB
+        IFDEF   SPLIT_SCROLL
+        ADDB    fast_xoff
+        ELSE
         ADDB    cur_xoff
+        ENDC
         LDA     cur_top+1               ; byte offset of the top-left corner
         STD     tmp16
         LSRA
@@ -285,6 +315,9 @@ _cursor_fast_mode       EXPORT
 _cursor_off     RMB     4*MAX_SAVED     ; offsets for an even, then an odd left edge
 _cursor_fast_mode RMB   1
 fast_blk        RMB     1
+        IFDEF   SPLIT_SCROLL
+fast_xoff       RMB     1
+        ENDC
 fast_base       RMB     2
 fast_cnt        RMB     1
 fast_end        RMB     2
