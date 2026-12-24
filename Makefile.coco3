@@ -88,6 +88,10 @@ SSC_AY = $(if $(filter 1,$(SSC_MUSIC)),1,$(SSC))
 # GMC: 1 looks for a Games Master Cartridge (probing the Multi-Pak's slots) and
 # plays the DOS version's PCjr sound on it; 0 (default) leaves it alone.
 GMC ?= 0
+# SPLIT_SCROLL (Zak and MM): the text rows stay put while the picture
+# scrolls, by changing the GIME's horizontal offset mid-frame (timer FIRQ).
+SPLIT_SCROLL ?= 1
+SPLIT = $(if $(filter 1,$(SPLIT_SCROLL)),$(if $(filter zak mm,$(GAME)),$(if $(filter 0,$(DAC_SOUND)),1)))
 LWASM_DEFS = --define=DAC_SOUND=$(DAC_SOUND) --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_AY=$(SSC_AY) --define=DISK_TRACKS=$(DISK_TRACKS)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
@@ -378,7 +382,7 @@ endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
@@ -491,6 +495,7 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
+$(M5E)/engine.bin: LWASM_DEFS += $(if $(SPLIT),--define=SPLIT_SCROLL)
 $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(E_COMPA6) $(PLAT)/fastcopy.asm $(PLAT)/sound_firq.asm $(PLAT)/sound_asm.asm $(E_PJA) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py $(TOOLS)/check_banks.py $(TOOLS)/check_calls.py $(TOOLS)/check_lostb.py $(TOOLS)/listings.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
 	$(PYTHON) $(TOOLS)/check_lostb.py $(call s_of,$(E_C))

@@ -114,7 +114,9 @@ class Engine:
                     cpu.cycles += 200
                     continue
                 sim.step()
-                if m.irq_pending & m.irq_mask & 0x08 and m.init0 & 0x20 and not cpu.I:
+                if m.firq_pending & m.firq_mask and m.init0 & 0x10 and not cpu.F:
+                    sim.take_firq()
+                elif m.irq_pending & m.irq_mask & 0x08 and m.init0 & 0x20 and not cpu.I:
                     sim.take_irq()
             sim.next_vsync += coco3sim.CYCLES_PER_FRAME
             sim.frame += 1

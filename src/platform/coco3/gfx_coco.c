@@ -1381,6 +1381,7 @@ uint8_t gfx_picture_screen(uint8_t b, uint8_t show)
 
 /* Move a screen's text rows to its new horizontal offset; rows with no
  * text are blank all along (clear_rows clears whole rows). */
+#if !SPLIT_SCROLL
 static void text_follow(uint8_t scr, uint8_t from, uint8_t to)
 {
   uint8_t r, c;
@@ -1399,6 +1400,7 @@ static void text_follow(uint8_t scr, uint8_t from, uint8_t to)
     }
   }
 }
+#endif
 
 void gfx_update_main_screen(void)
 {
@@ -1423,7 +1425,9 @@ void gfx_update_main_screen(void)
   }
   x = (uint8_t)(view_off * 4);
   if (x != (b ? scr_xoff_b : scr_xoff_a)) {
+#if !SPLIT_SCROLL
     text_follow(scr, b ? scr_xoff_b : scr_xoff_a, x);
+#endif
     if (b) scr_xoff_b = x; else scr_xoff_a = x;
   }
   d = (int16_t)view_left - buf_view[b];
