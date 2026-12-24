@@ -348,6 +348,7 @@ ts_out  JSR     map_restore_all
 ; Kept for gfx_coco.c's scrolling (the objects of this redraw and the last),
 ; here in its bank rather than in the crowded always-mapped memory.
 TRACK_MAX       EQU     16
+        IFNDEF  SCUMM_V3_FH_LIVE
 _co_src         EXPORT
 _po_src         EXPORT
 _co_x           EXPORT
@@ -374,6 +375,7 @@ _po_h           RMB     TRACK_MAX
 _po_hit         RMB     TRACK_MAX
 _co_end         RMB     2*TRACK_MAX
 _po_end         RMB     2*TRACK_MAX
+        ENDC
 ; actor canvases kept from the last frame (gfx_coco.c): per drawn actor
         IFDEF   SCUMM_V3_13_ACTORS
 DRAWN_MAX       EQU     10              ; (MAX_DRAWN, gfx_coco.c)

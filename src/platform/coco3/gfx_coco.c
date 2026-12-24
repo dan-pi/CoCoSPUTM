@@ -60,6 +60,9 @@
 #include "error.h"
 #include "util.h"
 extern v3_fullheight_renderer v3_live_renderer;
+#ifdef V3_PARTIAL
+#include "v3_strip_composite.h"
+#endif
 static uint8_t fh_top=16, fh_rows=128;
 #undef ROOM_ROWS
 #undef ROOM_SCREEN_ROW
@@ -196,6 +199,13 @@ static void mark_dirty(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr)
 static uint8_t  fl_on, fl_x, fl_y, fl_w, fl_h;
 static uint8_t  view_left;             /* first visible room strip */
 
+#ifdef V3_PARTIAL
+/* A redraw with the view where it was keeps the composite and rebuilds only
+ * the strips whose objects changed. The objects are gone through twice:
+ * first for a signature of those on each strip, then to draw them. */
+static uint16_t strip_sig[VIEW_STRIPS], strip_was[VIEW_STRIPS];
+static uint8_t  collecting;
+#endif
 static uint16_t obj_src[MAX_OBJ];
 static uint8_t  obj_w[MAX_OBJ];
 static uint8_t  obj_h[MAX_OBJ];
@@ -753,6 +763,13 @@ void gfx_draw_bg(uint8_t lights)
   }
   view_left=left;
   view_off=(uint8_t)(left-win_left);
+#ifdef V3_PARTIAL
+  memset(strip_sig,0,sizeof strip_sig);
+  collecting=(uint8_t)(!room_new && v3_live_renderer.ready &&
+                       v3_live_renderer.composed_left==left);
+  num_objects_drawn=0;
+  if (collecting) return;       /* (gfx_objects_done does the rest) */
+#endif
   v3_renderer_view(&v3_live_renderer,left);
   v3_renderer_invalidate(&v3_live_renderer);
   do {
@@ -927,12 +944,73 @@ static void redraw_close(void)
 
 #endif
 
+#ifdef V3_PARTIAL
+/* The whole height of a strip to the screens: added to the one before it
+ * if that is the strip to its left. */
+static void dirty_column(uint8_t s, uint8_t *run)
+{
+  if (*run != 0xFF && (uint8_t)(dirty_s0[*run] + dirty_ns[*run]) == s) {
+    ++dirty_ns[*run];
+  }
+  else if (dirty_count < DIRTY_MAX) {
+    *run = dirty_count;
+    dirty_s0[dirty_count] = s;
+    dirty_ns[dirty_count] = 1;
+    dirty_r0[dirty_count] = 0;
+    dirty_nr[dirty_count] = ROOM_ROWS;
+    ++dirty_count;
+  }
+  else {
+    comp_changed = 1;                  /* too many: copy it all */
+  }
+}
+
+/* After the objects: 1 to go through them again, drawing. */
+uint8_t gfx_objects_done(void)
+{
+  uint8_t i, slot, run = 0xFF, again = collecting;
+  collecting = 0;
+  for (i = 0; i < VIEW_STRIPS; ++i) {
+    v3_live_renderer.only[i] = 0;
+    if (again && strip_sig[i] != strip_was[i]) {
+      slot = (uint8_t)((view_left + i) % 48u);
+      if (!v3_view_mask_copy_strip(slot, i) || !v3_composite_copy_strip(slot, slot))
+        fatal_error(ERR_SECTOR_DATA_CORRUPT);
+      dirty_column((uint8_t)(view_left + i), &run);
+      v3_live_renderer.only[i] = 1;
+      ++gfx_mask_epoch;
+    }
+  }
+  v3_live_renderer.part = again;       /* draw those strips only */
+  if (again) {
+    memset(strip_sig, 0, sizeof strip_sig);
+  }
+  else {
+    memcpy(strip_was, strip_sig, sizeof strip_was);
+  }
+  return again;
+}
+#endif
+
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
 {
 #ifdef SCUMM_V3_FH_LIVE
   uint16_t room_base=(uint16_t)res_get_huge_ptr(room_res_slot);
+#ifdef V3_PARTIAL
+  uint8_t i, n;
+  uint16_t *sig, key;
+#endif
   (void)screen_x;
   if (local_id>=next_obj_slot || !obj_w[local_id] || !obj_h[local_id]) return;
+#ifdef V3_PARTIAL
+  key=((uint16_t)y<<8)|x;
+  i=(uint8_t)(x-view_left);              /* (left of the view wraps round) */
+  sig=strip_sig;
+  for (n=obj_w[local_id];n;--n,++i) {
+    if (i<VIEW_STRIPS) sig[i]=(uint16_t)((sig[i]<<5)-sig[i]+key)*31u+local_id+1;
+  }
+  if (collecting) return;
+#endif
   if (!v3_renderer_workspace_object(&v3_live_renderer,
        obj_src[local_id]-room_base,x,(int16_t)y*8,(uint16_t)obj_w[local_id]*8,
        (uint8_t)(obj_h[local_id]*8),255,1,0)) fatal_error(ERR_SECTOR_DATA_CORRUPT);

@@ -10,6 +10,9 @@ typedef struct {
   v3_window_cache cache;
   uint16_t composed_left;
   uint8_t ready, build_column;
+#ifdef V3_PARTIAL
+  uint8_t part, only[40];   /* part: objects draw only the strips in only[] */
+#endif
 } v3_fullheight_renderer;
 
 uint8_t v3_renderer_init(v3_fullheight_renderer *r, uint8_t block,

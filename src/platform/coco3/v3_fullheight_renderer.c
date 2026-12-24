@@ -7,6 +7,9 @@ uint8_t v3_renderer_init(v3_fullheight_renderer *r, uint8_t block,
                          uint8_t *image, uint8_t *mask)
 {
   r->ready=0; r->build_column=0; r->composed_left=0;
+#ifdef V3_PARTIAL
+  r->part=0;
+#endif
   /* The compositor currently fills a complete 40-strip viewport. */
   if (strips<40 || !scratch || !image || !mask) return 0;
   return v3_cache_init(&r->cache,block,offset,len,strips,scratch,capacity,image,mask);

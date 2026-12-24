@@ -78,6 +78,9 @@ void v3_fx_run(uint8_t e, uint8_t in, uint8_t dst, uint8_t top, uint8_t rows);
 #endif
 void gfx_draw_bg(uint8_t lights);
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x);
+#ifdef V3_PARTIAL
+uint8_t gfx_objects_done(void);
+#endif
 void gfx_enable_flashlight(void);
 void gfx_disable_flashlight(void);
 void gfx_flashlight_irq_update(uint8_t enable);
@@ -135,6 +138,9 @@ void gfx_clear_dialog(void);
 void gfx_print_dialog(uint8_t color, const char *text, uint8_t num_chars);
 void gfx_draw_bg(uint8_t lights);
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x);
+#ifdef V3_PARTIAL
+uint8_t gfx_objects_done(void);
+#endif
 void gfx_free_unused_objects(void);
 void gfx_enable_flashlight(void);
 void gfx_disable_flashlight(void);

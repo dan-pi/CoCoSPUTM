@@ -2121,6 +2121,9 @@ static void redraw_screen(void)
 #endif
 
   // draw all visible room objects
+#ifdef V3_PARTIAL
+  do
+#endif
   for (int8_t i = num_objects - 1; i >= 0; --i)
   {
     map_ds_resource(obj_page[i]);
@@ -2144,6 +2147,9 @@ static void redraw_screen(void)
 
     gfx_draw_object(i, x, screen_y, screen_x);
   }
+#ifdef V3_PARTIAL
+  while (gfx_objects_done());
+#endif
 }
 
 #ifdef SCUMM_V3
