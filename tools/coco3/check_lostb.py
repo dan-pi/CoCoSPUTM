@@ -5,6 +5,8 @@ CMOC 0.1.101 and 0.1.102 at -O2 take `LDB index` out when a later
 instruction writes B, although that instruction is `LDB D,X`, which reads B
 as the index first, so `array[byte_index]` reads whatever B held. The fix is
 a patch to CMOC (cmoc/README.md); this catches a build made without it.
+A second rule, removeUselessOps, does the same to `stack[sp++] = f();` and
+is not patched: write it as two statements.
 
     check_lostb.py FILE.s ...
 
@@ -17,7 +19,9 @@ the Free Software Foundation, either version 3 of the License, or
 import re
 import sys
 
-NOTE = "removeUselessLdaOrLdb"
+# the peephole rules that have dropped a load that was still needed: the
+# second, removeUselessOps, on `array[sp++] = function()`
+NOTE = re.compile(r"removeUselessLdaOrLdb|removeUselessOps:\s+LD[BD]\b")
 LINE = re.compile(r"\* Line (\S+:\d+)")
 INS = re.compile(r"^\S*\t([A-Z][A-Z0-9]*)(?:[ \t]+(\S+))?")
 LABEL = re.compile(r"^(?:\S+\tEQU\b|[^\s*]\S*[ \t]*$)")
@@ -45,7 +49,7 @@ def lost_loads(lines):
         m = LINE.match(line)
         if m:
             src = m.group(1)
-        if NOTE not in line:
+        if not NOTE.search(line):
             continue
         for later in lines[i + 1:]:
             if LABEL.match(later):
