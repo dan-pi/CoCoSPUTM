@@ -95,7 +95,9 @@ static void v3_write_var(varref_t ref, uint16_t value);
 #define READ_VAR_DIRECT(r) v3_read_var(r)
 /* (in script_v3_data.c: kept in bank 1 with this file, out of the fixed
  *  data window that the v2 engines fill) */
+#ifdef SCUMM_V4
 extern uint8_t  v3_bitvars[256];                  /* 2,048 bit variables */
+#endif
 extern uint16_t v3_locals[NUM_SCRIPT_SLOTS][16];  /* each script's locals */
 extern uint16_t v3_args[16];                      /* a call's arguments, */
 extern uint8_t  v3_cutscene_depth;
@@ -1461,8 +1463,8 @@ HSTATIC void walk_to_actor(void)
   /* ScummVM's shared walkActorToActor requires both actors in the room.
    * V3 positions and distances are pixels, not the V2 display units. */
   if (actor_id1 >= NUM_ACTORS || actor_id2 >= NUM_ACTORS ||
-      actor_id1 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) ||
-      actor_id2 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) ||
+      actor_id1 >= VM_ACTOR_COUNT ||
+      actor_id2 >= VM_ACTOR_COUNT ||
       actors.room[actor_id1] != VAR_DIRECT8(VAR_SELECTED_ROOM) ||
       actors.room[actor_id2] != VAR_DIRECT8(VAR_SELECTED_ROOM)) return;
   actor = &actors.v3[actor_id1];
@@ -1481,8 +1483,8 @@ HSTATIC void walk_to_actor(void)
   else x -= (int16_t)distance;
   actor_walk_pixels_v3(actor_id1, x, y, 0xff);
 #else
-  if (actor_id1 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) || 
-      actor_id2 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) || 
+  if (actor_id1 >= VM_ACTOR_COUNT || 
+      actor_id2 >= VM_ACTOR_COUNT || 
       actors.room[actor_id1] != actors.room[actor_id2]) {
     return;
   }

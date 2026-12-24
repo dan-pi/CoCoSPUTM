@@ -294,7 +294,7 @@ E_DC2 =
 E_UC0 = $(PLAT)/util_coco.c
 E_VC0 = $(PLAT)/video_coco.c
 E_VC3 =
-E_AP2 = $(PLAT)/actor_private_v3.c
+E_AP2 = $(PLAT)/actor_private_v3.c $(PLAT)/actor_level_v3.c
 E_BANK6 = $(PLAT)/actor_scale_layout.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c $(LOGIC)/inventory.c $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c
 # (the xSID is for the v2 games only)
 override XSID = 0
@@ -305,6 +305,9 @@ E_V3_SCALE = $(PLAT)/actor_scale.c
 V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN $(M5E)/DRV_OPL.BIN
 E_PJA   = $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm   # (v3: resident)
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
+ifneq ($(filter loom indy3,$(GAME)),)
+LWASM_DEFS += --define=SCUMM_V3_13_ACTORS=1     # (10 drawn actors, cursor_asm.asm)
+endif
 # (and, for room in the sound bank, these to banks 0 and 3; sound_coco.c
 # stays, the players being overlays)
 E_SC4   = $(PLAT)/sound_coco.c
@@ -481,7 +484,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(PLAT)/fastcopy.asm $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) \
+	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) \
 	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done

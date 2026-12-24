@@ -375,7 +375,11 @@ _po_hit         RMB     TRACK_MAX
 _co_end         RMB     2*TRACK_MAX
 _po_end         RMB     2*TRACK_MAX
 ; actor canvases kept from the last frame (gfx_coco.c): per drawn actor
+        IFDEF   SCUMM_V3_13_ACTORS
+DRAWN_MAX       EQU     10              ; (MAX_DRAWN, gfx_coco.c)
+        ELSE
 DRAWN_MAX       EQU     8
+        ENDC
 CEL_MAX         EQU     16
 _ak_canvas      EXPORT
 _ak_sx          EXPORT
