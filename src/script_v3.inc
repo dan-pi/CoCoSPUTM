@@ -28,11 +28,27 @@ static varref_t read_varref(void)
   return ref;
 }
 
+#ifndef SCUMM_V4
+/* the byte of the variable that holds a v3 flag: variable ref >> 4,
+ * bit ref & 15 */
+static uint8_t *v3_flag_byte(varref_t ref)
+{
+  uint8_t var = (uint8_t)(ref >> 4);
+  return ((uint8_t)ref & 8) ? &vm_state.variables_hi[var]
+                            : &vm_state.variables_lo[var];
+}
+#endif
+
 static uint16_t v3_read_var(varref_t ref)
 {
   if (ref & 0x8000) {
+#ifdef SCUMM_V4
     ref &= 0x7FFF;
     return (v3_bitvars[ref >> 3] >> (ref & 7)) & 1;
+#else
+    /* v3: a bit of an ordinary variable (ScummVM readVar) */
+    return (*v3_flag_byte(ref) & (uint8_t)(1 << ((uint8_t)ref & 7))) != 0;
+#endif
   }
   if (ref & 0x4000) {
     return v3_locals[active_script_slot][ref & 0x0F];
@@ -43,6 +59,7 @@ static uint16_t v3_read_var(varref_t ref)
 static void v3_write_var(varref_t ref, uint16_t value)
 {
   if (ref & 0x8000) {
+#ifdef SCUMM_V4
     uint8_t bit = (uint8_t)(1 << (ref & 7));
     ref = (ref & 0x7FFF) >> 3;
     if (value) {
@@ -51,6 +68,16 @@ static void v3_write_var(varref_t ref, uint16_t value)
     else {
       v3_bitvars[ref] &= (uint8_t)~bit;
     }
+#else
+    uint8_t *p = v3_flag_byte(ref);
+    uint8_t bit = (uint8_t)(1 << ((uint8_t)ref & 7));
+    if (value) {
+      *p |= bit;
+    }
+    else {
+      *p &= (uint8_t)~bit;
+    }
+#endif
     return;
   }
   if (ref & 0x4000) {

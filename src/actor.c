@@ -301,8 +301,8 @@ void actor_put_in_room(uint8_t actor_id, uint8_t room_no)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
 #endif
-  if (actors.room[actor_id] == room_no) {
-    return;
+  if (actor_id >= NUM_ACTORS || actors.room[actor_id] == room_no) {
+    return;   /* never index past the actor table */
   }
 
   if (actor_is_in_current_room(actor_id)) {
@@ -348,7 +348,7 @@ void actor_new_room(void)
     return;
   }
 
-  uint8_t num_actors = VAR_DIRECT8(VAR_NUMBER_OF_ACTORS);
+  uint8_t num_actors = VM_ACTOR_COUNT;
   for (uint8_t actor_id = 0; actor_id < num_actors; ++actor_id) {
     if (actors.room[actor_id] == new_room && actors.local_id[actor_id] == 0xff) {
       add_local_actor(actor_id);

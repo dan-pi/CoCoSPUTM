@@ -34,7 +34,11 @@
 #endif
 
 #define NUM_SCRIPT_SLOTS     20
+#ifdef GAME_INDY3
+#define MAX_OBJECTS          64    /* room 88 holds 64 */
+#else
 #define MAX_OBJECTS          55
+#endif
 #define MAX_VERBS            22
 #define MAX_INVENTORY        80
 #define CMD_STACK_SIZE        6
@@ -136,6 +140,10 @@ enum {
   VAR_TIMER = 46,
   VAR_TIMER_TOTAL = 47
 };
+
+/* ScummVM setupScumm: v3 and v4 have 13 actors whatever variable 8 holds
+ * (scripts may write it; Loom's second intro room runs with it large) */
+#define VM_ACTOR_COUNT 13
 #else
 enum {
   VAR_SELECTED_ACTOR = 0,
@@ -178,6 +186,7 @@ enum {
   VAR_OVERRIDE_KEY = 40,
   VAR_ACTOR_TALKING = 41   // ScummVM v2: VAR_TALK_ACTOR; 0: nobody
 };
+#define VM_ACTOR_COUNT VAR_DIRECT8(VAR_NUMBER_OF_ACTORS)
 #endif
 
 enum {

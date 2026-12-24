@@ -12,7 +12,9 @@
 #include <stdint.h>
 #include "vm.h"
 
+#ifdef SCUMM_V4
 uint8_t  v3_bitvars[256];                  /* 2,048 bit variables */
+#endif
 uint16_t v3_locals[NUM_SCRIPT_SLOTS][16];  /* each script's locals */
 uint16_t v3_args[16];                      /* a call's arguments */
 

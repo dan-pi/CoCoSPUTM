@@ -85,7 +85,11 @@ extern uint8_t num_objects_drawn;
 
 /* ---- actors --------------------------------------------------------------- */
 
+#if defined(GAME_LOOM) || defined(GAME_INDY3)
+#define MAX_DRAWN 10                   /* (DRAWN_MAX, cursor_asm.asm) */
+#else
 #define MAX_DRAWN 8
+#endif
 extern uint8_t  actor_remap[16][16];
 static uint8_t  act_n;                 /* actors drawn since the last reset */
 static uint16_t act_canvas[MAX_DRAWN];

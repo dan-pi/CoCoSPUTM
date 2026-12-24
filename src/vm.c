@@ -145,11 +145,7 @@ uint8_t use_sid_sounds;
 static const uint8_t savegame_magic[] = {'M', '6', '5', 'M', 'C', 'M', 'P'};  /* (P: with the pseudo-room map) */
 static char savegame_file[] = "MM.SAV.0";
 #else
-#ifdef GAME_LOOM
-#define SAVEGAME_VERSION 4     /* (and the picture verbs) */
-#else
 #define SAVEGAME_VERSION 3
-#endif
 static const uint8_t savegame_magic[] = {'M', '6', '5', 'Z', 'A', 'K', 'M'};
 static char savegame_file[] = "ZAK.SAV.0";
 static uint8_t savegames_image_mounted;
@@ -390,25 +386,6 @@ __task void vm_mainloop(void)
       MAP_CS_MAIN_PRIV
       reset_game_state();
       UNMAP_CS
-#ifdef SCUMM_V3
-      {
-        /* the sound card the scripts see (ScummVM's VAR_SOUNDCARD, 48:
-         * 0 PC speaker, 1 PCjr/Tandy, 3 AdLib, 4 Roland), from the hardware
-         * sound_init found: Loom's scripts then ask for its Roland set */
-        extern uint8_t sound_v3_card;   /* (sound.c works it out) */
-        vm_write_var(48, sound_v3_card);
-        /* ScummVM resetScummVars (EGA): video mode 13, the lights on, the
-         * actor count; Loom also has its sound count and heap space */
-        vm_write_var(49, 13);
-        vm_write_var(VAR_CURRENT_LIGHTS, 11);
-        vm_write_var(VAR_NUMBER_OF_ACTORS, 13);
-#ifdef GAME_LOOM
-        vm_write_var(39, 80);
-        vm_write_var(40, 1400);
-#endif
-      }
-#endif
-
       script_schedule_init_script();
       wait_for_jiffy(); // this resets the elapsed jiffies timer
     }
@@ -2071,8 +2048,13 @@ static void read_objects(void)
   num_objects = room_hdr->num_objects;
 
   uint16_t *image_offset = NEAR_U16_PTR(RES_MAPPED + sizeof(struct room_header));
-  struct offset *obj_hdr_offset = (struct offset *)(image_offset + num_objects);
+  struct offset *obj_hdr_offset = (struct offset *)(image_offset + room_hdr->num_objects);
 
+#ifdef SCUMM_V3
+  if (num_objects > MAX_OBJECTS) {
+    num_objects = MAX_OBJECTS;   /* never write past the object arrays */
+  }
+#endif
   for (uint8_t i = 0; i < num_objects; ++i)
   {
     // read object and image offsets
@@ -3159,6 +3141,7 @@ static void reset_game_state(void)
     actors.local_id[i] = 0xff;
 #ifdef SCUMM_V3
     actor_defaults_v3(i);      /* scale 255, speeds and animation frames */
+    actors.dir[i] = FACING_FRONT;   /* ScummVM initActor(-1): 180 */
 #endif
 #ifdef GAME_MM
     actors.palette_idx[i] = 1; // default actor palette is index 1
@@ -3192,6 +3175,25 @@ static void reset_game_state(void)
   ui_state = UI_FLAGS_ENABLE_CURSOR | UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS;
 #ifdef GAME_MM
   CURSOR_STATE_SET(3);
+#endif
+#ifdef SCUMM_V3
+  {
+    /* ScummVM resetScummVars (EGA): the sound card the scripts see
+     * (VAR_SOUNDCARD, 48: 0 PC speaker, 1 PCjr/Tandy, 3 AdLib, 4 Roland),
+     * from the hardware sound_init found (Loom's scripts then ask for its
+     * Roland set); video mode 13, the lights on, the actor count, text speed;
+     * Loom also has its sound count and heap space */
+    extern uint8_t sound_v3_card;   /* (sound.c works it out) */
+    vm_write_var(48, sound_v3_card);
+    vm_write_var(49, 13);
+    vm_write_var(VAR_CURRENT_LIGHTS, 11);
+    vm_write_var(VAR_NUMBER_OF_ACTORS, 13);
+    vm_write_var(37, 4);     /* VAR_CHARINC: jiffies per character */
+#ifdef GAME_LOOM
+    vm_write_var(39, 80);
+    vm_write_var(40, 1400);
+#endif
+  }
 #endif
 }
 
@@ -3534,7 +3536,7 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
 {
   uint8_t is_actor = 0;
   uint8_t actor_id = 0xff;
-  if (object_or_actor_id < VAR_DIRECT(VAR_NUMBER_OF_ACTORS)) {
+  if (object_or_actor_id < VM_ACTOR_COUNT) {
     // is an actor
     is_actor = 1;
     actor_id = U8(object_or_actor_id);
