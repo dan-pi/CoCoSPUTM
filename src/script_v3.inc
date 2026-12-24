@@ -308,11 +308,33 @@ HSTATIC void verb_ops_v3(void)
 #endif
       break;
     case 2: {                               /* inline name */
+#ifdef GAME_LOOM                             /* (no text verbs) */
       uint8_t n = 0, ch;
       while ((ch = read_byte()) != 0) {
         if (n < sizeof(name) - 1) name[n++] = ch;
       }
       name[n] = 0;
+#else
+      /* An $FF 4..7 escape is followed by a variable word, which may hold a
+       * zero byte: expand it here, as print does (Indy 3's sentence line) */
+      char *d = name, *end = name + sizeof(name) - 8;
+      uint8_t ch;
+      while ((ch = read_byte()) != 0) {
+        if (ch == 0xff) {
+          ch = read_byte();
+          if (ch >= 4) {
+            if (ch != 8) {
+              uint16_t ref = read_word();
+              d = v3_text_escape(ch, v3_read_var(ref), d, end);
+            }
+            continue;
+          }
+          if (d < end) *d++ = (char)0xff;
+        }
+        if (d < end) *d++ = (char)ch;
+      }
+      *d = 0;
+#endif
       if (slot != 0xff) {
         vm_verb_new(slot, verb_id, vm_state.verbs.x[slot], vm_state.verbs.y[slot], name);
       }
@@ -322,6 +344,25 @@ HSTATIC void verb_ops_v3(void)
       i = resolve_next_param8();
       if (slot != 0xff) vm_state.verbs.color[slot] = i;
       break;
+#ifndef GAME_LOOM                             /* (Loom never does this) */
+    case 20: {                              /* the name from a string */
+      const char *str;
+      uint8_t n = 0;
+      i = (uint8_t)resolve_next_param16();
+      if (slot != 0xff) {
+        str = v3_str(i);
+        if (str) {
+          while (n < sizeof(name) - 1 && str[n]) {
+            name[n] = str[n];
+            ++n;
+          }
+        }
+        name[n] = 0;
+        vm_verb_new(slot, verb_id, vm_state.verbs.x[slot], vm_state.verbs.y[slot], name);
+      }
+      break;
+    }
+#endif
     case 4:
       i = resolve_next_param8();
       if (slot != 0xff) vm_state.verbs.hicolor[slot] = i;
@@ -682,7 +723,11 @@ HSTATIC void room_ops_v3(void)
 static void wait_v3(void)
 {
   uint8_t *at = pc - 1;
+#ifdef GAME_INDY3
+  uint8_t sub = 2;    /* DOS Indy 3 has no sub-op byte: it only waits for text */
+#else
   uint8_t sub = read_byte();
+#endif
   opcode = sub;
   switch (sub & 0x1f) {
   case 1: {
