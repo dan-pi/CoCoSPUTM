@@ -80,6 +80,16 @@ static void update_iq(void)
   diskio_write((uint8_t __huge *)ser, IQ_POINTS);
   diskio_close_for_writing(file, FILE_TYPE_SEQ);
 }
+
+/* A saved game also puts the points so far into the series' file. ScummVM
+ * does that whenever points are given (script 125); here that would ask for
+ * the save disk in the middle of play. */
+void v3_save_iq(void)
+{
+  SAVE_CS_AUTO_RESTORE
+  MAP_CS_DISKIO
+  update_iq();
+}
 #endif
 
 void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b)

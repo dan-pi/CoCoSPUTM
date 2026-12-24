@@ -1613,6 +1613,9 @@ uint8_t vm_save_game(uint8_t slot)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_DISKIO
 
+#ifdef GAME_INDY3
+  v3_save_iq();                  // (first: it writes a file of its own)
+#endif
   heap_slot            = res_reserve_heap(5);
   map_ds_resource(heap_slot);
   locked_resources     = NEAR_U16_PTR(RES_MAPPED);
