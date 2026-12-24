@@ -260,8 +260,18 @@ static void clear_rows(uint8_t first, uint8_t count)
 {
   uint8_t r, c;
   gfx_cursor_hide();
-  video_fill_rect(SCR_A, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
-  video_fill_rect(SCR_B, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
+#ifdef SCUMM_V3_FH_LIVE
+  /* a tall picture (Indy 3's notes, 0..200) reaches under the panel: leave
+   * it, and copy it again to take away any text on it */
+  if (first >= 18 && room_strip_count && first * 8 < fh_top + fh_rows) {
+    comp_changed = 1;
+  }
+  else
+#endif
+  {
+    video_fill_rect(SCR_A, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
+    video_fill_rect(SCR_B, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
+  }
   for (r = first; r < first + count; ++r) {
     if (r >= 2 && r < 18) {
       continue;
@@ -295,9 +305,22 @@ static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
 #ifdef SCUMM_V3
 /* The game's screen(top, bottom): where the picture goes and how tall it
  * is (Loom 0..144, Indy 3 16..144, or taller in its cutscenes). */
+/* Black rows first..end-1 of both screens (none if end <= first). */
+static void blank_left(uint8_t first, uint8_t end)
+{
+  if (first >= end) return;
+  gfx_cursor_hide();
+  video_fill_rect(SCR_A, 0, first, 320, (uint16_t)(end - first), 0);
+  video_fill_rect(SCR_B, 0, first, 320, (uint16_t)(end - first), 0);
+}
+
 void gfx_set_screen(uint8_t top, uint8_t bottom)
 {
+  uint8_t was_end = (uint8_t)(fh_top + fh_rows);
   if (top > bottom || bottom > 200) return;
+  /* rows the picture no longer covers would keep its last contents */
+  blank_left(fh_top, top < was_end ? top : was_end);
+  blank_left(bottom > fh_top ? bottom : fh_top, was_end);
   fh_top = top;
   fh_rows = (uint8_t)(bottom - top);
   room_new = 1;
