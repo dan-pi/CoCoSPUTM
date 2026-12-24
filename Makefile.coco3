@@ -264,9 +264,9 @@ GAMEDEF = -DGAME_MM
 else ifeq ($(GAME),loom)
 GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_LOOM
 else ifeq ($(GAME),indy3)
-GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_INDY3
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_INDY3 -DV3_PARTIAL
 else ifeq ($(GAME),monkey)
-GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY -DV3_PARTIAL
 else
 GAMEDEF = -DGAME_ZAK
 endif
@@ -428,6 +428,12 @@ endif
 ifeq ($(GAME),indy3)   # the heap tables' bss goes in bank 2; the index loader makes room
 E_BANK2 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK2))
 E_BANK6 += $(PLAT)/v3_lfl_index_load.c
+endif
+ifneq ($(filter indy3 monkey,$(GAME)),)   # partial redraws need the room in bank 3
+E_BANK3 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK3))
+E_BANK2 += $(PLAT)/actor_scale_layout.c
+E_BANK3 := $(filter-out $(PLAT)/objects_v3.c,$(E_BANK3))
+E_BANK6 += $(PLAT)/objects_v3.c
 endif
 ifeq ($(GAME),loom)    # picture verbs; the index loader makes room
 # (the cursor's bss goes in bank 3 for the object table; the scale layout moves out)

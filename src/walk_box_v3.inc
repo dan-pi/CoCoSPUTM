@@ -250,35 +250,6 @@ uint8_t walkbox_correct_position_to_closest_box(uint8_t id, uint8_t *x, uint8_t 
   return box;
 }
 
-uint16_t walkbox_get_corrected_box_position(struct walk_box *box, uint8_t *x, uint8_t *y)
-{
-  SAVE_DS_AUTO_RESTORE
-  v3_box_t b;
-  walk_point_v3_t p, q;
-  uint32_t d;
-  uint8_t id = (uint8_t)(((const uint8_t *)box - (const uint8_t *)walk_boxes) / 18);
-  p.x = (int16_t)*x << 3; p.y = (int16_t)*y << 1;
-  map_ds_resource(room_res_slot);
-  if (!v3_box(id, &b)) return 65535;
-  if (v3_contains(&b, &p)) return 0;
-  d = v3_closest(&b, &p, &q);
-  *x = (uint8_t)(q.x >> 3); *y = (uint8_t)(q.y >> 1);
-  return d < 65535ul ? (uint16_t)d : (uint16_t)65535;
-}
-
-void walkbox_find_closest_box_point(uint8_t id, uint8_t *x, uint8_t *y)
-{
-  SAVE_DS_AUTO_RESTORE
-  v3_box_t b;
-  walk_point_v3_t p, q;
-  p.x = (int16_t)*x << 3; p.y = (int16_t)*y << 1;
-  map_ds_resource(room_res_slot);
-  if (!v3_box(id, &b) || v3_contains(&b, &p)) return;
-  v3_closest(&b, &p, &q);
-  *x = (uint8_t)(q.x >> 3); *y = (uint8_t)(q.y >> 1);
-}
-
-
 void walkbox_set_classes_v3(uint8_t box, uint8_t flags)
 {
   if (box < num_walk_boxes) walk_box_classes[box] = flags;

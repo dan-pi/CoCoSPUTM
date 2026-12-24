@@ -19,6 +19,9 @@ uint8_t v3_renderer_object(v3_fullheight_renderer *r, uint16_t image_at,
     if (absolute<c->view_left) continue;
     column=absolute-c->view_left;
     if (column>=40) break;
+#ifdef V3_PARTIAL
+    if (r->part && !r->only[column]) continue;
+#endif
     slot=(uint8_t)(absolute%48u);
     if (!v3_lfl_object_strip(c->block,c->offset,c->len,image_at,width,height,
                              strip,c->scratch,c->capacity,c->image) ||
