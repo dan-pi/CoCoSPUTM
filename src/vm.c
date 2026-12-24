@@ -3157,6 +3157,9 @@ static void reset_game_state(void)
   memset(&actors, 0, sizeof(actors));
   for (uint8_t i = 0; i < NUM_ACTORS; ++i) {
     actors.local_id[i] = 0xff;
+#ifdef SCUMM_V3
+    actor_defaults_v3(i);      /* scale 255, speeds and animation frames */
+#endif
 #ifdef GAME_MM
     actors.palette_idx[i] = 1; // default actor palette is index 1
 #endif
