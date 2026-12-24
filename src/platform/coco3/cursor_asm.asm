@@ -29,6 +29,10 @@ HOTSPOT         EQU     7
 MAX_SAVED       EQU     48
 
         SECTION code
+        IFDEF   SPLIT_SCROLL
+        IMPORT  _split_row0
+        IMPORT  _split_rows
+        ENDC
 
 _cursor_draw            EXPORT
 _cursor_erase           EXPORT
@@ -63,8 +67,8 @@ map_row                                 ; A = row: rows are 256 bytes
         IFDEF   SPLIT_SCROLL
         PSHS    B
         LDB     cur_row
-        SUBB    #16
-        CMPB    #128
+        SUBB    _split_row0
+        CMPB    _split_rows
         PULS    B
         BLO     mr_off
         CLRB                            ; (a text row)
@@ -234,15 +238,20 @@ fast
         LDA     cur_xoff
         BEQ     f_go
         LDA     cur_top+1
-        CMPA    #2                      ; all in the top text
-        BLO     f_go
-        CMPA    #144                    ; all below the picture
-        BHS     f_go
-        SUBA    #16
-        CMPA    #129-15                 ; all in the picture?
-        LBHI    slow                    ; no: it straddles an edge
+        SUBA    _split_row0
+        BLO     f_above
+        CMPA    _split_rows
+        BHS     f_go                    ; all below the picture
+        ADDA    #15                     ; does it end inside?
+        BCS     f_across
+        CMPA    _split_rows
+        BHI     f_across
         LDA     cur_xoff
         STA     fast_xoff
+        BRA     f_go
+f_above ADDA    #14                     ; its last row is past the top?
+        BCC     f_go                    ; no: all above
+f_across LBRA   slow
 f_go
         ENDC
         LDD     cur_left

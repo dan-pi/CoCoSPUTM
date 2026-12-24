@@ -64,6 +64,9 @@ extern v3_fullheight_renderer v3_live_renderer;
 #include "v3_strip_composite.h"
 #endif
 static uint8_t fh_top=16, fh_rows=128;
+#if SPLIT_SCROLL
+extern uint8_t split_row0, split_rows;     /* sound_firq.asm */
+#endif
 #undef ROOM_ROWS
 #undef ROOM_SCREEN_ROW
 #define ROOM_ROWS fh_rows
@@ -327,6 +330,10 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
   blank_left(bottom > fh_top ? bottom : fh_top, was_end);
   fh_top = top;
   fh_rows = (uint8_t)(bottom - top);
+#if SPLIT_SCROLL
+  split_row0 = fh_top;
+  split_rows = fh_rows;
+#endif
   room_new = 1;
   comp_changed = 1;
   vm_update_bg();

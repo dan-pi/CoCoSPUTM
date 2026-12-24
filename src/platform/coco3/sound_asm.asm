@@ -194,6 +194,15 @@ _sound_mux              IMPORT
 _gime_init0     IMPORT
         IFDEF   SPLIT_SCROLL
         IMPORT  split_phase
+        IMPORT  _split_hoff
+        IMPORT  _split_row0
+        IMPORT  _split_rows
+        IMPORT  _video_50hz
+        IMPORT  _split_due
+GIME_HOFF       EQU     $FF9F
+BLANK_60        EQU     62-1-3          ; lines from vsync to row 0, less one, and the
+ARM_LATE        EQU     3               ;  lines the sound tick arms after it (sim)
+BLANK_50        EQU     112-1-3
         ENDC
 
 ; ---- sound_hw_start(bank_block, script_hi, script_lo) -----------------------
@@ -294,6 +303,53 @@ timer_maybe_stop
         CLR     timer_on
 tm_out  RTS
 
+        IFDEF   SPLIT_SCROLL
+; void split_arm(void): at each vsync, after any flip.
+split_arm
+        PSHS    CC
+        ORCC    #$50
+        LDA     #$80
+        STA     GIME_HOFF               ; the top text rows
+        TST     _split_rows             ; no picture: no split
+        BEQ     sa_off
+        CMPA    _split_hoff
+        BNE     sa_on
+sa_off
+        TST     split_phase             ; no scroll: give the timer back
+        BEQ     sa_out
+        CLR     split_phase
+        CLR     GIME_FIRQENR
+        CLR     GIME_TIMER_HI
+        CLR     GIME_TIMER_LO
+        CLR     timer_on
+        BRA     sa_out
+sa_on   LDA     #$7E
+        STA     VEC_FIRQ
+        LDD     #_sound_firq
+        STD     VEC_FIRQ+1
+        CLR     GIME_INIT1              ; TINS = 0: count scanlines
+        LDA     _gime_init0
+        ORA     #$10                    ; FEN
+        STA     _gime_init0
+        STA     GIME_INIT0
+        LDA     #1
+        STA     split_phase
+        STA     timer_on
+        LDA     GIME_FIRQENR            ; drop anything pending
+        LDA     #$20
+        STA     GIME_FIRQENR
+        LDB     #BLANK_60
+        TST     _video_50hz
+        BEQ     sa_top
+        LDB     #BLANK_50
+sa_top  CLRA
+        ADDB    _split_row0
+        ADCA    #0
+        STB     GIME_TIMER_LO
+        STA     GIME_TIMER_HI
+sa_out  PULS    CC,PC
+        ENDC
+
 ; mux_dac / mux_cart: which source reaches the speaker (PIA0 CB2, select 2).
 mux_dac
         LDA     PIA0_CB
@@ -360,6 +416,13 @@ eo_out  RTS
 ; ---- sound_refill: from the 60 Hz IRQ ---------------------------------------
 _sound_refill
         PSHS    Y,U
+        IFDEF   SPLIT_SCROLL
+        TST     _split_due
+        BEQ     rf_armed
+        CLR     _split_due
+        LBSR    split_arm
+rf_armed
+        ENDC
         LDA     _sound_state
         BEQ     refill_music
         CMPA    #2
