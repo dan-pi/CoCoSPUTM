@@ -45,6 +45,9 @@ void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 uint8_t v2_normalize(uint8_t block,uint16_t offset,uint16_t length,
                      uint8_t kind);
 #endif
+#ifdef C64_ACTORS
+#include "c64_costume.h"
+#endif
 #ifdef SCUMM_V3
 #include "v3_lfl_banked.h"
 #include "v3_lfl_disk.h"
@@ -835,6 +838,10 @@ void diskio_continue_resource_loading_page(uint8_t page)
   gamedisk_entry(pending_entry, &e);
   /* The disk has the game's own bytes: convert them (the cache then keeps
    * the converted copy). */
+#ifdef C64_ACTORS
+  if (!(pending_entry >= GAMEDISK_MAX_ROOMS && pending_entry < GAMEDISK_SCRIPT(0) &&
+        c64_costume(heap_blk, heap_off, e.length)))
+#endif
   if (!v2_normalize(heap_blk, heap_off, e.length,
                     pending_entry < GAMEDISK_MAX_ROOMS ? 0 :
                     pending_entry < GAMEDISK_SCRIPT(0) ? 1 : 2)) {
