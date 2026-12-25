@@ -2124,17 +2124,21 @@ static void redraw_screen(void)
 #endif
 
   // draw all visible room objects
+  uint8_t mapped;             /* (most objects share a page: map it once) */
 #ifdef V3_PARTIAL
   do
 #endif
-  for (int8_t i = num_objects - 1; i >= 0; --i)
+  for (int8_t i = (mapped = 0xff, num_objects - 1); i >= 0; --i)
   {
-    map_ds_resource(obj_page[i]);
-    struct object_code * obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[i]);
     // OBJ_STATE is used to determine visibility of object in this room
-    if (!(vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE)) {
+    if (!(vm_state.global_game_objects[obj_id[i]] & OBJ_STATE)) {
       continue;
     }
+    if (obj_page[i] != mapped) {
+      mapped = obj_page[i];
+      map_ds_resource(mapped);
+    }
+    struct object_code * obj_hdr = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[i]);
     if (obj_hdr->parent != 0) {
       if (!match_parent_object_state(obj_hdr->parent - 1, obj_hdr->pos_y_and_parent_state & 0x80)) {
         continue;
@@ -2147,6 +2151,7 @@ static void redraw_screen(void)
     }
     int8_t screen_y = obj_hdr->pos_y_and_parent_state & 0x7f;
     UNMAP_DS
+    mapped = 0xff;
 
     gfx_draw_object(i, x, screen_y, screen_x);
   }
