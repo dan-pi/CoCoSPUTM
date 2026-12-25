@@ -63,7 +63,7 @@ extern v3_fullheight_renderer v3_live_renderer;
 #ifdef V3_PARTIAL
 #include "v3_strip_composite.h"
 #endif
-static uint8_t fh_top=16, fh_rows=128;
+static uint8_t fh_top=16+SCREEN_YOFF, fh_rows=128;
 #if SPLIT_SCROLL
 extern uint8_t split_row0, split_rows;     /* sound_firq.asm */
 #endif
@@ -81,6 +81,9 @@ extern uint8_t split_row0, split_rows;     /* sound_firq.asm */
 #define TEXT_COLS   40
 #define KEPT_ROWS   9      /* rows with text: dialog 0-1, sentence to inventory 18-24 */
 #define KEPT(row)   ((row) < 2 ? (row) : (row) - 16)
+/* The screen's text row (and line) for the game's: all but the top three
+ * sit SCREEN_YOFF lines down. */
+#define TROW(r)     ((uint8_t)((r) < 3 ? (r) : (r) + SCREEN_YOFF / 8))
 #define MAX_OBJ     MAX_OBJECTS
 
 #define HEAP_BLOCK(p) ((uint8_t)(BLK_HEAP_FIRST + ((uint16_t)(p) >> 13)))
@@ -117,13 +120,54 @@ static uint8_t  shown_h[2][MAX_DRAWN];
 static uint8_t  needs_full[2];
 /* Parts of the composite that changed (an object redrawn), still to be
  * copied to each screen; more than DIRTY_MAX means a full redraw. */
+#ifdef POSE_CACHE
+#include "pose_cache.h"
+#endif
 extern volatile uint8_t flip_pending;  /* engine_coco.c: the vsync IRQ flips */
 extern uint16_t flip_addr8;
 extern uint8_t flip_hoff;
-#define DIRTY_MAX 8
-static uint8_t  dirty_s0[DIRTY_MAX], dirty_ns[DIRTY_MAX], dirty_r0[DIRTY_MAX], dirty_nr[DIRTY_MAX];
+#define DIRTY_MAX 16
+static uint8_t  dirty[4 * DIRTY_MAX];
+#define dirty_s0 dirty
+#define dirty_ns (dirty + DIRTY_MAX)
+#define dirty_r0 (dirty + 2 * DIRTY_MAX)
+#define dirty_nr (dirty + 3 * DIRTY_MAX)
 static uint8_t  dirty_base[2];         /* first entry each screen still needs */
 static uint8_t  dirty_count;
+
+#ifdef SCUMM_V3
+/* The rows of the picture that speech has been drawn over, from its top
+ * (band_r1 0: none). */
+static uint8_t band_r0, band_r1;
+
+static void band_add(uint8_t y0, uint8_t y1)   /* screen rows, y1 past the end */
+{
+  uint8_t bottom = (uint8_t)(fh_top + fh_rows);
+  if (y0 < fh_top) y0 = fh_top;
+  if (y1 > bottom) y1 = bottom;
+  if (y0 >= y1) return;
+  y0 -= fh_top;
+  y1 -= fh_top;
+  if (!band_r1 || y0 < band_r0) band_r0 = y0;
+  if (y1 > band_r1) band_r1 = y1;
+}
+
+/* Have both screens copy those rows again, across the whole view. */
+static void band_dirty(void)
+{
+  if (!band_r1) return;
+  if (dirty_count < DIRTY_MAX) {
+    dirty_s0[dirty_count] = 0;
+    dirty_ns[dirty_count] = 255;
+    dirty_r0[dirty_count] = band_r0;
+    dirty_nr[dirty_count] = (uint8_t)(band_r1 - band_r0);
+    ++dirty_count;
+  }
+  else {
+    needs_full[0] = needs_full[1] = 1;
+  }
+}
+#endif
 
 static uint8_t clip_rect(int16_t x, int16_t y, uint8_t w, uint8_t h,
                          uint8_t *s0, uint8_t *ns, uint8_t *r0, uint8_t *nr);
@@ -211,6 +255,10 @@ static uint8_t  view_left;             /* first visible room strip */
  * the strips whose objects changed. The objects are gone through twice:
  * first for a signature of those on each strip, then to draw them. */
 static uint16_t strip_sig[VIEW_STRIPS], strip_was[VIEW_STRIPS];
+/* The rows (in cells) the objects cover in each strip, this pass and as last
+ * drawn: only those can differ from the room. A bottom of 0: none. */
+static uint8_t strip_top[VIEW_STRIPS], strip_bot[VIEW_STRIPS];
+static uint8_t was_top[VIEW_STRIPS], was_bot[VIEW_STRIPS];
 static uint8_t  collecting;
 #endif
 static uint16_t obj_src[MAX_OBJ];
@@ -257,7 +305,7 @@ void gfx_cursor_refresh(void)
   cur_x = input_cursor_x;
   cur_y = input_cursor_y;
   cur_colour = colour;
-  cursor_draw(front ? SCR_B : SCR_A, cur_x, cur_y, colour);
+  cursor_draw(front ? SCR_B : SCR_A, cur_x, (uint8_t)(cur_y + SCREEN_YOFF), colour);
   cur_shown = 1;
 }
 
@@ -266,18 +314,33 @@ void gfx_cursor_refresh(void)
 static void clear_rows(uint8_t first, uint8_t count)
 {
   uint8_t r, c;
+  uint16_t y0 = (uint16_t)TROW(first) * 8;
+  uint16_t y1 = (uint16_t)TROW(first + count - 1) * 8 + 8;
   gfx_cursor_hide();
 #ifdef SCUMM_V3_FH_LIVE
   /* a tall picture (Indy 3's notes, 0..200) reaches under the panel: leave
    * it, and copy it again to take away any text on it */
-  if (first >= 18 && room_strip_count && first * 8 < fh_top + fh_rows) {
+  if (first >= 18 && room_strip_count && y0 < fh_top + fh_rows) {
     comp_changed = 1;
+  }
+  else if (first < 18 && room_strip_count && y1 > fh_top) {
+    /* the picture lies under these rows (Loom's starts at row 0): take
+     * the text off by copying those rows of it again */
+    r = (uint8_t)y0;
+    if (r < fh_top) {
+      video_fill_rect(SCR_A, 0, r, 320, fh_top - r, 0);
+      video_fill_rect(SCR_B, 0, r, 320, fh_top - r, 0);
+    }
+    band_add(r, (uint8_t)y1);
+    band_dirty();
+    band_r1 = 0;
+    vm_update_bg();
   }
   else
 #endif
   {
-    video_fill_rect(SCR_A, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
-    video_fill_rect(SCR_B, 0, (uint16_t)first * 8, 320, (uint16_t)count * 8, 0);
+    video_fill_rect(SCR_A, 0, y0, 320, y1 - y0, 0);
+    video_fill_rect(SCR_B, 0, y0, 320, y1 - y0, 0);
   }
   for (r = first; r < first + count; ++r) {
     if (r >= 2 && r < 18) {
@@ -302,8 +365,8 @@ static void redraw_cells(uint8_t x, uint8_t y, uint8_t n)
       ++k;
     }
     cell[k] = 0;
-    text_draw(SCR_A, x, y, cell, colour, 0);     /* text goes on both screens */
-    text_draw(SCR_B, x, y, cell, colour, 0);
+    text_draw(SCR_A, x, TROW(y), cell, colour, 0);     /* text goes on both screens */
+    text_draw(SCR_B, x, TROW(y), cell, colour, 0);
     x += k;
     n -= k;
   }
@@ -325,6 +388,8 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
 {
   uint8_t was_end = (uint8_t)(fh_top + fh_rows);
   if (top > bottom || bottom > 200) return;
+  top += SCREEN_YOFF;
+  bottom += SCREEN_YOFF;
   /* rows the picture no longer covers would keep its last contents */
   blank_left(fh_top, top < was_end ? top : was_end);
   blank_left(bottom > fh_top ? bottom : fh_top, was_end);
@@ -343,6 +408,10 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
 
 #ifdef SCUMM_V3
 static uint8_t fx_in, fx_out, fx_new;  /* oldRoomEffect: what the scripts set (it stays, as in ScummVM), and the one latched at the room change */
+extern uint8_t d_row;                  /* script_v3_text.c */
+#if SCREEN_YOFF
+void v3_speech_draw(uint8_t on);       /* script_v3_text.c */
+#endif
 static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
 /* oldRoomEffect: the low byte is the effect the next picture comes in with,
  * the high byte the one the old picture goes out with (ScummVM's
@@ -357,8 +426,22 @@ void gfx_room_effect(uint16_t a)
 
 void gfx_overlay_dirty(uint8_t what, uint8_t on)
 {
+#if SCREEN_YOFF
+  if (what == 1) {          /* speech has its own rows: nothing to redraw */
+    v3_speech_draw(on);
+    return;
+  }
+#endif
   v3_ov_active = on ? (v3_ov_active | what) : (v3_ov_active & ~what);
-  comp_changed = 1;
+  /* Speech is drawn on top at each update: only the rows of the picture
+   * that earlier speech lay on are copied again (Indy's lies above it). */
+  if (what != 1) {
+    comp_changed = 1;
+  }
+  else {
+    band_dirty();
+    band_r1 = 0;
+  }
   vm_update_bg();
 }
 #else
@@ -376,7 +459,7 @@ static char    ov_text[OV_MAX][OV_LEN + 1];
 
 static void overlay_draw(uint8_t scr, uint8_t i)
 {
-  text_draw(scr, ov_x[i], ov_y[i], ov_text[i], ov_col[i], 0);
+  text_draw(scr, ov_x[i], TROW(ov_y[i]), ov_text[i], ov_col[i], 0);
 }
 
 static void overlay_put(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t colour)
@@ -568,8 +651,8 @@ void gfx_start(void)
   }
   /* the last 8 rows: the rest of those blocks holds the view mask and
    * resource cache pages (diskio_coco.c) */
-  video_fill_rect(SCR_A, 0, 192, 320, 8, 0);
-  video_fill_rect(SCR_B, 0, 192, 320, 8, 0);
+  video_fill_rect(SCR_A, 0, 192, 320, 8 + SCREEN_YOFF, 0);
+  video_fill_rect(SCR_B, 0, 192, 320, 8 + SCREEN_YOFF, 0);
   cur_shown = 0;
   scr_xoff_a = scr_xoff_b = 0;
   room_new = 1;
@@ -799,6 +882,7 @@ void gfx_draw_bg(uint8_t lights)
   view_off=(uint8_t)(left-win_left);
 #ifdef V3_PARTIAL
   memset(strip_sig,0,sizeof strip_sig);
+  memset(strip_bot,0,sizeof strip_bot);
   collecting=(uint8_t)(!room_new && v3_live_renderer.ready &&
                        v3_live_renderer.composed_left==left);
   num_objects_drawn=0;
@@ -842,6 +926,9 @@ void gfx_draw_bg(uint8_t lights)
   if (view_off > SCROLL_MAX) {
     view_off = (int8_t)view_off < 0 ? 0 : SCROLL_MAX;
   }
+#ifdef POSE_CACHE
+  if (room_new) pose_flush();
+#endif
   room_new = 0;
   bg_lit = lit;
   /* With the flashlight (lights 12) the composite keeps the lit room: the
@@ -972,19 +1059,20 @@ static void redraw_close(void)
 #endif
 
 #ifdef V3_PARTIAL
-/* The whole height of a strip to the screens: added to the one before it
- * if that is the strip to its left. */
-static void dirty_column(uint8_t s, uint8_t *run)
+/* Rows of a strip to the screens: added to the entry before it if that is
+ * the strip to its left with the same rows. */
+static void dirty_column(uint8_t s, uint8_t r0, uint8_t nr, uint8_t *run)
 {
-  if (*run != 0xFF && (uint8_t)(dirty_s0[*run] + dirty_ns[*run]) == s) {
+  if (*run != 0xFF && (uint8_t)(dirty_s0[*run] + dirty_ns[*run]) == s &&
+      dirty_r0[*run] == r0 && dirty_nr[*run] == nr) {
     ++dirty_ns[*run];
   }
   else if (dirty_count < DIRTY_MAX) {
     *run = dirty_count;
     dirty_s0[dirty_count] = s;
     dirty_ns[dirty_count] = 1;
-    dirty_r0[dirty_count] = 0;
-    dirty_nr[dirty_count] = ROOM_ROWS;
+    dirty_r0[dirty_count] = r0;
+    dirty_nr[dirty_count] = nr;
     ++dirty_count;
   }
   else {
@@ -992,18 +1080,33 @@ static void dirty_column(uint8_t s, uint8_t *run)
   }
 }
 
+/* A changed strip: the rows its objects cover or covered are put back from
+ * the room, and go to the screens. */
+static void strip_reset(uint8_t i, uint8_t *run)
+{
+  uint8_t slot = (uint8_t)((view_left + i) % 48u);
+  uint8_t top = strip_top[i], bot = strip_bot[i], y0, y1;
+  if (!bot || (was_bot[i] && was_top[i] < top)) top = was_top[i];
+  if (was_bot[i] > bot) bot = was_bot[i];
+  if (bot > 25) bot = 25;
+  y0 = (uint8_t)(top << 3);
+  y1 = (uint8_t)(bot << 3);
+  if (!v3_view_mask_copy_strip(slot, i) ||
+      (y0 < y1 && !v3_composite_copy_strip(slot, slot, y0, y1)))
+    fatal_error(ERR_SECTOR_DATA_CORRUPT);
+  if (y1 > ROOM_ROWS) y1 = ROOM_ROWS;
+  if (y0 < y1) dirty_column((uint8_t)(view_left + i), y0, (uint8_t)(y1 - y0), run);
+}
+
 /* After the objects: 1 to go through them again, drawing. */
 uint8_t gfx_objects_done(void)
 {
-  uint8_t i, slot, run = 0xFF, again = collecting;
+  uint8_t i, run = 0xFF, again = collecting;
   collecting = 0;
   for (i = 0; i < VIEW_STRIPS; ++i) {
     v3_live_renderer.only[i] = 0;
     if (again && strip_sig[i] != strip_was[i]) {
-      slot = (uint8_t)((view_left + i) % 48u);
-      if (!v3_view_mask_copy_strip(slot, i) || !v3_composite_copy_strip(slot, slot))
-        fatal_error(ERR_SECTOR_DATA_CORRUPT);
-      dirty_column((uint8_t)(view_left + i), &run);
+      strip_reset(i, &run);
       v3_live_renderer.only[i] = 1;
       ++gfx_mask_epoch;
     }
@@ -1011,9 +1114,12 @@ uint8_t gfx_objects_done(void)
   v3_live_renderer.part = again;       /* draw those strips only */
   if (again) {
     memset(strip_sig, 0, sizeof strip_sig);
+    memset(strip_bot, 0, sizeof strip_bot);
   }
   else {
     memcpy(strip_was, strip_sig, sizeof strip_was);
+    memcpy(was_top, strip_top, sizeof was_top);
+    memcpy(was_bot, strip_bot, sizeof was_bot);
   }
   return again;
 }
@@ -1118,7 +1224,11 @@ void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
   i=(uint8_t)(x-view_left);              /* (left of the view wraps round) */
   sig=strip_sig;
   for (n=obj_w[local_id];n;--n,++i) {
-    if (i<VIEW_STRIPS) sig[i]=(uint16_t)((sig[i]<<5)-sig[i]+key)*31u+local_id+1;
+    if (i<VIEW_STRIPS) {
+      sig[i]=(uint16_t)((sig[i]<<5)-sig[i]+key)*31u+local_id+1;
+      if (!strip_bot[i] || y<strip_top[i]) strip_top[i]=y;
+      if ((uint8_t)(y+obj_h[local_id])>strip_bot[i]) strip_bot[i]=(uint8_t)(y+obj_h[local_id]);
+    }
   }
   if (collecting) return;
 #endif
@@ -1438,9 +1548,14 @@ void gfx_update_main_screen(void)
     if (b) scr_xoff_b = x; else scr_xoff_a = x;
   }
   d = (int16_t)view_left - buf_view[b];
-  if (d >= VIEW_STRIPS || d <= -VIEW_STRIPS || ((ov_n || v3_ov_active) && d)) {
+  if (d >= VIEW_STRIPS || d <= -VIEW_STRIPS || ((ov_n || (v3_ov_active & 6)) && d)) {
     needs_full[b] = 1;
   }
+#ifdef SCUMM_V3
+  else if (d) {
+    band_dirty();             /* the speech scrolled along with the screen */
+  }
+#endif
   dm_n = 0;
   dm_over = (uint8_t)(fl_on || needs_full[b]);   /* (a full copy: put them all) */
   if (fl_on) {                          /* darkness, then the lit window */
@@ -1506,6 +1621,9 @@ void gfx_update_main_screen(void)
   }
 #ifdef SCUMM_V3
   v3_text_draw(scr);
+  if (v3_ov_active & 1) {     /* (d_row: one past the speech's last row) */
+    band_add((uint8_t)v3_slot[0].y & 0xF8, (uint8_t)(d_row << 3));
+  }
 #endif
   if (fade_pending) {                   /* the iris opens on the new picture */
     fade_pending = 0;
@@ -1513,8 +1631,16 @@ void gfx_update_main_screen(void)
   }
   show_screen(scr);
   front = b;
-  if (dirty_base[0] == dirty_count && dirty_base[1] == dirty_count) {
-    dirty_count = dirty_base[0] = dirty_base[1] = 0;   /* both screens have them */
+  /* Drop the entries both screens have. Waiting for the list to be wholly
+   * used up is not enough: with something changing on every update one
+   * screen is always behind, and the list filled until everything was
+   * copied again. */
+  i = dirty_base[0] < dirty_base[1] ? dirty_base[0] : dirty_base[1];
+  if (i) {          /* (the four lists as one: the spare ends don't matter) */
+    for (x = i; x < 4 * DIRTY_MAX; ++x) dirty[(uint8_t)(x - i)] = dirty[x];
+    dirty_count -= i;
+    dirty_base[0] -= i;
+    dirty_base[1] -= i;
   }
 }
 
@@ -1532,6 +1658,9 @@ void gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
   src_idx &= 15;
   if (actor_remap[dst_palette][dst_idx] != src_idx) {
     actor_remap[dst_palette][dst_idx] = src_idx;
+#ifdef POSE_CACHE
+  pose_flush();
+#endif
     ++gfx_mask_epoch;                  /* palette changed: canvases stale */
   }
 }
@@ -1554,7 +1683,7 @@ void gfx2_update_flashlight(void)
    * x 8 rows, centred on the cursor and kept inside the play area. */
   uint8_t w = vm_state.flashlight_width, h = (uint8_t)(vm_state.flashlight_height * 8);
   int16_t x = (int16_t)(input_cursor_x >> 3) - (w >> 1);
-  int16_t y = (int16_t)input_cursor_y - ROOM_SCREEN_ROW - (h >> 1);
+  int16_t y = (int16_t)input_cursor_y - (ROOM_SCREEN_ROW - SCREEN_YOFF) - (h >> 1);
   if (x < 0) x = 0;
   if (x > VIEW_STRIPS - w) x = VIEW_STRIPS - w;
   if (y < 0) y = 0;
@@ -1580,6 +1709,9 @@ void gfx_reset_actor_palette(uint8_t palette_idx)
     }
   }
   if (changed) ++gfx_mask_epoch;
+#ifdef POSE_CACHE
+  if (changed) pose_flush();
+#endif
 }
 void gfx_reset_palettes(void)
 {
@@ -1604,6 +1736,9 @@ void gfx_set_remap(const uint8_t *src)
   if (memcmp(actor_remap, src, sizeof actor_remap) != 0) {
     ++gfx_mask_epoch;                  /* (kept actor canvases are stale) */
     memcpy(actor_remap, src, sizeof actor_remap);
+#ifdef POSE_CACHE
+    pose_flush();
+#endif
   }
 }
 void gfx_enable_flashlight(void)
@@ -1637,6 +1772,10 @@ extern uint8_t  ac_x[CEL_MAX], ac_y[CEL_MAX], ac_mir[CEL_MAX];
 static uint8_t  ak_n;                  /* actors kept from last frame */
 static uint8_t  ac_n, ac_drawn;        /* cels held, cels already drawn */
 static uint16_t ac_h1, ac_h2;
+#ifdef POSE_CACHE
+static uint8_t pose_costume;
+void gfx_pose_costume(uint8_t costume) { pose_costume = costume; }
+#endif
 #ifdef SCUMM_V3
 static uint8_t ac_scaled;
 #endif
@@ -1747,6 +1886,22 @@ void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking)
       ak_ncel[i] == ac_n && ak_h1[i] == ac_h1 && ak_h2[i] == ac_h2) {
     return;                             /* last frame's canvas is this one */
   }
+#ifdef POSE_CACHE
+  if (ac_drawn == 0                     /* (nothing painted yet) */
+#ifdef SCUMM_V3
+      && !ac_scaled
+#endif
+      ) {
+    struct pose_key k;
+    k.h1 = ac_h1; k.h2 = ac_h2;
+    k.w = act_w[i]; k.h = act_h[i]; k.pal = act_pal[i]; k.costume = pose_costume;
+    if (!pose_fetch(&k, act_canvas[i])) {
+      cels_draw(i, 0);
+      pose_keep(&k, act_canvas[i]);
+    }
+  }
+  else
+#endif
   cels_draw(i, ac_drawn);
   ++act_ver[i];                         /* (screens showing it are stale) */
   if (masking) {
@@ -1890,6 +2045,9 @@ void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uin
   col_idx &= 15;
   if (actor_remap[palette][col_idx] != r) {
     actor_remap[palette][col_idx] = r;
+#ifdef POSE_CACHE
+    pose_flush();
+#endif
     ++gfx_mask_epoch;
   }
 }

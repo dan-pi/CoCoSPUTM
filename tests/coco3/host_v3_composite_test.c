@@ -58,7 +58,7 @@ int main(){
     memcpy(snap,pool,sizeof pool);
     uint8_t slot=rand()%48,col=rand()%40,h=1+rand()%200;
     #define RUN2(call_o,call_n,name) host_mmu[4]=host_mmu[5]=host_mmu[6]=1; {int r1=call_o; uint8_t m4=host_mmu[4],m5=host_mmu[5]; memcpy(a,pool,sizeof pool); memcpy(pool,snap,sizeof pool); host_mmu[4]=host_mmu[5]=host_mmu[6]=1; int r2=call_n; if(r1!=r2||host_mmu[4]!=m4||host_mmu[5]!=m5||cmp(name,it)) bad++;} memcpy(pool,snap,sizeof pool);
-    RUN2(o_copy(slot,col),n_copy(slot,col),"copy")
+    RUN2(o_copy(slot,col),n_copy(slot,col,0,200),"copy")
     RUN2(o_vm(slot,col),n_vm(slot,col),"vm")
     RUN2(o_store(slot,h,img,msk),n_store(slot,h,img,msk),"store")
     { uint8_t w=1+rand()%40,hh=1+rand()%80; int16_t sx=rand()%400-40,sy=rand()%260-60; uint16_t off=rand()%0x2000;

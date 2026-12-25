@@ -131,9 +131,14 @@ V_VOL           EQU     13
 VSIZE           EQU     14
 NVOICES         EQU     4
 
+        IFNDEF  DAC_SOUND
+DAC_SOUND       EQU     0
+        ENDC
         SECTION code
 
+        IFNE    DAC_SOUND
 _sound_hw_start         EXPORT
+        ENDC
 _sound_hw_stop          EXPORT
 _sound_refill           EXPORT
         IMPORT  _sound_firq             ; sound_firq.asm (always mapped)
@@ -153,9 +158,11 @@ timer_on                EXPORT
         IMPORT  q_tail
         ENDC
 _sound_state            EXPORT
+        IFNE    DAC_SOUND
 _sound_voltab           EXPORT
 _sound_mixtab           EXPORT
 _sound_clamptab         EXPORT
+        ENDC
 _music_hw_start         EXPORT
 _music_hw_stop          EXPORT
         IFNDEF  PCJR_MUSIC
@@ -200,11 +207,18 @@ _gime_init0     IMPORT
         IMPORT  _video_50hz
         IMPORT  _split_due
 GIME_HOFF       EQU     $FF9F
+        IFDEF   LOOM_TALL               ; 225 lines: vsync is 25 lines later
+BLANK_60        EQU     37-1-3
+ARM_LATE        EQU     3
+BLANK_50        EQU     87-1-3
+        ELSE
 BLANK_60        EQU     62-1-3          ; lines from vsync to row 0, less one, and the
 ARM_LATE        EQU     3               ;  lines the sound tick arms after it (sim)
 BLANK_50        EQU     112-1-3
         ENDC
+        ENDC
 
+        IFNE    DAC_SOUND
 ; ---- sound_hw_start(bank_block, script_hi, script_lo) -----------------------
 ; Stack after PSHS Y,U: 0-3 Y,U, 4-5 return, 7 bank_block, 9 script_hi,
 ; 10-11 script_lo.
@@ -243,6 +257,7 @@ _sound_hw_start
         LBSR    timer_start
         ANDCC   #$AF                    ; unmask IRQ and FIRQ
         PULS    Y,U,PC
+        ENDC
 
 ; timer_start: FIRQ handler in place, timer running, sound output on.
 ; Interrupts masked.
@@ -406,8 +421,10 @@ effect_off
         LDA     #SILENCE
         STA     DAC
         CLR     _sound_state
+        IFNE    DAC_SOUND
         LBSR    all_off
         CLR     mix_mode
+        ENDC
         LDA     _sound_music_on
         BEQ     eo_out
         LBSR    mux_cart
@@ -423,6 +440,7 @@ _sound_refill
         LBSR    split_arm
 rf_armed
         ENDC
+        IFNE    DAC_SOUND
         LDA     _sound_state
         BEQ     refill_music
         CMPA    #2
@@ -444,6 +462,7 @@ refill_run
         BNE     refill_music
         LDA     #2
         STA     _sound_state
+        ENDC
 refill_music
         LBSR    music_tick
         IFNE    PCJR_MUSIC
@@ -455,6 +474,7 @@ refill_music
         PULS    CC
         PULS    Y,U,PC
 
+        IFNE    DAC_SOUND
 ; ---- tick: run the script up to its next WAIT -------------------------------
 tick
         LDA     scr_done
@@ -466,9 +486,15 @@ tick
         LBNE    tick_rts
 tick_run
         LDA     MMU_SLOT5
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         PSHS    A
         LDA     MMU_SLOT6
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         PSHS    A
         LDY     cur_voice
@@ -626,9 +652,15 @@ all_off
 ; Trashes D, X, Y, U.
 fill
         LDA     MMU_SLOT5
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     saved5
         LDA     MMU_SLOT6
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     saved6
         ; quota: what was free in the ring as the refill starts, at most
@@ -1015,7 +1047,7 @@ sample_end
 se_stop
         CLR     v_on
         RTS
-
+        ENDC
 
 ; ---- music_hw_start(bank_block, stream_hi, stream_lo) -----------------------
 ; Stack after PSHS Y,U: 0-3 Y,U, 4-5 return, 7 bank_block, 9 stream_hi,
@@ -1032,6 +1064,9 @@ _music_hw_start
         STA     m_lblk                  ; stream start for now
         STX     m_loff
         LDA     MMU_SLOT6
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         PSHS    A
         LDA     m_lblk
@@ -1287,6 +1322,9 @@ mt_stream
 mt_rts  RTS
 mt_run
         LDA     MMU_SLOT6
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         PSHS    A
         LDA     m_blk
@@ -1455,6 +1493,9 @@ MMU_SLOT4       EQU     $FFA4
 ovl_call
         PSHS    B,A                     ; S: A B ret(the stub's) ret
         LDA     MMU_SLOT4
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         PSHS    A                       ; S: slot4 A B ...
         LDA     #OVL_BLK
@@ -1544,6 +1585,9 @@ pj_to           RMB     2
 pj_call
         PSHS    B,A
         LDA     $FFA4
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         PSHS    A
         LDA     #PJ_BLK
@@ -1635,6 +1679,7 @@ pt_rts  RTS
 _pcjr_fx_on     RMB     1               ; a PCjr effect is playing
         ENDC
 
+        IFNE    DAC_SOUND
 ; Tables used only by this code and sound.c: in the engine they live in
 ; the sound bank with the code (RAM, filled by sound.c), not in the
 ; crowded always-mapped data.
@@ -1642,6 +1687,7 @@ _sound_voltab   RMB     2048
 _sound_mixtab   RMB     2048
 _sound_clamptab RMB     256
 mixbuf          RMB     REFILL_MAX
+        ENDC
 ; the player's other state, also only used here and by sound.c
         IFEQ    SSC_AY
 q               RMB     QMASK+1         ; (no cartridge: never read)

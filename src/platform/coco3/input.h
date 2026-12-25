@@ -65,6 +65,7 @@ extern uint16_t input_cursor_x;        /* 0-319 */
 #endif
 
 extern uint8_t  input_cursor_y;        /* 0-199 */
+extern uint8_t  input_click;            /* a click the game has not taken yet */
 extern uint8_t  input_button_pressed;  /* INPUT_BUTTON_* bits */
 extern uint8_t  input_key_pressed;     /* 0 = none; the engine clears it */
 

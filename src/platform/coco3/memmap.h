@@ -56,6 +56,13 @@
 
 /* ---- Physical blocks (512K = $00-$3F) ---------------------------------
  * Sizes checked 9 Nov 2026 against both games:                        */
+/* Loom: a 225-line screen. Three rows of speech above the picture
+ * (SCREEN_YOFF lines, not scrolled); the game's rows 0..199 follow. */
+#ifdef GAME_LOOM
+#define SCREEN_YOFF      24
+#else
+#define SCREEN_YOFF      0
+#endif
 #define BLK_SCREEN_A     0x00  /* 7 blocks: 200 rows of 256 bytes (51,200): */
                                /*   the GIME's 512-pixel virtual line, so  */
                                /*   rooms scroll by its horizontal offset  */
@@ -77,7 +84,9 @@
 /* resource cache: $37 and $3C-$3E (32K, diskio_coco.c); the blocks it
  * had at $2A-$2E went to the wider screens */
 #define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
-#ifdef SCUMM_V3
+#if defined(GAME_LOOM)
+#define BLK_SOUND_COUNT  4     /* $33-$34 hold the picture verbs */
+#elif defined(SCUMM_V3)
 #define BLK_SOUND_COUNT  6     /*   (sound_coco.c); the largest is 38K       */
 #else
 #define BLK_SOUND_COUNT  5     /* v2: the 6th block ($34) holds the PCjr     */

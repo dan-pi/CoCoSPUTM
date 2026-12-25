@@ -25,6 +25,7 @@
 uint16_t input_cursor_x;
 uint8_t  input_cursor_y;
 uint8_t  input_button_pressed;
+uint8_t  input_click;            /* pressed since the game last looked */
 uint8_t  input_key_pressed;
 uint8_t  input_override_key;
 uint8_t  input_cursor_enabled;
@@ -259,6 +260,8 @@ void input_update(void)
   if ((buttons & 0x01) || clear_held) {
     if (!was_down) {
       click_hold = CLICK_HOLD;
+      /* kept until the game takes it: a game cycle can outlast the hold */
+      if (input_cursor_enabled && (ui_state & 0x10)) input_click = 1;
     }
     was_down = 1;
   }

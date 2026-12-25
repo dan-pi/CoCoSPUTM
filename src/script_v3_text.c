@@ -51,7 +51,8 @@ static void room_check(void)
  * at the last space when a line is wider than the room to cell rc (36 cells
  * when centred); a line starts at xc or is centred on it. (The settings are
  * in variables: a call with them as arguments costs more than the lot.) */
-static uint8_t d_color, d_center, d_row, d_xc, d_rc;
+uint8_t d_row;                          /* (the renderer asks how far down) */
+static uint8_t d_color, d_center, d_xc, d_rc, d_end;
 
 static void set_text(const v3_slot_t *p, uint8_t color, int16_t x)
 {
@@ -59,14 +60,15 @@ static void set_text(const v3_slot_t *p, uint8_t color, int16_t x)
   d_center = p->center;
   d_xc = (uint8_t)(x >> 3);                 /* (a script's x is on the screen) */
   d_rc = (uint8_t)((p->right + 1) >> 3);
-  d_row = (uint8_t)(p->y >> 3);
+  d_row = (uint8_t)((p->y >> 3) + SCREEN_YOFF / 8);
+  d_end = SPEECH_ROWS + SCREEN_YOFF / 8;
 }
 
 static void draw_lines(uint8_t scr, char *s, uint8_t n)
 {
-  uint8_t cap = d_center ? 36 : (d_rc > d_xc ? d_rc - d_xc : 1);
+  uint8_t cap = d_center ? (uint8_t)(d_end == SCREEN_YOFF / 8 ? 40 : 36) : (d_rc > d_xc ? d_rc - d_xc : 1);
   uint8_t from = 0, i, brk, len, col;
-  while (from < n && d_row < SPEECH_ROWS) {
+  while (from < n && d_row < d_end) {
     brk = 0xff;
     for (i = from; i < n && s[i] != 1 && (uint8_t)(i - from) < cap; ++i) {
       if (s[i] == ' ') {
@@ -147,7 +149,7 @@ static void boxes_draw(uint8_t scr)
 {
   box_t *b;
   for (b = boxes; b < boxes + box_n; ++b) {
-    video_fill_rect(scr, b->x, b->y, b->w, b->h, b->c);
+    video_fill_rect(scr, b->x, (uint16_t)b->y + SCREEN_YOFF, b->w, b->h, b->c);
   }
 }
 
@@ -161,11 +163,35 @@ void v3_text_draw(uint8_t scr)
     set_text(&kept[i], kept[i].color, kept[i].x);
     draw_lines(scr, kept_text[i], (uint8_t)strlen(kept_text[i]));
   }
+#if !SCREEN_YOFF
   if (print_message_ptr) {
     set_text(&v3_slot[0], message_color, v3_slot[0].x);
     draw_lines(scr, print_message_ptr, print_message_num_chars);
   }
+#endif
 }
+
+#if SCREEN_YOFF
+/* Speech, centred in the three rows above the picture, on both screens
+ * (on 0: take it away). */
+void v3_speech_draw(uint8_t on)
+{
+  uint8_t scr = BLK_SCREEN_A;
+  for (;;) {
+    video_fill_rect(scr, 0, 0, 320, SCREEN_YOFF, 0);
+    if (on && print_message_ptr) {
+      d_color = message_color;
+      d_center = 1;
+      d_xc = 20;
+      d_row = 0;
+      d_end = SCREEN_YOFF / 8;
+      draw_lines(scr, print_message_ptr, print_message_num_chars);
+    }
+    if (scr == BLK_SCREEN_B) break;
+    scr = BLK_SCREEN_B;
+  }
+}
+#endif
 
 /* Text that stays (print(254, ...)): until the room changes or it is put
  * again at the same place. v3_text_slot picks its entry (and the text is

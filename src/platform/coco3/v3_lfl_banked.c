@@ -19,7 +19,7 @@ uint8_t v3_lfl_copy(uint8_t block, uint16_t offset, uint8_t *dst, uint16_t len)
   if (!len) return 1;
   last = (uint32_t)offset + len - 1;
   if ((uint32_t)block + (last >> 13) >= 0x40) return 0;
-  saved = MAP_MMU(SLOT_DATA0);
+  saved = MAP_MMU(SLOT_DATA0) & 0x3F;
   while (len) {
     MAP_MMU(SLOT_DATA0) = block;
     available = V3_BLOCK_SIZE - offset;

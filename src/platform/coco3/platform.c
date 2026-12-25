@@ -250,7 +250,11 @@ void video_init(uint8_t screen_block)
   /* Bit 3 keeps a 50 Hz machine at 50 Hz; the frame hook then counts 6 ticks
    * in 5 frames. */
   GIME_VMODE   = video_50hz ? (VMODE_GRAPHICS | 0x08) : VMODE_GRAPHICS;
+#ifdef GAME_LOOM
+  GIME_VRES    = VRES_320x225x16;
+#else
   GIME_VRES    = VRES_320x200x16;
+#endif
   GIME_BORDER  = PAL_RGB_BLACK;
   GIME_VSCROLL = 0;
   GIME_HOFF    = 0x80;     /* 256-byte rows: a 512-pixel virtual screen */

@@ -13,7 +13,7 @@ uint8_t v3_renderer_room(v3_fullheight_renderer *r, uint8_t block,
 
 uint8_t v3_renderer_workspace_step(v3_fullheight_renderer *r, uint16_t budget)
 {
-  uint8_t saved=MAP_MMU(SLOT_DATA2), result;
+  uint8_t saved=MAP_MMU(SLOT_DATA2) & 0x3F, result;
   MAP_MMU(SLOT_DATA2)=V3_FH_WORKSPACE;
   result=v3_renderer_step(r,budget);
   MAP_MMU(SLOT_DATA2)=saved;
@@ -25,7 +25,7 @@ uint8_t v3_renderer_workspace_object(v3_fullheight_renderer *r, uint16_t image_a
                                      uint8_t height, uint8_t transparent,
                                      uint8_t has_mask, uint8_t combine_or)
 {
-  uint8_t saved=MAP_MMU(SLOT_DATA2), result;
+  uint8_t saved=MAP_MMU(SLOT_DATA2) & 0x3F, result;
   MAP_MMU(SLOT_DATA2)=V3_FH_WORKSPACE;
   result=v3_renderer_object(r,image_at,room_strip,y,width,height,transparent,
                             has_mask,combine_or);

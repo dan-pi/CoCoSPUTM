@@ -41,7 +41,7 @@ uint8_t v3_renderer_step(v3_fullheight_renderer *r, uint16_t budget)
   }
   slot=(uint8_t)((r->cache.view_left+r->build_column)%48u);
   if (!v3_view_mask_copy_strip(slot,r->build_column) ||
-      !v3_composite_copy_strip(slot,slot)) return 0;
+      !v3_composite_copy_strip(slot,slot,0,200)) return 0;
   if (++r->build_column<40) return 1;
   r->composed_left=r->cache.view_left;
   r->ready=1;

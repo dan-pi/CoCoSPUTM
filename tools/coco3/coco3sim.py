@@ -22,6 +22,7 @@ Usage:
               [--png-at FRAME:OUT.PNG ...] [--json OUT.JSON]
 """
 
+import os
 import argparse
 import json
 import struct
@@ -98,7 +99,9 @@ def parse_decb_bin(data):
 
 class Machine:
     def __init__(self):
-        self.ram = bytearray(512 * 1024)
+        # SIM_RAM_K: 1024 or 2048 for a RAM expansion (blocks past $3F)
+        self.ram = bytearray(int(os.environ.get("SIM_RAM_K", "512")) * 1024)
+        self.blocks = len(self.ram) // 0x2000 - 1
         self.mmu = list(BOOT_MAP)
         self.io = bytearray(0x100)          # $FF00-$FFFF latches
         self.init0 = 0x00                   # MMU off until the program sets it
@@ -150,7 +153,7 @@ class Machine:
             return 0x3F * 0x2000 + (addr & 0x1FFF)
         slot = addr >> 13
         block = self.mmu[slot] if self.init0 & 0x40 else BOOT_MAP[slot]
-        return (block & 0x3F) * 0x2000 + (addr & 0x1FFF)
+        return (block & self.blocks) * 0x2000 + (addr & 0x1FFF)
 
     def read_byte(self, addr):
         addr &= 0xFFFF
@@ -237,7 +240,7 @@ class Machine:
             elif addr == 0xFF7D and self.ssc_present and not self.fm_present and value & 1:
                 self.ssc_resets += 1
             elif 0xFFA0 <= addr <= 0xFFA7:
-                self.mmu[addr - 0xFFA0] = value & 0x3F
+                self.mmu[addr - 0xFFA0] = value & self.blocks
             elif 0xFFB0 <= addr <= 0xFFBF:
                 self.palette[addr - 0xFFB0] = value & 0x3F
             return
@@ -286,7 +289,7 @@ class Machine:
     # video
     def screen_rgb(self):
         vmode, vres = self.io[0x98], self.io[0x99]
-        if vmode != 0x80 or vres != 0x3E:
+        if vmode != 0x80 or vres not in (0x3E, 0x7E):
             raise RuntimeError(f"unsupported video mode VMODE=${vmode:02X} VRES=${vres:02X}")
         start = (self.io[0x9D] << 11) | (self.io[0x9E] << 3)
         # $FF9F: HVEN gives 256-byte rows, shown from a horizontal offset
@@ -299,7 +302,7 @@ class Machine:
             b = ((p >> 2) & 2) | (p & 1)
             lut.append((r * 85, g * 85, b * 85))
         pixels = []
-        for y in range(200):
+        for y in range(225 if vres == 0x7E else 200):
             row = start + y * stride
             for x in range(160):
                 at = (xoff + x) & 0xFF if hoff & 0x80 else x
@@ -455,9 +458,10 @@ class Sim:
 
 def save_png(machine, path, scale=2):
     from PIL import Image
-    img = Image.new("RGB", (320, 200))
-    img.putdata(machine.screen_rgb())
-    img = img.resize((320 * scale, 200 * scale * 2 // 2), Image.NEAREST)
+    px = machine.screen_rgb()
+    img = Image.new("RGB", (320, len(px) // 320))
+    img.putdata(px)
+    img = img.resize((320 * scale, img.height * scale), Image.NEAREST)
     img.save(path)
 
 

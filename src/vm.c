@@ -2198,8 +2198,6 @@ static void update_timers_v3(uint8_t delta)
  * clicks (the scripts do the rest: the sentence line, walking, inventory). */
 static void handle_input(void)
 {
-  static uint8_t last_button;
-  uint8_t  button = input_button_pressed;
   uint8_t  key    = input_key_pressed;
   uint8_t  y      = input_cursor_y;
   uint8_t  i;
@@ -2273,9 +2271,9 @@ static void handle_input(void)
     return;
   }
 
-  if (button != last_button) {
-    last_button = button;
-    if (button && (ui_state & UI_FLAGS_ENABLE_CURSOR)) {
+  if (input_click) {
+    input_click = 0;
+    if (ui_state & UI_FLAGS_ENABLE_CURSOR) {
       i = get_hovered_verb_slot();
       if (i != 0xff) {
         run_input_script(1, vm_state.verbs.id[i], 0);
@@ -2432,6 +2430,15 @@ static void handle_input(void)
     // no further processing of joystick/mouse input as those might have happened as phantom input of key presses
     return;
   }
+
+#ifdef _CMOC_VERSION_
+  /* A click shorter than a game cycle: seen here as a new press. */
+  if (input_click && !current_key_pressed) {
+    input_click = 0;
+    last_input_button_pressed = 0;
+    current_button_pressed = INPUT_BUTTON_LEFT;
+  }
+#endif
 
   // joystick/mouse button handling is only done if no keyboard activity was detected
   if (current_button_pressed != last_input_button_pressed)

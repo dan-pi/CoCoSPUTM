@@ -71,6 +71,7 @@
 /* VMODE / VRES values used by the engine */
 #define VMODE_GRAPHICS 0x80
 #define VRES_320x200x16 0x3E /* 200 lines, 160 bytes per line, 16 colours */
+#define VRES_320x225x16  0x7E
 
 /* ---- SAM ----------------------------------------------------------- */
 #define SAM_FAST       REG8(0xFFD9)  /* write: 1.79 MHz */

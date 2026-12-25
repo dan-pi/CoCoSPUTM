@@ -31,13 +31,25 @@ _comp_rows
         LDA     11,S                    ; n
         BEQ     cr_out
         PSHS    A                       ; (the count: PULU takes D)
+        LSR     ,S                      ; two rows a loop; carry: one over
+        BCC     cr_two
+        PULU    D,Y
+        STD     ,X
+        STY     2,X
+        LEAX    256,X
+cr_two  TST     ,S
+        BEQ     cr_end
 cr_lp   PULU    D,Y
+        STD     ,X
+        STY     2,X
+        LEAX    256,X
+        PULU    D,Y
         STD     ,X
         STY     2,X
         LEAX    256,X
         DEC     ,S
         BNE     cr_lp
-        LEAS    1,S
+cr_end  LEAS    1,S
 cr_out  PULS    Y,U,PC
 
 ; void fastcopy_inv(void *dst, const void *src, uint16_t n): n (at most 511)

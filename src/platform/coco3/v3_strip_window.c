@@ -17,7 +17,7 @@ uint8_t v3_strip_window_store(uint8_t slot, uint8_t height,
   uint8_t saved, block, rest;
   uint16_t at, n, seg, c;
   if (slot >= V3_WINDOW_STRIPS || !height || height > 200) return 0;
-  saved=MAP_MMU(SLOT_DATA0);
+  saved=MAP_MMU(SLOT_DATA0) & 0x3F;
   block=V3_ROOM_BITMAP+(slot >> 4);
   MAP_MMU(SLOT_DATA0)=block;
   at=(uint16_t)(slot & 15)*512;         /* rows 0-127: 4 bytes a row, then 0 past the height */

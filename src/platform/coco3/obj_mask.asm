@@ -61,6 +61,9 @@ om_n    PSHS    Y
         LEAX    D,Y
         LEAX    $8000,X
         LDA     MMU_SLOT4
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         PSHS    A                       ; (args 2 on)
         LDA     #VIEW_MASK
         STA     MMU_SLOT4

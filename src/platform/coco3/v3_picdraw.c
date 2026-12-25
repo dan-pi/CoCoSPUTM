@@ -1,4 +1,5 @@
 /* Picture verbs on the screen (see v3_picverbs.h). */
+#include "memmap.h"
 #include "v3_picverbs.h"
 #include "v3_native_strip.h"
 #include "map.h"
@@ -31,7 +32,8 @@ static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
       v3_native_image(image + at, len, v->h, PV->scratch);
     }
     src = PV->scratch;
-    for (r = 0, row = (uint8_t)(v->y * 8); r < v->h && row < SCREEN_HEIGHT; ++r, ++row) {
+    for (r = 0, row = (uint8_t)(v->y * 8 + SCREEN_YOFF);
+         r < v->h && row < SCREEN_HEIGHT + SCREEN_YOFF; ++r, ++row) {
       MAP_MMU(SLOT_DATA0) = (uint8_t)(screen + (row >> 5));
 #if SPLIT_SCROLL
       out = (uint16_t *)(0x8000u + ((uint16_t)(row & 31) << 8) + col);   /* (below the picture) */
@@ -83,7 +85,7 @@ static uint8_t pv_at(uint8_t col, uint8_t row)
 
 uint8_t v3_picdraw(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
 {
-  uint8_t s0 = MAP_MMU(SLOT_DATA0), s1 = MAP_MMU(SLOT_DATA1), s2 = MAP_MMU(SLOT_DATA2);
+  uint8_t s0 = MAP_MMU(SLOT_DATA0) & 0x3F, s1 = MAP_MMU(SLOT_DATA1) & 0x3F, s2 = MAP_MMU(SLOT_DATA2) & 0x3F;
   uint8_t result = 0;
 
   MAP_MMU(SLOT_DATA2) = BLK_PV_A;

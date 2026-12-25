@@ -9,8 +9,13 @@
  * Screen A's holds the table, a decoding buffer and images; screen B's
  * more images. The table's block is mapped at $c000, an image's at $a000,
  * the screen's at $8000. */
+#if SCREEN_YOFF
+#define BLK_PV_A   (BLK_SOUND_AREA + 4)     /* (the screens use all their rows) */
+#define BLK_PV_B   (BLK_SOUND_AREA + 5)
+#else
 #define BLK_PV_A   (BLK_SCREEN_A + SCREEN_BLOCKS - 1)
 #define BLK_PV_B   (BLK_SCREEN_B + SCREEN_BLOCKS - 1)
+#endif
 #define PV_IDS     64
 #define PV_FIRST   0x0800u                  /* in each block */
 #define PV_END     0x2000u
