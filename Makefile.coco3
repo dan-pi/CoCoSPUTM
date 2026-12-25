@@ -417,6 +417,9 @@ E_BANK6 = $(PLAT)/v3_lfl_index_sink.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_
 E_COMPA0 = $(PLAT)/mask_zero.asm
 E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/obj_mask.asm
 endif
+# vm.c's and script.c's small loops in assembly, every game
+E_COMPA0 += $(PLAT)/vm_asm.asm
+E_COMPA1 = $(PLAT)/script_asm.asm
 E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC) $(E_V35)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 
@@ -462,13 +465,13 @@ $(M5E)/engine.bin: LWASM_DEFS += --define=POSE_CACHE
 endif
 $(M5E)/engine.bin: LWASM_DEFS += --define=MAP_HEAP_ASM
 $(M5E)/engine.bin: LWASM_DEFS += $(if $(SPLIT),--define=SPLIT_SCROLL $(if $(filter loom indy3,$(GAME)),--define=Q_IN_DATA))
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(E_COMPA6) $(PLAT)/fastcopy.asm $(PLAT)/sound_firq.asm $(PLAT)/sound_asm.asm $(E_PJA) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py $(TOOLS)/check_banks.py $(TOOLS)/check_calls.py $(TOOLS)/check_lostb.py $(TOOLS)/listings.py \
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(E_COMPA6) $(PLAT)/fastcopy.asm $(PLAT)/sound_firq.asm $(PLAT)/sound_asm.asm $(E_PJA) $(E_COMPA1) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py $(TOOLS)/check_banks.py $(TOOLS)/check_calls.py $(TOOLS)/check_lostb.py $(TOOLS)/listings.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
 	$(PYTHON) $(TOOLS)/check_lostb.py $(call s_of,$(E_C))
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
 	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
 	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
-	    --bank 0 $(call s_of,$(E_BANK0)) $(E_COMPA0) --bank 1 $(call s_of,$(E_BANK1)) \
+	    --bank 0 $(call s_of,$(E_BANK0)) $(E_COMPA0) --bank 1 $(call s_of,$(E_BANK1)) $(E_COMPA1) \
 	    --bank 2 $(call s_of,$(E_BANK2)) $(E_COMPA2) --bank 3 $(call s_of,$(E_BANK3)) $(E_CURA3) $(E_COMPA3) \
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(E_PJA) \
 	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6) $(E_COMPA6)) \
