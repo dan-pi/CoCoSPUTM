@@ -823,6 +823,9 @@ static uint8_t comp_left;
 static uint8_t comp_lit;
 static uint8_t redraw_hard;           /* this redraw rebuilt everything */
 uint8_t gfx_mask_epoch;               /* changes when the view mask may have */
+/* Changes when unmasked actor canvases are stale too: a new room, or new
+ * colours. A background object redrawn leaves those as they are. */
+static uint8_t canvas_epoch;
 /* Rectangles of the composite redrawn in this redraw (view strips, rows):
  * an unchanged object over one of them is decoded again. */
 #define TOUCH_MAX 6
@@ -948,7 +951,7 @@ void gfx_draw_bg(uint8_t lights)
   redraw_open=0;
   room_new=0;
   comp_changed=1;
-  ++gfx_mask_epoch;
+  ++gfx_mask_epoch; ++canvas_epoch;
   num_objects_drawn=0;
 #else
   uint8_t left = (uint8_t)(camera_x - 20);
@@ -1016,7 +1019,7 @@ void gfx_draw_bg(uint8_t lights)
   if (hard) {
     comp_changed = 1;
     co_n = 0;
-    ++gfx_mask_epoch;
+    ++gfx_mask_epoch; ++canvas_epoch;
   }
   redraw_hard = hard;
   /* Only po_n entries are read by object matching/restoration. Keep
@@ -1703,7 +1706,7 @@ void gfx_update_main_screen(void)
 void gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 {
   if ((dst_palette & 15) == 14) {      /* the room's colours: the GIME's */
-    ++gfx_mask_epoch;
+    ++gfx_mask_epoch; ++canvas_epoch;
     platform_room_colour(dst_idx, src_idx);
     return;
   }
@@ -1715,7 +1718,7 @@ void gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
 #ifdef POSE_CACHE
   pose_flush();
 #endif
-    ++gfx_mask_epoch;                  /* palette changed: canvases stale */
+    ++gfx_mask_epoch; ++canvas_epoch;                  /* palette changed: canvases stale */
   }
 }
 void fwd_gfx_copy_palette(uint8_t dst_palette, uint8_t src_idx, uint8_t dst_idx)
@@ -1762,7 +1765,7 @@ void gfx_reset_actor_palette(uint8_t palette_idx)
       changed = 1;
     }
   }
-  if (changed) ++gfx_mask_epoch;
+  if (changed) ++gfx_mask_epoch; ++canvas_epoch;
 #ifdef POSE_CACHE
   if (changed) pose_flush();
 #endif
@@ -1788,7 +1791,7 @@ void gfx_get_remap(uint8_t *dst)
 void gfx_set_remap(const uint8_t *src)
 {
   if (memcmp(actor_remap, src, sizeof actor_remap) != 0) {
-    ++gfx_mask_epoch;                  /* (kept actor canvases are stale) */
+    ++gfx_mask_epoch; ++canvas_epoch;                  /* (kept actor canvases are stale) */
     memcpy(actor_remap, src, sizeof actor_remap);
 #ifdef POSE_CACHE
     pose_flush();
@@ -1826,12 +1829,13 @@ extern uint8_t  ac_x[CEL_MAX], ac_y[CEL_MAX], ac_mir[CEL_MAX];
 static uint8_t  ak_n;                  /* actors kept from last frame */
 static uint8_t  ac_n, ac_drawn;        /* cels held, cels already drawn */
 static uint16_t ac_h1, ac_h2;
+#ifdef SCUMM_V3
+static uint8_t ac_scaled;
+#endif
+
 #ifdef POSE_CACHE
 static uint8_t pose_costume;
 void gfx_pose_costume(uint8_t costume) { pose_costume = costume; }
-#endif
-#ifdef SCUMM_V3
-static uint8_t ac_scaled;
 #endif
 
 uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t pos_y,
@@ -1859,7 +1863,11 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t 
   ac_scaled = 0;
 #endif
   ac_h1 = 0;
+#ifdef POSE_CACHE
+  ac_h2 = (uint16_t)(0x5A5A + pose_costume);    /* (its cels may move) */
+#else
   ac_h2 = 0x5A5A;
+#endif
   return 1;
 }
 
@@ -1936,7 +1944,8 @@ void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking)
 #endif
                     )) &&
       ak_w[i] == act_w[i] && ak_h[i] == act_h[i] &&
-      ak_pal[i] == act_pal[i] && ak_epoch[i] == gfx_mask_epoch && ak_mask[i] == masking &&
+      ak_pal[i] == act_pal[i] && ak_mask[i] == masking &&
+      ak_epoch[i] == (masking ? gfx_mask_epoch : canvas_epoch) &&
       ak_ncel[i] == ac_n && ak_h1[i] == ac_h1 && ak_h2[i] == ac_h2) {
     return;                             /* last frame's canvas is this one */
   }
@@ -1978,7 +1987,7 @@ void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking)
     ak_w[i] = act_w[i];
     ak_h[i] = act_h[i];
     ak_pal[i] = act_pal[i];
-    ak_epoch[i] = gfx_mask_epoch;
+    ak_epoch[i] = masking ? gfx_mask_epoch : canvas_epoch;
     ak_mask[i] = masking;
     ak_ncel[i] = ac_n;
     ak_h1[i] = ac_h1;
@@ -2102,7 +2111,7 @@ void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uin
 #ifdef POSE_CACHE
     pose_flush();
 #endif
-    ++gfx_mask_epoch;
+    ++gfx_mask_epoch; ++canvas_epoch;
   }
 }
 #endif
