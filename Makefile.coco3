@@ -274,8 +274,8 @@ GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY -DV3_PARTIAL
 else
 GAMEDEF = -DGAME_ZAK
 endif
-# v3 interpreter state stays in bank 1 with script.c. Navigation and
-# auxiliary routines use bank 6 ($3C-$3D), reserved from the resource cache.
+# Code bank placement: Zak and MM by the E_BANKn lines below; Loom, Indy 3 and
+# Monkey by the block above E_C.
 E_INV1 = $(LOGIC)/inventory.c
 E_HEAP1 = $(PLAT)/heap_coco.c
 E_UI1 = $(LOGIC)/ui_strings.c
@@ -291,17 +291,6 @@ ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c
 E_V3_STR = $(LOGIC)/script_v3_str.c
 E_V35    =        # (code bank 5 is gone: its files are in banks 0-2 and the fixed code, and its two blocks are heap again)
-E_WB0   =
-E_INV1 =
-E_HEAP1 =
-E_UI1 =
-E_DC2 =
-E_UC0 = $(PLAT)/util_coco.c
-E_VC0 = $(PLAT)/video_coco.c
-E_VC3 =
-E_VC4 =
-E_AP2 = $(PLAT)/actor_private_v3.c $(PLAT)/actor_level_v3.c
-E_BANK6 = $(PLAT)/actor_scale_layout.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c $(LOGIC)/inventory.c $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c
 # (the xSID is for the v2 games only)
 override XSID = 0
 # their AdLib (SuperSprite FM+) and Roland MT-32 (MIDI Maestro) music
@@ -317,18 +306,10 @@ endif
 ifneq ($(filter loom indy3,$(GAME)),)
 LWASM_DEFS += --define=SCUMM_V3_13_ACTORS=1     # (10 drawn actors, cursor_asm.asm)
 endif
-# (and, for room in the sound bank, these to banks 0 and 3; sound_coco.c
-# stays, the players being overlays)
-E_SC4   = $(PLAT)/sound_coco.c
-E_SND0  = $(PLAT)/engine_bank.c
-E_UC3   =
 E_CURA3 =
-E_COMPA3 = $(PLAT)/comp_rows.asm
 E_COMPA6 = $(PLAT)/native_img.asm $(PLAT)/obj_asm.asm $(PLAT)/walk_math.asm
 E_COMPA2 =
-E_COMPA0 = $(PLAT)/obj_mask.asm $(PLAT)/mask_zero.asm
 E_CURA3 = $(PLAT)/cursor_asm.asm    # (gfx_coco.c calls it and writes its variables)
-E_CUR3  = $(PLAT)/cursor.c
 # (Compiler flags are not tracked as dependencies: use a separate BUILD, or
 # clean, when switching one.)
 ifeq ($(V3_FULLHEIGHT_PROTOTYPE),1)
@@ -337,38 +318,9 @@ GAMEDEF += -DSCUMM_V3_FH_PROTOTYPE
 ifeq ($(V3_FULLHEIGHT_LIVE),1)
 GAMEDEF += -DSCUMM_V3_FULLHEIGHT -DSCUMM_V3_FH_LIVE
 LWASM_DEFS += --define=SCUMM_V3_FH_LIVE=1
-E_PROTO4 += $(PLAT)/v3_live_state.c
 endif
-E_UC0 += $(PLAT)/v3_actor_mask.c $(PLAT)/v3_strip_window.c $(PLAT)/v3_window_job.c $(PLAT)/v3_renderer_object.c $(PLAT)/v3_renderer_actor.c $(PLAT)/v3_renderer_workspace.c
-ifeq ($(V3_FULLHEIGHT_LIVE),1)
-E_UC0 := $(filter-out $(PLAT)/v3_renderer_actor.c,$(E_UC0)) $(PLAT)/v3_renderer_room_slot.c
-else
-E_BANK6 += $(PLAT)/v3_renderer_room_slot.c
-endif
-E_PROTO1 =
-E_PROTO2 = $(PLAT)/v3_window_cache.c
-E_PROTO3 = $(PLAT)/v3_strip_composite.c $(PLAT)/v3_renderer_restore.c
-ifeq ($(V3_FULLHEIGHT_LIVE),1)
-E_PROTO3 += $(PLAT)/v3_fullheight_renderer.c
-else
-E_PROTO2 += $(PLAT)/v3_fullheight_renderer.c
-endif
-E_BANK6 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK6))
-# (bank 1 is full with script.c: these two go to bank 3 in the live build)
-ifeq ($(V3_FULLHEIGHT_LIVE),1)
-E_PROTO3 += $(PLAT)/actor_scale_layout.c
-else
-E_PROTO1 += $(PLAT)/actor_scale_layout.c
-endif
-E_PROTO4 += $(PLAT)/v3_object_strip.c
-E_PROTO4 += $(LOGIC)/script_v3_obj.c
-E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
 GAMEDEF += -DSCUMM_V3_FULLHEIGHT
-E_PROTO1 += $(PLAT)/v3_lfl_index_load.c
 E_COMPA6 += $(PLAT)/mask_dec.asm
-E_PROTO2 += $(PLAT)/v3_lfl_disk.c
-E_PROTO2 += $(PLAT)/v3_lfl_index_sink.c
-E_BANK6 += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_index.c
 endif
 else
 E_INV1  = $(LOGIC)/inventory.c
@@ -393,17 +345,6 @@ E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
           $(E_HEAP1)
 E_BANK2 = $(LOGIC)/actor.c $(E_AP2) $(LOGIC)/resource.c $(E_DC2) $(PLAT)/gamedisk.c $(E_PROTO2)
 E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(E_VC3) $(E_UC3) $(E_PROTO3)
-# v3: the object table's accessors (objects_v3.c) are bank 3's, out of the fixed code
-ifneq ($(E_V3),)
-E_BANK3 += $(PLAT)/objects_v3.c
-# the v3 save names/IQ points and the room effects in bank 0, the text drawing in bank 1, the
-# index loading in bank 2 (code bank 5 was theirs when CMOC 0.1.86 left these banks no room)
-E_BANK0 += $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_fx.c
-E_BANK1 += $(LOGIC)/script_v3_text.c
-E_BANK2 += $(PLAT)/v3_lfl_index_load.c
-# The object table (1000 entries) and Indy 3's 44 verb slots need more fixed
-# data: some bss moves into the code bank that alone uses it (below)
-endif
 
 # Start-up/prompts/allocator need not share the crowded graphics bank.
 E_BANK4 = $(E_VC4) $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
@@ -421,79 +362,47 @@ E_FIXA += $(PLAT)/sid_shared.asm
 endif
 # Use the low-memory space recovered from the old renderer for native loading.
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
-E_BANK1 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK1))
-# (bank 6 is full with the save code: the inventory goes to bank 2)
-E_BANK6 := $(filter-out $(LOGIC)/inventory.c,$(E_BANK6))
-E_BANK2 += $(LOGIC)/inventory.c
-E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
-E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
-E_BANK4 += $(PLAT)/v3_lfl_disk.c   # (load time only; bank 3 is full)
 E_COMPA2 += $(PLAT)/res_normalize.asm
-# (bank 2 makes room for it)
-E_BANK2 := $(filter-out $(PLAT)/v3_lfl_index_sink.c,$(E_BANK2))
-E_BANK4 += $(PLAT)/v3_lfl_index_sink.c   # (load time only; bank 3 is full)
-ifneq ($(filter indy3 monkey,$(GAME)),)
-E_BANK2 += $(LOGIC)/res_index.c
-endif
-ifeq ($(GAME),indy3)   # the heap tables' bss goes in bank 2; the index loader makes room
-E_BANK2 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK2))
-E_BANK4 += $(PLAT)/v3_lfl_index_load.c   # (load time only; bank 6 is full)
-E_BANK1 := $(filter-out $(LOGIC)/script_v3_text.c,$(E_BANK1))
-E_BANK4 += $(LOGIC)/script_v3_text.c
-# (bank 3 is full: the background restore moves out too)
-E_BANK3 := $(filter-out $(PLAT)/v3_renderer_restore.c,$(E_BANK3))
-E_BANK4 += $(PLAT)/v3_renderer_restore.c
-endif
-ifneq ($(filter indy3 monkey,$(GAME)),)   # partial redraws need the room in bank 3
-E_BANK3 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK3))
-E_BANK4 += $(PLAT)/actor_scale_layout.c
-E_BANK3 := $(filter-out $(PLAT)/objects_v3.c,$(E_BANK3))
-E_BANK6 += $(PLAT)/objects_v3.c
-endif
-ifeq ($(GAME),loom)    # picture verbs; the index loader makes room
-E_BANK1 := $(filter-out $(LOGIC)/script_v3_text.c,$(E_BANK1))
-E_BANK4 += $(LOGIC)/script_v3_text.c
-# (the cursor's bss goes in bank 3 for the object table; the scale layout moves out)
-E_BANK3 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK3))
-E_BANK1 += $(PLAT)/actor_scale_layout.c
-E_BANK2 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK2))
-E_BANK4 += $(PLAT)/v3_lfl_index_load.c
-E_BANK6 := $(filter-out $(PLAT)/v3_lfl_index.c,$(E_BANK6))
-E_BANK4 += $(PLAT)/v3_lfl_index.c   # (load time only; bank 6 is full)
-E_BANK2 += $(PLAT)/v3_picverbs.c
-E_BANK6 += $(PLAT)/v3_picdraw.c
-endif
-# the picture decoders and the object drawing share a bank with their asm
-E_UC0 := $(filter-out $(PLAT)/v3_renderer_object.c,$(E_UC0))
-E_BANK6 += $(PLAT)/v3_native_strip.c $(PLAT)/v3_renderer_object.c
 E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(PLAT)/v3_lfl_locate.c
 E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
 E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
 E_FIXA += $(PLAT)/v3_shared.asm
 endif
-# Indy 3: files that call each other share a bank (README, Code banks).
-ifeq ($(GAME),indy3)
-# background repair: the composite beside the restore that calls it
-E_BANK3 := $(filter-out $(PLAT)/v3_strip_composite.c,$(E_BANK3))
-E_BANK4 += $(PLAT)/v3_strip_composite.c
-# object drawing: the renderer and its mask beside gfx_draw_object
-E_BANK0 := $(filter-out $(PLAT)/v3_renderer_workspace.c,$(E_BANK0))
-E_UC0 := $(filter-out $(PLAT)/v3_renderer_workspace.c,$(E_UC0))
-E_BANK6 := $(filter-out $(PLAT)/v3_renderer_object.c,$(E_BANK6))
-E_BANK3 += $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c
-E_COMPA0 := $(filter-out $(PLAT)/obj_mask.asm,$(E_COMPA0))
-E_COMPA3 += $(PLAT)/obj_mask.asm
-# object state: the object table's accessors beside the VM
-E_BANK6 := $(filter-out $(PLAT)/objects_v3.c,$(E_BANK6))
-E_BANK0 += $(PLAT)/objects_v3.c
-endif
 ifeq ($(PERF_STATS),1)
-E_BANK0 += $(PLAT)/perf_stats.c
-E_BANK1 += $(PLAT)/perf_show.c
 endif
 ifeq ($(GAME),indy3)   # decoded object strips are kept (v3_objcache.h)
-E_BANK4 += $(PLAT)/v3_objcache.c
 GAMEDEF += -DOBJ_CACHE
+endif
+# ---- v3 and v4 code banks (Loom, Indy 3, Monkey Island) ----------------
+# One layout for all three, grouped by what calls what (README, Code banks).
+# A game's extra files are named at the end of their bank.
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
+# 0: the VM and the object table it works on
+E_BANK0 = $(LOGIC)/vm.c $(PLAT)/objects_v3.c $(PLAT)/engine_bank.c $(PLAT)/util_coco.c $(PLAT)/video_coco.c \
+          $(PLAT)/v3_actor_mask.c $(PLAT)/v3_strip_window.c $(PLAT)/v3_window_job.c \
+          $(PLAT)/v3_renderer_room_slot.c $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_fx.c \
+          $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_stats.c)
+# 1: the script interpreter
+E_BANK1 = $(LOGIC)/script_v3_data.c $(LOGIC)/script.c $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_show.c)
+# 2: actors and resources
+E_BANK2 = $(LOGIC)/actor.c $(PLAT)/actor_private_v3.c $(PLAT)/actor_level_v3.c $(LOGIC)/resource.c \
+          $(PLAT)/gamedisk.c $(PLAT)/v3_window_cache.c $(LOGIC)/inventory.c \
+          $(if $(filter indy3 monkey,$(GAME)),$(LOGIC)/res_index.c) $(if $(filter loom,$(GAME)),$(PLAT)/v3_picverbs.c)
+# 3: graphics and object drawing
+E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/v3_fullheight_renderer.c \
+          $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c
+# 4: sound, background repair, text, loading
+E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/v3_renderer_restore.c $(PLAT)/v3_strip_composite.c \
+          $(PLAT)/actor_scale_layout.c $(LOGIC)/script_v3_text.c $(PLAT)/v3_live_state.c \
+          $(PLAT)/v3_object_strip.c $(LOGIC)/script_v3_obj.c $(PLAT)/v3_lfl_disk.c \
+          $(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_lfl_index_load.c \
+          $(if $(filter indy3,$(GAME)),$(PLAT)/v3_objcache.c)
+# 6: walking, disks, heap, room loading
+E_BANK6 = $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c \
+          $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c $(PLAT)/v3_lfl_index.c \
+          $(PLAT)/v3_native_strip.c $(if $(filter loom,$(GAME)),$(PLAT)/v3_picdraw.c)
+E_COMPA0 = $(PLAT)/mask_zero.asm
+E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/obj_mask.asm
 endif
 E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC) $(E_V35)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
