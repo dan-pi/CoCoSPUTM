@@ -539,7 +539,7 @@ def main():
                     help="the v2 PCjr player overlay (DRV_PCJR.BIN): the entry after the C64 sounds; "
                          "the engine loads it at start-up (sound.c)")
     ap.add_argument("--c64-actors", nargs=2, metavar=("DISK1", "DISK2"),
-                    help="take the C64 version's characters (Makefile C64ACTORS=1)")
+                    help="take the C64 version's characters (Zak and MM; Makefile C64DISKS)")
     ap.add_argument("--c64", nargs=2, metavar=("DISK1", "DISK2"),
                     help="the C64 version's two .d64 sides: its sounds for an xSID (on the boot disk)")
     args = ap.parse_args()

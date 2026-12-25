@@ -1,5 +1,5 @@
 /* SPUTM-CoCo - C64 characters in the DOS game (c64_costume.c, gfx_coco.c,
- * actor_asm.asm; Makefile C64ACTORS=1). */
+ * actor_asm.asm; Makefile C64DISKS). */
 #ifndef SPUTM_C64_COSTUME_H
 #define SPUTM_C64_COSTUME_H
 
