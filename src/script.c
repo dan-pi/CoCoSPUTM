@@ -75,7 +75,7 @@ static void debug_header();
 #define HS_INDY static
 #endif
 static void exec_opcode(uint8_t opcode);
-static uint8_t read_byte(void);
+uint8_t read_byte(void);            /* script_asm.asm */
 static void say_line_with_actor(uint8_t actor_id);
 static char *message_dest(void);
 static void say_line_finish(uint8_t actor_id, char last_char);
@@ -112,10 +112,10 @@ typedef uint8_t varref_t;
 #define WRITE_VAR(r, v) vm_write_var((r), (v))
 #define READ_VAR_DIRECT(r) VAR_DIRECT(r)
 #endif
-static uint16_t read_word(void);
+uint16_t read_word(void);
 static uint32_t read_24bits(void);
-static uint8_t resolve_next_param8(void);
-static uint16_t resolve_next_param16(void);
+uint8_t resolve_next_param8(void);
+uint16_t resolve_next_param16(void);
 static void read_null_terminated_string(char *dest);
 #ifndef GAME_MM
 static char read_encoded_string_null_terminated(char *dest);
@@ -254,15 +254,17 @@ HSTATIC void actor_box(void);
 static void add_or_sub_var_indirect(void);
 #endif
 HSTATIC void unimplemented_opcode(void);
+void script_run_ops(uint8_t *valid, uint8_t *state);
 
 //----------------------------------------------------------------------
 
 
 // private zeropage variables
 uint8_t __attribute__((zpage)) parallel_script_count;
-static uint8_t __attribute__((zpage)) opcode;
-static uint8_t __attribute__((zpage)) param_mask;
-static uint8_t * __attribute__((zpage)) pc;
+/* (not static: script_asm.asm) */
+uint8_t __attribute__((zpage)) opcode;
+uint8_t __attribute__((zpage)) param_mask;
+uint8_t * __attribute__((zpage)) pc;
 #ifdef PERF_STATS
 extern uint16_t perf_ops;
 #endif
@@ -272,9 +274,9 @@ extern uint16_t perf_ops;
 
 // private variables
 #ifndef SCUMM_V3
-static void (*opcode_jump_table[128])(void);
+void (*opcode_jump_table[128])(void);
 #endif
-static uint8_t break_script = 0;
+uint8_t break_script = 0;
 static uint8_t backup_opcode;
 static uint8_t backup_param_mask;
 static uint8_t *backup_pc;
@@ -702,6 +704,9 @@ static uint8_t run_active_slot(void)
   pc = NEAR_U8_PTR(RES_MAPPED) + vm_state.proc_pc[frame.slot];
   /* A frozen ancestor may finish its nested call until its next break;
    * only top-level scheduling excludes frozen scripts in V2. */
+#if !defined(SCUMM_V3) && !defined(PERF_STATS)
+  script_run_ops(&frame.valid, &vm_state.proc_state[frame.slot]);   /* script_asm.asm */
+#else
   while (frame.valid &&
          (vm_state.proc_state[frame.slot] & U8(~PROC_FLAGS_FROZEN)) == PROC_STATE_RUNNING &&
          !break_script) {
@@ -720,6 +725,7 @@ static uint8_t run_active_slot(void)
 #endif
 #endif
   }
+#endif
   result = frame.valid ? vm_state.proc_state[frame.slot] : PROC_STATE_FREE;
   if (frame.valid && (result & 7) != PROC_STATE_FREE)
     vm_state.proc_pc[frame.slot] = (uint16_t)(pc - NEAR_U8_PTR(RES_MAPPED));
@@ -826,12 +832,6 @@ static uint8_t find_matching_running_script(uint8_t type_mask, uint8_t type_matc
   *
   * Code section: code_script
   */
-static uint8_t read_byte(void)
-{
-  uint8_t value;
-  value = *pc++;
-  return value;
-}
 
 /**
   * @brief Reads a 16-bit word from the script.
@@ -842,16 +842,6 @@ static uint8_t read_byte(void)
   *
   * Code section: code_script
   */
-static uint16_t read_word(void)
-{
-  uint16_t value;
-
-  // little-endian, as in the game data
-  value = (uint16_t)pc[0] | ((uint16_t)pc[1] << 8);
-  pc += 2;
-
-  return value;
-}
 
 /** Read V2's complemented 24-bit delay into the port's increasing counter.
  * The encoded value E means delay D = 0xFFFFFF - E. Our timer stores
@@ -876,18 +866,10 @@ static int32_t read_v2_delay_counter(void)
   *
   * Code section: code_script
   */
-static uint8_t resolve_next_param8(void)
+/* The variable forms of resolve_next_param8/16 (script_asm.asm). */
+uint8_t param_var8(void)
 {
-  uint8_t param;
-  uint8_t masked_opcode = opcode & param_mask;
-  if (masked_opcode) {
-    param = READ_VAR8(read_varref());
-  }
-  else {
-    param = *pc++;
-  }
-  param_mask >>= 1;
-  return param;
+  return READ_VAR8(read_varref());
 }
 
 /**
@@ -899,19 +881,9 @@ static uint8_t resolve_next_param8(void)
   *
   * Code section: code_script
   */
-static uint16_t resolve_next_param16(void)
+uint16_t param_var16(void)
 {
-  uint16_t param;
-  uint8_t masked_opcode = opcode & param_mask;
-  if (masked_opcode) {
-    param = READ_VAR(read_varref());
-  }
-  else {
-    param = (uint16_t)pc[0] | ((uint16_t)pc[1] << 8);
-    pc += 2;
-  }
-  param_mask >>= 1;
-  return param;
+  return READ_VAR(read_varref());
 }
 
 /**
