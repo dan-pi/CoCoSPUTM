@@ -53,10 +53,11 @@ PCJRDIR ?=
 # Zak's engine (with its sound driver) is on disk 1 side A, not on the two
 # data sides: C64BOOT=ZAK1A.d64 (Maniac Mansion's is on its disk 1).
 C64BOOT ?=
-# C64ACTORS=1 (zak): the C64 version's characters in place of the DOS ones,
-# drawn at half width, from C64DISKS (the two sides of its game disk). Only
-# the game disks and this engine differ; without it the DOS ones are back.
-C64ACTORS ?= 0
+# C64ACTORS=1 (the default; zak, mm): the C64 version's characters in place
+# of the DOS ones, at half width, for speed. It needs that game's C64 disks
+# (C64DISKS): without them, and for the other games, the DOS ones are used.
+# C64ACTORS=0 keeps the DOS ones.
+C64ACTORS ?= 1
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
@@ -457,15 +458,31 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
+# (asked for on the command line it is an error where it cannot be done; by
+# default it is left off)
 ifeq ($(C64ACTORS),1)
-ifneq ($(GAME),zak)
-$(error C64ACTORS=1 is only for GAME=zak so far)
+ifeq ($(filter zak mm,$(GAME)),)
+ifeq ($(origin C64ACTORS),command line)
+$(error C64ACTORS=1 is only for GAME=zak or mm)
 endif
-ifeq ($(strip $(C64DISKS)),)
+override C64ACTORS := 0
+else ifeq ($(strip $(C64DISKS)),)
+ifeq ($(origin C64ACTORS),command line)
 $(error C64ACTORS=1 needs C64DISKS="SIDE1.d64 SIDE2.d64")
 endif
+$(info C64 characters: no C64DISKS, so the DOS ones are used)
+override C64ACTORS := 0
+endif
+endif
+ifeq ($(C64ACTORS),1)
 GAMEDEF += -DC64_ACTORS
 LWASM_DEFS += --define=C64_ACTORS=1
+ifeq ($(GAME),mm)
+GAMEDEF += -DC64_V0
+# (bank 3 has no room for the half-width code: mask_zero.asm, which only the
+# v3 games call, is left out)
+E_COMPA3 = $(PLAT)/comp_rows.asm
+endif
 E_PROTO4 += $(PLAT)/c64_costume.c
 endif
 

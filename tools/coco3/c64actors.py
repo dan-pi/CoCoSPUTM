@@ -13,7 +13,8 @@ stands, both from the player's own files. convert() here is what the CoCo
 does, byte for byte.
 
 A disk entry: the C64 costume (its first word its length n), then 5 bytes -
-the colours for pixel values 1-3, the shift x and y (signed) - then zeros.
+the colours for pixel values 1-3, the shift x and y (signed) - then zeros (room
+for the engine's costume and 256 bytes the CoCo works in).
 The CoCo moves those n + 5 bytes to the entry's end and writes the engine's
 costume from its start.
 
@@ -27,7 +28,11 @@ import struct
 
 import c64data
 
-LAST = 34               # costumes above this differ between the versions
+LAST = 34               # Zak: costumes above this differ between the versions
+# Maniac Mansion: the people. 19-22 (plant, flame, car, sparks) and 24 (which
+# the C64 draws differently) stay the DOS version's.
+SCRATCH = 256           # the CoCo's working bytes, in the entry
+MM_TAKEN = tuple(range(1, 19)) + (23,)
 
 
 def le(b, o):
@@ -153,6 +158,108 @@ def convert(entry_source, colours5):
     return bytes(out)
 
 
+# ---- Maniac Mansion (SCUMM v0) ------------------------------------------------
+# All offsets from r[9]. r[4] = n: the cels' offsets are r[9+2+i] (low) and
+# r[9+n+i] (high), i < n - 2. r[5]: the frame table, r[7]: the commands, 8
+# bytes (one a limb) for each chore and direction. A cel is 6 header bytes
+# (width in 8-pixel cells, height, x, y, x move, y move), then its bytes.
+
+HIDDEN = 0x7B           # the engine's "draw nothing for this limb"
+
+
+def cel0(r, at, colours, shift):
+    w, h = r[at], r[at + 1]
+    out = bytearray(struct.pack(">HHhhhh", w * 4, h, sb(r[at + 2]) * 8 + shift[0],
+                                -sb(r[at + 3]) + shift[1], sb(r[at + 4]) * 8, sb(r[at + 5])))
+    for x in range(w):
+        col = r[at + 6 + x:at + 6 + x + w * h:w]
+        for k in range(4):
+            rle(out, [(v >> (6 - 2 * k)) & 3 for v in col], colours)
+    return bytes(out)
+
+
+def convert0(r, colours5):
+    """The engine's costume from a Maniac Mansion C64 one."""
+    colours = [0] + list(colours5[:3])
+    shift = (sb(colours5[3]), sb(colours5[4]))
+    b = r[9:]
+    n = r[4]
+    frames, cmds = le(r, 5), le(r, 7)
+    total = len(b) - cmds >> 3              # commands: 4 a chore
+    cels = []
+    for i in range(n - 2):
+        o = b[2 + i] | b[n + i] << 8
+        w, h = b[o], b[o + 1]
+        cels.append(o if w and h and o + 6 + w * h <= len(b) else 0)
+
+    def sequence(s):
+        codes = []
+        while b[frames + s + len(codes)] != 0xFF and len(codes) < 100:
+            i = b[b[frames + s + len(codes)]]
+            codes.append(i if i < len(cels) and cels[i] else HIDDEN)
+        return codes
+
+    def entry(cmd, limb):
+        v = b[cmds + cmd * 8 + limb]
+        return None if v == 0xFF else b[frames + b[frames + limb] + (v & 0x7F)]
+
+    offset = {}
+    for cmd in range(total):
+        for limb in range(8):
+            s = entry(cmd, limb)
+            if s is not None:
+                offset[s] = 0
+    table = bytearray()
+    for s in sorted(offset):
+        q = sequence(s)
+        offset[s] = len(table) if q else 0xFF
+        table += bytes(q)
+    anims = 24                              # chores 0-4, and talking (5)
+    out = bytearray(41 + 2 * anims)
+    for a in range(anims):
+        if a < 20 and a >= total or a >= 20 and 16 + (a & 3) >= total:
+            continue
+        struct.pack_into(">H", out, 41 + 2 * a, len(out))
+        mask_at = len(out)
+        out += bytes(2)
+        for limb in range(8):
+            if a < 20:
+                s = entry(a, limb)
+                if s is None:
+                    continue
+                j = offset[s]
+                out.append(j)
+                if j != 0xFF:
+                    out.append(len(sequence(s)) - 1)
+            else:                           # talking: mouth open, then shut
+                s, t = entry(12 + (a & 3), limb), entry(16 + (a & 3), limb)
+                if s is None or t is None or offset[s] == 0xFF or offset[t] == 0xFF:
+                    continue
+                x, y = table[offset[s]], table[offset[t]]
+                if x == y:
+                    continue
+                out += bytes((len(table), 3))
+                table += bytes((x, x, y, y))
+            out[mask_at] |= 0x80 >> limb
+    if len(table) > 255:
+        raise ValueError("command table too long")
+    struct.pack_into(">H", out, 7, len(out))
+    out += table
+    level = len(out)
+    out += bytes(2 * len(cels))
+    for i, o in enumerate(cels):
+        if o:
+            struct.pack_into(">H", out, level + 2 * i, len(out))
+            out += cel0(r, 9 + o, colours, shift)
+    for i in range(16):
+        struct.pack_into(">H", out, 9 + 2 * i, level)
+    out[4] = anims - 1
+    out[5] = 0x59
+    out[6] = 1
+    struct.pack_into(">H", out, 0, len(out))
+    return bytes(out)
+
+
 # ---- choosing colours and shift -----------------------------------------------
 
 def standing(d, big):
@@ -207,10 +314,10 @@ def box(img):
     return (min(xs) + max(xs)) // 2, max(ys)
 
 
-def params(r, dos):
+def params(r, dos, make=convert):
     """The 5 bytes for C64 costume r, from the DOS one (decoded from the
     disk's $FF XOR, words little-endian)."""
-    plain = convert(r, (1, 2, 3, 0, 0))
+    plain = make(r, (1, 2, 3, 0, 0))
     a, b = standing(plain, True), standing(dos, False)
     if not a or not b:
         raise ValueError("nothing drawn standing")
@@ -225,6 +332,12 @@ def params(r, dos):
             votes[v][c] += 1
     colours = [votes[v].most_common(1)[0][0] if votes[v] else d
                for v, d in ((1, 12), (2, 3), (3, 0))]
+    if make is convert0:
+        # 3 is the C64's outline colour: the DOS art's dark blue. 1 (skin, the
+        # tentacles' suckers) must not vanish into the actor's colour.
+        colours[2] = 1
+        if colours[0] == colours[1]:
+            colours[0] = 12
     return bytes(colours + [dx & 255, dy & 255])
 
 
@@ -232,11 +345,15 @@ def entries(disks, dos_costumes):
     """{costume id: disk entry} for the costumes that can be taken.
     dos_costumes: {id: the DOS resource's bytes as on its disk (XOR $FF)}."""
     game = c64data.C64Game(*disks)
-    if game.game != "zak":
-        raise SystemExit("C64ACTORS: only Zak McKracken's C64 characters so far")
+    if game.game == "zak":
+        make, taken = convert, range(1, LAST + 1)
+    elif game.game == "maniac" or game.game == "mm":
+        make, taken = convert0, MM_TAKEN
+    else:
+        raise SystemExit("C64ACTORS: Maniac Mansion or Zak McKracken disks")
     out = {}
     for i, chunk in sorted(dos_costumes.items()):
-        if i > LAST or i >= len(game.costumes):
+        if i not in taken or i >= len(game.costumes):
             continue
         room, off = game.costumes[i]
         if not room or not game.room_disk[room]:
@@ -244,13 +361,13 @@ def entries(disks, dos_costumes):
         f = game.room_file(room)
         r = f[off:off + le(f, off)]
         try:
-            if r[5] & 0x7F != 0x57:
+            if make is convert and r[5] & 0x7F != 0x57:
                 continue
-            five = params(r, bytes(x ^ 0xFF for x in chunk))
-            new = convert(r, five)
+            five = params(r, bytes(x ^ 0xFF for x in chunk), make)
+            new = make(r, five)
         except (IndexError, ValueError, KeyError, struct.error):
             continue
         # (the CoCo moves the source to the end, clear of what it writes)
         source = r + five
-        out[i] = source + bytes(max(len(new), len(source)))
+        out[i] = source + bytes(max(len(new), len(source)) + SCRATCH)
     return out
