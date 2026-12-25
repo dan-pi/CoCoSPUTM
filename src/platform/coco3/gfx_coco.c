@@ -324,11 +324,10 @@ static void band_dirty(void);
 /* Verbs or inventory on the screen: no room there for speech. */
 uint8_t gfx_lower_used(void)
 {
-  uint8_t r, c;
-  for (r = 18; r < TEXT_ROWS; ++r) {
-    for (c = 0; c < TEXT_COLS; ++c) {
-      if (text_chr[KEPT(r)][c] != ' ') return 1;
-    }
+  const uint8_t *p = text_chr[KEPT(18)];      /* (rows 18.. lie together) */
+  const uint8_t *end = p + (TEXT_ROWS - 18) * TEXT_COLS;
+  while (p < end) {
+    if (*p++ != ' ') return 1;
   }
   return 0;
 }

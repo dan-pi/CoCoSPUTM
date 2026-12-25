@@ -3298,21 +3298,23 @@ static void clear_all_other_object_states(uint8_t local_object_id)
   uint8_t x = obj_hdr->pos_x;
   uint8_t y = obj_hdr->pos_y_and_parent_state & 0x7f;
   uint16_t global_object_id = OBJ_ID(obj_hdr);
+  uint8_t mapped = 0xff;        /* (most objects share a page: map it once) */
 
   for (uint8_t i = 0; i < num_objects; ++i)
   {
-    if (obj_id[i] == global_object_id)
+    if (obj_page[i] != mapped)
     {
-      continue;
+      mapped = obj_page[i];
+      map_ds_resource(mapped);
     }
-
-    map_ds_resource(obj_page[i]);
     struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
-    if (obj_hdr->width == width && 
+    if (obj_hdr->pos_x == x &&
+        obj_hdr->width == width &&
        (obj_hdr->height_and_actor_dir >> 3) == height &&
-        obj_hdr->pos_x == x && 
-       (obj_hdr->pos_y_and_parent_state & 0x7f) == y)
+       (obj_hdr->pos_y_and_parent_state & 0x7f) == y &&
+        obj_id[i] != global_object_id)
     {
+      mapped = 0xff;            /* (the object table is mapped below) */
 #ifdef SCUMM_V3
       uint16_t id = OBJ_ID(obj_hdr);
       v3_obj_set_byte(id, V3_OBJ_OWNER_STATE,

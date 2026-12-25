@@ -1,10 +1,16 @@
 #include "v3_fullheight_renderer.h"
 #include "v3_fullheight_map.h"
 #include "map.h"
+#ifdef OBJ_CACHE
+#include "v3_objcache.h"
+#endif
 
 uint8_t v3_renderer_room(v3_fullheight_renderer *r, uint8_t block,
                          uint16_t offset, uint16_t len, uint16_t strips)
 {
+#ifdef OBJ_CACHE
+  v3_objcache_flush();          /* (a new room, perhaps at the same place) */
+#endif
   return v3_renderer_init(r,block,offset,len,strips,(uint8_t *)0xc000,
                           V3_FH_SCRATCH_BYTES,
                           (uint8_t *)(0xc000u+V3_FH_IMAGE_OFFSET),
