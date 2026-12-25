@@ -14,7 +14,7 @@ static void pv_reset(void)
   uint8_t *p = (uint8_t *)PV;
   for (i = 0; i < sizeof(struct pv_store); ++i) p[i] = 0;
   PV->used[0] = PV_DATA;
-  PV->used[1] = PV_FIRST;
+  PV->used[1] = PV_B_FIRST;
 }
 
 /* `len` bytes at `at` in the current room's resource. */
@@ -53,9 +53,9 @@ static uint8_t pv_image(struct picverb *v, uint16_t obj)
   room_read(image, h, 2);
   size = (uint16_t)(h[0] | ((uint16_t)h[1] << 8));
   if (size > v->cap) {                      /* (a room run again reuses it) */
-    for (k = 0; k < PV_BLOCKS && size > PV_END - PV->used[k]; ++k) {
+    for (k = 0; k < 2 && size > PV_END - PV->used[k]; ++k) {
     }
-    if (k == PV_BLOCKS) fatal_error(ERR_OUT_OF_HEAP_MEMORY);
+    if (k == 2) fatal_error(ERR_OUT_OF_HEAP_MEMORY);
     v->data = k ? (PV->used[1] | PV_IN_B) : PV->used[0];
     v->cap = size;
     PV->used[k] += size;
@@ -99,7 +99,7 @@ static void pv_stream(uint8_t load)
   if (load) diskio_read((uint8_t *)PV, sizeof(struct pv_store));
   else      diskio_write((uint8_t __huge *)PV, sizeof(struct pv_store));
   for (k = 0; k < 2; ++k) {
-    from = k ? PV_FIRST : PV_DATA;
+    from = k ? PV_B_FIRST : PV_DATA;
     n = PV->used[k] - from;
     MAP_MMU(SLOT_DATA1) = k ? BLK_PV_B : BLK_PV_A;
     if (load) diskio_read((uint8_t *)(0xA000u + from), n);

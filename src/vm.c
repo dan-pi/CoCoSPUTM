@@ -137,7 +137,11 @@ uint8_t use_sid_sounds;
 
 #ifdef SCUMM_V3
 #include "save_v3.h"                    /* the v3 saves carry the game's name (version 1) */
+#ifdef GAME_LOOM                        /* (the picture verbs' second block moved) */
+#define MM_SAVE_VERSION (SAVE_V3_VERSION + 1)
+#else
 #define MM_SAVE_VERSION SAVE_V3_VERSION
+#endif
 #else
 #define MM_SAVE_VERSION 0
 #endif

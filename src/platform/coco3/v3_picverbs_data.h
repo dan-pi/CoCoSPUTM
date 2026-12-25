@@ -3,6 +3,10 @@
 #ifndef SPUTM_V3_PICVERBS_DATA_H
 #define SPUTM_V3_PICVERBS_DATA_H
 #include "memmap.h"
+#include "v3_fullheight_map.h"
+#if V3_FH_MASK_OFFSET + 200 > 0x1400
+#error the picture verbs overlap the renderer workspace
+#endif
 
 /* The unused ends of the two screens' last blocks (200 rows of 256 bytes
  * leave 6K of each; the Loom build keeps the resource cache out of them).
@@ -11,12 +15,14 @@
  * the screen's at $8000. */
 #if SCREEN_YOFF
 #define BLK_PV_A   (BLK_SOUND_AREA + 4)     /* (the screens use all their rows) */
-#define BLK_PV_B   (BLK_SOUND_AREA + 5)
-#define PV_BLOCKS  1                     /* (B: the AdLib effects' player) */
+/* ($34 is the sound effect or PCjr overlay.) B is the end of the renderer's
+ * workspace block ($37), past its scratch, image and mask buffers. */
+#define BLK_PV_B   V3_FH_WORKSPACE
+#define PV_B_FIRST 0x1400u
 #else
 #define BLK_PV_A   (BLK_SCREEN_A + SCREEN_BLOCKS - 1)
 #define BLK_PV_B   (BLK_SCREEN_B + SCREEN_BLOCKS - 1)
-#define PV_BLOCKS  2
+#define PV_B_FIRST 0x0800u
 #endif
 #define PV_IDS     64
 #define PV_FIRST   0x0800u                  /* in each block */
