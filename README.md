@@ -73,27 +73,28 @@ Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte vi
 
 ### Code banks
 
-Which file goes in which bank was settled by hand, to make everything fit as it grew. It is **not** optimised for speed, and much of it looks arbitrary: files have moved wherever there was room. The lists are the `E_BANKn` variables in `Makefile.coco3`, and they differ by game.
+A call within a bank, or into fixed code, is direct. A call into another bank goes through a thunk that switches the MMU there and back (`banklink.py`), so files that call each other often should share a bank.
 
-What it costs: a call within a bank, or into fixed code, is direct. A call into another bank goes through a thunk that switches the MMU there and back (`banklink.py`). In Indy 3's hallway that switching takes about 7% of the CPU time. Nothing has yet been done to keep files that call each other often in the same bank.
+Loom, Indy 3 and Monkey Island share one layout, in the block above `E_C` in `Makefile.coco3`:
 
-| Bank | Zak, MM | Loom, Indy 3, Monkey (mostly) |
-|---|---|---|
-| 0 | the VM | the VM, actor masking, strip window, v3 saves and effects |
-| 1 | scripts, walk boxes, inventory, UI strings, heap | scripts |
-| 2 | actors, resources, disks | actors, resources, disks, inventory |
-| 3 | graphics, cursor | graphics, cursor, renderers |
-| 4 | video, sound, utilities | sound, object strips, loading |
-| 5 | optional xSID | optional xSID |
-| 6 | not used | walk boxes, disks, heap, room loading, objects |
+| Bank | What it holds |
+|---|---|
+| 0 | the VM, the object table, actor masking, v3 saves and effects |
+| 1 | the script interpreter |
+| 2 | actors, resources, inventory |
+| 3 | graphics and object drawing |
+| 4 | sound, background repair, text, loading |
+| 6 | walking, disks, heap, room loading |
 
-Indy 3 has had its busiest pairs put together (the block in `Makefile.coco3` marked "files that call each other"): the composite with the background restore, the object renderer with `gfx_draw_object`, and the object table with the VM. That took the calls between banks in its hallway from about 176 to 132 an update. The other games have not had the same treatment.
+A file that only one game has goes at the end of its bank (Loom's picture verbs, Indy 3's object cache). Keep it that way: move a file for all three, not for one.
+
+Zak and MM share their own, older layout (the other `E_BANKn` lines): VM; scripts, walk boxes and inventory; actors, resources and disks; graphics; video, sound and utilities.
 
 For the exact lists of one game:
 
     make -s -f Makefile.coco3 GAME=indy3 --eval 'pb: ; @$(foreach n,0 1 2 3 4 5 6,echo $n: $(notdir $(E_BANK$n));)' pb
 
-Every build prints the free bytes in each bank. When a file is moved, `check_banks` and `check_calls` (part of the build) look for bank-switching mistakes.
+Every build prints the free bytes in each bank, and `check_banks` and `check_calls` (part of the build) look for bank-switching mistakes.
 
 ### Actors (M6)
 
