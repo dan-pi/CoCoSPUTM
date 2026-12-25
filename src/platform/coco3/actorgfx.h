@@ -29,7 +29,7 @@ void actor_put_fullheight(uint16_t canvas_off, uint8_t w, uint8_t h,
 void comp_restore(uint8_t strip0, uint8_t strips, uint8_t row0, uint8_t rows,
                   uint8_t screen_block);
 void screen_clear(uint8_t row0, uint8_t rows, uint8_t screen_block);
-void view_mask_copy(uint8_t left);
+void view_mask_copy(uint8_t left, uint8_t first, uint8_t count);
 uint16_t view_mask_object(uint8_t src_block, uint16_t src_off, uint8_t col0, uint8_t row0,
                           uint8_t cols, uint8_t rows);
 

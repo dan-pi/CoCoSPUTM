@@ -1,6 +1,6 @@
 /* Cache/motor state private to v3 bank 6. */
 #include <stdint.h>
-#define CACHE_SLOTS 64
+#include "memmap.h"
 uint16_t pending_entry;
 uint8_t  motor_ticks;
 uint8_t  x_checked;
@@ -12,7 +12,9 @@ uint16_t c_head;                    /* next free page of the ring */
 
 #include "v3_lfl_disk.h"
 #include "v3_lfl_locate.h"
-v3_lfl_disk native_lfl_disk;
+/* native_lfl_disk is in v3_shared.asm: banks 2 and 3 are handed its address,
+ * so it can't live in this one */
+typedef char v3_lfl_disk_size_check[sizeof(v3_lfl_disk) == 10 ? 1 : -1];
 v3_lfl_location native_pending;
 uint16_t native_tables_size;
 uint8_t native_pending_kind;

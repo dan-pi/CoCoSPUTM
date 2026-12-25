@@ -30,6 +30,7 @@ MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
 ENTRY_SIZE      EQU     7
 MAX_ENTRIES     EQU     32
+BLK_HEAP_FIRST  EQU     $22             ; memmap.h
 
         SECTION code
 
@@ -37,6 +38,33 @@ _map_arm_auto_cs        EXPORT
 _map_arm_auto_ds        EXPORT
 _map_auto_depth         EXPORT
         IMPORT  _res_mapped
+
+        IFDEF   MAP_HEAP_ASM
+_map_ds_heap_page       EXPORT
+; uint8_t *map_ds_heap_page(uint16_t page): map the 8K block holding this
+; 256-byte heap page (and the two after it) at $8000. Called all the time,
+; so in assembly. Stack: 0 return, 2 page.
+_map_ds_heap_page
+        LDD     2,S
+        ASLB                            ; A = page >> 5
+        ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        ADDA    #BLK_HEAP_FIRST
+        STA     MMU_SLOT4
+        INCA
+        STA     MMU_SLOT5
+        INCA
+        STA     MMU_SLOT6
+        LDA     3,S
+        ANDA    #$1F
+        ORA     #$80                    ; $8000 + the page within the block
+        CLRB
+        STD     _res_mapped
+        RTS
+        ENDC
 
 ; push_entry: X <- address of a new entry, filled with 2,U (return address)
 ; Trashes D. Stops with SWI if the stack overflows (a bug, not a runtime case).
@@ -68,6 +96,9 @@ pop_entry
 _map_arm_auto_cs
         BSR     push_entry
         LDA     MMU_SLOT1
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     2,X
         LDD     #cs_trampoline
@@ -77,12 +108,21 @@ _map_arm_auto_cs
 _map_arm_auto_ds
         BSR     push_entry
         LDA     MMU_SLOT4
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     2,X
         LDA     MMU_SLOT5
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     3,X
         LDA     MMU_SLOT6
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     4,X
         LDD     _res_mapped

@@ -203,7 +203,13 @@ void platform_start_timer(void)
   GIME_INIT0 = gime_init0;
   GIME_IRQENR = GIME_IRQ_VBORD;
   (void)GIME_IRQENR;
+#if SPLIT_SCROLL
+  /* The split scroll's timer FIRQ: unmasked from the start (no source is
+   * on until split_arm or the sound asks for one). */
+  asm { andcc #$AF }
+#else
   asm { andcc #$EF }                       /* unmask IRQ */
+#endif
 }
 
 void platform_wait_vsync(void)
@@ -235,7 +241,7 @@ void mmu_fill_block(uint8_t block, uint8_t value)
 void video_init(uint8_t screen_block)
 {
   uint8_t i;
-  uint16_t addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
+  uint16_t addr8 = (uint16_t)(((uint16_t)screen_block << 10) - SCREEN_LEAD);   /* (block * 8192) / 8 */
 
   for (i = 0; i < 16; ++i) {
     pal_src[i] = i;
@@ -244,7 +250,11 @@ void video_init(uint8_t screen_block)
   /* Bit 3 keeps a 50 Hz machine at 50 Hz; the frame hook then counts 6 ticks
    * in 5 frames. */
   GIME_VMODE   = video_50hz ? (VMODE_GRAPHICS | 0x08) : VMODE_GRAPHICS;
+#ifdef GAME_LOOM
+  GIME_VRES    = VRES_320x225x16;
+#else
   GIME_VRES    = VRES_320x200x16;
+#endif
   GIME_BORDER  = PAL_RGB_BLACK;
   GIME_VSCROLL = 0;
   GIME_HOFF    = 0x80;     /* 256-byte rows: a 512-pixel virtual screen */

@@ -4,12 +4,12 @@
 static uint8_t lfl_read(uint8_t block, uint16_t offset, uint16_t length,
                         uint16_t at, uint8_t *dst, uint16_t count)
 {
-  uint32_t absolute;
+  uint16_t low, to;
   if (at > length || count > length - at) return 0;
-  absolute = (uint32_t)offset + at;
-  if ((uint32_t)block + (absolute >> 13) >= 0x40) return 0;
-  return v3_lfl_copy((uint8_t)(block + (absolute >> 13)),
-                     (uint16_t)(absolute & 0x1fff), dst, count);
+  low = offset + at;                 /* (17 bits, without 32-bit maths) */
+  to = (uint16_t)block + ((uint8_t)(low >> 8) >> 5) + (low < at ? 8 : 0);
+  if (to >= 0x40) return 0;
+  return v3_lfl_copy((uint8_t)to, low & 0x1fff, dst, count);
 }
 
 static uint8_t lfl_word(uint8_t block, uint16_t offset, uint16_t len,

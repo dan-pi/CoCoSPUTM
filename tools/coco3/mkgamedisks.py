@@ -54,14 +54,15 @@ without); then the
 engine's images (tools/coco3/engineimg.py), which the loader (SPUTM.BIN)
 puts in their memory blocks. They come first on the boot disk.
 
-Byte order. The 6809 is big-endian and the game data little-endian. The
-engine's C code reads some 16-bit fields straight out of a resource, so
-those are swapped here: every resource's size word; in a room its header
-words and the object image offsets. Object headers keep the original
-order (some object images run on into them) and are read with OBJ_ID and
-OBJ_SIZE (src/vm.h). Script
-bytecode is left alone (the interpreter reads its operands byte by byte),
-and in a costume every word the engine reads (big_endian_costume).
+The resources are stored with the bytes the original game has (XORed with
+$FF, words little-endian): the engine converts them as it loads them
+(res_normalize.asm). The object table (entry 0) and the sound banks are made
+here. --preconverted does the conversion here instead, for the milestone
+test programs (m3, m4), which have no converter: every resource's size
+word; in a room its header words and the object image offsets; in a
+costume every word the engine reads (big_endian_costume). Object headers
+keep the original order either way (some object images run on into them)
+and are read with OBJ_ID and OBJ_SIZE (src/vm.h).
 
 All numbers in the label and directory are big-endian.
 
@@ -190,7 +191,7 @@ def checksum(data):
     return sum(data) & 0xFFFF
 
 
-def collect(gamedata, sounds=False):
+def collect(gamedata, sounds=False, preconverted=False):
     """[(entry kind, id, bytes)] in the order of the original room files, and
     the costume, script and sound counts. With `sounds`, each sound becomes a
     one-sound bank (gamesound.single_bank) stored with its room."""
@@ -232,7 +233,9 @@ def collect(gamedata, sounds=False):
             chunk = data[off:off + size]
             if len(chunk) != size:
                 raise ValueError(f"{kind} {rid} in room {r} runs past the file")
-            if kind == "room":
+            if not preconverted:
+                chunk = gameconv.deobfuscate(chunk)        # back to the file's bytes
+            elif kind == "room":
                 chunk = big_endian_room(chunk)
             elif kind == "costume":
                 chunk = big_endian_costume(chunk)
@@ -311,8 +314,8 @@ def entry_number(kind, rid, n_costumes, n_scripts=0):
 
 
 def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), share=True,
-          walk=True, c64=None, extra=()):
-    resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds)
+          walk=True, c64=None, extra=(), preconverted=False):
+    resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds, preconverted)
     images = engine["images"] if engine else []
     # the entry after the sounds: the C64 versions' sounds (c64data.py
     # blob), for an xSID; empty (disk 0) without them
@@ -515,6 +518,8 @@ def main():
     ap.add_argument("--first", metavar="FILE",
                     help="resources to put first on the boot disk, in order: lines 'entry N' "
                          "(directory entry) or 'sound N' (sound id), as logged by mame_m5_test.lua")
+    ap.add_argument("--preconverted", action="store_true",
+                    help="convert the resources here (for the m3 and m4 test programs)")
     ap.add_argument("--no-effects", action="store_true",
                     help="with --sounds, store only the music: no sound effects (SOUND_EFFECTS=0)")
     ap.add_argument("--no-fm", action="store_true", help="music without SuperSprite FM+ versions")
@@ -565,7 +570,8 @@ def main():
         print(f"C64 sounds for an xSID: {len(c64):,} bytes")
     disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds, first,
                                      args.share, not args.file_order, c64,
-                                     [open(args.pcjr_drv, "rb").read()] if args.pcjr_drv else ())
+                                     [open(args.pcjr_drv, "rb").read()] if args.pcjr_drv else (),
+                                     args.preconverted)
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):

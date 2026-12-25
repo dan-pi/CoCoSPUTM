@@ -38,7 +38,13 @@
 
 //-----------------------------------------------------------------------------------------------
 
+#ifdef GAME_INDY3
+/* Indy 3's rooms are up to three quarters of the heap: keep small scripts out
+ * of the way below them (Indy 3's opening script is 6 pages) */
+#define SMALL_RES_THRESHOLD 9
+#else
 #define SMALL_RES_THRESHOLD 6
+#endif
 
 enum heap_strategy_t {
   HEAP_STRATEGY_FREE_ONLY,
@@ -49,7 +55,11 @@ enum heap_strategy_t {
 //-----------------------------------------------------------------------------------------------
 
 uint8_t page_res_type[256];
+#if defined(GAME_INDY3) || defined(SCUMM_V4)
+extern uint8_t page_res_index[256];    /* res_index.c */
+#else
 uint8_t page_res_index[256];
+#endif
 #ifdef GAME_MM
 uint8_t music_res_loaded = 0;
 #endif
@@ -675,6 +685,21 @@ static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
     // 32 pages to avoid fragmentation
     start_page = 32;
     end_page = 0; // =256
+#ifdef GAME_INDY3
+    if ((type & RES_TYPE_MASK) == RES_TYPE_ROOM) {
+      start_page = 0;    /* as low as it fits: the most left after it */
+      if (num_pages >= 128) {
+        /* a big room (Indy 3's opening): drop what nothing is using, or it
+         * lands in the middle and later costumes don't fit */
+        uint8_t i = 0;
+        do {
+          if (!(page_res_type[i] & (RES_ACTIVE_MASK | RES_LOCKED_MASK))) {
+            page_res_type[i] = RES_TYPE_NONE;
+          }
+        } while (++i);
+      }
+    }
+#endif
   }
   allocated_page = allocate(type, id, num_pages, start_page, end_page);
   if (allocated_page == 0xffff) {

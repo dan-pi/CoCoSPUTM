@@ -20,6 +20,9 @@
  */
 
 #include "vm.h"
+#ifdef GAME_LOOM
+#include "v3_picverbs.h"
+#endif
 #include "actor.h"
 #include "costume.h"
 #include "diskio.h"
@@ -289,6 +292,9 @@ void vm_init(void)
 #endif
   vm_state.message_speed = 6;
   prev_verb_highlighted = 0xff;
+#ifdef GAME_LOOM
+  v3_picverb(PV_RESET, 0, 0, 0);
+#endif
   prev_inventory_highlighted = 0xff;
 
   for (uint8_t i = 0; i < MAX_VERBS; ++i) {
@@ -380,25 +386,6 @@ __task void vm_mainloop(void)
       MAP_CS_MAIN_PRIV
       reset_game_state();
       UNMAP_CS
-#ifdef SCUMM_V3
-      {
-        /* the sound card the scripts see (ScummVM's VAR_SOUNDCARD, 48:
-         * 0 PC speaker, 1 PCjr/Tandy, 3 AdLib, 4 Roland), from the hardware
-         * sound_init found: Loom's scripts then ask for its Roland set */
-        extern uint8_t sound_v3_card;   /* (sound.c works it out) */
-        vm_write_var(48, sound_v3_card);
-        /* ScummVM resetScummVars (EGA): video mode 13, the lights on, the
-         * actor count; Loom also has its sound count and heap space */
-        vm_write_var(49, 13);
-        vm_write_var(VAR_CURRENT_LIGHTS, 11);
-        vm_write_var(VAR_NUMBER_OF_ACTORS, 13);
-#ifdef GAME_LOOM
-        vm_write_var(39, 80);
-        vm_write_var(40, 1400);
-#endif
-      }
-#endif
-
       script_schedule_init_script();
       wait_for_jiffy(); // this resets the elapsed jiffies timer
     }
@@ -455,9 +442,18 @@ __task void vm_mainloop(void)
     }
 #endif
 
+#ifdef SCUMM_V3
+    /* A pass that redraws the room takes about a second: count it, or delays,
+     * speech and the music timer run at a quarter speed. (Capped so that a
+     * disk load doesn't expire them all.) */
+    if (elapsed_jiffies > 90) {
+      elapsed_jiffies = 90;
+    }
+#else
     if (elapsed_jiffies > 15) {
       elapsed_jiffies = 15;
     }
+#endif
 
     //VICIV.bordercol = 0x01;
 
@@ -781,7 +777,8 @@ void vm_set_current_room(uint8_t room_no)
 
   struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
 
-  if (script_is_room_object_script(active_script_slot)) {
+  if (script_is_room_object_script(active_script_slot) ||
+      SCRIPT_IS_LOCAL(active_script_slot)) {
     script_stop_slot(active_script_slot);
   }
 
@@ -824,8 +821,9 @@ void vm_set_current_room(uint8_t room_no)
 
     // stop all room scripts before deactivating the room
     for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
-#ifdef GAME_MM
-      if (vm_state.proc_state[i] != PROC_STATE_FREE && script_is_room_object_script(i)) {
+#ifdef GAME_MM  /* (the v3 games define it too) */
+      if (vm_state.proc_state[i] != PROC_STATE_FREE &&
+          (script_is_room_object_script(i) || SCRIPT_IS_LOCAL(i))) {
 #else
       if (vm_get_proc_state(i) != PROC_STATE_FREE && script_is_room_object_script(i)) {
 #endif
@@ -1533,6 +1531,9 @@ static uint8_t verb_find_save(uint8_t verb_id, uint8_t saveid)
 void vm_verb_save_restore(uint8_t sub, uint8_t a, uint8_t b, uint8_t c)
 {
   uint8_t slot, live;
+#ifdef GAME_LOOM
+  v3_picverb(PV_SAVERESTORE, sub, (uint16_t)(a | ((uint16_t)b << 8)), c);
+#endif
   for (;; ++a) {
     if (sub == 1) {
       slot = verb_find_save(a, 0);
@@ -1612,6 +1613,9 @@ uint8_t vm_save_game(uint8_t slot)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_DISKIO
 
+#ifdef GAME_INDY3
+  v3_save_iq();                  // (first: it writes a file of its own)
+#endif
   heap_slot            = res_reserve_heap(5);
   map_ds_resource(heap_slot);
   locked_resources     = NEAR_U16_PTR(RES_MAPPED);
@@ -1665,6 +1669,9 @@ uint8_t vm_save_game(uint8_t slot)
 
   // write palettes
   diskio_write((uint8_t __huge *)pal_ptr, 0x300);
+#ifdef GAME_LOOM
+  v3_picverb(PV_SAVE, 0, 0, 0);
+#endif
 
   diskio_close_for_writing(savegame_file, FILE_TYPE_SEQ);
 
@@ -1769,6 +1776,9 @@ uint8_t vm_load_game(uint8_t slot)
 
   // read palettes
   diskio_read(pal_ptr, 0x300);
+#ifdef GAME_LOOM
+  v3_picverb(PV_LOAD, 0, 0, 0);
+#endif
 
   diskio_close_for_reading();
 
@@ -1783,6 +1793,13 @@ uint8_t vm_load_game(uint8_t slot)
     if (type & PROC_TYPE_GLOBAL) {
       uint8_t id = vm_state.proc_script_or_object_id[proc_slot];
       if (id == cur_script_id) active_script_slot = proc_slot;
+#ifdef SCUMM_V3
+      if (type & PROC_TYPE_LOCAL) {
+        /* its pc is from the 256-byte page the script starts in */
+        proc_res_slot[proc_slot] = room_res_slot + MSB(script_local_offset(id));
+        continue;
+      }
+#endif
       uint8_t page = res_provide(RES_TYPE_SCRIPT, id, 0);
       res_activate_slot(page);
       proc_res_slot[proc_slot] = page;
@@ -2043,8 +2060,13 @@ static void read_objects(void)
   num_objects = room_hdr->num_objects;
 
   uint16_t *image_offset = NEAR_U16_PTR(RES_MAPPED + sizeof(struct room_header));
-  struct offset *obj_hdr_offset = (struct offset *)(image_offset + num_objects);
+  struct offset *obj_hdr_offset = (struct offset *)(image_offset + room_hdr->num_objects);
 
+#ifdef SCUMM_V3
+  if (num_objects > MAX_OBJECTS) {
+    num_objects = MAX_OBJECTS;   /* never write past the object arrays */
+  }
+#endif
   for (uint8_t i = 0; i < num_objects; ++i)
   {
     // read object and image offsets
@@ -2102,6 +2124,9 @@ static void redraw_screen(void)
 #endif
 
   // draw all visible room objects
+#ifdef V3_PARTIAL
+  do
+#endif
   for (int8_t i = num_objects - 1; i >= 0; --i)
   {
     map_ds_resource(obj_page[i]);
@@ -2125,11 +2150,15 @@ static void redraw_screen(void)
 
     gfx_draw_object(i, x, screen_y, screen_x);
   }
+#ifdef V3_PARTIAL
+  while (gfx_objects_done());
+#endif
+#ifndef SCUMM_V3
+  gfx_mask_done();
+#endif
 }
 
 #ifdef SCUMM_V3
-extern uint8_t sound_music_on;
-
 /* ScummVM runInputScript: the verb script (variable 32) with the click
  * area (1 verbs and the interface, 2 the scene, 4 a key), a value and a
  * mode. */
@@ -2140,7 +2169,9 @@ static void run_input_script(uint8_t area, uint16_t val, uint8_t mode)
 }
 
 /* ScummVM scummLoop's timers (in jiffies), and the music timer the music
- * engine would supply. */
+ * engine would supply: one step per 125 ticks of 236 Hz (Player_V2), about
+ * 32 jiffies. It runs whether or not this machine can play the tune, as
+ * scripts wait on it (Indy 3's opening). */
 static void update_timers_v3(uint8_t delta)
 {
   uint8_t i;
@@ -2154,8 +2185,11 @@ static void update_timers_v3(uint8_t delta)
     vm_write_var(i, VAR_DIRECT(i) + delta);
   }
 #endif
-  if (sound_music_on) {
-    vm_write_var(VAR_MUSIC_TIMER, VAR_DIRECT(VAR_MUSIC_TIMER) + delta);
+  {
+    static uint16_t music_jiffies;
+    for (music_jiffies += delta; music_jiffies >= 32; music_jiffies -= 32) {
+      vm_write_var(VAR_MUSIC_TIMER, VAR_DIRECT(VAR_MUSIC_TIMER) + 1);
+    }
   }
 }
 
@@ -2164,8 +2198,6 @@ static void update_timers_v3(uint8_t delta)
  * clicks (the scripts do the rest: the sentence line, walking, inventory). */
 static void handle_input(void)
 {
-  static uint8_t last_button;
-  uint8_t  button = input_button_pressed;
   uint8_t  key    = input_key_pressed;
   uint8_t  y      = input_cursor_y;
   uint8_t  i;
@@ -2239,14 +2271,19 @@ static void handle_input(void)
     return;
   }
 
-  if (button != last_button) {
-    last_button = button;
-    if (button && (ui_state & UI_FLAGS_ENABLE_CURSOR)) {
+  if (input_click) {
+    input_click = 0;
+    if (ui_state & UI_FLAGS_ENABLE_CURSOR) {
       i = get_hovered_verb_slot();
       if (i != 0xff) {
         run_input_script(1, vm_state.verbs.id[i], 0);
       }
       else {
+#ifdef GAME_LOOM
+        i = v3_picdraw(PV_AT, 0, INPUT_CURSOR_X2 >> 2, input_cursor_y >> 3);
+        if (i) run_input_script(1, i, 0);
+        else
+#endif
         run_input_script(y >= 16 && y < 144 ? 2 : 1, 0, 0);
       }
     }
@@ -2393,6 +2430,15 @@ static void handle_input(void)
     // no further processing of joystick/mouse input as those might have happened as phantom input of key presses
     return;
   }
+
+#ifdef _CMOC_VERSION_
+  /* A click shorter than a game cycle: seen here as a new press. */
+  if (input_click && !current_key_pressed) {
+    input_click = 0;
+    last_input_button_pressed = 0;
+    current_button_pressed = INPUT_BUTTON_LEFT;
+  }
+#endif
 
   // joystick/mouse button handling is only done if no keyboard activity was detected
   if (current_button_pressed != last_input_button_pressed)
@@ -2762,6 +2808,10 @@ static void add_string_to_sentence(const char *str, uint8_t prepend_space)
   add_string_to_sentence_priv(str, prepend_space);
 }
 
+#ifdef GAME_LOOM
+void v3_speech_draw(uint8_t on);       /* script_v3_text.c */
+#endif
+
 static void update_verb_interface(void)
 {
   gfx_clear_verbs();
@@ -2785,6 +2835,10 @@ static void update_verb_interface(void)
     }
     prev_verb_highlighted = 0xff;
   }
+#ifdef GAME_LOOM
+  v3_picdraw(PV_DRAW, 0, (ui_state & UI_FLAGS_ENABLE_VERBS) != 0, 0);
+  v3_speech_draw(1);    /* speech moves as the staff comes and goes */
+#endif
 }
 
 #ifdef SCUMM_V3
@@ -3082,6 +3136,9 @@ static void show_helpscreen(void)
 
 static void reset_game_state(void)
 {
+#ifdef GAME_LOOM
+  v3_picverb(PV_RESET, 0, 0, 0);
+#endif
   for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
     vm_state.proc_state[i]               = PROC_STATE_FREE;
     vm_state.proc_script_or_object_id[i] = 0xff;
@@ -3118,6 +3175,10 @@ static void reset_game_state(void)
   memset(&actors, 0, sizeof(actors));
   for (uint8_t i = 0; i < NUM_ACTORS; ++i) {
     actors.local_id[i] = 0xff;
+#ifdef SCUMM_V3
+    actor_defaults_v3(i);      /* scale 255, speeds and animation frames */
+    actors.dir[i] = FACING_FRONT;   /* ScummVM initActor(-1): 180 */
+#endif
 #ifdef GAME_MM
     actors.palette_idx[i] = 1; // default actor palette is index 1
 #endif
@@ -3150,6 +3211,25 @@ static void reset_game_state(void)
   ui_state = UI_FLAGS_ENABLE_CURSOR | UI_FLAGS_ENABLE_INVENTORY | UI_FLAGS_ENABLE_SENTENCE | UI_FLAGS_ENABLE_VERBS;
 #ifdef GAME_MM
   CURSOR_STATE_SET(3);
+#endif
+#ifdef SCUMM_V3
+  {
+    /* ScummVM resetScummVars (EGA): the sound card the scripts see
+     * (VAR_SOUNDCARD, 48: 0 PC speaker, 1 PCjr/Tandy, 3 AdLib, 4 Roland),
+     * from the hardware sound_init found (Loom's scripts then ask for its
+     * Roland set); video mode 13, the lights on, the actor count, text speed;
+     * Loom also has its sound count and heap space */
+    extern uint8_t sound_v3_card;   /* (sound.c works it out) */
+    vm_write_var(48, sound_v3_card);
+    vm_write_var(49, 13);
+    vm_write_var(VAR_CURRENT_LIGHTS, 11);
+    vm_write_var(VAR_NUMBER_OF_ACTORS, 13);
+    vm_write_var(37, 4);     /* VAR_CHARINC: jiffies per character */
+#ifdef GAME_LOOM
+    vm_write_var(39, 80);
+    vm_write_var(40, 1400);
+#endif
+  }
 #endif
 }
 
@@ -3218,21 +3298,23 @@ static void clear_all_other_object_states(uint8_t local_object_id)
   uint8_t x = obj_hdr->pos_x;
   uint8_t y = obj_hdr->pos_y_and_parent_state & 0x7f;
   uint16_t global_object_id = OBJ_ID(obj_hdr);
+  uint8_t mapped = 0xff;        /* (most objects share a page: map it once) */
 
   for (uint8_t i = 0; i < num_objects; ++i)
   {
-    if (obj_id[i] == global_object_id)
+    if (obj_page[i] != mapped)
     {
-      continue;
+      mapped = obj_page[i];
+      map_ds_resource(mapped);
     }
-
-    map_ds_resource(obj_page[i]);
     struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
-    if (obj_hdr->width == width && 
+    if (obj_hdr->pos_x == x &&
+        obj_hdr->width == width &&
        (obj_hdr->height_and_actor_dir >> 3) == height &&
-        obj_hdr->pos_x == x && 
-       (obj_hdr->pos_y_and_parent_state & 0x7f) == y)
+       (obj_hdr->pos_y_and_parent_state & 0x7f) == y &&
+        obj_id[i] != global_object_id)
     {
+      mapped = 0xff;            /* (the object table is mapped below) */
 #ifdef SCUMM_V3
       uint16_t id = OBJ_ID(obj_hdr);
       v3_obj_set_byte(id, V3_OBJ_OWNER_STATE,
@@ -3492,7 +3574,7 @@ static uint8_t resolve_position(uint16_t object_or_actor_id, uint8_t *x, uint8_t
 {
   uint8_t is_actor = 0;
   uint8_t actor_id = 0xff;
-  if (object_or_actor_id < VAR_DIRECT(VAR_NUMBER_OF_ACTORS)) {
+  if (object_or_actor_id < VM_ACTOR_COUNT) {
     // is an actor
     is_actor = 1;
     actor_id = U8(object_or_actor_id);

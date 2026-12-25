@@ -41,7 +41,7 @@ static uint8_t v3_lfl_disk_entry(v3_lfl_disk *disk,uint8_t file,v3_lfl_extent *e
   uint16_t at;
   if (file>=disk->count || disk->directory_offset>0x2000u-256u*7u) return 0;
   at=disk->directory_offset+(uint16_t)file*7;
-  saved=MAP_MMU(SLOT_DATA0);
+  saved=MAP_MMU(SLOT_DATA0) & 0x3F;
   MAP_MMU(SLOT_DATA0)=disk->directory_block;
   for(i=0;i<7;++i)data[i]=V3_LFL_SCRATCH_READ(at+i);
   MAP_MMU(SLOT_DATA0)=saved;
@@ -97,7 +97,7 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
       disk->sector_count=k;
       disk->sector_valid=1;
     }
-    saved=MAP_MMU(SLOT_DATA0);MAP_MMU(SLOT_DATA0)=BLK_DISK_SCRATCH;
+    saved=MAP_MMU(SLOT_DATA0) & 0x3F;MAP_MMU(SLOT_DATA0)=BLK_DISK_SCRATCH;
     fastcopy_inv(dst,(const uint8_t *)0x8000+((sector-disk->sector_number)<<8)+pos,n);
     MAP_MMU(SLOT_DATA0)=saved;
     dst+=n; count-=n; pos=0; ++sector;

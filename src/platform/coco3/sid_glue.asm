@@ -29,7 +29,6 @@ NSOUNDS         EQU     128
 
         SECTION code
 
-_psid_blob_block EXPORT
 _psid_init      EXPORT
 _psid_has       EXPORT
 _psid_start     EXPORT
@@ -41,6 +40,7 @@ _psid_music_playing EXPORT
 _psid_tick      EXPORT
 _psid_driver    EXPORT
 
+_psid_blob_block IMPORT               ; sid_shared.asm
 sd_init         IMPORT
 sd_start        IMPORT
 sd_stop         IMPORT
@@ -54,7 +54,6 @@ sd_res_hi       IMPORT
 sd_res_lo       IMPORT
 sd_present      IMPORT
 
-_psid_blob_block FCB    0               ; first block of the blob, 0 = none
 saved_cc        FCB     0
 saved_sel       FCB     0
 saved_mmu       RMB     3

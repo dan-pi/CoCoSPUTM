@@ -34,8 +34,18 @@
 #endif
 
 #define NUM_SCRIPT_SLOTS     20
+#ifdef GAME_INDY3
+#define MAX_OBJECTS          64    /* room 88 holds 64 */
+#else
 #define MAX_OBJECTS          55
+#endif
+#ifdef GAME_INDY3
+/* Indy 3 keeps its commands, inventory lines and dialogue choices in up to
+ * 41 slots at once (ScummVM allows 100); slot 0 is unused */
+#define MAX_VERBS            44
+#else
 #define MAX_VERBS            22
+#endif
 #define MAX_INVENTORY        80
 #define CMD_STACK_SIZE        6
 #define WATCHDOG_TIMEOUT     30
@@ -74,9 +84,18 @@ enum {
   PROC_TYPE_INVENTORY    = 0x08,
 #ifdef SCUMM_V3
   PROC_TYPE_FREEZE_RESISTANT = 0x10,
-  PROC_TYPE_RECURSIVE    = 0x20
+  PROC_TYPE_RECURSIVE    = 0x20,
+  /* v3: a global-numbered script that lives in the room resource (ids from
+   * V3_FIRST_LOCAL_SCRIPT), so it ends with the room */
+  PROC_TYPE_LOCAL        = 0x40
 #endif
 };
+
+#ifdef SCUMM_V3
+#define SCRIPT_IS_LOCAL(slot) (vm_state.proc_type[slot] & PROC_TYPE_LOCAL)
+#else
+#define SCRIPT_IS_LOCAL(slot) 0
+#endif
 
 enum {
   INPUT_EVENT_VERB_SELECT     = 1,
@@ -127,6 +146,10 @@ enum {
   VAR_TIMER = 46,
   VAR_TIMER_TOTAL = 47
 };
+
+/* ScummVM setupScumm: v3 and v4 have 13 actors whatever variable 8 holds
+ * (scripts may write it; Loom's second intro room runs with it large) */
+#define VM_ACTOR_COUNT 13
 #else
 enum {
   VAR_SELECTED_ACTOR = 0,
@@ -169,6 +192,7 @@ enum {
   VAR_OVERRIDE_KEY = 40,
   VAR_ACTOR_TALKING = 41   // ScummVM v2: VAR_TALK_ACTOR; 0: nobody
 };
+#define VM_ACTOR_COUNT VAR_DIRECT8(VAR_NUMBER_OF_ACTORS)
 #endif
 
 enum {
@@ -289,7 +313,9 @@ struct object_code {
 
 struct vm
 {
-#ifdef GAME_MM
+#ifdef SCUMM_V3
+  uint8_t global_game_objects[1000];     /* V3_NUM_OBJECTS */
+#elif defined(GAME_MM)
   uint8_t global_game_objects[780];
 #else
   uint8_t global_game_objects[NUM_GAME_OBJECTS];
@@ -453,6 +479,9 @@ uint8_t vm_save_game(uint8_t slot);
 char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end);
 uint16_t v3_read_var_ext(uint16_t ref);
 void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b);
+#ifdef GAME_INDY3
+void v3_save_iq(void);
+#endif
 void script_start_args_v3(uint8_t script_id, uint16_t a, uint16_t b, uint16_t c);
 #endif
 #ifdef SCUMM_V3

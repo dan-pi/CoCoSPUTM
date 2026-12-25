@@ -1,0 +1,44 @@
+--- a/src/ASMText2.cpp
++++ b/src/ASMText2.cpp
+@@ -4946,6 +4946,17 @@
+ }
+ 
+ 
++// Indicates whether an indexed operand takes its offset from B or D,
++// e.g., "B,X", "D,X" or "[D,X]".
++//
++static bool
++usesBAsOffset(const string &arg)
++{
++    const size_t i = startsWith(arg, "[") ? 1 : 0;
++    return arg.length() > i + 1 && (arg[i] == 'B' || arg[i] == 'D') && arg[i + 1] == ',';
++}
++
++
+ // Look for this:
+ //      LDB {foo}       ; {bar} involves not pre/post-increment, e.g., LDB ,S+
+ //      LDX/LEAX {bar}  ; {bar} does not involve B, e.g., LDX B,U
+@@ -4957,18 +4968,20 @@
+ {
+     if (! isInstrAnyArg(index, "LDB"))
+         return false;
+-    const string &arg = elements[index].fields[0];
++    const string &arg = elements[index].fields[1];
+     if (startsWith(arg, ",-") || endsWith(arg, "+"))  // if pre/post increment
+         return false;
+     size_t otherLoad = findNextInstrBeforeLabel(index + 1);
+     if (! isInstrAnyArg(otherLoad, "LDX") && ! isInstrAnyArg(otherLoad, "LEAX"))
+         return false;
+     const string &otherLoadArg = elements[otherLoad].fields[1];
+-    if (startsWith(otherLoadArg, "B,"))
+-        return false;  // we have "B,reg" as the arg to LDX/LEAX, so previous LDB is useful
++    if (usesBAsOffset(otherLoadArg))
++        return false;  // B or D is the offset of this LDX/LEAX, so previous LDB is useful
+     size_t secondLdAcc = findNextInstrBeforeLabel(otherLoad + 1);
+     if (! isInstrAnyArg(secondLdAcc, "LDB"))
+         return false;
++    if (usesBAsOffset(elements[secondLdAcc].fields[1]))
++        return false;  // e.g., LDB D,X reads B before it writes it
+     
+     // Apply the optimization.
+     commentOut(index, "optim: removeUselessLdaOrLdb (removed LDB b/c later LDB)");

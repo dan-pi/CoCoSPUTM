@@ -9,7 +9,7 @@ uint8_t v3_renderer_room_slot(v3_fullheight_renderer *r, uint8_t slot)
   const uint8_t *header;
   block=BLK_HEAP_FIRST+(slot >> 5);
   offset=(uint16_t)(slot & 31)*256;
-  saved=MAP_MMU(SLOT_DATA0);
+  saved=MAP_MMU(SLOT_DATA0) & 0x3F;
   MAP_MMU(SLOT_DATA0)=block;
   header=(const uint8_t *)0x8000+offset;
   length=((uint16_t)header[0]<<8)|header[1];

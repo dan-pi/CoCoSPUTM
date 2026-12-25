@@ -30,7 +30,11 @@
 #include <stdint.h>
 #endif
 
+#ifdef SCUMM_V3
+#define NUM_GAME_OBJECTS 1000      /* V3_NUM_OBJECTS */
+#else
 #define NUM_GAME_OBJECTS 780
+#endif
 #define NUM_ROOMS 61
 #define NUM_COSTUMES 40
 #ifdef GAME_MM

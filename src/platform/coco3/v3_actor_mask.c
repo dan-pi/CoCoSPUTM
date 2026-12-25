@@ -29,7 +29,7 @@ uint8_t v3_actor_mask(uint16_t canvas_offset, uint8_t width, uint8_t height,
   rows=(int16_t)height-(int16_t)row0;
   if ((int16_t)sy+(int16_t)row0+rows>200) rows=200-(int16_t)sy-(int16_t)row0;
   n=(uint16_t)rows;
-  saved4=MAP_MMU(SLOT_DATA0); saved5=MAP_MMU(SLOT_DATA1); saved6=MAP_MMU(SLOT_DATA2);
+  saved4=MAP_MMU(SLOT_DATA0) & 0x3F; saved5=MAP_MMU(SLOT_DATA1) & 0x3F; saved6=MAP_MMU(SLOT_DATA2) & 0x3F;
   MAP_MMU(SLOT_DATA0)=V3_VISIBLE_MASK;
   MAP_MMU(SLOT_DATA1)=V3_CANVAS_BLOCK;
   MAP_MMU(SLOT_DATA2)=V3_CANVAS_BLOCK+1;
