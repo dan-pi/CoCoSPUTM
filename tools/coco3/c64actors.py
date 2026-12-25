@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """SPUTM-CoCo - the C64 Zak McKracken's characters for the DOS game
-(Makefile C64ACTORS=1).
+(Zak and MM, Makefile C64DISKS).
 
 They are drawn at half width, as the C64 draws them: a cel column is two
 screen pixels (format byte $59; widths count columns, offsets pixels).
@@ -350,7 +350,7 @@ def entries(disks, dos_costumes):
     elif game.game == "maniac" or game.game == "mm":
         make, taken = convert0, MM_TAKEN
     else:
-        raise SystemExit("C64ACTORS: Maniac Mansion or Zak McKracken disks")
+        raise SystemExit("C64DISKS: Maniac Mansion or Zak McKracken disks")
     out = {}
     for i, chunk in sorted(dos_costumes.items()):
         if i not in taken or i >= len(game.costumes):
