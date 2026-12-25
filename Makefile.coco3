@@ -53,11 +53,6 @@ PCJRDIR ?=
 # Zak's engine (with its sound driver) is on disk 1 side A, not on the two
 # data sides: C64BOOT=ZAK1A.d64 (Maniac Mansion's is on its disk 1).
 C64BOOT ?=
-# C64ACTORS=1 (the default; zak, mm): the C64 version's characters in place
-# of the DOS ones, at half width, for speed. It needs that game's C64 disks
-# (C64DISKS): without them, and for the other games, the DOS ones are used.
-# C64ACTORS=0 keeps the DOS ones.
-C64ACTORS ?= 1
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
@@ -458,23 +453,10 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
-# (asked for on the command line it is an error where it cannot be done; by
-# default it is left off)
-ifeq ($(C64ACTORS),1)
-ifeq ($(filter zak mm,$(GAME)),)
-ifeq ($(origin C64ACTORS),command line)
-$(error C64ACTORS=1 is only for GAME=zak or mm)
-endif
-override C64ACTORS := 0
-else ifeq ($(strip $(C64DISKS)),)
-ifeq ($(origin C64ACTORS),command line)
-$(error C64ACTORS=1 needs C64DISKS="SIDE1.d64 SIDE2.d64")
-endif
-$(info C64 characters: no C64DISKS, so the DOS ones are used)
-override C64ACTORS := 0
-endif
-endif
-ifeq ($(C64ACTORS),1)
+# Zak and Maniac Mansion with C64DISKS: the C64 version's characters in place
+# of the DOS ones, drawn at half width, for speed (tools/coco3/c64actors.py).
+C64_CHARS := $(if $(filter zak mm,$(GAME)),$(if $(strip $(C64DISKS)),1))
+ifeq ($(C64_CHARS),1)
 GAMEDEF += -DC64_ACTORS
 LWASM_DEFS += --define=C64_ACTORS=1
 ifeq ($(GAME),mm)
@@ -557,7 +539,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
 	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
-	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(filter 1,$(C64ACTORS)),--c64-actors $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR)) --pcjr-drv $(M5E)/DRV_PCJR.BIN
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(C64_CHARS),--c64-actors $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR)) --pcjr-drv $(M5E)/DRV_PCJR.BIN
 
 # v3 disks: the original PC EGA game's LFL files as they are (mklfldisks.py).
 # Example: make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/loom
@@ -699,7 +681,7 @@ $(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes
 	rm -f $(M9G)/SOUNDS?.DAT
 	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
-	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(filter 1,$(C64ACTORS)),--c64-actors $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(C64_CHARS),--c64-actors $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
 	touch $@
 
 $(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TOOLS)/mkdsk.py
