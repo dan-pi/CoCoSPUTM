@@ -202,15 +202,64 @@ static uint8_t native_copy(uint8_t base, uint16_t start)
   return 1;
 }
 
+#if defined(GAME_LOOM) || defined(GAME_INDY3)
+extern uint8_t sound_fm_here;        /* (sound.h) */
+#endif
+#ifdef GAME_INDY3
+#define MT32_FILE 88
+extern uint8_t sound_midi;           /* (sound.h) */
+#endif
+
 /* Sound `id` into the sound area's `max` blocks from `block`; its length, 0 if
  * there is no such sound or it does not fit. */
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
 {
   uint16_t len, limit=(uint16_t)max<<13;
   if (block + max == BLK_SOUND_AREA + BLK_SOUND_COUNT) limit+=SOUND_SPILL;
+#ifdef GAME_INDY3
+  /* With an MT-32, a music sound's track comes from 88.LFL instead (made by
+   * tools/coco3/mkindymt32.py: one after another, in this order), so the
+   * game's own index keeps the AdLib and PCjr music for everyone else. */
+  if (sound_midi) {
+    static const char music[] = { 29,35,38,39,40,41,42,54,66,67,69,70,0 };
+    uint8_t k, i;
+    for (k = 0; music[k] && (uint8_t)music[k] != id; ++k) {
+    }
+    if (music[k]) {
+      uint16_t at = 0;
+      uint8_t h[2];
+      for (i = 0; i < k; ++i) {
+        if (!v3_lfl_disk_read(&native_lfl_disk,MT32_FILE,at,h,2)) break;
+        at += h[0] | ((uint16_t)h[1] << 8);
+      }
+      if (i == k &&
+          v3_lfl_locate_offset(MT32_FILE,at,&native_lfl_disk,v3_lfl_disk_read,
+                               v3_lfl_disk_length,&native_pending) &&
+          native_pending.length <= limit && native_copy(block,0)) {
+        return native_pending.length;
+      }                                  /* (no 88.LFL: the game's own) */
+    }
+  }
+#endif
   len=native_find(V3_LFL_SOUND,id);
-  if (!len || len>limit || !native_copy(block,0)) return 0;
-  return len;
+  if (!len || len>limit) return 0;
+#if defined(GAME_LOOM) || defined(GAME_INDY3)
+  /* The length found is the first version's (the PCjr's): the AdLib block
+   * follows it, with its own length, and is loaded with it (a sound without
+   * one gets the start of whatever comes next, which the player refuses).
+   * Only an FM chip has a use for it. */
+  if (sound_fm_here) {
+    uint8_t h[2];
+    uint16_t more;
+    if (v3_lfl_disk_read(&native_lfl_disk,native_pending.file,
+                         (uint32_t)native_pending.offset+len,h,2)) {
+      more=h[0] | ((uint16_t)h[1] << 8);
+      if (more>=8 && more<=limit-len) native_pending.length=len+more;
+    }
+  }
+#endif
+  if (!native_copy(block,0)) return 0;
+  return native_pending.length;
 }
 
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
@@ -324,7 +373,16 @@ static const uint8_t seg_blk[] = {
 static const uint8_t seg_first[] = { 0, 0, 0, 0 };
 #define SEG_SOUND 0
 #define BASE_PAGES (BLK_SOUND_COUNT * 32)
-#elif defined(GAME_INDY3)   /* (screen B's tail: v3_objcache.c) */
+#elif defined(GAME_INDY3)   /* (screen B's tail: v3_objcache.c; $34: sfx_ovl.c) */
+static const uint8_t seg_blk[] = {
+  BLK_SCREEN_A + SCREEN_BLOCKS - 1,
+  BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
+  BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4
+};
+static const uint8_t seg_first[] = { 8, 0, 0, 0, 0, 0 };
+#define SEG_SOUND 1
+#define BASE_PAGES (24 + 5 * 32)
+#elif defined(GAME_MONKEY)
 static const uint8_t seg_blk[] = {
   BLK_SCREEN_A + SCREEN_BLOCKS - 1,
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
@@ -360,7 +418,7 @@ static const uint8_t seg_blk[] = {
   BLK_VIEW_MASK, BLK_ROOM_BITMAP + 7, BLK_ROOM_MASK + 1,
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2, BLK_SOUND_AREA + 3,
   BLK_SOUND_AREA + 4
-#ifdef SCUMM_V3
+#if defined(SCUMM_V3) && !defined(SFX_OVL)
   , BLK_SOUND_AREA + 5
 #endif
 };

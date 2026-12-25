@@ -112,6 +112,8 @@ def main():
     p.add_argument('--drv-adlib', type=pathlib.Path, help='DRV_ADLIB.BIN (boot entry 1)')
     p.add_argument('--drv-mt32', type=pathlib.Path, help='DRV_MT32.BIN (boot entry 2)')
     p.add_argument('--drv-opl', type=pathlib.Path, help='DRV_OPL.BIN (boot entry 3)')
+    p.add_argument('--drv-sfx', type=pathlib.Path, help='DRV_SFX.BIN (boot entry 4)')
+    p.add_argument('--drv-pcjr', type=pathlib.Path, help='DRV_PCJR.BIN (boot entry 5)')
     a = p.parse_args()
     if bool(a.engine) != bool(a.boot):
         p.error('--engine and at least one --boot must be given together')
@@ -144,6 +146,14 @@ def main():
             if not a.drv_adlib:
                 p.error('--drv-opl goes with --drv-adlib and --drv-mt32')
             extras.append(a.drv_opl.read_bytes())
+        if a.drv_sfx:
+            if not a.drv_opl:
+                p.error('--drv-sfx goes with the other drivers')
+            extras.append(a.drv_sfx.read_bytes())
+        if a.drv_pcjr:
+            if not a.drv_sfx:
+                p.error('--drv-pcjr goes with --drv-sfx')
+            extras.append(a.drv_pcjr.read_bytes())
         boot = build_boot(directory, a.game, len(disks)+1, engine, boot_files, extras)
         (a.out_dir / 'lfl-boot.dsk').write_bytes(boot.image())
     for n, disk in enumerate(disks, 2):
