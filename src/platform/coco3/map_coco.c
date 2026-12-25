@@ -50,12 +50,14 @@ static uint8_t *map_ds_block_offset(uint8_t block, uint16_t offset)
   return res_mapped;
 }
 
+#ifndef SPUTM_BANKLINK                  /* (the engine's is in map_coco.asm) */
 uint8_t *map_ds_heap_page(uint16_t page)
 {
   /* 32 pages of 256 bytes per 8K block */
   return map_ds_block_offset(BLK_HEAP_FIRST + (uint8_t)(page >> 5),
                              (page & 0x1F) << 8);
 }
+#endif
 
 uint8_t *map_ds_phys(uint32_t addr)
 {

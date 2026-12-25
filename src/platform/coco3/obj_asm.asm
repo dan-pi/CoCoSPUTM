@@ -31,6 +31,9 @@ _v3_composite_object_strip
         PSHS    U,Y
         LEAS    -12,S
         LDA     MMU_SLOT5
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         STA     ,S
         LDA     19,S
         CMPA    #48

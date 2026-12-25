@@ -65,11 +65,16 @@ ROWS            EQU     128
 ROOM_STRIPS     EQU     120             ; 960 pixels: the blocks reserved
 
         SECTION code
+        IFDEF   SPLIT_SCROLL
+        ENDC
 
         IMPORT  _cpu_is_6309            ; platform.c: 1 on a 6309 (native mode)
         IMPORT  scr_open                ; actor_asm.asm: the screens
         IMPORT  scr_slide
         IMPORT  scr_xoff_of
+        IFDEF   SPLIT_SCROLL
+        IMPORT  scr_xoff_row
+        ENDC
         IMPORT  scr_col
 
         IFNDEF SCUMM_V3_FH_LIVE
@@ -103,15 +108,16 @@ map_restore_all         EXPORT
 map_save_all
 ; Preserve expansion-bank bits too: callers may have cache pages mapped.
 save_map
-        LDA     MMU_SLOT1
-        STA     sv1
-        LDA     MMU_SLOT1+1
-        STA     sv2
-        LDA     MMU_SLOT4
-        STA     sv4
-        LDA     MMU_SLOT5
-        STA     sv5
+        LDD     MMU_SLOT1               ; (bits 6-7 read as junk past 512K)
+        ANDA    #$3F
+        ANDB    #$3F
+        STD     sv1                     ; sv1, sv2
+        LDD     MMU_SLOT4
+        ANDA    #$3F
+        ANDB    #$3F
+        STD     sv4                     ; sv4, sv5
         LDA     MMU_SLOT6
+        ANDA    #$3F
         STA     sv6
         RTS
 map_restore_all
@@ -814,6 +820,21 @@ td_bg   ANDA    #$0F
         BLO     td_tab
 td_tabok
         ; destination: row * 8 * 256 + col * 4 + the screen's offset
+        IFDEF   SPLIT_SCROLL
+        LDB     12,S                    ; the character row, in screen rows
+        LSLB
+        LSLB
+        LSLB
+        STB     dst_ptr
+        LDA     8,S
+        LBSR    scr_xoff_row
+        STB     tmp
+        LDB     10,S
+        LSLB
+        LSLB
+        ADDB    tmp
+        STB     dst_ptr+1
+        ELSE
         LDA     8,S
         LBSR    scr_xoff_of
         STB     tmp
@@ -826,6 +847,7 @@ td_tabok
         LSLA
         LSLA
         STD     dst_ptr
+        ENDC
         LDU     13,S
         LDA     10,S
         CMPA    #40

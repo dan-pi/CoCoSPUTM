@@ -131,6 +131,7 @@ void engine_prompt(const char *msg)
   while (input_button_pressed & INPUT_BUTTON_LEFT) {   /* not a click in the game */
     irq_wait_vsync();
   }
+  input_click = 0;
   input_key_pressed = 0;
   video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
   video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);

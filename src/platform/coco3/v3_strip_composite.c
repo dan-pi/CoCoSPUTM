@@ -1,3 +1,4 @@
+#include "memmap.h"
 #include "v3_strip_composite.h"
 #include "map.h"
 #include "v3_fullheight_map.h"
@@ -19,17 +20,28 @@ void fastcopy(void *dst, const void *src, uint16_t n);
 static uint16_t upper(uint8_t strip) { return (uint16_t)(strip & 15)*512; }
 static uint16_t lower(uint8_t strip) { return (uint16_t)(strip >= 28 ? strip-28 : strip)*288; }
 
-uint8_t v3_composite_copy_strip(uint8_t room_slot, uint8_t composite_slot)
+/* Rows y0..y1-1 of the strip. */
+uint8_t v3_composite_copy_strip(uint8_t room_slot, uint8_t composite_slot,
+                                uint8_t y0, uint8_t y1)
 {
   uint8_t save4,save5;
-  if (room_slot>=48 || composite_slot>=48) return 0;
-  save4=MAP_MMU(SLOT_DATA0); save5=MAP_MMU(SLOT_DATA1);
-  MAP_MMU(SLOT_DATA0)=V3_BITMAP+(room_slot >> 4);
-  MAP_MMU(SLOT_DATA1)=V3_COMPOSITE+(composite_slot >> 4);
-  fastcopy((uint8_t *)0xa000+upper(composite_slot),(const uint8_t *)0x8000+upper(room_slot),512);
-  MAP_MMU(SLOT_DATA0)=V3_BITMAP+3+(room_slot>=28);
-  MAP_MMU(SLOT_DATA1)=V3_COMPOSITE+3+(composite_slot>=28);
-  fastcopy((uint8_t *)0xa000+lower(composite_slot),(const uint8_t *)0x8000+lower(room_slot),288);
+  uint16_t at,n;
+  if (room_slot>=48 || composite_slot>=48 || y1>200) return 0;
+  save4=MAP_MMU(SLOT_DATA0) & 0x3F; save5=MAP_MMU(SLOT_DATA1) & 0x3F;
+  if (y0<128) {
+    at=(uint16_t)y0*4;
+    n=(uint16_t)(y1<128 ? y1 : 128)*4-at;
+    MAP_MMU(SLOT_DATA0)=V3_BITMAP+(room_slot >> 4);
+    MAP_MMU(SLOT_DATA1)=V3_COMPOSITE+(composite_slot >> 4);
+    fastcopy((uint8_t *)0xa000+upper(composite_slot)+at,(const uint8_t *)0x8000+upper(room_slot)+at,n);
+  }
+  if (y1>128) {
+    at=(uint16_t)(y0>128 ? y0-128 : 0)*4;
+    n=(uint16_t)(y1-128)*4-at;
+    MAP_MMU(SLOT_DATA0)=V3_BITMAP+3+(room_slot>=28);
+    MAP_MMU(SLOT_DATA1)=V3_COMPOSITE+3+(composite_slot>=28);
+    fastcopy((uint8_t *)0xa000+lower(composite_slot)+at,(const uint8_t *)0x8000+lower(room_slot)+at,n);
+  }
   MAP_MMU(SLOT_DATA0)=save4; MAP_MMU(SLOT_DATA1)=save5;
   return 1;
 }
@@ -39,7 +51,7 @@ uint8_t v3_view_mask_copy_strip(uint8_t room_slot, uint8_t column)
   uint8_t save4,save5,block;
   uint16_t src,dst,n;
   if (room_slot>=48 || column>=40) return 0;
-  save4=MAP_MMU(SLOT_DATA0); save5=MAP_MMU(SLOT_DATA1);
+  save4=MAP_MMU(SLOT_DATA0) & 0x3F; save5=MAP_MMU(SLOT_DATA1) & 0x3F;
   MAP_MMU(SLOT_DATA1)=V3_VIEW_MASK;
   src=(uint16_t)room_slot*200;
   dst=(uint16_t)column*200;
@@ -66,9 +78,9 @@ uint8_t v3_composite_restore(uint8_t composite_slot, uint8_t view_column,
   byte_x=(uint16_t)xoff+(uint16_t)view_column*4;
   if (composite_slot>=48 || view_column>=40 ||
       (screen_block!=0 && screen_block!=7) || byte_x+4>256 ||
-      (uint16_t)source_y+rows>200 || (uint16_t)screen_y+rows>200) return 0;
+      (uint16_t)source_y+rows>200 || (uint16_t)screen_y+rows>200+SCREEN_YOFF) return 0;
   if (!rows) return 1;
-  save4=MAP_MMU(SLOT_DATA0); save5=MAP_MMU(SLOT_DATA1);
+  save4=MAP_MMU(SLOT_DATA0) & 0x3F; save5=MAP_MMU(SLOT_DATA1) & 0x3F;
   /* in runs of rows that stay in one composite block and one screen block */
   for(i=0;i<rows;i+=n) {
     sy=source_y+i; dy=screen_y+i;

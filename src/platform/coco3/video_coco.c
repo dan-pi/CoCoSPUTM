@@ -22,6 +22,10 @@ extern uint8_t scr_xoff_a, scr_xoff_b;
 #define scr_xoff_b 0
 #endif
 
+#if SPLIT_SCROLL
+extern uint8_t split_row0, split_rows;     /* sound_firq.asm */
+#endif
+
 /* The start of row y (its 256 bytes), mapped at the data window. */
 static uint8_t *video_line(uint8_t screen_block, uint16_t y)
 {
@@ -32,7 +36,11 @@ static uint8_t *video_line(uint8_t screen_block, uint16_t y)
 
 uint8_t *video_row(uint8_t screen_block, uint16_t y)
 {
-  return video_line(screen_block, y) + (screen_block == BLK_SCREEN_A ? scr_xoff_a : scr_xoff_b);
+  uint8_t *p = video_line(screen_block, y);
+#if SPLIT_SCROLL
+  if ((uint8_t)((uint8_t)y - split_row0) >= split_rows) return p;     /* text rows are not offset */
+#endif
+  return p + (screen_block == BLK_SCREEN_A ? scr_xoff_a : scr_xoff_b);
 }
 
 void video_fill_rect(uint8_t screen_block, uint16_t x, uint16_t y,

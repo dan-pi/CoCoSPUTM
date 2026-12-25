@@ -114,7 +114,9 @@ class Engine:
                     cpu.cycles += 200
                     continue
                 sim.step()
-                if m.irq_pending & m.irq_mask & 0x08 and m.init0 & 0x20 and not cpu.I:
+                if m.firq_pending & m.firq_mask and m.init0 & 0x10 and not cpu.F:
+                    sim.take_firq()
+                elif m.irq_pending & m.irq_mask & 0x08 and m.init0 & 0x20 and not cpu.I:
                     sim.take_irq()
             sim.next_vsync += coco3sim.CYCLES_PER_FRAME
             sim.frame += 1
@@ -133,9 +135,16 @@ def main():
     ap.add_argument("disks", nargs="+")
     ap.add_argument("--frames", type=int, default=600)
     ap.add_argument("--png")
+    ap.add_argument("--guard", metavar="ENG", help="check bank switching (bankguard.py); the build's m5/eng-GAME")
     a = ap.parse_args()
     e = Engine(a.disks)
-    room_at = e.sym["_vm_state"] + 784
+    guard = None
+    if a.guard:
+        import bankguard
+        guard = bankguard.Guard(a.guard, e)
+    # VAR_ROOM (4) follows the object table: 1000 entries for v3/v4, else 780
+    objects = 1000 if os.environ.get("GAME", "zak") in ("loom", "indy3", "monkey") else 780
+    room_at = e.sym["_vm_state"] + objects + 4
     state = {"room": -1}
 
     def watch(eng):
@@ -150,6 +159,8 @@ def main():
         return True
 
     e.run_frames(a.frames, watch)
+    if guard:
+        print(f"bank guard: nothing wrong seen; stack down to ${guard.low_sp:04X}")
     print(f"stopped at frame {e.sim.frame}, pc ${e.sim.cpu.program_counter.value:04X}, "
           f"stage {e.byte('_engine_stage')}, {e.reads} sectors read")
     if a.png:

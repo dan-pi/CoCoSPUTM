@@ -69,7 +69,7 @@ MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, u
 
 Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. In MAME, Zak plays its intro (the Lucasfilm logo, the title, the dream, the credits) through to his apartment; Maniac Mansion shows the kid selection and, once two kids and START are clicked, its intro through to the sidewalk in front of the mansion, with the verbs up. `tools/coco3/mame_m5_test.lua` runs either game and logs each room change; `tools/coco3/simengine.py` runs the engine in the headless harness.
 
-Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte virtual line (HVEN), so each row is 512 pixels wide and 320 of them show from the horizontal offset. A screen's play area holds a window of 64 room strips. While the view stays inside that window, scrolling only changes the offset at the next flip and copies in the strips that come into view; objects drawn the same way as before aren't copied again. A room up to 512 pixels wide never leaves its window. In a wider one (up to 960 pixels), the window moves, with one full redraw, when the view reaches its edge. The text rows don't scroll, so when a screen's offset changes, their text moves along the row with it. In MAME, the copy this avoids takes about 150 ms on a 6809, once for each screen at every scroll step. The screens take 7 blocks each (51,200 bytes, up from 32,000); the resource cache gave up 40K for them, and has a nominal 92 KiB without xSID or 76 KiB with it, less active sound reservations. On a CoCo 3 with a 1MB or 2MB RAM expansion, the engine finds the extra memory at start-up and uses all of it as resource cache too, up to 1.5MB more. In MAME, `-ramsize 2M` is detected as 192 extra blocks.
+Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte virtual line (HVEN), so each row is 512 pixels wide and 320 of them show from the horizontal offset. A screen's play area holds a window of 64 room strips. While the view stays inside that window, scrolling only changes the offset at the next flip and copies in the strips that come into view; objects drawn the same way as before aren't copied again. A room up to 512 pixels wide never leaves its window. In a wider one (up to 960 pixels), the window moves, with one full redraw, when the view reaches its edge. The text rows don't scroll: a GIME timer interrupt sets the offset at the picture's top line and resets it below the picture (`SPLIT_SCROLL`, on by default without the DAC player; with `DAC_SOUND=1` the text is moved along its row instead). In MAME, the copy this avoids takes about 150 ms on a 6809, once for each screen at every scroll step. The screens take 7 blocks each (51,200 bytes, up from 32,000); the resource cache gave up 40K for them, and has a nominal 92 KiB without xSID or 76 KiB with it, less active sound reservations. On a CoCo 3 with a 1MB or 2MB RAM expansion, the engine finds the extra memory at start-up and uses all of it as resource cache too, up to 1.5MB more. In MAME, `-ramsize 2M` is detected as 192 extra blocks.
 
 ### Actors (M6)
 
@@ -88,6 +88,26 @@ Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte vi
 - 0 shows the help screen (MEGASPUTM's HELP key): credits and the CoCo's keys; any key goes back to the game.
 
 Historical checks covered every resource and shared disk copy (Zak 744, MM 505, none bad). Full playthroughs and regression checks of the current shared engine remain open.
+
+### Loom, Indy 3 and Monkey Island
+
+`GAME=loom`, `indy3` or `monkey` builds the SCUMM v3/v4 engine. `make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/game` builds disks from the game's own `.LFL` files. These ports are unfinished.
+
+Loom runs in the GIME's 225-line mode: speech in three text rows above the picture (lines 0-23), the picture at lines 24-167 (hardware scrolled), the distaff below at 168-223. Speech there is drawn once, and the picture isn't redrawn for it. The extra rows use all of each screen's memory, so the picture-verb images live in two blocks of the sound area, which leaves Loom 16K less resource cache on a 512K machine. The display starts one line before each screen's memory, so the 225th line is a blank one at the top and the picture starts on line 25.
+
+While Loom's staff is off the screen (cutscenes), speech goes below the picture instead, centred. Indy 3 does the same, in 320x200, while no verbs or inventory are showing; taller pictures leave no room, so speech stays over them.
+
+### Speed
+
+Measured in the headless emulator (`tools/coco3`), not on hardware or MAME. The games ask for about 10 updates a second.
+
+| Scene | Updates per second |
+|---|---|
+| Loom, first room, standing | 7.6 |
+| Loom, first room, walking | 5.2 |
+| Zak, walking | about 6.5 |
+
+Indy 3 is slower (about 1.7 in a hallway when last measured, before the latest changes). Walk box maths, actor scaling counts, mask and copy loops are in assembly. Drawn actor poses are cached (in more of them with over 512K).
 
 ### Sound effects (M9)
 
@@ -110,7 +130,7 @@ To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the de
 - `PCJRDIR=path` adds resources from your DOS game's directory for the GMC SN76489 or runtime conversion to SSC AY output. The Makefile has no `XSID_MUSIC` or `GMC_MUSIC` switches; `SSC_MUSIC` defaults to 0 and controls the Amiga-derived AY streams.
 - `make -f Makefile.coco3 pcjrdemo` builds the standalone player; `tools/coco3/pcjrdemo.py` packs v2/v3/v4 demo resources from your own files. Build support does not establish listening or gameplay validation.
 - Other-drive checks, PAL/NTSC handling, expanded RAM and RGB/composite switching exist in the platform. Their hardware behaviour remains part of validation.
-- SCUMM v3 tooling and opcode work continue separately on `coco3-v3`; V3 gameplay is unfinished.
+- V3 gameplay (Loom, Indy 3) is unfinished.
 
 Drawing now permits interrupts with exact MMU restoration around the IRQ frame hook. Recent text, actor, object, mask and rectangle optimisations have no measured aggregate FPS result. Earlier compile-only integration results predate the latest shared-engine and PCjr changes.
 

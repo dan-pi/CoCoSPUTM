@@ -20,6 +20,9 @@
  */
 
 #include "script.h"
+#ifdef GAME_LOOM
+#include "v3_picverbs.h"
+#endif
 #include "actor.h"
 #include "error.h"
 #include "gfx.h"
@@ -92,10 +95,13 @@ static void v3_write_var(varref_t ref, uint16_t value);
 #define READ_VAR_DIRECT(r) v3_read_var(r)
 /* (in script_v3_data.c: kept in bank 1 with this file, out of the fixed
  *  data window that the v2 engines fill) */
+#ifdef SCUMM_V4
 extern uint8_t  v3_bitvars[256];                  /* 2,048 bit variables */
+#endif
 extern uint16_t v3_locals[NUM_SCRIPT_SLOTS][16];  /* each script's locals */
 extern uint16_t v3_args[16];                      /* a call's arguments, */
 extern uint8_t  v3_cutscene_depth;
+extern uint8_t  v3_cutscene_caller;
 static uint8_t  v3_args_n;                        /*  for its locals */
 static void v3_take_args(uint8_t slot);
 #else
@@ -443,17 +449,50 @@ void script_break(void)
   * Code section: code_script
   */
 #ifdef SCUMM_V3
+/* The table follows the room header, its objects' offsets and its sound and
+ * script lists: (id, offset low, offset high) until a zero id (ScummVM
+ * room.cpp; tools/coco3/v3data.py room_scripts). */
+uint16_t script_local_offset(uint8_t script_id)
+{
+#ifdef SCUMM_V4
+  /* v4 rooms hold each local script in its own LS block, not in the v3
+   * header's table: not read yet (the Monkey Island plan, stage 4) */
+  fatal_error(ERR_NOT_IMPLEMENTED);
+  return script_id;
+#else
+  SAVE_DS_AUTO_RESTORE
+  uint8_t *room, *p;
+  map_ds_resource(room_res_slot);
+  room = NEAR_U8_PTR(RES_MAPPED);
+  p = room + 29 + (uint16_t)room[20] * 4 + room[23] + room[24];
+  for (; *p; p += 3) {
+    if (*p == script_id) return (uint16_t)(p[1] | ((uint16_t)p[2] << 8));
+  }
+  fatal_error(ERR_RESOURCE_NOT_FOUND);
+  return 0;
+#endif
+}
+
 static uint8_t script_start_flags(uint8_t script_id, uint8_t flags)
 {
   uint8_t slot, page, type = PROC_TYPE_GLOBAL;
+  uint16_t offset = 4;
   if (!script_id) return 0xff;
   if (!(flags & 0x40)) script_stop(script_id);
   if (flags & 0x20) type |= PROC_TYPE_FREEZE_RESISTANT;
   if (flags & 0x40) type |= PROC_TYPE_RECURSIVE;
   slot = find_free_script_slot();
-  page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
-  res_activate_slot(page);
-  reset_script_slot(slot, type, script_id, page, 4);
+  if (script_id >= V3_FIRST_LOCAL_SCRIPT) {
+    offset = script_local_offset(script_id);
+    type |= PROC_TYPE_LOCAL;
+    page = room_res_slot + MSB(offset);
+    offset = LSB(offset);
+  }
+  else {
+    page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
+    res_activate_slot(page);
+  }
+  reset_script_slot(slot, type, script_id, page, offset);
   run_script_first_time(slot);
   return slot;
 }
@@ -582,7 +621,7 @@ void script_stop_slot(uint8_t slot)
   invalidate_script_frames(slot);
   if ((vm_state.proc_state[slot] & 7) == PROC_STATE_FREE) return;
   vm_state.proc_state[slot] = PROC_STATE_FREE;
-  if (!script_is_room_object_script(slot))
+  if (!script_is_room_object_script(slot) && !SCRIPT_IS_LOCAL(slot))
     res_deactivate_slot(proc_res_slot[slot]);
 }
 
@@ -1339,6 +1378,11 @@ static void resource_cmd(void)
   uint8_t resource_id = resolve_next_param8();
   uint8_t sub_opcode = read_byte();
 
+#ifdef SCUMM_V3
+  /* a local script (load, unlock, lock) is part of its room */
+  if ((sub_opcode & 0xF0) == 0x50 && resource_id >= V3_FIRST_LOCAL_SCRIPT) return;
+#endif
+
   switch (sub_opcode) {
     case 0x21: {
       //debug_scr("load-costume %d", resource_id);
@@ -1420,8 +1464,8 @@ HSTATIC void walk_to_actor(void)
   /* ScummVM's shared walkActorToActor requires both actors in the room.
    * V3 positions and distances are pixels, not the V2 display units. */
   if (actor_id1 >= NUM_ACTORS || actor_id2 >= NUM_ACTORS ||
-      actor_id1 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) ||
-      actor_id2 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) ||
+      actor_id1 >= VM_ACTOR_COUNT ||
+      actor_id2 >= VM_ACTOR_COUNT ||
       actors.room[actor_id1] != VAR_DIRECT8(VAR_SELECTED_ROOM) ||
       actors.room[actor_id2] != VAR_DIRECT8(VAR_SELECTED_ROOM)) return;
   actor = &actors.v3[actor_id1];
@@ -1440,8 +1484,8 @@ HSTATIC void walk_to_actor(void)
   else x -= (int16_t)distance;
   actor_walk_pixels_v3(actor_id1, x, y, 0xff);
 #else
-  if (actor_id1 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) || 
-      actor_id2 >= VAR_DIRECT8(VAR_NUMBER_OF_ACTORS) || 
+  if (actor_id1 >= VM_ACTOR_COUNT || 
+      actor_id2 >= VM_ACTOR_COUNT || 
       actors.room[actor_id1] != actors.room[actor_id2]) {
     return;
   }
@@ -1822,13 +1866,36 @@ HSTATIC void savegame_operation(void)
 }
 
 /* V2 keeps actor positions in display units; V3 stores logical pixels. */
+#ifdef SCUMM_V3
+/* ScummVM o5_getActorX / Y: an actor's or an object's position. DOS Indy 3
+ * gives the number as a byte, Loom and Monkey Island as a word. */
+static uint16_t actor_or_object_pos(uint8_t want_y)
+{
+  uint16_t id;
+  uint8_t x, y;
+#ifdef GAME_INDY3
+  id = resolve_next_param8();
+#else
+  id = resolve_next_param16();
+#endif
+  if (id < NUM_ACTORS) {
+    return (uint16_t)(want_y ? actors.v3[id].y : actors.v3[id].x);
+  }
+  if (!vm_get_object_position(id, &x, &y)) {
+    return 0xFFFF;
+  }
+  return want_y ? (uint16_t)(y << 1) : (uint16_t)((uint16_t)x << 3);
+}
+#endif
+
 HSTATIC void actor_y(void)
 {
   varref_t var_idx = read_varref();
-  uint8_t actor_id = resolve_next_param8();
 #ifdef SCUMM_V3
-  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].y);
+  uint16_t value = actor_or_object_pos(1);
+  WRITE_VAR(var_idx, value);
 #else
+  uint8_t actor_id = resolve_next_param8();
   WRITE_VAR(var_idx, actors.y[actor_id]);
 #endif
 }
@@ -2497,10 +2564,11 @@ HSTATIC void start_script(void)
 HSTATIC void actor_x(void)
 {
   varref_t var_idx = read_varref();
-  uint8_t actor_id = resolve_next_param8();
 #ifdef SCUMM_V3
-  WRITE_VAR(var_idx, (uint16_t)actors.v3[actor_id].x);
+  uint16_t value = actor_or_object_pos(0);
+  WRITE_VAR(var_idx, value);
 #else
+  uint8_t actor_id = resolve_next_param8();
   WRITE_VAR(var_idx, actors.x[actor_id]);
 #endif
 }

@@ -15,6 +15,8 @@ DAC             EQU     $FF20
 SSC_PORT        EQU     $FF7E
 SSC_SETTLE      EQU     2               ; ready this many interrupts before a byte
 GIME_FIRQENR    EQU     $FF93
+GIME_TIMER_HI   EQU     $FF94
+GIME_TIMER_LO   EQU     $FF95
 SILENCE         EQU     $82
 QMASK           EQU     $3F             ; cartridge queue: 64 bytes
 ACIA_ST         EQU     $FF6E           ; the MIDI Maestro (SCUMM_V3: MT-32 music)
@@ -23,7 +25,23 @@ MQMASK          EQU     $3F             ; its queue: 64 bytes
 
         SECTION code
 
-_sound_firq             EXPORT
+        IFDEF   SPLIT_SCROLL
+; Split scrolling: the picture (_split_rows rows from _split_row0; v3 games
+; move it) is shown from its own horizontal offset, the text above and below from 0. The timer counts scanlines from
+; the vsync to the picture's top, then to its bottom; the rest of the frame
+; is the sound's.
+GIME_INIT1      EQU     $FF91
+GIME_HOFF       EQU     $FF9F
+_split_hoff     EXPORT
+split_phase     EXPORT
+_split_row0     EXPORT
+_split_rows     EXPORT
+_split_due      EXPORT
+
+        ENDC
+
+_sound_firq     EXPORT
+_sound_music_on         EXPORT
         IFDEF   SCUMM_V3
 q_head          EXPORT                  ; the MIDI queue (mt32_player.asm's)
 q_tail          EXPORT
@@ -37,6 +55,7 @@ queue           EXPORT
         IMPORT  _ssc_sel
         IMPORT  q_wr
         IMPORT  ssc_ok
+        IMPORT  timer_on
 
 MPAK_SEL        EQU     $FF7F
 
@@ -44,6 +63,32 @@ MPAK_SEL        EQU     $FF7F
 _sound_firq
         PSHS    A,B,X
         LDB     GIME_FIRQENR            ; acknowledge
+        IFDEF   SPLIT_SCROLL
+        LDA     split_phase
+        BEQ     firq_sound
+        DECA
+        BNE     firq_bottom
+        LDA     _split_hoff             ; the picture's top
+        STA     GIME_HOFF
+        LDB     _split_rows
+        DECB
+        CLRA
+        STB     GIME_TIMER_LO           ; low first: the high byte's write
+        STA     GIME_TIMER_HI           ;  starts the count
+        INC     split_phase
+        LBRA     firq_rti
+firq_bottom
+        LDA     #$80                    ; the picture's bottom
+        STA     GIME_HOFF
+        CLR     split_phase
+        LDA     #$20                    ; TINS = 279 ns clock again
+        STA     GIME_INIT1
+        LDD     #598                    ; the sample rate, if anything waits
+        STA     GIME_TIMER_HI           ;  (else the timer stops below)
+        STB     GIME_TIMER_LO
+        BRA     firq_idle
+firq_sound
+        ENDC
         LDA     _sound_state
         BEQ     firq_ssc                ; no effect: leave the DAC alone
         LDB     rd_s
@@ -100,11 +145,35 @@ firq_out
         STB     q_tail
 firq_done
         ENDC
+firq_idle
+        LDA     _sound_state            ; nothing playing and nothing waiting:
+        BNE     firq_rti                ; stop the timer (the 60 Hz tick
+        LDA     q_rd                    ; starts it when it queues more)
+        CMPA    q_wr
+        BNE     firq_rti
+        IFDEF   SCUMM_V3
+        LDA     q_head
+        CMPA    q_tail
+        BNE     firq_rti
+        ENDC
+        CLR     GIME_FIRQENR
+        CLR     GIME_TIMER_HI
+        CLR     GIME_TIMER_LO
+        CLR     timer_on
+firq_rti
         PULS    A,B,X
         RTI
         IFNE    SSC_AY
 q               EXPORT
+        IFDEF   Q_IN_DATA
+        ENDSECTION
+        SECTION bss
+q               RMB     QMASK+1         ; the cartridge queue
+        ENDSECTION
+        SECTION code
+        ELSE
 q               RMB     QMASK+1         ; the cartridge queue (in the code: the data is full)
+        ENDC
 ssc_back        RMB     1
         ENDC
 
@@ -113,5 +182,14 @@ q_head  RMB     1                       ; (mt32_player.asm fills it)
 q_tail  RMB     1
 queue   RMB     MQMASK+1
         ENDC
+
+        IFDEF   SPLIT_SCROLL
+_split_due      FCB     0               ; a vsync: arm (sound_asm.asm)
+_split_hoff     FCB     $80             ; the shown screen's offset ($FF9F)
+split_phase     FCB     0               ; 1: to the picture, 2: in it
+_split_row0     FCB     16              ; the picture's first screen row
+_split_rows     FCB     128             ;  and how many
+        ENDC
+_sound_music_on FCB     0               ; here: code in several banks reads it
 
         ENDSECTION

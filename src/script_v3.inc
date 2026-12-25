@@ -28,11 +28,27 @@ static varref_t read_varref(void)
   return ref;
 }
 
+#ifndef SCUMM_V4
+/* the byte of the variable that holds a v3 flag: variable ref >> 4,
+ * bit ref & 15 */
+static uint8_t *v3_flag_byte(varref_t ref)
+{
+  uint8_t var = (uint8_t)(ref >> 4);
+  return ((uint8_t)ref & 8) ? &vm_state.variables_hi[var]
+                            : &vm_state.variables_lo[var];
+}
+#endif
+
 static uint16_t v3_read_var(varref_t ref)
 {
   if (ref & 0x8000) {
+#ifdef SCUMM_V4
     ref &= 0x7FFF;
     return (v3_bitvars[ref >> 3] >> (ref & 7)) & 1;
+#else
+    /* v3: a bit of an ordinary variable (ScummVM readVar) */
+    return (*v3_flag_byte(ref) & (uint8_t)(1 << ((uint8_t)ref & 7))) != 0;
+#endif
   }
   if (ref & 0x4000) {
     return v3_locals[active_script_slot][ref & 0x0F];
@@ -43,6 +59,7 @@ static uint16_t v3_read_var(varref_t ref)
 static void v3_write_var(varref_t ref, uint16_t value)
 {
   if (ref & 0x8000) {
+#ifdef SCUMM_V4
     uint8_t bit = (uint8_t)(1 << (ref & 7));
     ref = (ref & 0x7FFF) >> 3;
     if (value) {
@@ -51,6 +68,16 @@ static void v3_write_var(varref_t ref, uint16_t value)
     else {
       v3_bitvars[ref] &= (uint8_t)~bit;
     }
+#else
+    uint8_t *p = v3_flag_byte(ref);
+    uint8_t bit = (uint8_t)(1 << ((uint8_t)ref & 7));
+    if (value) {
+      *p |= bit;
+    }
+    else {
+      *p &= (uint8_t)~bit;
+    }
+#endif
     return;
   }
   if (ref & 0x4000) {
@@ -267,12 +294,47 @@ HSTATIC void verb_ops_v3(void)
     opcode = sub;
     param_mask = 0x80;
     switch (sub & 0x1f) {
+    case 1:                                 /* a picture for the verb (Loom's */
+      x = resolve_next_param16();           /* distaff): it leaves the text   */
+#ifdef GAME_LOOM
+      {                                     /* verbs' slots                   */
+        uint16_t at = slot == 0xff ? (uint16_t)0
+                      : (uint16_t)(((uint16_t)vm_state.verbs.y[slot] << 8) | vm_state.verbs.x[slot]);
+        if (slot != 0xff && v3_picverb(PV_IMAGE, verb_id, x, at)) {
+          vm_verb_delete(slot);
+          slot = 0xff;
+        }
+      }
+#endif
+      break;
     case 2: {                               /* inline name */
+#ifdef GAME_LOOM                             /* (no text verbs) */
       uint8_t n = 0, ch;
       while ((ch = read_byte()) != 0) {
         if (n < sizeof(name) - 1) name[n++] = ch;
       }
       name[n] = 0;
+#else
+      /* An $FF 4..7 escape is followed by a variable word, which may hold a
+       * zero byte: expand it here, as print does (Indy 3's sentence line) */
+      char *d = name, *end = name + sizeof(name) - 8;
+      uint8_t ch;
+      while ((ch = read_byte()) != 0) {
+        if (ch == 0xff) {
+          ch = read_byte();
+          if (ch >= 4) {
+            if (ch != 8) {
+              uint16_t ref = read_word();
+              d = v3_text_escape(ch, v3_read_var(ref), d, end);
+            }
+            continue;
+          }
+          if (d < end) *d++ = (char)0xff;
+        }
+        if (d < end) *d++ = (char)ch;
+      }
+      *d = 0;
+#endif
       if (slot != 0xff) {
         vm_verb_new(slot, verb_id, vm_state.verbs.x[slot], vm_state.verbs.y[slot], name);
       }
@@ -282,6 +344,25 @@ HSTATIC void verb_ops_v3(void)
       i = resolve_next_param8();
       if (slot != 0xff) vm_state.verbs.color[slot] = i;
       break;
+#ifndef GAME_LOOM                             /* (Loom never does this) */
+    case 20: {                              /* the name from a string */
+      const char *str;
+      uint8_t n = 0;
+      i = (uint8_t)resolve_next_param16();
+      if (slot != 0xff) {
+        str = v3_str(i);
+        if (str) {
+          while (n < sizeof(name) - 1 && str[n]) {
+            name[n] = str[n];
+            ++n;
+          }
+        }
+        name[n] = 0;
+        vm_verb_new(slot, verb_id, vm_state.verbs.x[slot], vm_state.verbs.y[slot], name);
+      }
+      break;
+    }
+#endif
     case 4:
       i = resolve_next_param8();
       if (slot != 0xff) vm_state.verbs.hicolor[slot] = i;
@@ -293,19 +374,34 @@ HSTATIC void verb_ops_v3(void)
         vm_state.verbs.x[slot] = (uint8_t)(x >> 3);
         vm_state.verbs.y[slot] = (uint8_t)(y >> 3);
       }
+#ifdef GAME_LOOM
+      else v3_picverb(PV_POS, verb_id, x >> 3, y >> 3);
+#endif
       break;
     case 6:
       if (slot != 0xff) vm_verb_set_state(slot, 1);
+#ifdef GAME_LOOM
+      else { v3_picverb(PV_STATE, verb_id, 1, 0); vm_update_verbs(); }
+#endif
       break;
     case 7:
       if (slot != 0xff) vm_verb_set_state(slot, 0);
+#ifdef GAME_LOOM
+      else { v3_picverb(PV_STATE, verb_id, 0, 0); vm_update_verbs(); }
+#endif
       break;
     case 8:
       if (slot != 0xff) vm_verb_delete(slot);
+#ifdef GAME_LOOM
+      else { v3_picverb(PV_DELETE, verb_id, 0, 0); vm_update_verbs(); }
+#endif
       slot = 0xff;
       break;
     case 9: {
       uint8_t fresh = slot == 0xff;
+#ifdef GAME_LOOM
+      v3_picverb(PV_DELETE, verb_id, 0, 0);  /* a new verb of this id */
+#endif
       if (slot == 0xff) {
         for (i = 1; i < MAX_VERBS; ++i) {
           if (vm_state.verbs.id[i] == 0xff) {
@@ -334,6 +430,9 @@ HSTATIC void verb_ops_v3(void)
       break;
     case 17:
       if (slot != 0xff) vm_verb_set_state(slot, 2);
+#ifdef GAME_LOOM
+      else { v3_picverb(PV_STATE, verb_id, 2, 0); vm_update_verbs(); }
+#endif
       break;
     case 18:
       i = resolve_next_param8();
@@ -514,7 +613,11 @@ HSTATIC void cut_scene_v3(void)
     script_id = (uint8_t)v3_read_var(36);
   }
   if (script_id) {
+    if (!(opcode & 0x80)) {
+      v3_cutscene_caller = (uint8_t)(active_script_slot + 1);
+    }
     script_start(script_id);
+    v3_cutscene_caller = 0;
   }
   /* A missing/already-running hook must not leak arguments to the next
    * script started by an unrelated opcode. */
@@ -620,7 +723,11 @@ HSTATIC void room_ops_v3(void)
 static void wait_v3(void)
 {
   uint8_t *at = pc - 1;
+#ifdef GAME_INDY3
+  uint8_t sub = 2;    /* DOS Indy 3 has no sub-op byte: it only waits for text */
+#else
   uint8_t sub = read_byte();
+#endif
   opcode = sub;
   switch (sub & 0x1f) {
   case 1: {
@@ -735,16 +842,29 @@ HSTATIC void chain_script_v3(void)
 {
   uint8_t script_id = resolve_next_param8();
   uint8_t new_page;
+  uint16_t offset;
   read_word_vararg();
   if (script_is_room_object_script(active_script_slot)) {
     fatal_error(ERR_CHAINING_ROOM_SCRIPT);
   }
-  res_deactivate_slot(proc_res_slot[active_script_slot]);
-  new_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
-  res_activate_slot(new_page);
+  if (!(vm_state.proc_type[active_script_slot] & PROC_TYPE_LOCAL)) {
+    res_deactivate_slot(proc_res_slot[active_script_slot]);
+  }
+  if (script_id >= V3_FIRST_LOCAL_SCRIPT) {
+    offset = script_local_offset(script_id);
+    vm_state.proc_type[active_script_slot] |= PROC_TYPE_LOCAL;
+    new_page = room_res_slot + MSB(offset);
+    offset = LSB(offset);
+  }
+  else {
+    vm_state.proc_type[active_script_slot] &= (uint8_t)~PROC_TYPE_LOCAL;
+    new_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
+    res_activate_slot(new_page);
+    offset = 4;
+  }
   map_ds_resource(new_page);
   proc_res_slot[active_script_slot]                     = new_page;
-  vm_state.proc_pc[active_script_slot]                  = 4;
+  vm_state.proc_pc[active_script_slot]                  = offset;
   vm_state.proc_script_or_object_id[active_script_slot] = script_id;
   vm_state.proc_object_id_msb[active_script_slot]       = 0;
   v3_take_args(active_script_slot);
@@ -837,6 +957,8 @@ HSTATIC void freeze_scripts_v3(void)
     if ((state & 7) == PROC_STATE_FREE) continue;
     if (scr) {
       if (slot == active_script_slot) continue;
+      /* (ScummVM freezeScripts: not the script whose cutscene this starts) */
+      if ((uint8_t)(slot + 1) == v3_cutscene_caller) continue;
       if (scr < 0x80 &&
           (vm_state.proc_type[slot] & PROC_TYPE_FREEZE_RESISTANT)) continue;
       /* Treat a legacy frozen slot with no stored depth as one freeze. */
@@ -1038,7 +1160,8 @@ static void expression_v3(void)
     param_mask = 0x80;
     switch (sub & 0x1F) {
     case 1:
-      if (sp < 8) stack[sp++] = (int16_t)resolve_next_param16();
+      /* (not stack[sp++] = f(): CMOC drops the load of sp; check_lostb.py) */
+      if (sp < 8) { i = (int16_t)resolve_next_param16(); stack[sp] = i; ++sp; }
       break;
     case 2:
       if (sp >= 2) { i = stack[--sp]; stack[sp - 1] = (int16_t)(stack[sp - 1] + i); }
@@ -1057,7 +1180,7 @@ static void expression_v3(void)
       opcode = op;
       param_mask = 0x80;
       exec_opcode(op);
-      if (sp < 8) stack[sp++] = (int16_t)v3_read_var(0);
+      if (sp < 8) { i = (int16_t)v3_read_var(0); stack[sp] = i; ++sp; }
       break;
     }
     default:

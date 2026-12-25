@@ -5,7 +5,8 @@
  * room mask $2a-$2b, visible mask $2c. Slots 4 and 5 are restored.
  * The current renderer and resource cache must not use these blocks while
  * this prototype map is active. Neither operation is reentrant. */
-uint8_t v3_composite_copy_strip(uint8_t room_slot, uint8_t composite_slot);
+uint8_t v3_composite_copy_strip(uint8_t room_slot, uint8_t composite_slot,
+                                uint8_t y0, uint8_t y1);
 /* Overlay one decoded packed strip. transparent is a palette index 0..15,
  * or 255 for opaque pixels. The input must be outside MMU slot 5. */
 uint8_t v3_composite_object_strip(uint8_t slot, int16_t y, uint8_t height,

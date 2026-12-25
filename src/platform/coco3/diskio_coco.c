@@ -40,6 +40,11 @@
 #include "fdc.h"
 void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 #include "map.h"
+#ifndef SCUMM_V3
+/* res_normalize.asm */
+uint8_t v2_normalize(uint8_t block,uint16_t offset,uint16_t length,
+                     uint8_t kind);
+#endif
 #ifdef SCUMM_V3
 #include "v3_lfl_banked.h"
 #include "v3_lfl_disk.h"
@@ -47,10 +52,14 @@ void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 #include "v3_lfl_locate.h"
 #include "v3_lfl_index.h"
 #include "v3_room_normalize.h"
-#ifdef SCUMM_V3_COSTUME_NORMALIZE
-uint8_t v3_costume_normalize(uint8_t block,uint16_t offset,uint16_t length);
-#endif
+/* v3_costume.asm */
+uint8_t v3_normalize(uint8_t block,uint16_t offset,uint16_t length,
+                     uint8_t kind);
 #include "objects_v3.h"
+
+/* A saved memory register is written back: past 512K its bits 6-7 read as
+ * junk. */
+#define SAVE_MASK & 0x3F
 extern v3_lfl_disk native_lfl_disk;
 extern v3_lfl_location native_pending;
 extern uint16_t native_tables_size;
@@ -159,7 +168,7 @@ static uint16_t native_find(uint8_t kind, uint8_t id)
 {
   uint8_t file, saved, found;
   uint16_t offset;
-  saved=MAP_MMU(SLOT_DATA0);
+  saved=MAP_MMU(SLOT_DATA0) SAVE_MASK;
   MAP_MMU(SLOT_DATA0)=BLK_DISK_DIR;
   found=v3_lfl_tables_find((const uint8_t *)0x9700,native_tables_size,kind,id,&file,&offset);
   MAP_MMU(SLOT_DATA0)=saved;
@@ -184,7 +193,7 @@ static uint8_t native_copy(uint8_t base, uint16_t start)
     dest=start+done;
     block=base+(uint8_t)(dest >> 13);
     dest &= 0x1fff;
-    saved=MAP_MMU(SLOT_DATA0);
+    saved=MAP_MMU(SLOT_DATA0) SAVE_MASK;
     MAP_MMU(SLOT_DATA0)=block;
     fastcopy((uint8_t *)0x8000+dest,scratch,n);
     MAP_MMU(SLOT_DATA0)=saved;
@@ -215,7 +224,7 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
 #endif
 uint8_t v3_native_roland(uint8_t block)
 {
-  uint8_t saved=MAP_MMU(SLOT_DATA0), r;
+  uint8_t saved=MAP_MMU(SLOT_DATA0) SAVE_MASK, r;
   MAP_MMU(SLOT_DATA0)=block;
   r=((uint8_t *)0x8000)[4]==0xC8 && ((uint8_t *)0x8000)[5]==ROLAND_FLAG;
   MAP_MMU(SLOT_DATA0)=saved;
@@ -225,7 +234,7 @@ uint8_t v3_native_roland(uint8_t block)
 /* the priority of the PCjr resource in `block` (its fifth byte) */
 uint8_t v3_native_priority(uint8_t block)
 {
-  uint8_t saved=MAP_MMU(SLOT_DATA0), r;
+  uint8_t saved=MAP_MMU(SLOT_DATA0) SAVE_MASK, r;
   MAP_MMU(SLOT_DATA0)=block;
   r=((uint8_t *)0x8000)[4];
   MAP_MMU(SLOT_DATA0)=saved;
@@ -307,15 +316,35 @@ void diskio_motor_used(void)
 #if !defined(SCUMM_V3) || XSID
 #error SCUMM_V3_FULLHEIGHT requires v3 and no xSID
 #endif
+#ifdef GAME_LOOM
+static const uint8_t seg_blk[] = {
+  BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
+  BLK_SOUND_AREA + 3
+};
+static const uint8_t seg_first[] = { 0, 0, 0, 0 };
+#define SEG_SOUND 0
+#define BASE_PAGES (BLK_SOUND_COUNT * 32)
+#elif defined(GAME_INDY3)   /* (screen B's tail: v3_objcache.c) */
+static const uint8_t seg_blk[] = {
+  BLK_SCREEN_A + SCREEN_BLOCKS - 1,
+  BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
+  BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4, BLK_SOUND_AREA + 5
+};
+static const uint8_t seg_first[] = { 8, 0, 0, 0, 0, 0, 0 };
+#define SEG_SOUND 1
+#define BASE_PAGES (24 + 6 * 32)
+#else
 static const uint8_t seg_blk[] = {
   BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_SCREEN_A + SCREEN_BLOCKS - 1,
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
   BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4, BLK_SOUND_AREA + 5
 };
-/* $37 is reserved for the full-height strip decoder's workspace. */
+/* $37 is reserved for the full-height strip decoder's workspace. Loom's
+ * picture verbs have the screens' tails (v3_picverbs.c). */
 static const uint8_t seg_first[] = { 8, 8, 0, 0, 0, 0, 0, 0 };
 #define SEG_SOUND 2
 #define BASE_PAGES (24 + 24 + 6 * 32)
+#endif
 #else
 static const uint8_t seg_blk[] = {
 #if XSID
@@ -348,7 +377,6 @@ static const uint8_t seg_first[] = { 0, 0, 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
 #endif
 #define SEG_N        ((uint8_t)sizeof seg_blk)
 #define CACHE_PAGES  c_total
-#define CACHE_SLOTS  64
 #define BLK_XRAM     0x40                  /* the first block past 512K */
 
 static uint16_t c_total = BASE_PAGES;
@@ -418,7 +446,11 @@ static void detect_xram(void)
     x_blocks += BLK_XRAM;
   }
   mmu_map(SLOT_DATA0, saved);
+#ifdef POSE_CACHE
+  c_total = (uint16_t)(BASE_PAGES + (uint16_t)(x_blocks ? x_blocks - 16 : 0) * 32);
+#else
   c_total = (uint16_t)(BASE_PAGES + (uint16_t)x_blocks * 32);
+#endif
 }
 
 
@@ -617,7 +649,7 @@ uint16_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t co
   if(available<count) count=(uint16_t)available;
   copied=count;
   page=c_page[i]+(uint16_t)(at >> 8);offset=(uint16_t)at & 255;
-  saved=MAP_MMU(SLOT_DATA0);
+  saved=MAP_MMU(SLOT_DATA0) SAVE_MASK;
   while(count) {
     uint8_t block=cache_loc(page,&off,&seg);
     n=256-offset;if(n>count)n=count;
@@ -681,7 +713,7 @@ void diskio_lfl_cache_prefetch(uint8_t file)
     if(!v3_lfl_disk_read(&native_lfl_disk,file,done,buffer,n)) {lfl_cache_filling=0;return;}
     p=start+(uint16_t)(done >> 8);block=cache_loc(p,&off,&seg);
     off+=(uint16_t)done & 255;
-    saved=MAP_MMU(SLOT_DATA0);
+    saved=MAP_MMU(SLOT_DATA0) SAVE_MASK;
     asm {
       tfr cc,a
       sta _diskio_copy_cc
@@ -711,20 +743,13 @@ void diskio_continue_resource_loading_page(uint8_t page)
     fatal_error(ERR_READ_TRACK_FAILED);
     return;
   }
-  if (native_pending_kind == V3_LFL_ROOM &&
-      !v3_room_normalize(BLK_HEAP_FIRST+(page >> 5),
-                         (uint16_t)(page & 31)*256,native_pending.length)) {
+  /* The disks hold the original files: swap their words now. */
+  if (!v3_normalize(BLK_HEAP_FIRST+(page >> 5),
+                    (uint16_t)(page & 31)*256,native_pending.length,
+                    native_pending_kind)) {
     fatal_error(ERR_READ_TRACK_FAILED);
     return;
   }
-  #ifdef SCUMM_V3_COSTUME_NORMALIZE
-  if (native_pending_kind == V3_LFL_COSTUME &&
-      !v3_costume_normalize(BLK_HEAP_FIRST+(page >> 5),
-                            (uint16_t)(page & 31)*256,native_pending.length)) {
-    fatal_error(ERR_READ_TRACK_FAILED);
-    return;
-  }
-  #endif
   motor_ticks=0;
 #else
   uint8_t heap_blk = (uint8_t)(BLK_HEAP_FIRST + (page >> 5));
@@ -747,6 +772,13 @@ void diskio_continue_resource_loading_page(uint8_t page)
     fatal_error(ERR_READ_TRACK_FAILED);
   }
   gamedisk_entry(pending_entry, &e);
+  /* The disk has the game's own bytes: convert them (the cache then keeps
+   * the converted copy). */
+  if (!v2_normalize(heap_blk, heap_off, e.length,
+                    pending_entry < GAMEDISK_MAX_ROOMS ? 0 :
+                    pending_entry < GAMEDISK_SCRIPT(0) ? 1 : 2)) {
+    fatal_error(ERR_SECTOR_DATA_CORRUPT);
+  }
   cache_put(pending_entry, heap_blk, heap_off, e.length);
 #endif
 }

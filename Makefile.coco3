@@ -88,6 +88,10 @@ SSC_AY = $(if $(filter 1,$(SSC_MUSIC)),1,$(SSC))
 # GMC: 1 looks for a Games Master Cartridge (probing the Multi-Pak's slots) and
 # plays the DOS version's PCjr sound on it; 0 (default) leaves it alone.
 GMC ?= 0
+# SPLIT_SCROLL: the text rows stay put while the picture
+# scrolls, by changing the GIME's horizontal offset mid-frame (timer FIRQ).
+SPLIT_SCROLL ?= 1
+SPLIT = $(if $(filter 1,$(SPLIT_SCROLL)),$(if $(filter zak mm loom indy3 monkey,$(GAME)),$(if $(filter 0,$(DAC_SOUND)),1)))
 LWASM_DEFS = --define=DAC_SOUND=$(DAC_SOUND) --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_AY=$(SSC_AY) --define=DISK_TRACKS=$(DISK_TRACKS)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
@@ -195,7 +199,7 @@ $(M3)/SPUTM.BIN: $(M3_OBJS)
 
 m3disks: $(M3)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
-	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M3)/$(GAME) --boot SPUTM.BIN=$(M3)/SPUTM.BIN --tracks $(DISK_TRACKS)
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M3)/$(GAME) --boot SPUTM.BIN=$(M3)/SPUTM.BIN --tracks $(DISK_TRACKS) --preconverted
 
 $(M3)/%.o: $(PLAT)/%.c
 	@mkdir -p $(dir $@)
@@ -226,7 +230,7 @@ $(M4)/SPUTM.BIN: $(M4_OBJS)
 
 m4disks: $(M4)/SPUTM.BIN $(TOOLS)/mkgamedisks.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
-	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M4)/$(GAME) --boot SPUTM.BIN=$(M4)/SPUTM.BIN --tracks $(DISK_TRACKS)
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M4)/$(GAME) --boot SPUTM.BIN=$(M4)/SPUTM.BIN --tracks $(DISK_TRACKS) --preconverted
 
 $(M4)/%.o: $(PLAT)/%.c
 	@mkdir -p $(dir $@)
@@ -264,9 +268,9 @@ GAMEDEF = -DGAME_MM
 else ifeq ($(GAME),loom)
 GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_LOOM
 else ifeq ($(GAME),indy3)
-GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_INDY3
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_INDY3 -DV3_PARTIAL
 else ifeq ($(GAME),monkey)
-GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY -DV3_PARTIAL
 else
 GAMEDEF = -DGAME_ZAK
 endif
@@ -276,11 +280,13 @@ E_INV1 = $(LOGIC)/inventory.c
 E_HEAP1 = $(PLAT)/heap_coco.c
 E_UI1 = $(LOGIC)/ui_strings.c
 E_DC2 = $(PLAT)/diskio_coco.c
-E_VC3 = $(PLAT)/video_coco.c
+E_VC3 =
+E_VC4 = $(PLAT)/video_coco.c    # (bank 3 is full in Maniac Mansion)
 E_CURA3 = $(PLAT)/cursor_asm.asm
-E_COMPA3 = $(PLAT)/comp_rows.asm
+E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/mask_zero.asm
 E_COMPA0 =
 E_COMPA2 =
+E_COMPA6 =
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_V3    = $(LOGIC)/script_v3_data.c
 E_V3_STR = $(LOGIC)/script_v3_str.c
@@ -293,7 +299,8 @@ E_DC2 =
 E_UC0 = $(PLAT)/util_coco.c
 E_VC0 = $(PLAT)/video_coco.c
 E_VC3 =
-E_AP2 = $(PLAT)/actor_private_v3.c
+E_VC4 =
+E_AP2 = $(PLAT)/actor_private_v3.c $(PLAT)/actor_level_v3.c
 E_BANK6 = $(PLAT)/actor_scale_layout.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c $(LOGIC)/inventory.c $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c
 # (the xSID is for the v2 games only)
 override XSID = 0
@@ -304,17 +311,24 @@ E_V3_SCALE = $(PLAT)/actor_scale.c
 V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN $(M5E)/DRV_OPL.BIN
 E_PJA   = $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm   # (v3: resident)
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
+ifeq ($(GAME),loom)
+LWASM_DEFS += --define=LOOM_TALL=1     # 225 lines (memmap.h: SCREEN_YOFF)
+endif
+ifneq ($(filter loom indy3,$(GAME)),)
+LWASM_DEFS += --define=SCUMM_V3_13_ACTORS=1     # (10 drawn actors, cursor_asm.asm)
+endif
 # (and, for room in the sound bank, these to banks 0 and 3; sound_coco.c
 # stays, the players being overlays)
 E_SC4   = $(PLAT)/sound_coco.c
 E_SND0  = $(PLAT)/engine_bank.c
 E_UC3   =
 E_CURA3 =
-E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/native_img.asm $(PLAT)/obj_asm.asm
+E_COMPA3 = $(PLAT)/comp_rows.asm
+E_COMPA6 = $(PLAT)/native_img.asm $(PLAT)/obj_asm.asm $(PLAT)/walk_math.asm
 E_COMPA2 =
-E_COMPA0 = $(PLAT)/obj_mask.asm
-E_CURA6 = $(PLAT)/cursor_asm.asm
-E_BANK6 += $(PLAT)/cursor.c
+E_COMPA0 = $(PLAT)/obj_mask.asm $(PLAT)/mask_zero.asm
+E_CURA3 = $(PLAT)/cursor_asm.asm    # (gfx_coco.c calls it and writes its variables)
+E_CUR3  = $(PLAT)/cursor.c
 # (Compiler flags are not tracked as dependencies: use a separate BUILD, or
 # clean, when switching one.)
 ifeq ($(V3_FULLHEIGHT_PROTOTYPE),1)
@@ -351,13 +365,15 @@ E_PROTO4 += $(LOGIC)/script_v3_obj.c
 E_BANK6 += $(PLAT)/v3_lfl_room.c $(PLAT)/v3_native_strip.c $(PLAT)/v3_lfl_banked.c
 GAMEDEF += -DSCUMM_V3_FULLHEIGHT
 E_PROTO1 += $(PLAT)/v3_lfl_index_load.c
-E_COMPA3 += $(PLAT)/mask_dec.asm
+E_COMPA6 += $(PLAT)/mask_dec.asm
 E_PROTO2 += $(PLAT)/v3_lfl_disk.c
 E_PROTO2 += $(PLAT)/v3_lfl_index_sink.c
 E_BANK6 += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_index.c
 endif
 else
 E_INV1  = $(LOGIC)/inventory.c
+# the disks hold the original bytes: converted as they are loaded (bank 2, with the loader)
+E_COMPA2 += $(PLAT)/res_normalize.asm
 # v2: the PCjr player is an overlay too (DRV_PCJR.BIN, block $34)
 V3_DRVS = $(M5E)/DRV_PCJR.BIN
 E_PJA   =
@@ -369,7 +385,7 @@ endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK \
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
@@ -384,10 +400,12 @@ E_BANK3 += $(PLAT)/objects_v3.c
 E_BANK0 += $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_fx.c
 E_BANK1 += $(LOGIC)/script_v3_text.c
 E_BANK2 += $(PLAT)/v3_lfl_index_load.c
+# The object table (1000 entries) and Indy 3's 44 verb slots need more fixed
+# data: some bss moves into the code bank that alone uses it (below)
 endif
 
 # Start-up/prompts/allocator need not share the crowded graphics bank.
-E_BANK4 = $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
+E_BANK4 = $(E_VC4) $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
 # the C64 version's own 6502 driver, translated from C64DISKS at build time
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
@@ -396,7 +414,10 @@ SID_DRV = $(M5E)/sid_drv.asm
 E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c $(E_V3F) $(E_V3_SCALE) $(E_V3_STR)
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
-          $(PLAT)/sound_firq.asm
+          $(PLAT)/sound_firq.asm $(PLAT)/fastcopy.asm
+ifeq ($(XSID),1)
+E_FIXA += $(PLAT)/sid_shared.asm
+endif
 # Use the low-memory space recovered from the old renderer for native loading.
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_BANK1 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK1))
@@ -405,14 +426,57 @@ E_BANK6 := $(filter-out $(LOGIC)/inventory.c,$(E_BANK6))
 E_BANK2 += $(LOGIC)/inventory.c
 E_BANK2 := $(filter-out $(PLAT)/v3_lfl_disk.c,$(E_BANK2))
 E_BANK6 := $(filter-out $(PLAT)/v3_native_strip.c $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c,$(E_BANK6))
-E_BANK3 += $(PLAT)/v3_lfl_disk.c $(PLAT)/v3_native_strip.c
+E_BANK4 += $(PLAT)/v3_lfl_disk.c   # (load time only; bank 3 is full)
+E_COMPA2 += $(PLAT)/res_normalize.asm
+# (bank 2 makes room for it)
+E_BANK2 := $(filter-out $(PLAT)/v3_lfl_index_sink.c,$(E_BANK2))
+E_BANK4 += $(PLAT)/v3_lfl_index_sink.c   # (load time only; bank 3 is full)
+ifneq ($(filter indy3 monkey,$(GAME)),)
+E_BANK2 += $(LOGIC)/res_index.c
+endif
+ifeq ($(GAME),indy3)   # the heap tables' bss goes in bank 2; the index loader makes room
+E_BANK2 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK2))
+E_BANK4 += $(PLAT)/v3_lfl_index_load.c   # (load time only; bank 6 is full)
+E_BANK1 := $(filter-out $(LOGIC)/script_v3_text.c,$(E_BANK1))
+E_BANK4 += $(LOGIC)/script_v3_text.c
+# (bank 3 is full: the background restore moves out too)
+E_BANK3 := $(filter-out $(PLAT)/v3_renderer_restore.c,$(E_BANK3))
+E_BANK4 += $(PLAT)/v3_renderer_restore.c
+endif
+ifneq ($(filter indy3 monkey,$(GAME)),)   # partial redraws need the room in bank 3
+E_BANK3 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK3))
+E_BANK4 += $(PLAT)/actor_scale_layout.c
+E_BANK3 := $(filter-out $(PLAT)/objects_v3.c,$(E_BANK3))
+E_BANK6 += $(PLAT)/objects_v3.c
+endif
+ifeq ($(GAME),loom)    # picture verbs; the index loader makes room
+E_BANK1 := $(filter-out $(LOGIC)/script_v3_text.c,$(E_BANK1))
+E_BANK4 += $(LOGIC)/script_v3_text.c
+# (the cursor's bss goes in bank 3 for the object table; the scale layout moves out)
+E_BANK3 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK3))
+E_BANK1 += $(PLAT)/actor_scale_layout.c
+E_BANK2 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK2))
+E_BANK4 += $(PLAT)/v3_lfl_index_load.c
+E_BANK6 := $(filter-out $(PLAT)/v3_lfl_index.c,$(E_BANK6))
+E_BANK4 += $(PLAT)/v3_lfl_index.c   # (load time only; bank 6 is full)
+E_BANK2 += $(PLAT)/v3_picverbs.c
+E_BANK6 += $(PLAT)/v3_picdraw.c
+endif
+# the picture decoders and the object drawing share a bank with their asm
+E_UC0 := $(filter-out $(PLAT)/v3_renderer_object.c,$(E_UC0))
+E_BANK6 += $(PLAT)/v3_native_strip.c $(PLAT)/v3_renderer_object.c
 E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(PLAT)/v3_lfl_locate.c
 E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
 E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
+E_FIXA += $(PLAT)/v3_shared.asm
 endif
 ifeq ($(PERF_STATS),1)
 E_BANK0 += $(PLAT)/perf_stats.c
 E_BANK1 += $(PLAT)/perf_show.c
+endif
+ifeq ($(GAME),indy3)   # decoded object strips are kept (v3_objcache.h)
+E_BANK4 += $(PLAT)/v3_objcache.c
+GAMEDEF += -DOBJ_CACHE
 endif
 E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC) $(E_V35)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
@@ -428,6 +492,7 @@ $(BUILD)/font/font_data.asm: $(TOOLS)/mkfont.py src/charset.c $(CHARGEN)
 E_HDRS  = $(wildcard $(PLAT)/*.h $(PLAT)/include/*.h src/*.h)
 
 $(M5E)/s/walk_box.s: $(LOGIC)/walk_box_v3.inc
+$(M5E)/s/script.s: $(wildcard $(LOGIC)/script*.inc $(LOGIC)/script*.h)
 
 $(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)
 	@mkdir -p $(dir $@)
@@ -446,26 +511,41 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(PLAT)/sound_asm.asm $(E_PJA) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py \
+ifneq ($(filter zak mm loom indy3 monkey,$(GAME)),)
+GAMEDEF += -DPOSE_CACHE
+LWASM_DEFS += --define=XRAM_SAFE
+ifneq ($(filter zak mm,$(GAME)),)
+E_BANK0 += $(PLAT)/pose_cache.c
+else
+E_BANK4 += $(PLAT)/pose_cache.c
+endif
+$(M5E)/engine.bin: LWASM_DEFS += --define=POSE_CACHE
+endif
+$(M5E)/engine.bin: LWASM_DEFS += --define=MAP_HEAP_ASM
+$(M5E)/engine.bin: LWASM_DEFS += $(if $(SPLIT),--define=SPLIT_SCROLL $(if $(filter loom indy3,$(GAME)),--define=Q_IN_DATA))
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(E_COMPA6) $(PLAT)/fastcopy.asm $(PLAT)/sound_firq.asm $(PLAT)/sound_asm.asm $(E_PJA) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py $(TOOLS)/check_banks.py $(TOOLS)/check_calls.py $(TOOLS)/check_lostb.py $(TOOLS)/listings.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
+	$(PYTHON) $(TOOLS)/check_lostb.py $(call s_of,$(E_C))
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
 	$(PYTHON) $(TOOLS)/banklink.py --out $(M5E)/l \
 	    --fixed $(call s_of,$(E_FIXC)) $(E_FIXA) \
 	    --bank 0 $(call s_of,$(E_BANK0)) $(E_COMPA0) --bank 1 $(call s_of,$(E_BANK1)) \
 	    --bank 2 $(call s_of,$(E_BANK2)) $(E_COMPA2) --bank 3 $(call s_of,$(E_BANK3)) $(E_CURA3) $(E_COMPA3) \
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(E_PJA) \
-	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6)) \
+	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6) $(E_COMPA6)) \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
 	    --local-ptr $(M5E)/s/script.s \
-	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
+	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) \
+	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) $(if $(filter loom,$(GAME)),$(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
 	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
 	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \
 	    --map=../engine.map -L$(CMOC_LIB) -lcmoc-crt-ecb -lcmoc-std-ecb *.o
 	$(PYTHON) $(TOOLS)/check_engine_map.py $(M5E)/engine.map
+	$(PYTHON) $(TOOLS)/check_banks.py $(M5E)
+	$(PYTHON) $(TOOLS)/check_calls.py $(M5E)
 
 # The loader and the game disks with the engine on them:
 #   make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata
@@ -598,7 +678,11 @@ $(PJT)/PCJRTEST.BIN: $(PLAT)/pcjrtest/pcjrtest_main.c $(PJT)/pcjrtest_asm.o $(PJ
 	$(CMOC) $(CFLAGS) -i --intdir=$(PJT) --org=2000 --limit=7800 -o $@ $^
 
 # (the blob is mapped at $8000-$DFFF: the test program stays below)
-$(SIDT)/SIDTEST.BIN: $(PLAT)/sidtest/sidtest_main.c $(SIDT)/sid_glue.o $(SIDT)/sid_drv.o
+$(SIDT)/sid_shared.o: $(PLAT)/sid_shared.asm
+	@mkdir -p $(SIDT)
+	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
+
+$(SIDT)/SIDTEST.BIN: $(PLAT)/sidtest/sidtest_main.c $(SIDT)/sid_glue.o $(SIDT)/sid_drv.o $(SIDT)/sid_shared.o
 	$(CMOC) $(subst -DXSID=$(XSID),-DXSID=1,$(CFLAGS)) -i --intdir=$(SIDT) --org=2000 --limit=7800 \
 	    -o $@ $^
 

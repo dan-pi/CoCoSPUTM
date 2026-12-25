@@ -95,6 +95,7 @@ class Unit:
         self.functions = set()      # labels of functions defined here
         self.statics = set()
         self.exports = set()
+        self.bare = set()           # ... hand-written, the label alone on its line
         self.is_c = path.endswith(".s")
         self.scan()
 
@@ -119,7 +120,7 @@ class Unit:
         if not self.is_c:
             # hand-written: exported labels in its code section count as functions
             section = None
-            for line in self.text:
+            for at, line in enumerate(self.text):
                 m = SECTION_RE.match(line)
                 if m:
                     section = m.group(1).lower()
@@ -129,6 +130,17 @@ class Unit:
                 is_data = len(words) > 1 and words[1].upper() in DATA_OPS
                 if m and section in ("code", "code_lo") and m.group(1) in self.exports and not is_data:
                     self.functions.add(m.group(1))
+                elif section in ("code", "code_lo") and line.strip() in self.exports:
+                    if line == line.lstrip() and self.first_op(at + 1) not in DATA_OPS:
+                        self.bare.add(line.strip())
+
+    def first_op(self, at):
+        """The first instruction or directive at or after line `at`."""
+        for line in self.text[at:]:
+            m = INSTR_RE.match(line + " ")
+            if m:
+                return m.group(2).upper()
+        return ""
 
     def static_alias(self, name):
         return f"__s_{self.tag}{name}"
@@ -154,6 +166,13 @@ def build(units, out, layout):
             if f in home and home[f] is not u:
                 raise SystemExit(f"{f} defined in both {home[f].path} and {u.path}")
             home[f] = u
+    # Bare labels count where only one file has the name. (Two can, each
+    # under its own lwasm conditional, which this script doesn't read.)
+    for u in units:
+        for f in u.bare:
+            if f not in home and sum(f in v.bare for v in units) == 1:
+                u.functions.add(f)
+                home[f] = u
     thunks = {}                     # thunk name -> (bank, target symbol)
 
     def far(sym, bank):

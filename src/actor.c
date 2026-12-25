@@ -29,6 +29,9 @@
 #include "util.h"
 #include "vm.h"
 #include "walk_box.h"
+#ifdef POSE_CACHE
+void gfx_pose_costume(uint8_t costume);
+#endif
 #ifdef SCUMM_V3
 #include "actor_scale.h"
 #include "objects_v3.h"
@@ -301,8 +304,8 @@ void actor_put_in_room(uint8_t actor_id, uint8_t room_no)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
 #endif
-  if (actors.room[actor_id] == room_no) {
-    return;
+  if (actor_id >= NUM_ACTORS || actors.room[actor_id] == room_no) {
+    return;   /* never index past the actor table */
   }
 
   if (actor_is_in_current_room(actor_id)) {
@@ -348,7 +351,7 @@ void actor_new_room(void)
     return;
   }
 
-  uint8_t num_actors = VAR_DIRECT8(VAR_NUMBER_OF_ACTORS);
+  uint8_t num_actors = VM_ACTOR_COUNT;
   for (uint8_t actor_id = 0; actor_id < num_actors; ++actor_id) {
     if (actors.room[actor_id] == new_room && actors.local_id[actor_id] == 0xff) {
       add_local_actor(actor_id);
@@ -1104,6 +1107,9 @@ void actor_draw(uint8_t local_id)
   else {
     palette = 15; // palette 15 is used for actor drawing in dark rooms
   }
+#ifdef POSE_CACHE
+  gfx_pose_costume(actors.costume[global_id]);
+#endif
   if (!gfx_prepare_actor_drawing(local_id, min_x, (gfx_actor_y_t)min_y, width, height, palette)) {
     // actor is outside of screen
     return;

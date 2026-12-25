@@ -24,11 +24,19 @@ MMU_SLOT5       EQU     $FFA5
 DATA_WINDOW     EQU     $8000
 BYTES_PER_ROW   EQU     160
 SCREEN_W        EQU     320
+        IFDEF   LOOM_TALL
+SCREEN_H        EQU     223             ; (the last row is B's first line)
+        ELSE
 SCREEN_H        EQU     200
+        ENDC
 HOTSPOT         EQU     7
 MAX_SAVED       EQU     48
 
         SECTION code
+        IFDEF   SPLIT_SCROLL
+        IMPORT  _split_row0
+        IMPORT  _split_rows
+        ENDC
 
 _cursor_draw            EXPORT
 _cursor_erase           EXPORT
@@ -40,7 +48,9 @@ scr_open_line           IMPORT
 scr_slide               IMPORT
 map_save_all            IMPORT          ; room_asm.asm
 map_restore_all         IMPORT
+        IFNDEF  SPLIT_SCROLL
 _text_shift             EXPORT
+        ENDC
 
 ; ---- map_row: map screen row A into slots 4-5, set cur_ptr -------------
 ; In: A = row (0-199), saved_block set. Trashes D. Keeps X, Y, U.
@@ -60,6 +70,16 @@ map_row                                 ; A = row: rows are 256 bytes
         ANDA    #$1F
         ADDA    #DATA_WINDOW/256
         LDB     cur_xoff                ; from the screen's offset
+        IFDEF   SPLIT_SCROLL
+        PSHS    B
+        LDB     cur_row
+        SUBB    _split_row0
+        CMPB    _split_rows
+        PULS    B
+        BLO     mr_off
+        CLRB                            ; (a text row)
+mr_off
+        ENDC
         STD     cur_ptr
         RTS
 
@@ -219,10 +239,35 @@ erase_done
 ; byte plus an offset from _cursor_off (built by cursor_init for an even and
 ; an odd left edge; bit 15 set = the low nibble, the odd pixel).
 fast
+        IFDEF   SPLIT_SCROLL
+        CLR     fast_xoff
+        LDA     cur_xoff
+        BEQ     f_go
+        LDA     cur_top+1
+        SUBA    _split_row0
+        BLO     f_above
+        CMPA    _split_rows
+        BHS     f_go                    ; all below the picture
+        ADDA    #15                     ; does it end inside?
+        BCS     f_across
+        CMPA    _split_rows
+        BHI     f_across
+        LDA     cur_xoff
+        STA     fast_xoff
+        BRA     f_go
+f_above ADDA    #14                     ; its last row is past the top?
+        BCC     f_go                    ; no: all above
+f_across LBRA   slow
+f_go
+        ENDC
         LDD     cur_left
         LSRA
         RORB
+        IFDEF   SPLIT_SCROLL
+        ADDB    fast_xoff
+        ELSE
         ADDB    cur_xoff
+        ENDC
         LDA     cur_top+1               ; byte offset of the top-left corner
         STD     tmp16
         LSRA
@@ -285,11 +330,15 @@ _cursor_fast_mode       EXPORT
 _cursor_off     RMB     4*MAX_SAVED     ; offsets for an even, then an odd left edge
 _cursor_fast_mode RMB   1
 fast_blk        RMB     1
+        IFDEF   SPLIT_SCROLL
+fast_xoff       RMB     1
+        ENDC
 fast_base       RMB     2
 fast_cnt        RMB     1
 fast_end        RMB     2
 fast_save       RMB     3*MAX_SAVED     ; address and old byte of each pixel
 
+        IFNDEF  SPLIT_SCROLL
 ; ---- text_shift(screen_block, from, to, row0, rows) ---------------------------
 ; Move what shows on rows row0.. from offset `from` to offset `to` (when the
 ; screen's horizontal offset changes, for the text rows, which don't
@@ -343,11 +392,12 @@ ts_ok   DEC     ts_n
 ts_out  JSR     map_restore_all
         PULS    CC
         PULS    Y,U,PC
-
+        ENDC
 
 ; Kept for gfx_coco.c's scrolling (the objects of this redraw and the last),
 ; here in its bank rather than in the crowded always-mapped memory.
 TRACK_MAX       EQU     16
+        IFNDEF  SCUMM_V3_FH_LIVE
 _co_src         EXPORT
 _po_src         EXPORT
 _co_x           EXPORT
@@ -374,8 +424,13 @@ _po_h           RMB     TRACK_MAX
 _po_hit         RMB     TRACK_MAX
 _co_end         RMB     2*TRACK_MAX
 _po_end         RMB     2*TRACK_MAX
+        ENDC
 ; actor canvases kept from the last frame (gfx_coco.c): per drawn actor
+        IFDEF   SCUMM_V3_13_ACTORS
+DRAWN_MAX       EQU     10              ; (MAX_DRAWN, gfx_coco.c)
+        ELSE
 DRAWN_MAX       EQU     8
+        ENDC
 CEL_MAX         EQU     16
 _ak_canvas      EXPORT
 _ak_sx          EXPORT
@@ -437,9 +492,15 @@ ts_cnt          RMB     1
 ; ---- save_window / restore_window: data window slots 4-5 ----------------
 save_window
         LDA     MMU_SLOT4
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     win_save
         LDA     MMU_SLOT5
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     win_save+1
         RTS
