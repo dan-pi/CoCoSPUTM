@@ -63,13 +63,37 @@ Run `make -f Makefile.coco3 clean` after changing it. `make test` runs the 6809 
 
 ### The engine (M5)
 
-MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: one set in `src/` for both games, `GAME_MM` switching the parts that differ (Maniac Mansion's came from upstream's 1.x-mm branch; `tools/coco3/mergegame.py` made the merge). `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and five 16K banks (0–4), plus optional xSID bank 5 that take turns at $2000-$5FFF; `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Sound is connected through `sound_coco.c`; bank 4 contains sound, utilities and startup/allocator code. Link-map checks enforce section bounds.
+MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, ui_strings) compile under CMOC and run on the CoCo: one set in `src/` for both games, `GAME_MM` switching the parts that differ (Maniac Mansion's came from upstream's 1.x-mm branch; `tools/coco3/mergegame.py` made the merge). `tools/coco3/banklink.py` links them with the CoCo platform layer into fixed code and 16K banks that take turns at $2000-$5FFF (see Code banks below); `gfx_coco.c`, `diskio_coco.c` and `engine_coco.c` connect the engine's graphics, disk and timer calls to the M3 and M4 code. Sound is connected through `sound_coco.c`; bank 4 contains sound, utilities and startup/allocator code. Link-map checks enforce section bounds.
 
     make -f Makefile.coco3 m5disks GAME=zak GAMEDATA=gamedata     # or GAME=mm
 
 Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. In MAME, Zak plays its intro (the Lucasfilm logo, the title, the dream, the credits) through to his apartment; Maniac Mansion shows the kid selection and, once two kids and START are clicked, its intro through to the sidewalk in front of the mansion, with the verbs up. `tools/coco3/mame_m5_test.lua` runs either game and logs each room change; `tools/coco3/simengine.py` runs the engine in the headless harness.
 
 Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte virtual line (HVEN), so each row is 512 pixels wide and 320 of them show from the horizontal offset. A screen's play area holds a window of 64 room strips. While the view stays inside that window, scrolling only changes the offset at the next flip and copies in the strips that come into view; objects drawn the same way as before aren't copied again. A room up to 512 pixels wide never leaves its window. In a wider one (up to 960 pixels), the window moves, with one full redraw, when the view reaches its edge. The text rows don't scroll: a GIME timer interrupt sets the offset at the picture's top line and resets it below the picture (`SPLIT_SCROLL`, on by default without the DAC player; with `DAC_SOUND=1` the text is moved along its row instead). In MAME, the copy this avoids takes about 150 ms on a 6809, once for each screen at every scroll step. The screens take 7 blocks each (51,200 bytes, up from 32,000); the resource cache gave up 40K for them, and has a nominal 92 KiB without xSID or 76 KiB with it, less active sound reservations. On a CoCo 3 with a 1MB or 2MB RAM expansion, the engine finds the extra memory at start-up and uses all of it as resource cache too, up to 1.5MB more. In MAME, `-ramsize 2M` is detected as 192 extra blocks.
+
+### Code banks
+
+Which file goes in which bank was settled by hand, to make everything fit as it grew. It is **not** optimised for speed, and much of it looks arbitrary: files have moved wherever there was room. The lists are the `E_BANKn` variables in `Makefile.coco3`, and they differ by game.
+
+What it costs: a call within a bank, or into fixed code, is direct. A call into another bank goes through a thunk that switches the MMU there and back (`banklink.py`). In Indy 3's hallway that switching takes about 7% of the CPU time. Nothing has yet been done to keep files that call each other often in the same bank.
+
+| Bank | Zak, MM | Loom, Indy 3, Monkey (mostly) |
+|---|---|---|
+| 0 | the VM | the VM, actor masking, strip window, v3 saves and effects |
+| 1 | scripts, walk boxes, inventory, UI strings, heap | scripts |
+| 2 | actors, resources, disks | actors, resources, disks, inventory |
+| 3 | graphics, cursor | graphics, cursor, renderers |
+| 4 | video, sound, utilities | sound, object strips, loading |
+| 5 | optional xSID | optional xSID |
+| 6 | not used | walk boxes, disks, heap, room loading, objects |
+
+Indy 3 has had its busiest pairs put together (the block in `Makefile.coco3` marked "files that call each other"): the composite with the background restore, the object renderer with `gfx_draw_object`, and the object table with the VM. That took the calls between banks in its hallway from about 176 to 132 an update. The other games have not had the same treatment.
+
+For the exact lists of one game:
+
+    make -s -f Makefile.coco3 GAME=indy3 --eval 'pb: ; @$(foreach n,0 1 2 3 4 5 6,echo $n: $(notdir $(E_BANK$n));)' pb
+
+Every build prints the free bytes in each bank. When a file is moved, `check_banks` and `check_calls` (part of the build) look for bank-switching mistakes.
 
 ### Actors (M6)
 

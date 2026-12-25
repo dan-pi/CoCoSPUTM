@@ -43,6 +43,10 @@
 #include <string.h>
 #include "vm.h"
 #include "resource.h"
+#ifndef SCUMM_V3
+#include "v2_objcache.h"
+#endif
+#include "memory.h"
 #include "platform.h"
 #include "memmap.h"
 #include "room.h"
@@ -762,6 +766,9 @@ void gfx_decode_bg_image(uint8_t __huge *src, uint16_t width)
   room_new=1;
   reset_objects();
 #else
+#ifndef SCUMM_V3
+  v2_objcache_flush();           /* (the images are this room's) */
+#endif
   room_block = BLK_ROOM_BITMAP;
   room_strips = ROOM_MAX_STRIPS;
   room_strip_count = (uint8_t)(width / 8);
@@ -899,6 +906,7 @@ static void comp_fill(uint8_t v0, uint8_t n)
   }
 }
 
+#ifdef SCUMM_V3
 /* Decode an object into the composite at view strip screen_x; returns the
  * offset after its picture (where its mask starts). */
 static uint16_t comp_object(uint16_t src, int8_t screen_x, uint8_t y, uint8_t w, uint8_t h)
@@ -915,6 +923,9 @@ static uint16_t comp_object(uint16_t src, int8_t screen_x, uint8_t y, uint8_t w,
   room_strips = ROOM_MAX_STRIPS;
   return end;
 }
+#else
+#define comp_object v2_comp_object    /* (v2_objcache.c: bank 3 is full) */
+#endif
 
 #endif
 
@@ -1265,7 +1276,8 @@ void gfx_mask_done(void)
 void gfx_draw_object(uint8_t local_id, uint8_t x, uint8_t y, int8_t screen_x)
 {
 #ifdef SCUMM_V3_FH_LIVE
-  uint16_t room_base=(uint16_t)res_get_huge_ptr(room_res_slot);
+  /* (res_get_huge_ptr, without the call into the resources' bank) */
+  uint16_t room_base=RESOURCE_BASE+(uint16_t)room_res_slot*256;
 #ifdef V3_PARTIAL
   uint8_t i, n;
   uint16_t *sig, key;

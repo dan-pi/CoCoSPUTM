@@ -383,6 +383,7 @@ E_CUR3  = $(PLAT)/cursor.c
 E_EB4   = $(PLAT)/engine_bank.c
 endif
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
+E_PROTO4 += $(PLAT)/v2_objcache.c
 E_WB1   = $(LOGIC)/walk_box.c
 endif
 ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
@@ -469,6 +470,22 @@ E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(PLAT)/v3_lfl_loc
 E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
 E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
 E_FIXA += $(PLAT)/v3_shared.asm
+endif
+# Indy 3: files that call each other share a bank (README, Code banks).
+ifeq ($(GAME),indy3)
+# background repair: the composite beside the restore that calls it
+E_BANK3 := $(filter-out $(PLAT)/v3_strip_composite.c,$(E_BANK3))
+E_BANK4 += $(PLAT)/v3_strip_composite.c
+# object drawing: the renderer and its mask beside gfx_draw_object
+E_BANK0 := $(filter-out $(PLAT)/v3_renderer_workspace.c,$(E_BANK0))
+E_UC0 := $(filter-out $(PLAT)/v3_renderer_workspace.c,$(E_UC0))
+E_BANK6 := $(filter-out $(PLAT)/v3_renderer_object.c,$(E_BANK6))
+E_BANK3 += $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c
+E_COMPA0 := $(filter-out $(PLAT)/obj_mask.asm,$(E_COMPA0))
+E_COMPA3 += $(PLAT)/obj_mask.asm
+# object state: the object table's accessors beside the VM
+E_BANK6 := $(filter-out $(PLAT)/objects_v3.c,$(E_BANK6))
+E_BANK0 += $(PLAT)/objects_v3.c
 endif
 ifeq ($(PERF_STATS),1)
 E_BANK0 += $(PLAT)/perf_stats.c

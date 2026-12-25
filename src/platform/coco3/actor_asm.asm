@@ -275,12 +275,6 @@ _canvas_clear
         TFM     Y,X+
         LBRA    cpuend_6
 cpu9_6
-        IFDEF   SCUMM_V3
-        CLRA                            ; (v3: the fixed code has no room for more)
-cc_loop STA     ,X+
-        LEAY    -1,Y
-        BNE     cc_loop
-        ELSE
         TFR     Y,D                     ; from the end, PSHU storing 4 zeros at once
         LEAU    D,X
         ANDB    #3                      ; the odd bytes first
@@ -300,7 +294,6 @@ cc_q    TFR     Y,D
 cc_w    PSHU    A,B,X
         LEAY    -1,Y
         BNE     cc_w
-        ENDC
 cpuend_6
 cc_out  LBSR    map_restore_all
         PULS    CC
