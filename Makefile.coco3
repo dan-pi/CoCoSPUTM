@@ -474,6 +474,10 @@ ifeq ($(PERF_STATS),1)
 E_BANK0 += $(PLAT)/perf_stats.c
 E_BANK1 += $(PLAT)/perf_show.c
 endif
+ifeq ($(GAME),indy3)   # decoded object strips are kept (v3_objcache.h)
+E_BANK4 += $(PLAT)/v3_objcache.c
+GAMEDEF += -DOBJ_CACHE
+endif
 E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK6) $(E_FIXC) $(E_V35)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 

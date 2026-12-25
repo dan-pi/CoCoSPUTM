@@ -84,6 +84,7 @@ uint8_t gfx_lower_used(void);             /* gfx_coco.c */
 #endif
 extern uint8_t split_row0, split_rows;    /* sound_firq.asm: the picture */
 uint8_t v3_speech_low;                    /* there is text below the picture */
+static uint8_t low_top, low_rows;         /* ...on these text rows */
 #else
 #define LOW_ROW  0
 #endif
@@ -211,33 +212,37 @@ void v3_speech_draw(uint8_t on)
   uint8_t was = v3_speech_low;
   uint8_t low = (uint8_t)(!HUD_SHOWN() &&
                           (uint8_t)(split_row0 + split_rows) <= LOW_ROW * 8);
+  uint8_t top = LOW_ROW, rows = 0;
   v3_speech_low = (uint8_t)(low && on && print_message_ptr);
+  if (v3_speech_low) {                    /* count its lines, to centre them */
+    d_center = 1;
+    d_xc = 20;
+    d_row = 0;
+    d_end = LOW_MAX;
+    draw_lines(NO_SCREEN, print_message_ptr, print_message_num_chars);
+    rows = d_row;
+    top = (uint8_t)(LOW_ROW + ((LOW_ROWS - rows) >> 1));
+  }
   for (;;) {
 #if SCREEN_YOFF
     video_fill_rect(scr, 0, 0, 320, SCREEN_YOFF, 0);
 #endif
     if (was) {              /* (before the staff is drawn there again) */
-      video_fill_rect(scr, 0, LOW_ROW * 8, 320, LOW_ROWS * 8, 0);
+      video_fill_rect(scr, 0, low_top * 8, 320, (uint16_t)low_rows * 8, 0);
     }
     if (on && print_message_ptr && (SCREEN_YOFF || low)) {
       d_color = message_color;
       d_center = 1;
       d_xc = 20;
-      d_row = 0;
-      d_end = 3;
-      if (low) {
-        d_end = LOW_MAX;
-        uint8_t top;
-        draw_lines(NO_SCREEN, print_message_ptr, print_message_num_chars);
-        top = (uint8_t)(LOW_ROW + ((LOW_ROWS - d_row) >> 1));
-        d_row = top;
-        d_end = top + LOW_MAX;
-      }
+      d_row = low ? top : 0;
+      d_end = d_row + (low ? LOW_MAX : 3);
       draw_lines(scr, print_message_ptr, print_message_num_chars);
     }
     if (scr == BLK_SCREEN_B) break;
     scr = BLK_SCREEN_B;
   }
+  low_top = top;          /* what to wipe next time */
+  low_rows = rows;
 }
 #endif
 
