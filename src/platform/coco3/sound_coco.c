@@ -81,6 +81,14 @@ uint8_t v3_native_roland(uint8_t block);
 uint8_t v3_native_priority(uint8_t block);
 #endif
 
+#ifdef SFX_OVL
+/* AdLib effects: sfx_ovl.c in its own block (sound_asm.asm's sfx_call) */
+uint8_t sfx_call(uint8_t op, uint8_t arg, uint16_t p);
+extern uint8_t sfx_shared[4];
+enum { SFX_INIT, SFX_START, SFX_STOP, SFX_PLAYING, SFX_TICK };
+static uint8_t sfx_state;                /* 1: loaded, 2: one may be playing */
+#endif
+
 #ifdef SCUMM_V3
 static void v3_driver(void);
 #endif
@@ -119,6 +127,11 @@ void sound_coco_tick(void)
     psid_tick();
   }
   sound_refill();
+#ifdef SFX_OVL
+  if (sfx_state == 2 && !sfx_call(SFX_TICK, 0, 0)) {
+    sfx_state = 1;
+  }
+#endif
 }
 
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
@@ -255,6 +268,13 @@ static void v3_driver(void)
   }
   v3_drv = 1;
   v3_drv_init();
+#ifdef SFX_OVL
+  if (!sound_midi &&
+      gamedisk_load(4, BLK_SFX_DRV, 0) == GAMEDISK_OK) {   /* boot disk entry 4 */
+    sfx_call(SFX_INIT, (uint8_t)!sound_opl, (uint16_t)sfx_shared);
+    sfx_state = 1;
+  }
+#endif
 }
 
 /* The sound's resource straight from the game's own LFL files. An
@@ -268,6 +288,12 @@ static void v3_driver(void)
  * then ask for them as for a PCjr); Indy 3's effects always. */
 static uint8_t v3_fx(uint8_t id, uint8_t blk, uint8_t old)
 {
+#ifdef SFX_OVL
+  if (sfx_state && sfx_call(SFX_START, id, blk)) {
+    sfx_state = 2;
+    return 1;                            /* its AdLib effect */
+  }
+#endif
 #ifdef GAME_LOOM
   if (sound_midi || sound_fm_here) {
     return old;
@@ -299,19 +325,22 @@ static uint8_t v3_play(uint8_t id)
     blk = (uint8_t)(BLK_SOUND_AREA + l_blk[i]);
   }
   else {
-    at = place(BLK_SOUND_COUNT);
-    if (at == 0xFF) {
-      return 1;
+    /* The length isn't known yet, so take the longest run not playing (the
+     * music keeps its blocks, and an effect still has room beside it). */
+    for (n = BLK_SOUND_COUNT; (at = place(n)) == 0xFF; ) {
+      if (!--n) {
+        return 1;
+      }
     }
     for (i = 0; i < LOADED_MAX && l_id[i] != SOUND_NONE; ++i) {
     }
     if (i == LOADED_MAX) {
       i = 0;
     }
-    for (i2 = 0; i2 < BLK_SOUND_COUNT; ++i2) {
+    for (i2 = 0; i2 < n; ++i2) {
       diskio_cache_drop_block((uint8_t)(BLK_SOUND_AREA + at + i2));
     }
-    len = diskio_native_sound(id, (uint8_t)(BLK_SOUND_AREA + at), (uint8_t)(BLK_SOUND_COUNT - at));
+    len = diskio_native_sound(id, (uint8_t)(BLK_SOUND_AREA + at), n);
     diskio_motor_used();
     if (len < 8) {
       return sound_midi;                 /* (Loom with an MT-32: silent) */
@@ -434,6 +463,11 @@ void sound_stop(uint8_t sound_id)
     psid_stop(sound_id);
     return;
   }
+#ifdef SFX_OVL
+  if (sfx_state == 2) {
+    sfx_call(SFX_STOP, sound_id, 0);
+  }
+#endif
   if (sound_id == effect_id && sound_state) {
     sound_hw_stop();
     effect_id = SOUND_NONE;
@@ -478,6 +512,11 @@ uint8_t sound_is_playing(uint8_t sound_id)
   if (SID_HAS(sound_id)) {
     return psid_playing(sound_id);
   }
+#ifdef SFX_OVL
+  if (sfx_state == 2 && sfx_call(SFX_PLAYING, sound_id, 0)) {
+    return 1;
+  }
+#endif
 #if PCJR_MUSIC && defined(SCUMM_V3)
   /* (v3 only: Loom's PCjr music is a PCjr effect its scripts wait on. In
    * Zak and Maniac Mansion this made the intro wait forever on an effect

@@ -173,7 +173,16 @@ _pcjr_hw_start          EXPORT
 _pcjr_fx_start          EXPORT
 _pcjr_fx_stop           EXPORT
 _pcjr_fx_on             EXPORT
-        IFDEF   SCUMM_V3
+; The PCjr player is an overlay (ovl_pcjr.asm) in the v2 games and in Loom and
+; Indy 3 (whose AdLib effect player takes the same block, when there's FM);
+; resident in Monkey Island.
+        IFNDEF  SCUMM_V3
+PJ_OVL          EQU     1
+        ENDC
+        IFDEF   SFX_OVL
+PJ_OVL          EQU     1
+        ENDC
+        IFNDEF  PJ_OVL
 pcjr_begin      IMPORT
 pcjr_tick       IMPORT
 pcjr_silence    IMPORT
@@ -1535,6 +1544,44 @@ ovl_go  STX     ovl_to                  ; (X as it came, for the driver)
         PULS    X
         BRA     ovl_call
 
+        IFDEF   SFX_OVL
+; uint8_t sfx_call(uint8_t op, uint8_t arg, uint16_t p): the AdLib effects'
+; overlay (sfx_ovl.c, DRV_SFX.BIN), in block SFX_BLK at $8000; IRQ masked
+SFX_BLK         EQU     $34             ; memmap.h: BLK_SFX_DRV
+_sfx_call       EXPORT
+_sfx_shared     EXPORT
+_sfx_call
+        PSHS    CC
+        ORCC    #$10
+        LDA     MMU_SLOT4
+        ANDA    #$3F
+        PSHS    A                       ; S: slot4 CC ret op arg p
+        LDA     #SFX_BLK
+        STA     MMU_SLOT4
+        LDD     8,S
+        PSHS    D
+        LDD     8,S
+        PSHS    D
+        LDD     8,S
+        PSHS    D
+        JSR     $8000
+        LEAS    6,S
+        LDA     5,S                     ; an effect starting: the cartridge is heard
+        CMPA    #1                      ; (op 1: OP_START)
+        BNE     sc_out
+        TSTB
+        BEQ     sc_out
+        LDA     _sound_state
+        BNE     sc_out
+        PSHS    B
+        LBSR    mux_cart
+        PULS    B
+sc_out  PULS    A
+        STA     MMU_SLOT4
+        PULS    CC,PC
+_sfx_shared     RMB     4               ; the voices effects have (sfx_ovl.c)
+        ENDC
+
 ; v3_music_tick: the AdLib or MT-32 player's tick, C set if one runs (and
 ; the music turned off when it ends); C clear for the other music
 v3_music_tick
@@ -1571,8 +1618,8 @@ md_no   CLRB
         ENDC
 
         IFNE    PCJR_MUSIC
-        IFNDEF  SCUMM_V3
-; ---- the v2 PCjr player, an overlay (ovl_pcjr.asm) ---------------------------
+        IFDEF   PJ_OVL
+; ---- the PCjr player as an overlay (ovl_pcjr.asm) ----------------------------
 ; DRV_PCJR.BIN is loaded into block PJ_BLK at start-up (sound.c) and runs at
 ; $8000 with that block in slot 4: each stub maps it, calls its table
 ; ($8000: detect, begin, tick, silence) and puts slot 4 back. A, B, X, Y go

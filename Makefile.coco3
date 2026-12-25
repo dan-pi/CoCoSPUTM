@@ -298,7 +298,17 @@ E_V3F   =
 E_V3_SCALE = $(PLAT)/actor_scale.c
 # (as overlays, one loaded for the hardware found: DRV_ADLIB.BIN, DRV_MT32.BIN)
 V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN $(M5E)/DRV_OPL.BIN
-E_PJA   = $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm   # (v3: resident)
+# Loom and Indy 3: the AdLib sound effects too (sfx_ovl.c)
+ifneq ($(filter loom indy3,$(GAME)),)
+V3_DRVS += $(M5E)/DRV_SFX.BIN
+LWASM_DEFS += --define=SFX_OVL=1
+endif
+E_PJA   = $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm   # (Monkey: resident)
+ifneq ($(filter loom indy3,$(GAME)),)
+# an overlay in the AdLib effect player's block: one of the two is loaded
+E_PJA   =
+V3_DRVS += $(M5E)/DRV_PCJR.BIN
+endif
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
 ifeq ($(GAME),loom)
 LWASM_DEFS += --define=LOOM_TALL=1     # 225 lines (memmap.h: SCREEN_YOFF)
@@ -370,7 +380,10 @@ E_FIXA += $(PLAT)/v3_shared.asm
 endif
 ifeq ($(PERF_STATS),1)
 endif
-ifeq ($(GAME),indy3)   # decoded object strips are kept (v3_objcache.h)
+ifneq ($(filter loom indy3,$(GAME)),)
+GAMEDEF += -DSFX_OVL=1
+endif
+ifneq ($(filter indy3 monkey,$(GAME)),)   # decoded object strips are kept (v3_objcache.h)
 GAMEDEF += -DOBJ_CACHE
 endif
 # ---- v3 and v4 code banks (Loom, Indy 3, Monkey Island) ----------------
@@ -395,10 +408,10 @@ E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/v3_fullheight_renderer.c \
 E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/v3_renderer_restore.c $(PLAT)/v3_strip_composite.c \
           $(PLAT)/actor_scale_layout.c $(LOGIC)/script_v3_text.c $(PLAT)/v3_live_state.c \
           $(PLAT)/v3_object_strip.c $(LOGIC)/script_v3_obj.c $(PLAT)/v3_lfl_disk.c \
-          $(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_lfl_index_load.c \
-          $(if $(filter indy3,$(GAME)),$(PLAT)/v3_objcache.c)
+          $(PLAT)/v3_lfl_index_load.c \
+          $(if $(filter indy3 monkey,$(GAME)),$(PLAT)/v3_objcache.c)
 # 6: walking, disks, heap, room loading
-E_BANK6 = $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c \
+E_BANK6 = $(PLAT)/v3_lfl_index_sink.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c \
           $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c $(PLAT)/v3_lfl_index.c \
           $(PLAT)/v3_native_strip.c $(if $(filter loom,$(GAME)),$(PLAT)/v3_picdraw.c)
 E_COMPA0 = $(PLAT)/mask_zero.asm
@@ -513,14 +526,15 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 # v3 disks: the original PC EGA game's LFL files as they are (mklfldisks.py).
 # Example: make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/loom
 # The music is the game's own sound resources; Loom's Roland upgrade rooms
-# (82-85.LFL) and Indy 3's MT-32 rooms (tools/coco3/mkindymt32.py: 00.LFL and
-# 88.LFL over the EGA ones) are just more LFL files in V3_GAMEDIR. The boot
-# disk carries the three music drivers.
+# (82-85.LFL) and Indy 3's MT-32 tracks (tools/coco3/mkindymt32.py: 88.LFL, the
+# EGA files unchanged) are just more LFL files in V3_GAMEDIR. The boot
+# disk carries the three music drivers, and for Loom and Indy 3 the AdLib
+# effect and PCjr players.
 m5lfldisks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mklfldisks.py v3drivers
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory"; exit 1; }
 	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,L) --tracks $(DISK_TRACKS) \
 	    --engine $(M5E)/img/images.json --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
-	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN
+	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(filter loom indy3,$(GAME)),--drv-sfx $(M5E)/DRV_SFX.BIN --drv-pcjr $(M5E)/DRV_PCJR.BIN)
 
 # ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
 SIDT = $(BUILD)/sidtest
@@ -556,7 +570,7 @@ OVL = $(M5E)/ovl
 v3drivers: $(V3_DRVS)
 $(OVL)/syms.inc: $(M5E)/engine.bin
 	@mkdir -p $(OVL)
-	sed -n 's/^Symbol: \(fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
+	sed -n 's/^Symbol: \(_sfx_shared\|fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
 $(OVL)/%.o: $(PLAT)/%.asm $(OVL)/syms.inc
 	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
 $(OVL)/ovl.ld:
@@ -576,6 +590,14 @@ $(OVL)/opl_notes.o: $(PLAT)/opl_notes.asm
 	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
 $(M5E)/DRV_OPL.BIN: $(OVL)/ovl_opl.o $(OVL)/opl_player.o $(OVL)/opl_notes.o $(OVL)/ovl.ld
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
+$(OVL)/sfx_ovl.o: $(PLAT)/sfx_ovl.c
+	@mkdir -p $(OVL)
+	$(CMOC) --coco -c -Werror -I$(PLAT)/include -o $@ $<
+$(OVL)/sfx.ld:
+	@mkdir -p $(OVL)
+	printf 'section start load 8000\nsection code\nsection rodata\nsection rwdata\nsection bss\n' > $@
+$(M5E)/DRV_SFX.BIN: $(OVL)/ovl_sfx.o $(OVL)/sfx_ovl.o $(OVL)/sfx.ld
+	lwlink --format=raw --script=$(OVL)/sfx.ld --map=$@.map -o $@ $(filter %.o,$^) -L$(CMOC_LIB) -lcmoc-crt-ecb
 $(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
 	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
 $(M5E)/DRV_MT32.BIN: $(OVL)/ovl_mt32.o $(OVL)/mt32_player.o $(OVL)/ovl.ld
