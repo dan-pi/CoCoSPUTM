@@ -60,8 +60,14 @@
  * (SCREEN_YOFF lines, not scrolled); the game's rows 0..199 follow. */
 #ifdef GAME_LOOM
 #define SCREEN_YOFF      24
+/* The 225th line would read past the screen's 7 blocks. So the display starts
+ * one line (32 units of 8 bytes) before them: screen B's is then A's last row,
+ * A's the last 256 bytes of block $3F, under the I/O page, which nothing else
+ * can write (gfx_start clears them). */
+#define SCREEN_LEAD      32
 #else
 #define SCREEN_YOFF      0
+#define SCREEN_LEAD      0
 #endif
 #define BLK_SCREEN_A     0x00  /* 7 blocks: 200 rows of 256 bytes (51,200): */
                                /*   the GIME's 512-pixel virtual line, so  */

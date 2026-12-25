@@ -241,7 +241,7 @@ void mmu_fill_block(uint8_t block, uint8_t value)
 void video_init(uint8_t screen_block)
 {
   uint8_t i;
-  uint16_t addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
+  uint16_t addr8 = (uint16_t)(((uint16_t)screen_block << 10) - SCREEN_LEAD);   /* (block * 8192) / 8 */
 
   for (i = 0; i < 16; ++i) {
     pal_src[i] = i;

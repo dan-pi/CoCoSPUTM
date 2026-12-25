@@ -33,7 +33,7 @@ static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
     }
     src = PV->scratch;
     for (r = 0, row = (uint8_t)(v->y * 8 + SCREEN_YOFF);
-         r < v->h && row < SCREEN_HEIGHT + SCREEN_YOFF; ++r, ++row) {
+         r < v->h && row < SCREEN_HEIGHT + SCREEN_YOFF - (SCREEN_YOFF != 0); ++r, ++row) {
       MAP_MMU(SLOT_DATA0) = (uint8_t)(screen + (row >> 5));
 #if SPLIT_SCROLL
       out = (uint16_t *)(0x8000u + ((uint16_t)(row & 31) << 8) + col);   /* (below the picture) */

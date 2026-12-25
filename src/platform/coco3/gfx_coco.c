@@ -653,6 +653,12 @@ void gfx_start(void)
    * resource cache pages (diskio_coco.c) */
   video_fill_rect(SCR_A, 0, 192, 320, 8 + SCREEN_YOFF, 0);
   video_fill_rect(SCR_B, 0, 192, 320, 8 + SCREEN_YOFF, 0);
+#if SCREEN_LEAD
+  i = mmu_current(SLOT_DATA0);
+  mmu_map(SLOT_DATA0, 0x3F);                /* A's first displayed line */
+  memset((uint8_t *)(DATA_WINDOW_ADDR + 0x1F00), 0, 160);  /* (the 160 shown; vectors end the block) */
+  mmu_map(SLOT_DATA0, i);
+#endif
   cur_shown = 0;
   scr_xoff_a = scr_xoff_b = 0;
   room_new = 1;
@@ -1410,7 +1416,7 @@ static void fade(uint8_t in)
 static void show_screen(uint8_t screen_block)
 {
   gfx_cursor_hide();                  /* it is on the screen going away */
-  flip_addr8 = (uint16_t)screen_block << 10;   /* (block * 8192) / 8 */
+  flip_addr8 = (uint16_t)(((uint16_t)screen_block << 10) - SCREEN_LEAD);   /* (block * 8192) / 8 */
   flip_hoff = (uint8_t)(0x80 | ((screen_block == SCR_A ? scr_xoff_a : scr_xoff_b) >> 1));
   flip_pending = 1;
 }
