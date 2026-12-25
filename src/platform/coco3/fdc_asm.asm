@@ -301,6 +301,9 @@ side0   STA     dsk_val
         ADDA    14,S
         STA     past                    ; first sector not wanted
         LDA     MMU_SLOT4
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     saved4
         LDA     16,S
@@ -424,6 +427,9 @@ wr_s0   LDB     8,S
 wr_np   STA     dsk_val
         STA     DSKREG
         LDA     MMU_SLOT4
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     saved4
         LDA     14,S
@@ -482,6 +488,9 @@ _mem_sum
         PSHS    CC
         ORCC    #$50
         LDA     MMU_SLOT4
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         PSHS    A
         LDA     9,S

@@ -82,6 +82,10 @@ SCREEN_ROW0     EQU     16              ; play area's first screen row
         IMPORT  map_restore_all            ; platform.c: 1 on a 6309 (native mode)
 
 _canvas_clear           EXPORT
+        IFDEF   POSE_CACHE
+_pose_copy              EXPORT
+        IMPORT  _fastcopy
+        ENDC
 _actor_cel              EXPORT
 _actor_mask             EXPORT
 _actor_put              EXPORT
@@ -93,7 +97,9 @@ _screen_clear           EXPORT
         IFNDEF  SCUMM_V3_FH_LIVE
 _view_mask_copy         EXPORT
         ENDC
+        IFNDEF  SCUMM_V3_FH_LIVE
 _view_mask_object       EXPORT
+        ENDC
 _scr_xoff_a             EXPORT
 _scr_xoff_b             EXPORT
 _comp_rot               EXPORT
@@ -189,6 +195,67 @@ scr_slide
         INCA
         STA     MMU_SLOT6
         PULS    A,PC
+
+        IFDEF   POSE_CACHE
+; ---- pose_copy(canvas_off, off, block, len, store) --------------------------
+; Between the canvas and a block past 512K (slot 4). The IRQ puts back 6-bit
+; block numbers, so it is masked for each piece. The working values are on
+; the stack (Monkey Island has no fixed data to spare).
+; Stack: 0 canvas, 2 far, 4 left, 6 piece, 8 CC, 9-12 Y,U, 13-14 return,
+; 15 canvas_off, 17 off, 20 block, 21 len, 24 store.
+_pose_copy
+        PSHS    Y,U
+        PSHS    CC
+        LEAS    -8,S
+        LBSR    map_save_all
+        LBSR    map_canvas
+        LDD     15,S
+        ADDD    #CANVAS
+        STD     ,S
+        LDD     17,S
+        ADDD    #$8000
+        STD     2,S
+        LDD     21,S
+        STD     4,S
+pc_loop LDD     4,S
+        BEQ     pc_done
+        CMPD    #64
+        BLS     pc_size
+        LDD     #64
+pc_size STD     6,S
+        ORCC    #$10
+        LDA     20,S
+        STA     MMU_SLOT4
+        TST     24,S
+        BEQ     pc_load
+        LDX     ,S
+        LDY     2,S
+        BRA     pc_go
+pc_load LDX     2,S
+        LDY     ,S
+pc_go   LDD     6,S
+        PSHS    D                       ; n
+        PSHS    X                       ; source
+        PSHS    Y                       ; destination
+        LBSR    _fastcopy
+        LEAS    6,S
+        LDA     8,S
+        TFR     A,CC                    ; the caller's masks: let the IRQ in
+        LDD     ,S
+        ADDD    6,S
+        STD     ,S
+        LDD     2,S
+        ADDD    6,S
+        STD     2,S
+        LDD     4,S
+        SUBD    6,S
+        STD     4,S
+        BRA     pc_loop
+pc_done LBSR    map_restore_all
+        LEAS    8,S
+        PULS    CC
+        PULS    Y,U,PC
+        ENDC
 
 ; ---- canvas_clear(off, len) ------------------------------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 7-8 off, 9-10 len.
@@ -523,7 +590,11 @@ _actor_put_fullheight
         LDA     15,S
         ADDA    17,S
         BCS     ap_invalid
+        IFDEF   LOOM_TALL
+        CMPA    #224
+        ELSE
         CMPA    #200
+        ENDC
         BHI     ap_invalid
         LDA     15,S
         STA     put_top
@@ -631,6 +702,16 @@ ap_col  LDD     px
         CLRA
         ADDD    colptr
         TFR     D,U                     ; U: right column, Y: left column
+ap_part TFR     X,D                     ; rows up to the window's end at a
+        NEGA                            ;  time, so the loop doesn't test
+        ADDA    #$E0                    ;  the address on every row
+        CMPA    n
+        BLS     ap_cnt
+        LDA     n
+ap_cnt  STA     skip                    ; (free once the columns start)
+        NEGA
+        ADDA    n
+        STA     n
 ap_pair LDB     ,U+
         BITB    #$10
         BEQ     ap_r0
@@ -667,12 +748,13 @@ ap_r0   LDA     ,Y+                     ; right transparent
         ORA     tmp
         STA     ,X
 ap_pn   LEAX    256,X
+        DEC     skip
+        BNE     ap_pair
         CMPX    #$E000
         BLO     ap_pnk
         LBSR    scr_slide
-ap_pnk
-        DEC     n
-        BNE     ap_pair
+ap_pnk  TST     n
+        BNE     ap_part
         PULS    U
         LDD     px                      ; two columns done
         ADDD    #2
@@ -753,7 +835,7 @@ _comp_restore
 cr_strip
         LDA     strip
         CMPA    #VIEW_COLS
-        BHS     cr_out
+        LBHS    cr_out
         ADDA    _comp_rot               ; the composite is a ring
         CMPA    #COMP_RING
         BLO     cr_nr
@@ -789,6 +871,7 @@ cr_nr   STA     cr_slot
         LBSR    scr_open
         LDA     14,S                    ; rows
         STA     n
+        IFDEF   SCUMM_V3_FH_LIVE
 cr_row  PULU    D,Y                     ; the 4 bytes in one go (as comp_rows.asm)
         STD     ,X
         STY     2,X
@@ -798,9 +881,60 @@ cr_row  PULU    D,Y                     ; the 4 bytes in one go (as comp_rows.as
         LBSR    scr_slide
 cr_k    DEC     n
         BNE     cr_row
+        ELSE
+        ; rows up to the window's end at a time, four to a loop
+cr_part TFR     X,D                     ; A = X's high byte
+        NEGA
+        ADDA    #$E0                    ; rows left before $E000
+        CMPA    n
+        BLS     cr_cnt
+        LDA     n
+cr_cnt  STA     skip                    ; this part
+        NEGA
+        ADDA    n
+        STA     n                       ; after it
+        LDA     skip
+        ANDA    #3
+        BEQ     cr_quad
+        STA     tmp
+cr_one  PULU    D,Y
+        STD     ,X
+        STY     2,X
+        LEAX    256,X
+        DEC     tmp
+        BNE     cr_one
+cr_quad LDA     skip
+        LSRA
+        LSRA
+        BEQ     cr_end
+        STA     tmp
+cr_four PULU    D,Y
+        STD     ,X
+        STY     2,X
+        LEAX    256,X
+        PULU    D,Y
+        STD     ,X
+        STY     2,X
+        LEAX    256,X
+        PULU    D,Y
+        STD     ,X
+        STY     2,X
+        LEAX    256,X
+        PULU    D,Y
+        STD     ,X
+        STY     2,X
+        LEAX    256,X
+        DEC     tmp
+        BNE     cr_four
+cr_end  CMPX    #$E000
+        BLO     cr_k
+        LBSR    scr_slide
+cr_k    TST     n
+        BNE     cr_part
+        ENDC
         INC     strip
         DEC     cols
-        BNE     cr_strip
+        LBNE    cr_strip
 cr_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
@@ -889,6 +1023,7 @@ cpuend_8
         PULS    Y,U,PC
         ENDC
 
+        IFNDEF  SCUMM_V3_FH_LIVE
 ; ---- view_mask_object(src_block, src_off, col0, row0, cols, rows) -----------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 src_block, 9-10 src_off, 12 col0,
 ; 14 row0, 16 cols, 18 rows. Source in slots 4-5 (sliding on at $A000),
@@ -1000,6 +1135,7 @@ vo_getb LDA     ,X+
         STA     MMU_SLOT5
         PULS    A
 vg_ok   RTS
+        ENDC
 
 zero_byte       FCB     0
         ENDSECTION

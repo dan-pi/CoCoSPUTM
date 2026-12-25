@@ -5,7 +5,7 @@
 #include "gime.h"
 #include "memmap.h"
 
-static const uint8_t scale_table[256] = {
+const uint8_t actor_scale_table[256] = {   /* (not static: the asm) */
 	0xFF, 0xFD, 0x7D, 0xBD, 0x3D, 0xDD, 0x5D, 0x9D,
 	0x1D, 0xED, 0x6D, 0xAD, 0x2D, 0xCD, 0x4D, 0x8D,
 	0x0D, 0xF5, 0x75, 0xB5, 0x35, 0xD5, 0x55, 0x95,
@@ -42,20 +42,8 @@ static const uint8_t scale_table[256] = {
 
 static uint8_t keep(uint8_t phase, uint8_t scale)
 {
-  return scale == 255 || scale_table[phase] < scale;
+  return scale == 255 || actor_scale_table[phase] < scale;
 }
-
-uint16_t actor_scale_count(uint8_t phase, int8_t step, uint16_t n, uint8_t scale)
-{
-  uint16_t out = 0;
-  while (n--) {
-    out += keep(phase, scale);
-    phase += step;
-  }
-  return out;
-}
-
-
 
 void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
     uint8_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
@@ -71,8 +59,8 @@ void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
   if (!scaled_w) return;
   /* remap belongs to the caller's bank: copy before mapping it out. */
   for (i = 0; i < 16; ++i) palette[i] = remap[i];
-  saved1 = GIME_MMU(1);
-  saved2 = GIME_MMU(2);
+  saved1 = GIME_MMU(1) & 0x3F;
+  saved2 = GIME_MMU(2) & 0x3F;
   GIME_MMU(1) = BLK_ACTOR_WORK;
   GIME_MMU(2) = BLK_ACTOR_WORK + 1;
   for (col = 0; col < width; ++col) {

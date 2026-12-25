@@ -34,13 +34,13 @@ GIME_INIT1      EQU     $FF91
 GIME_HOFF       EQU     $FF9F
 _split_hoff     EXPORT
 split_phase     EXPORT
-_sound_firq     EXPORT
 _split_row0     EXPORT
 _split_rows     EXPORT
 _split_due      EXPORT
 
         ENDC
 
+_sound_firq     EXPORT
 _sound_music_on         EXPORT
         IFDEF   SCUMM_V3
 q_head          EXPORT                  ; the MIDI queue (mt32_player.asm's)

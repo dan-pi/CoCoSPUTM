@@ -85,6 +85,9 @@ map_in  LDA     MMU_SLOT5
         ANDA    #$3F
         STA     sv5
         LDA     MMU_SLOT6
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     sv6
         LDA     ad_blk

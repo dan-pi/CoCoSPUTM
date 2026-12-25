@@ -24,7 +24,11 @@ MMU_SLOT5       EQU     $FFA5
 DATA_WINDOW     EQU     $8000
 BYTES_PER_ROW   EQU     160
 SCREEN_W        EQU     320
+        IFDEF   LOOM_TALL
+SCREEN_H        EQU     224
+        ELSE
 SCREEN_H        EQU     200
+        ENDC
 HOTSPOT         EQU     7
 MAX_SAVED       EQU     48
 
@@ -44,7 +48,9 @@ scr_open_line           IMPORT
 scr_slide               IMPORT
 map_save_all            IMPORT          ; room_asm.asm
 map_restore_all         IMPORT
+        IFNDEF  SPLIT_SCROLL
 _text_shift             EXPORT
+        ENDC
 
 ; ---- map_row: map screen row A into slots 4-5, set cur_ptr -------------
 ; In: A = row (0-199), saved_block set. Trashes D. Keeps X, Y, U.
@@ -332,6 +338,7 @@ fast_cnt        RMB     1
 fast_end        RMB     2
 fast_save       RMB     3*MAX_SAVED     ; address and old byte of each pixel
 
+        IFNDEF  SPLIT_SCROLL
 ; ---- text_shift(screen_block, from, to, row0, rows) ---------------------------
 ; Move what shows on rows row0.. from offset `from` to offset `to` (when the
 ; screen's horizontal offset changes, for the text rows, which don't
@@ -385,7 +392,7 @@ ts_ok   DEC     ts_n
 ts_out  JSR     map_restore_all
         PULS    CC
         PULS    Y,U,PC
-
+        ENDC
 
 ; Kept for gfx_coco.c's scrolling (the objects of this redraw and the last),
 ; here in its bank rather than in the crowded always-mapped memory.
@@ -485,9 +492,15 @@ ts_cnt          RMB     1
 ; ---- save_window / restore_window: data window slots 4-5 ----------------
 save_window
         LDA     MMU_SLOT4
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     win_save
         LDA     MMU_SLOT5
+        IFDEF   XRAM_SAFE
+        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
+        ENDC
         ANDA    #$3F
         STA     win_save+1
         RTS

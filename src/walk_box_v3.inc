@@ -15,7 +15,24 @@ static const uint8_t *v3_matrix_end;
 
 typedef struct { walk_point_v3_t p[4]; } v3_box_t;
 
-static int32_t v3_abs(int32_t n) { return n < 0 ? -n : n; }
+#ifdef _CMOC_VERSION_
+/* walk_math.asm: CMOC's 32-bit multiply and divide are far too slow here */
+void wb_mul(int32_t *out, int16_t a, int16_t b);
+void wb_mul32(int32_t *n, int16_t m);
+void wb_div(int32_t *n, const int32_t *d);
+uint8_t wb_slope(const walk_point_v3_t *a, const walk_point_v3_t *b,
+                 const walk_point_v3_t *p);
+#else
+static void wb_mul(int32_t *out, int16_t a, int16_t b) { *out = (int32_t)a * b; }
+static void wb_mul32(int32_t *n, int16_t m) { *n = (int32_t)((uint32_t)*n * (uint32_t)(int32_t)m); }
+static void wb_div(int32_t *n, const int32_t *d) { *n /= *d; }
+static uint8_t wb_slope(const walk_point_v3_t *a, const walk_point_v3_t *b,
+                        const walk_point_v3_t *p)
+{
+  return ((int32_t)b->y - a->y) * ((int32_t)p->x - a->x) <=
+         ((int32_t)p->y - a->y) * ((int32_t)b->x - a->x);
+}
+#endif
 
 static int16_t v3_word(const uint8_t *p)
 {
@@ -37,11 +54,7 @@ static uint8_t v3_box(uint8_t id, v3_box_t *b)
   return 1;
 }
 
-static uint8_t v3_slope(const walk_point_v3_t *a, const walk_point_v3_t *b, const walk_point_v3_t *p)
-{
-  return ((int32_t)b->y - a->y) * ((int32_t)p->x - a->x) <=
-         ((int32_t)p->y - a->y) * ((int32_t)b->x - a->x);
-}
+#define v3_slope(a, b, p) wb_slope(a, b, p)
 
 static uint8_t v3_contains(const v3_box_t *b, const walk_point_v3_t *p)
 {
@@ -63,28 +76,49 @@ static uint8_t v3_contains(const v3_box_t *b, const walk_point_v3_t *p)
 static void v3_line(const walk_point_v3_t *s, const walk_point_v3_t *e, const walk_point_v3_t *p, walk_point_v3_t *out)
 {
   walk_point_v3_t r;
-  int32_t dx = (int32_t)e->x - s->x, dy = (int32_t)e->y - s->y;
-  int32_t a, b, c, d;
+  int16_t dx = (int16_t)(e->x - s->x), dy = (int16_t)(e->y - s->y);
+  uint16_t ax = (uint16_t)(dx < 0 ? -dx : dx), ay = (uint16_t)(dy < 0 ? -dy : dy);
+  int32_t a, b, c, d, t, wx, wy;
   if (!dx) { r.x = s->x; r.y = p->y; }
   else if (!dy) { r.x = p->x; r.y = s->y; }
   else {
-    d = dx * dx + dy * dy;
-    if (v3_abs(dx) > v3_abs(dy)) {
-      a = (int32_t)s->x * dy / dx;
-      b = (int32_t)p->x * dx / dy;
-      c = (a + b - s->y + p->y) * dy * dx / d;
+    wb_mul(&d, dx, dx);
+    wb_mul(&t, dy, dy);
+    d += t;
+    wx = dx;
+    wy = dy;
+    if (ax > ay) {
+      wb_mul(&a, s->x, dy);
+      wb_div(&a, &wx);
+      wb_mul(&b, p->x, dx);
+      wb_div(&b, &wy);
+      c = a + b - s->y + p->y;
+      wb_mul32(&c, dy);
+      wb_mul32(&c, dx);
+      wb_div(&c, &d);
       r.x = (int16_t)c;
-      r.y = (int16_t)(c * dy / dx - a + s->y);
+      t = c;
+      wb_mul32(&t, dy);
+      wb_div(&t, &wx);
+      r.y = (int16_t)((int16_t)t - (int16_t)a + s->y);
     }
     else {
-      a = (int32_t)s->y * dx / dy;
-      b = (int32_t)p->y * dy / dx;
-      c = (a + b - s->x + p->x) * dy * dx / d;
-      r.x = (int16_t)(c * dx / dy - a + s->x);
+      wb_mul(&a, s->y, dx);
+      wb_div(&a, &wy);
+      wb_mul(&b, p->y, dy);
+      wb_div(&b, &wx);
+      c = a + b - s->x + p->x;
+      wb_mul32(&c, dy);
+      wb_mul32(&c, dx);
+      wb_div(&c, &d);
+      t = c;
+      wb_mul32(&t, dx);
+      wb_div(&t, &wy);
+      r.x = (int16_t)((int16_t)t - (int16_t)a + s->x);
       r.y = (int16_t)c;
     }
   }
-  if (v3_abs(dy) < v3_abs(dx)) {
+  if (ay < ax) {
     if (dx > 0) {
       if (r.x < s->x) r = *s; else if (r.x > e->x) r = *e;
     } else {
@@ -102,10 +136,14 @@ static void v3_line(const walk_point_v3_t *s, const walk_point_v3_t *e, const wa
 
 static uint32_t v3_distance(const walk_point_v3_t *a, const walk_point_v3_t *b)
 {
-  int32_t dx = (int32_t)a->x - b->x, dy = (int32_t)a->y - b->y;
-  uint32_t ax = (uint32_t)v3_abs(dx), ay = (uint32_t)v3_abs(dy);
+  uint16_t ax = (uint16_t)(a->x > b->x ? a->x - b->x : b->x - a->x);
+  uint16_t ay = (uint16_t)(a->y > b->y ? a->y - b->y : b->y - a->y);
+  int32_t x2, y2;
   if (ax > 4095 || ay > 4095) return 0xfffffful;
-  return min(ax * ax + ay * ay, 0xfffffful);
+  wb_mul(&x2, (int16_t)ax, (int16_t)ax);
+  wb_mul(&y2, (int16_t)ay, (int16_t)ay);
+  x2 += y2;
+  return (uint32_t)x2 > 0xfffffful ? 0xfffffful : (uint32_t)x2;
 }
 
 static uint32_t v3_closest(const v3_box_t *b, const walk_point_v3_t *p, walk_point_v3_t *out)

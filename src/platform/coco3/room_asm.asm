@@ -108,15 +108,16 @@ map_restore_all         EXPORT
 map_save_all
 ; Preserve expansion-bank bits too: callers may have cache pages mapped.
 save_map
-        LDA     MMU_SLOT1
-        STA     sv1
-        LDA     MMU_SLOT1+1
-        STA     sv2
-        LDA     MMU_SLOT4
-        STA     sv4
-        LDA     MMU_SLOT5
-        STA     sv5
+        LDD     MMU_SLOT1               ; (bits 6-7 read as junk past 512K)
+        ANDA    #$3F
+        ANDB    #$3F
+        STD     sv1                     ; sv1, sv2
+        LDD     MMU_SLOT4
+        ANDA    #$3F
+        ANDB    #$3F
+        STD     sv4                     ; sv4, sv5
         LDA     MMU_SLOT6
+        ANDA    #$3F
         STA     sv6
         RTS
 map_restore_all

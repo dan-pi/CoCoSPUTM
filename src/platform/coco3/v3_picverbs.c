@@ -109,7 +109,7 @@ static void pv_stream(uint8_t load)
 
 uint8_t v3_picverb(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
 {
-  uint8_t s0 = MAP_MMU(SLOT_DATA0), s1 = MAP_MMU(SLOT_DATA1), s2 = MAP_MMU(SLOT_DATA2);
+  uint8_t s0 = MAP_MMU(SLOT_DATA0) & 0x3F, s1 = MAP_MMU(SLOT_DATA1) & 0x3F, s2 = MAP_MMU(SLOT_DATA2) & 0x3F;
   uint8_t result = 0;
   struct picverb *v;
 
