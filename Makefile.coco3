@@ -437,6 +437,11 @@ endif
 ifeq ($(GAME),indy3)   # the heap tables' bss goes in bank 2; the index loader makes room
 E_BANK2 := $(filter-out $(PLAT)/v3_lfl_index_load.c,$(E_BANK2))
 E_BANK4 += $(PLAT)/v3_lfl_index_load.c   # (load time only; bank 6 is full)
+E_BANK1 := $(filter-out $(LOGIC)/script_v3_text.c,$(E_BANK1))
+E_BANK4 += $(LOGIC)/script_v3_text.c
+# (bank 3 is full: the background restore moves out too)
+E_BANK3 := $(filter-out $(PLAT)/v3_renderer_restore.c,$(E_BANK3))
+E_BANK4 += $(PLAT)/v3_renderer_restore.c
 endif
 ifneq ($(filter indy3 monkey,$(GAME)),)   # partial redraws need the room in bank 3
 E_BANK3 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK3))

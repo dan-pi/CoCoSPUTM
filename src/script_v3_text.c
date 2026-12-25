@@ -64,9 +64,33 @@ static void set_text(const v3_slot_t *p, uint8_t color, int16_t x)
   d_end = SPEECH_ROWS + SCREEN_YOFF / 8;
 }
 
+#if defined(GAME_LOOM) || defined(GAME_INDY3)
+#define SPEECH_UNDER 1
+/* With nothing showing below the picture (Loom's staff, Indy's verbs: a
+ * cutscene), speech goes there, centred in the seven rows. */
+#define LOW_ROW  ((SCREEN_YOFF + 144) / 8)
+#define LOW_ROWS 7
+#ifdef GAME_LOOM
+#define LOW_MAX  3
+#else
+#define LOW_MAX  4
+#endif
+#ifdef GAME_LOOM
+extern uint8_t v3_staff_shown;            /* v3_picdraw.c */
+#define HUD_SHOWN()  v3_staff_shown
+#else
+uint8_t gfx_lower_used(void);             /* gfx_coco.c */
+#define HUD_SHOWN()  gfx_lower_used()
+#endif
+extern uint8_t split_row0, split_rows;    /* sound_firq.asm: the picture */
+uint8_t v3_speech_low;                    /* there is text below the picture */
+#else
+#define LOW_ROW  0
+#endif
+#define NO_SCREEN  0xff
 static void draw_lines(uint8_t scr, char *s, uint8_t n)
 {
-  uint8_t cap = d_center ? (uint8_t)(d_end == SCREEN_YOFF / 8 ? 40 : 36) : (d_rc > d_xc ? d_rc - d_xc : 1);
+  uint8_t cap = d_center ? (uint8_t)(d_end != SPEECH_ROWS + SCREEN_YOFF / 8 ? 40 : 36) : (d_rc > d_xc ? d_rc - d_xc : 1);
   uint8_t from = 0, i, brk, len, col;
   while (from < n && d_row < d_end) {
     brk = 0xff;
@@ -92,7 +116,9 @@ static void draw_lines(uint8_t scr, char *s, uint8_t n)
     }
     brk = s[from + len];              /* (end the line in place, then put it back) */
     s[from + len] = 0;
-    text_draw(scr, col, d_row, s + from, d_color, 0);
+    if (scr != NO_SCREEN) {             /* (else: just count the lines) */
+      text_draw(scr, col, d_row, s + from, d_color, 0);
+    }
     s[from + len] = (char)brk;
     from = i;
     ++d_row;
@@ -164,27 +190,49 @@ void v3_text_draw(uint8_t scr)
     draw_lines(scr, kept_text[i], (uint8_t)strlen(kept_text[i]));
   }
 #if !SCREEN_YOFF
-  if (print_message_ptr) {
+  if (print_message_ptr
+#ifdef SPEECH_UNDER
+      && !v3_speech_low
+#endif
+      ) {
     set_text(&v3_slot[0], message_color, v3_slot[0].x);
     draw_lines(scr, print_message_ptr, print_message_num_chars);
   }
 #endif
 }
 
-#if SCREEN_YOFF
-/* Speech, centred in the three rows above the picture, on both screens
- * (on 0: take it away). */
+#ifdef SPEECH_UNDER
+/* Speech under the picture, on both screens (on 0: take it away). Loom's also
+ * goes above the picture while its staff shows; Indy 3's is then drawn over
+ * the picture by v3_text_draw. */
 void v3_speech_draw(uint8_t on)
 {
   uint8_t scr = BLK_SCREEN_A;
+  uint8_t was = v3_speech_low;
+  uint8_t low = (uint8_t)(!HUD_SHOWN() &&
+                          (uint8_t)(split_row0 + split_rows) <= LOW_ROW * 8);
+  v3_speech_low = (uint8_t)(low && on && print_message_ptr);
   for (;;) {
+#if SCREEN_YOFF
     video_fill_rect(scr, 0, 0, 320, SCREEN_YOFF, 0);
-    if (on && print_message_ptr) {
+#endif
+    if (was) {              /* (before the staff is drawn there again) */
+      video_fill_rect(scr, 0, LOW_ROW * 8, 320, LOW_ROWS * 8, 0);
+    }
+    if (on && print_message_ptr && (SCREEN_YOFF || low)) {
       d_color = message_color;
       d_center = 1;
       d_xc = 20;
       d_row = 0;
-      d_end = SCREEN_YOFF / 8;
+      d_end = 3;
+      if (low) {
+        d_end = LOW_MAX;
+        uint8_t top;
+        draw_lines(NO_SCREEN, print_message_ptr, print_message_num_chars);
+        top = (uint8_t)(LOW_ROW + ((LOW_ROWS - d_row) >> 1));
+        d_row = top;
+        d_end = top + LOW_MAX;
+      }
       draw_lines(scr, print_message_ptr, print_message_num_chars);
     }
     if (scr == BLK_SCREEN_B) break;
