@@ -1,5 +1,5 @@
 /* SPUTM-CoCo - a C64 costume into the engine's costume format, as it loads
- * (Makefile C64ACTORS=1). tools/coco3/c64actors.py describes the disk entry
+ * (Zak and MM, Makefile C64DISKS). tools/coco3/c64actors.py describes the disk entry
  * and is this, byte for byte.
  *
  * This program is free software: you can redistribute it and/or modify
