@@ -82,6 +82,9 @@ SCREEN_ROW0     EQU     16              ; play area's first screen row
         IMPORT  map_restore_all            ; platform.c: 1 on a 6309 (native mode)
 
 _canvas_clear           EXPORT
+        IFDEF   C64_ACTORS
+_c64_half               EXPORT
+        ENDC
         IFDEF   POSE_CACHE
 _pose_copy              EXPORT
         IMPORT  _fastcopy
@@ -492,6 +495,13 @@ am_col  LDD     px                      ; on screen?
         ANDB    #$07
         LDX     #bit_tab
         LDA     B,X
+        IFDEF   C64_ACTORS
+        TST     _c64_half               ; (px is even: that pixel's and the next)
+        BEQ     am_one
+        LSRA
+        ORA     B,X
+am_one
+        ENDC
         STA     bit
         LDD     px
         LSRA                            ; >> 3
@@ -526,6 +536,12 @@ am_k    LEAY    1,Y
         BNE     am_px
 am_next LDD     px
         ADDD    #1
+        IFDEF   C64_ACTORS
+        TST     _c64_half
+        BEQ     am_n1
+        ADDD    #1
+am_n1
+        ENDC
         STD     px
         LDB     12,S                    ; next canvas column
         CLRA
@@ -680,6 +696,10 @@ ap_col  LDD     px
         LDY     colptr
         LDA     rows
         STA     n
+        IFDEF   C64_ACTORS
+        TST     _c64_half
+        LBNE    ap_wide
+        ENDC
         LDA     px+1
         LSRA
         LBCS    ap_low
@@ -800,6 +820,12 @@ ap_lsk
         BNE     ap_low
 ap_next LDD     px
         ADDD    #1
+        IFDEF   C64_ACTORS
+        TST     _c64_half
+        BEQ     ap_n1
+        ADDD    #1
+ap_n1
+        ENDC
         STD     px
         LDB     12,S                    ; next canvas column
         CLRA
@@ -810,6 +836,73 @@ ap_next LDD     px
 ap_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
+        IFDEF   C64_ACTORS
+; A C64 character's column: each canvas pixel is both halves of a screen byte
+; (opaque ones are $10-$1F, so they index dbl_tab from 16 below). Rows go up
+; to the screen window's end at a time, four to a pass.
+ap_wide PSHS    U
+        LDU     #dbl_tab-16
+ap_wpart
+        TFR     X,D                     ; rows left in the window: $e0 - XH
+        NEGA
+        ADDA    #$E0
+        CMPA    n
+        BLS     ap_wcnt
+        LDA     n
+ap_wcnt STA     skip                    ; (free once the columns start)
+        NEGA
+        ADDA    n
+        STA     n
+        LDA     skip
+        ANDA    #3
+        STA     tmp                     ; rows over
+        LSR     skip
+        LSR     skip                    ; passes of four
+        BEQ     ap_wrest
+ap_wquad
+        LDB     ,Y+
+        BEQ     ap_w0
+        LDA     B,U
+        STA     ,X
+ap_w0
+        LDB     ,Y+
+        BEQ     ap_w1
+        LDA     B,U
+        STA     256,X
+ap_w1
+        LDB     ,Y+
+        BEQ     ap_w2
+        LDA     B,U
+        STA     512,X
+ap_w2
+        LDB     ,Y+
+        BEQ     ap_w3
+        LDA     B,U
+        STA     768,X
+ap_w3
+        LEAX    1024,X
+        DEC     skip
+        BNE     ap_wquad
+ap_wrest
+        TST     tmp
+        BEQ     ap_wend
+ap_wone LDB     ,Y+
+        BEQ     ap_wclear
+        LDA     B,U
+        STA     ,X
+ap_wclear
+        LEAX    256,X
+        DEC     tmp
+        BNE     ap_wone
+ap_wend CMPX    #$E000
+        BLO     ap_wok
+        LBSR    scr_slide
+ap_wok  TST     n
+        BNE     ap_wpart
+        PULS    U
+        LBRA    ap_next
+dbl_tab FCB     $00,$11,$22,$33,$44,$55,$66,$77,$88,$99,$AA,$BB,$CC,$DD,$EE,$FF
+        ENDC
 
 ; ---- comp_restore(strip0, strips, row0, rows, screen_block) -------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 8 strip0, 10 strips, 12 row0, 14 rows,
@@ -1134,6 +1227,9 @@ zero_byte       FCB     0
         ENDSECTION
 
         SECTION bss
+        IFDEF   C64_ACTORS
+_c64_half RMB   1
+        ENDC
         IFDEF   SCUMM_V3_FH_PROTOTYPE
 put_rows        RMB     1
 put_top         RMB     1

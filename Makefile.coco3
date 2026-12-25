@@ -53,6 +53,10 @@ PCJRDIR ?=
 # Zak's engine (with its sound driver) is on disk 1 side A, not on the two
 # data sides: C64BOOT=ZAK1A.d64 (Maniac Mansion's is on its disk 1).
 C64BOOT ?=
+# C64ACTORS=1 (zak): the C64 version's characters in place of the DOS ones,
+# drawn at half width, from C64DISKS (the two sides of its game disk). Only
+# the game disks and this engine differ; without it the DOS ones are back.
+C64ACTORS ?= 0
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
@@ -453,6 +457,18 @@ $(SID_DRV): $(TOOLS)/sid6502.py $(TOOLS)/c64data.py FORCE
 	@mkdir -p $(dir $@)
 	$(PYTHON) $(TOOLS)/sid6502.py $(if $(C64DISKS),$(C64DISKS),--stub) $@ $(if $(C64BOOT),--engine-disk $(C64BOOT))
 
+ifeq ($(C64ACTORS),1)
+ifneq ($(GAME),zak)
+$(error C64ACTORS=1 is only for GAME=zak so far)
+endif
+ifeq ($(strip $(C64DISKS)),)
+$(error C64ACTORS=1 needs C64DISKS="SIDE1.d64 SIDE2.d64")
+endif
+GAMEDEF += -DC64_ACTORS
+LWASM_DEFS += --define=C64_ACTORS=1
+E_PROTO4 += $(PLAT)/c64_costume.c
+endif
+
 ifneq ($(filter zak mm loom indy3 monkey,$(GAME)),)
 GAMEDEF += -DPOSE_CACHE
 LWASM_DEFS += --define=XRAM_SAFE
@@ -524,7 +540,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
 	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
-	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR)) --pcjr-drv $(M5E)/DRV_PCJR.BIN
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(filter 1,$(C64ACTORS)),--c64-actors $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR)) --pcjr-drv $(M5E)/DRV_PCJR.BIN
 
 # v3 disks: the original PC EGA game's LFL files as they are (mklfldisks.py).
 # Example: make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/loom
@@ -666,7 +682,7 @@ $(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes
 	rm -f $(M9G)/SOUNDS?.DAT
 	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
-	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
+	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(filter 1,$(C64ACTORS)),--c64-actors $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
 	touch $@
 
 $(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TOOLS)/mkdsk.py

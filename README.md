@@ -154,6 +154,7 @@ To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the de
 ### Current audio and development options
 
 - `XSID=1` enables C64-derived xSID playback (default 0). Supply `C64DISKS="SIDE-A.d64 SIDE-B.d64"`; Zak also needs `C64BOOT=BOOT.d64`. Without disks the build uses a silent stub. Generation needs `py65` opcode metadata, without executing an emulated CPU.
+- `C64ACTORS=1` (Zak only so far) draws the C64 version's characters in place of the DOS ones, at half width, for speed. Supply `C64DISKS="SIDE1.d64 SIDE2.d64"`, the two sides of the C64 game disk. The game disks carry those costumes' own bytes and the CoCo converts them as they load; characters the C64 version lacks stay as DOS ones. Without the flag nothing changes.
 - `PCJRDIR=path` adds resources from your DOS game's directory for the GMC SN76489 or runtime conversion to SSC AY output. The Makefile has no `XSID_MUSIC` or `GMC_MUSIC` switches; `SSC_MUSIC` defaults to 0 and controls the Amiga-derived AY streams.
 - `make -f Makefile.coco3 pcjrdemo` builds the standalone player; `tools/coco3/pcjrdemo.py` packs v2/v3/v4 demo resources from your own files. Build support does not establish listening or gameplay validation.
 - Other-drive checks, PAL/NTSC handling, expanded RAM and RGB/composite switching exist in the platform. Their hardware behaviour remains part of validation.
