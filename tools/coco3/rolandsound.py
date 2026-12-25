@@ -166,6 +166,14 @@ def load_tracks(path):
     return load_v5_mt32(path)
 
 
+def sysex(*addr_data):
+    """A Roland DT1 message to the MT-32: three address bytes, then data."""
+    return bytes([0xF0, 0x41, 0x10, 0x16, 0x12, *addr_data, -sum(addr_data) & 127, 0xF7])
+
+
+RESET = sysex(0x7F, 0x00, 0x00, 0x00)
+
+
 class Player:
     """What the 6809 player does: the MIDI bytes sent each frame."""
 
@@ -178,12 +186,35 @@ class Player:
         self.done = False
         self.loops = False
         self.on = set()            # MIDI channels used (for the notes-off)
+        self.map = 0               # a part on channel 1: 0 none, 1 part 8, 2 part 4
 
     def send(self, out, ev):
         if ev[0] != self.run:
             out.append(ev[0])
             self.run = ev[0]
         out.extend(ev[1:])
+
+    def ch_off(self, out, ch):
+        self.send(out, bytes([0xB0 | ch, 0x7B, 0]))
+
+    def assign(self, out, part, channel):
+        out.extend(sysex(0x10, 0x00, 0x0D + part - 1, channel - 1))
+        self.run = None
+
+    def move_part(self, out, ch):
+        """Before an event on channel ch (0-15): the MT-32's factory setup has
+        no part on channel 1, so one is moved there when a track uses it
+        (mt32_player.asm's header)."""
+        if ch == 0 and not self.map:
+            self.ch_off(out, 8)
+            self.assign(out, 8, 1)
+            self.map = 1
+        elif ch == 8 and self.map == 1:
+            self.ch_off(out, 0)
+            self.assign(out, 8, 9)
+            self.ch_off(out, 4)
+            self.assign(out, 4, 1)
+            self.map = 2
 
     def frame(self):
         out = []
@@ -217,6 +248,7 @@ class Player:
                     self.pos -= 1
                     b = self.irun
                 n = 1 if b & 0xF0 in (0xC0, 0xD0) else 2
+                self.move_part(out, b & 15)
                 self.send(out, bytes([b]) + t[self.pos:self.pos + n])
                 self.on.add(b & 15)
                 self.pos += n
@@ -224,7 +256,7 @@ class Player:
 
     def notes_off(self, out):
         for ch in sorted(self.on):
-            self.send(out, bytes([0xB0 | ch, 0x7B, 0]))
+            self.ch_off(out, ch)
 
 
 TRACK_BLK = 0x00                     # the tracks' home: blocks $00 on (512K)
