@@ -87,6 +87,8 @@ What it costs: a call within a bank, or into fixed code, is direct. A call into 
 | 5 | optional xSID | optional xSID |
 | 6 | not used | walk boxes, disks, heap, room loading, objects |
 
+Indy 3 has had its busiest pairs put together (the block in `Makefile.coco3` marked "files that call each other"): the composite with the background restore, the object renderer with `gfx_draw_object`, and the object table with the VM. That took the calls between banks in its hallway from about 176 to 132 an update. The other games have not had the same treatment.
+
 For the exact lists of one game:
 
     make -s -f Makefile.coco3 GAME=indy3 --eval 'pb: ; @$(foreach n,0 1 2 3 4 5 6,echo $n: $(notdir $(E_BANK$n));)' pb
