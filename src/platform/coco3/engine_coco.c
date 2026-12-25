@@ -60,6 +60,12 @@ static uint8_t pal_phase;
 #if SPLIT_SCROLL
 extern uint8_t split_hoff;            /* sound_firq.asm */
 extern volatile uint8_t split_due;
+/* A pan steps a strip (8 pixels, $FF9F by 2) per update: show it in two
+ * halves, the new screen first 4 pixels short of its place. The strip that
+ * shows at the trailing edge was in view when this screen was last drawn. */
+static uint8_t pan_to;                /* the offset the last flip asked for */
+static uint8_t pan_left;              /* fields until the second half */
+static uint8_t pan_age;               /* fields since the last flip */
 #endif
 
 static void frame_hook(void)
@@ -76,7 +82,18 @@ static void frame_hook(void)
     GIME_VOFF_HI = (uint8_t)(flip_addr8 >> 8);
     GIME_VOFF_LO = (uint8_t)flip_addr8;
 #if SPLIT_SCROLL
-    split_hoff = flip_hoff;
+    {
+      uint8_t d = (uint8_t)(flip_hoff - pan_to);
+      pan_to = split_hoff = flip_hoff;
+      pan_left = 0;
+      if (d == 2 || d == 0xFE) {
+        split_hoff = (uint8_t)(flip_hoff - (d == 2 ? 1 : 0xFF));
+        pan_left = (uint8_t)(pan_age >> 1);    /* half an update later */
+        if (pan_left > 12) pan_left = 12;
+        if (!pan_left) pan_left = 1;
+      }
+      pan_age = 0;
+    }
 #else
     GIME_HOFF = flip_hoff;
 #endif
@@ -86,6 +103,10 @@ static void frame_hook(void)
 #endif
   }
 #if SPLIT_SCROLL
+  else if (pan_left && !--pan_left) {
+    split_hoff = pan_to;
+  }
+  if (pan_age != 0xFF) ++pan_age;
   split_due = 1;          /* (the sound tick arms the timer) */
 #endif
   frame_counter += ticks;

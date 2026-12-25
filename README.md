@@ -69,31 +69,32 @@ MEGASPUTM's own logic files (vm, script, resource, actor, walk_box, inventory, u
 
 Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `LOADM"SPUTM":EXEC`. In MAME, Zak plays its intro (the Lucasfilm logo, the title, the dream, the credits) through to his apartment; Maniac Mansion shows the kid selection and, once two kids and START are clicked, its intro through to the sidewalk in front of the mansion, with the verbs up. `tools/coco3/mame_m5_test.lua` runs either game and logs each room change; `tools/coco3/simengine.py` runs the engine in the headless harness.
 
-Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte virtual line (HVEN), so each row is 512 pixels wide and 320 of them show from the horizontal offset. A screen's play area holds a window of 64 room strips. While the view stays inside that window, scrolling only changes the offset at the next flip and copies in the strips that come into view; objects drawn the same way as before aren't copied again. A room up to 512 pixels wide never leaves its window. In a wider one (up to 960 pixels), the window moves, with one full redraw, when the view reaches its edge. The text rows don't scroll: a GIME timer interrupt sets the offset at the picture's top line and resets it below the picture (`SPLIT_SCROLL`, on by default without the DAC player; with `DAC_SOUND=1` the text is moved along its row instead). In MAME, the copy this avoids takes about 150 ms on a 6809, once for each screen at every scroll step. The screens take 7 blocks each (51,200 bytes, up from 32,000); the resource cache gave up 40K for them, and has a nominal 92 KiB without xSID or 76 KiB with it, less active sound reservations. On a CoCo 3 with a 1MB or 2MB RAM expansion, the engine finds the extra memory at start-up and uses all of it as resource cache too, up to 1.5MB more. In MAME, `-ramsize 2M` is detected as 192 extra blocks.
+Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte virtual line (HVEN), so each row is 512 pixels wide and 320 of them show from the horizontal offset. A screen's play area holds a window of 64 room strips. While the view stays inside that window, scrolling only changes the offset at the next flip and copies in the strips that come into view; objects drawn the same way as before aren't copied again. A room up to 512 pixels wide never leaves its window. In a wider one (up to 960 pixels), the window moves, with one full redraw, when the view reaches its edge. The text rows don't scroll: a GIME timer interrupt sets the offset at the picture's top line and resets it below the picture (`SPLIT_SCROLL`, on by default without the DAC player; with `DAC_SOUND=1` the text is moved along its row instead). With the split, a one-strip pan step (8 pixels) is shown as two halves: the new screen goes up 4 pixels short of its place (the offset's finest step) and moves the rest half an update later. In MAME, the copy this avoids takes about 150 ms on a 6809, once for each screen at every scroll step. The screens take 7 blocks each (51,200 bytes, up from 32,000); the resource cache gave up 40K for them, and has a nominal 92 KiB without xSID or 76 KiB with it, less active sound reservations. On a CoCo 3 with a 1MB or 2MB RAM expansion, the engine finds the extra memory at start-up and uses all of it as resource cache too, up to 1.5MB more. In MAME, `-ramsize 2M` is detected as 192 extra blocks.
 
 ### Code banks
 
-Which file goes in which bank was settled by hand, to make everything fit as it grew. It is **not** optimised for speed, and much of it looks arbitrary: files have moved wherever there was room. The lists are the `E_BANKn` variables in `Makefile.coco3`, and they differ by game.
+A call within a bank, or into fixed code, is direct. A call into another bank goes through a thunk that switches the MMU there and back (`banklink.py`), so files that call each other often should share a bank.
 
-What it costs: a call within a bank, or into fixed code, is direct. A call into another bank goes through a thunk that switches the MMU there and back (`banklink.py`). In Indy 3's hallway that switching takes about 7% of the CPU time. Nothing has yet been done to keep files that call each other often in the same bank.
+Loom, Indy 3 and Monkey Island share one layout, in the block above `E_C` in `Makefile.coco3`:
 
-| Bank | Zak, MM | Loom, Indy 3, Monkey (mostly) |
-|---|---|---|
-| 0 | the VM | the VM, actor masking, strip window, v3 saves and effects |
-| 1 | scripts, walk boxes, inventory, UI strings, heap | scripts |
-| 2 | actors, resources, disks | actors, resources, disks, inventory |
-| 3 | graphics, cursor | graphics, cursor, renderers |
-| 4 | video, sound, utilities | sound, object strips, loading |
-| 5 | optional xSID | optional xSID |
-| 6 | not used | walk boxes, disks, heap, room loading, objects |
+| Bank | What it holds |
+|---|---|
+| 0 | the VM, the object table, actor masking, v3 saves and effects |
+| 1 | the script interpreter |
+| 2 | actors, resources, inventory |
+| 3 | graphics and object drawing |
+| 4 | sound (in Monkey Island, the PCjr player too), background repair, text, loading |
+| 6 | walking, disks, heap, room loading |
 
-Indy 3 has had its busiest pairs put together (the block in `Makefile.coco3` marked "files that call each other"): the composite with the background restore, the object renderer with `gfx_draw_object`, and the object table with the VM. That took the calls between banks in its hallway from about 176 to 132 an update. The other games have not had the same treatment.
+A file that only some games have goes at the end of its bank (Loom's picture verbs, say). Keep it that way: move a file for all three, not for one.
+
+Zak and MM share their own, older layout (the other `E_BANKn` lines): VM; scripts, walk boxes and inventory; actors, resources and disks; graphics; video, sound and utilities.
 
 For the exact lists of one game:
 
     make -s -f Makefile.coco3 GAME=indy3 --eval 'pb: ; @$(foreach n,0 1 2 3 4 5 6,echo $n: $(notdir $(E_BANK$n));)' pb
 
-Every build prints the free bytes in each bank. When a file is moved, `check_banks` and `check_calls` (part of the build) look for bank-switching mistakes.
+Every build prints the free bytes in each bank, and `check_banks` and `check_calls` (part of the build) look for bank-switching mistakes.
 
 ### Actors (M6)
 
@@ -136,6 +137,8 @@ Indy 3 is slower (about 1.7 in a hallway when last measured, before the latest c
 ### Sound effects (M9)
 
 `tools/coco3/gamesound.py` turns every Amiga sound effect into a bank for the CoCo's 6-bit DAC, using `v2a_recipes.py`, a Python port of ScummVM's Amiga v2 sound player, and `paula.py`, a model of the Amiga's sound channels. Real recordings stay recordings (resampled to 5,966 Hz). The long synthesized effects (pitch sweeps and fades on tiny waveforms, such as Zak's 22-second airplane) become short scripts for one synth voice on the CoCo, which changes pitch and volume 60 times a second; held chords become short loops with a volume envelope. All of Zak's effects take 459K this way instead of about 1.1 MB as recordings; Maniac Mansion's take 206K.
+
+**Loom and Indy 3 sound effects.** With an FM chip (SuperSprite FM+, or an OPL on the Multi-Pak) and no MT-32, the games' own AdLib effects play (`sfx_ovl.c`, a port of ScummVM's AD player; on the YM2413 approximately, as it has one user instrument). Otherwise their PCjr effects play on the Sound/Speech or Games Master Cartridge. The two players are overlays sharing one block (`DRV_SFX.BIN`, `DRV_PCJR.BIN`), and only the one for the hardware found is loaded.
 
 Music plays on a SuperSprite FM+ (YM2413) when one is found at start-up. Without one, the engine looks for a Tandy Speech/Sound Cartridge (in any Multi-Pak slot but the floppy controller's) and plays the DOS version's PCjr three-voice sound on its AY-3-8913 (`SSC=1`, the default; `SSC_SLOT=1`-`4` forces a slot). The cartridge is taken to be **modified for 1.79 MHz**: an unmodified one plays an octave high and may distort. For Zak and Maniac Mansion the PCjr sound comes from the DOS game's files (`PCJRDIR`); Loom and Indy 3 carry it in their own. The Amiga music converted for the AY is off by default (`SSC_MUSIC=0`: square waves don't do it justice). With `SSC_MUSIC=1`, music (eight Zak tracks, two Maniac Mansion tracks) plays on the AY when there is no FM+. `tools/coco3/aymusic.py` follows each Amiga track's note list, finds each instrument's pitch (or treats it as a drum, played as noise), follows its loudness, fits the four Amiga voices onto the AY's three channels and stores the result as a stream of AY register writes (1-26K per track) in the same bank. On the CoCo the music stream runs on the 60 Hz tick and the sample-rate interrupt feeds the cartridge one byte at a time whenever it reports ready, so the CPU never waits for it. The CoCo's speaker takes one source at a time, so music pauses while an effect plays on the DAC. Without the cartridge, music is silent and effects play as usual.
 
@@ -180,4 +183,4 @@ This port began as MEGASPUTM, kibo's GPL-3 SCUMM v2 interpreter for the MEGA65 (
 
 Special thanks to the ScummVM Team! MEGASPUTM was made possible thanks to their extensive wiki and codebase, which provided invaluable insights into the details of SCUMM games.
 
-The Indiana Jones and the Last Crusade MT-32 music is Darasco's, from his 2026 homebrew Amiga CD32 port of Indy 3 (https://eab.abime.net/showthread.php?t=124090), which added Roland MT-32 support the 1989 releases never had. `tools/coco3/mkindymt32.py` takes those tracks out of the port as LFL data (the music itself is not in this repository).
+The Indiana Jones and the Last Crusade MT-32 music is Darasco's, from his 2026 homebrew Amiga CD32 port of Indy 3 (https://eab.abime.net/showthread.php?t=124090), which added Roland MT-32 support the 1989 releases never had. `tools/coco3/mkindymt32.py` takes those tracks out of the port as LFL data (the music itself is not in this repository). It writes one extra file, `88.LFL`, to put beside the EGA version's files, which stay as they are: the engine plays these tracks only when it finds an MT-32, and the game's own AdLib or PCjr music otherwise. With an MT-32 and no `88.LFL` the music plays on the Sound/Speech Cartridge, from the PCjr version.

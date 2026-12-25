@@ -80,6 +80,25 @@ RHY_OFF         EQU     $0E20
         ENDC
 adlib_notes     IMPORT
 
+        IFDEF   SFX_OVL
+        IFDEF   OPL_DRV
+        INCLUDE "syms.inc"
+        ENDC
+sfx_sh          EQU     _sfx_shared_AT  ; +0 voices (bits), +2 top, +3 dirty
+; owned: Z clear if voice Y is an effect's; all registers kept
+owned   PSHS    D,X
+        TFR     Y,D
+        ASLB
+        LDX     #ow_bits
+        LDD     B,X
+        ANDA    sfx_sh
+        ANDB    sfx_sh+1
+        PSHS    A
+        ORB     ,S+
+        PULS    D,X,PC
+ow_bits FDB     1,2,4,8,16,32,64,128,256
+        ENDC
+
 ; ---- mapping ------------------------------------------------------------------
 map_in  LDA     MMU_SLOT5
         ANDA    #$3F
@@ -403,7 +422,12 @@ ab_us   TFR     Y,D
         STA     ad_bblk
         STX     ad_x
         LDY     #0
-ab_v    TFR     Y,D                     ; every channel keyed off, silent
+ab_v
+        IFDEF   SFX_OVL
+        LBSR    owned
+        BNE     ab_skip
+        ENDC
+        TFR     Y,D                     ; every channel keyed off, silent
         TFR     B,A
         ADDA    #$20
         CLRB
@@ -413,7 +437,7 @@ ab_v    TFR     Y,D                     ; every channel keyed off, silent
         ADDA    #$30
         LDB     #$0F
         JSR     fm_write
-        LDA     #$FF
+ab_skip LDA     #$FF
         STA     vc_ch,Y
         LEAY    1,Y
         CMPY    #NVOICE
@@ -434,6 +458,20 @@ ab_rs   LDA     ,X+
         CMPX    #rsetup+20
         BNE     ab_rs
 ab_nr
+        IFDEF   SFX_OVL
+        LDA     ad_nv+1
+        DECA
+        STA     sfx_sh+2
+        CLR     sfx_sh+3
+        LDX     ad_base
+        LEAX    8-HEADER,X              ; the user instrument, to put back
+        LDU     #ad_user
+        LDB     #8
+ab_uc   LDA     ,X+
+        STA     ,U+
+        DECB
+        BNE     ab_uc
+        ENDC
         CLR     ad_run
         CLR     ad_done
         LBSR    map_out
@@ -445,7 +483,32 @@ ab_nr
 adlib_tick
         PSHS    Y,U
         LDA     ad_done
-        BNE     at_over
+        LBNE    at_over
+        IFDEF   SFX_OVL
+        LDY     #0                      ; an effect's voice is no note's now
+at_ow   LBSR    owned
+        BEQ     at_on
+        LDA     #$FF
+        STA     vc_ch,Y
+at_on   LEAY    1,Y
+        CMPY    #NVOICE
+        BNE     at_ow
+        LDD     sfx_sh
+        BNE     at_us
+        LDA     sfx_sh+3                ; the effects are done: our instrument back
+        BEQ     at_us
+        CLR     sfx_sh+3
+        LDX     #ad_user
+        CLRA
+at_ur   LDB     ,X+
+        PSHS    A,X
+        JSR     fm_write
+        PULS    A,X
+        INCA
+        CMPA    #8
+        BNE     at_ur
+at_us
+        ENDC
         LBSR    map_in
         LDX     ad_x
         LDD     ad_rem+1                ; rem -= step (16.8)
@@ -471,6 +534,10 @@ at_ev   LBSR    event
         LDD     #RHY_OFF
         JSR     fm_write
 at_nd   INC     ad_done
+        IFDEF   SFX_OVL
+        LDA     #8
+        STA     sfx_sh+2
+        ENDC
         BRA     at_out
 at_loop LDA     ad_bblk                 ; to the loop's start
         STA     ad_blk
@@ -617,10 +684,15 @@ no_n1   LEAY    1,Y
         CMPY    ad_nv
         BNE     no_f1
         LDY     #0                      ; a free one?
-no_f2   LDA     vc_ch,Y
+no_f2
+        IFDEF   SFX_OVL
+        LBSR    owned
+        BNE     no_n2
+        ENDC
+        LDA     vc_ch,Y
         CMPA    #$FF
         BEQ     no_got
-        LEAY    1,Y
+no_n2   LEAY    1,Y
         CMPY    ad_nv
         BNE     no_f2
         LDB     ad_steal                ; the next in turn
@@ -631,6 +703,11 @@ no_f2   LDA     vc_ch,Y
         BNE     no_st
         CLRB
 no_st   STB     ad_steal
+        IFDEF   SFX_OVL
+        LBSR    owned                   ; an effect's: the note is dropped
+        BEQ     no_got
+        PULS    X,PC
+        ENDC
 no_got  LDA     vc_ch,Y
         CMPA    #$FF
         BEQ     no_fr
@@ -762,16 +839,27 @@ ao_nx   LEAU    1,U
 adlib_silence
         PSHS    Y
         LDY     #0
-as_lp   TFR     Y,D
+as_lp
+        IFDEF   SFX_OVL
+        LBSR    owned
+        BNE     as_skip
+        ENDC
+        TFR     Y,D
         TFR     B,A
         ADDA    #R_KEY
         CLRB
         JSR     fm_write
-        LDA     #$FF
+as_skip LDA     #$FF
         STA     vc_ch,Y
         LEAY    1,Y
         CMPY    #NVOICE
         BNE     as_lp
+        IFDEF   SFX_OVL
+        LDD     #RHY_OFF
+        JSR     fm_write
+        LDA     #8
+        STA     sfx_sh+2
+        ENDC
         LDA     #1
         STA     ad_done
         PULS    Y,PC
@@ -1551,6 +1639,9 @@ ad_rem          RMB     3               ; ticks to the next event, 16.8 signed
 ad_done         RMB     1
 ad_run          RMB     1
 ad_steal        RMB     1
+        IFDEF   SFX_OVL
+ad_user         RMB     8
+        ENDC
 ad_chan         RMB     16
 ad_drum         RMB     16              ; (straight after ad_chan)
 vc_ch           RMB     NVOICE          ; per YM2413 channel: MIDI channel, $FF free

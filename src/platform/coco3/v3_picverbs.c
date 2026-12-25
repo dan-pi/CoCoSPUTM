@@ -53,9 +53,9 @@ static uint8_t pv_image(struct picverb *v, uint16_t obj)
   room_read(image, h, 2);
   size = (uint16_t)(h[0] | ((uint16_t)h[1] << 8));
   if (size > v->cap) {                      /* (a room run again reuses it) */
-    for (k = 0; k < 2 && size > PV_END - PV->used[k]; ++k) {
+    for (k = 0; k < PV_BLOCKS && size > PV_END - PV->used[k]; ++k) {
     }
-    if (k == 2) fatal_error(ERR_OUT_OF_HEAP_MEMORY);
+    if (k == PV_BLOCKS) fatal_error(ERR_OUT_OF_HEAP_MEMORY);
     v->data = k ? (PV->used[1] | PV_IN_B) : PV->used[0];
     v->cap = size;
     PV->used[k] += size;

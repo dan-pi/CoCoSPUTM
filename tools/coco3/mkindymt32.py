@@ -14,15 +14,14 @@ ids are the EGA game's (29 35 38-42 54 66 67 69 70 are the music); the EGA
 
 Here each track becomes a Roland resource in Loom's form (rolandsound.py:
 size u16, 2 bytes, C8 01, the track; it stops at its end, or loops if the
-game's own PCjr version of the sound does. The 01 tells it
-from the game's own PCjr music, which is C8 00), packed into one new
-LFL (88.LFL, XORed $FF as the game's are) and the EGA 00.LFL's sound table
-patched to point at it, as Loom's Roland upgrade (82-85.LFL) does. Written:
-  OUT/00.LFL        the EGA index with the 12 sounds repointed to room 88
+game's own PCjr version of the sound does), one after another in one new
+LFL, 88.LFL (XORed $FF as the game's are). The game's own files are left as
+they are: the engine plays a track from 88.LFL only when it finds an MT-32,
+and the game's AdLib or PCjr music otherwise. Written:
   OUT/88.LFL        the 12 tracks
   OUT/midi/NN.mid   each track as a standard MIDI file
-Copy 00.LFL and 88.LFL over the EGA files for the MT-32 game (the AdLib music
-in the other LFLs is not touched); `make -f Makefile.coco3 m5lfldisks` puts them on the disks.
+Copy 88.LFL in with the EGA files; `make -f Makefile.coco3 m5lfldisks` puts
+it on the disks.
 
   python3 mkindymt32.py CD32DIR EGADIR OUTDIR
 
@@ -45,6 +44,7 @@ import pcjrsound  # noqa: E402
 import rolandsound  # noqa: E402
 
 ROOM = 88
+MUSIC = [29, 35, 38, 39, 40, 41, 42, 54, 66, 67, 69, 70]   # (diskio_coco.c)
 
 
 def chunks(d, p, end):
@@ -110,31 +110,18 @@ def main():
             ticks, _, at = pcjrsound.play(pcjr, sid)
             if at is not None or len(ticks) >= pcjrsound.MAX_TICKS:   # (still going: it loops)
                 loops.add(sid)
-    room, where = bytearray(), {}
+    if sorted(tracks) != MUSIC:
+        sys.exit(f"expected the tracks of sounds {MUSIC}, found {sorted(tracks)}")
+    # one after another, in MUSIC's order: the engine counts along them
+    room = bytearray()
     for sid, smf in sorted(tracks.items()):
         with open(os.path.join(out, "midi", f"{sid:02d}.mid"), "wb") as f:
             f.write(smf)
         ro = rolandsound.midi_to_ro(smf, sid in loops)
-        where[sid] = len(room)
         room += struct.pack("<H", len(ro) + 6) + b"\x00\x00\xc8\x01" + ro
-    with open(os.path.join(ega, "00.LFL"), "rb") as f:
-        d = bytearray(b ^ 0xFF for b in f.read())
-    n = struct.unpack_from("<H", d, 2)[0]
-    p = 4 + 4 * n
-    for t in range(4):
-        c = d[p]
-        if t == 3:
-            for sid, off in where.items():
-                if sid >= c:
-                    sys.exit(f"sound {sid} is not in the EGA index")
-                d[p + 1 + sid] = ROOM
-                struct.pack_into("<H", d, p + 1 + c + 2 * sid, off)
-        p += 1 + 3 * c
-    for name, data in (("00.LFL", d), (f"{ROOM}.LFL", room)):
-        with open(os.path.join(out, name), "wb") as f:
-            f.write(bytes(b ^ 0xFF for b in data))
-    print(f"{len(where)} MT-32 tracks (sounds {' '.join(map(str, where))}; looping: {' '.join(map(str, sorted(loops)))}) in {ROOM}.LFL,"
-          f" {len(room)} bytes; 00.LFL patched")
+    with open(os.path.join(out, f"{ROOM}.LFL"), "wb") as f:
+        f.write(bytes(b ^ 0xFF for b in room))
+    print(f"{len(tracks)} MT-32 tracks (looping: {' '.join(map(str, sorted(loops)))}) in {ROOM}.LFL, {len(room)} bytes")
 
 
 if __name__ == "__main__":
