@@ -93,7 +93,7 @@ Historical checks covered every resource and shared disk copy (Zak 744, MM 505, 
 
 `GAME=loom`, `indy3` or `monkey` builds the SCUMM v3/v4 engine. `make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/game` builds disks from the game's own `.LFL` files. These ports are unfinished.
 
-Loom runs in the GIME's 225-line mode: speech in three text rows above the picture (lines 0-23), the picture at lines 24-167 (hardware scrolled), the distaff below at 168-223. Speech there is drawn once, and the picture isn't redrawn for it. The extra rows use all of each screen's memory, so the picture-verb images live in two blocks of the sound area, which leaves Loom 16K less resource cache on a 512K machine. **Known issue:** the 225th line shows the start of the next memory block, which appears as a flickering line of stray pixels at the very bottom.
+Loom runs in the GIME's 225-line mode: speech in three text rows above the picture (lines 0-23), the picture at lines 24-167 (hardware scrolled), the distaff below at 168-223. Speech there is drawn once, and the picture isn't redrawn for it. The extra rows use all of each screen's memory, so the picture-verb images live in two blocks of the sound area, which leaves Loom 16K less resource cache on a 512K machine. The display starts one line before each screen's memory, so the 225th line is a blank one at the top and the picture starts on line 25.
 
 ### Speed
 

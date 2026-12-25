@@ -208,9 +208,9 @@ _gime_init0     IMPORT
         IMPORT  _split_due
 GIME_HOFF       EQU     $FF9F
         IFDEF   LOOM_TALL               ; 225 lines: vsync is 25 lines later
-BLANK_60        EQU     37-1-3
+BLANK_60        EQU     37-1-3+1        ; (+1: SCREEN_LEAD, memmap.h)
 ARM_LATE        EQU     3
-BLANK_50        EQU     87-1-3
+BLANK_50        EQU     87-1-3+1
         ELSE
 BLANK_60        EQU     62-1-3          ; lines from vsync to row 0, less one, and the
 ARM_LATE        EQU     3               ;  lines the sound tick arms after it (sim)

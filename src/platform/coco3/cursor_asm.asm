@@ -25,7 +25,7 @@ DATA_WINDOW     EQU     $8000
 BYTES_PER_ROW   EQU     160
 SCREEN_W        EQU     320
         IFDEF   LOOM_TALL
-SCREEN_H        EQU     224
+SCREEN_H        EQU     223             ; (the last row is B's first line)
         ELSE
 SCREEN_H        EQU     200
         ENDC
