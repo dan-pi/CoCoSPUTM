@@ -110,6 +110,16 @@ static int16_t  act_x[MAX_DRAWN];      /* play-area position */
 static int16_t  act_y[MAX_DRAWN];
 static uint8_t  act_w[MAX_DRAWN];
 static uint8_t  act_h[MAX_DRAWN];
+#ifdef C64_ACTORS
+#include "c64_costume.h"
+/* act_w counts canvas columns: of 2 screen pixels for a C64 character */
+static uint8_t  act_half[MAX_DRAWN];
+#define ACT_PIXELS(i)   (uint8_t)(act_w[i] << act_half[i])
+#define ACT_DRAW_AS(i)  (c64_half = act_half[i])
+#else
+#define ACT_PIXELS(i)   act_w[i]
+#define ACT_DRAW_AS(i)
+#endif
 static uint8_t  act_pal[MAX_DRAWN];
 static uint16_t canvas_next;
 /* The most (in 256-byte pages) each place in the draw order has needed: it
@@ -1552,7 +1562,7 @@ static uint8_t actor_kept(uint8_t b, uint8_t i)
   return i < shown_n[b] && i < act_n &&
          shown_ver[b * MAX_DRAWN + i] == act_ver[i] &&
          shown_x[b][i] == act_x[i] + (int16_t)view_left * 8 &&
-         shown_y[b][i] == act_y[i] && shown_w[b][i] == act_w[i] && shown_h[b][i] == act_h[i];
+         shown_y[b][i] == act_y[i] && shown_w[b][i] == ACT_PIXELS(i) && shown_h[b][i] == act_h[i];
 }
 
 #ifdef GAME_LOOM
@@ -1666,7 +1676,7 @@ void gfx_update_main_screen(void)
   }
   buf_view[b] = view_left;
   for (i = 0; i < act_n; ++i) {
-    if (clip_rect(act_x[i], act_y[i], act_w[i], act_h[i], &s0, &ns, &r0, &nr)) {
+    if (clip_rect(act_x[i], act_y[i], ACT_PIXELS(i), act_h[i], &s0, &ns, &r0, &nr)) {
       if (actor_kept(b, i) && !damaged(s0, ns, r0, nr)) {
         continue;                       /* the screen has it: nothing changed */
       }
@@ -1676,12 +1686,13 @@ void gfx_update_main_screen(void)
     actor_put_fullheight(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i],
                          scr,fh_top,fh_rows);
 #else
+    ACT_DRAW_AS(i);
     actor_put(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i], scr);
 #endif
     shown_ver[b * MAX_DRAWN + i] = act_ver[i];
     shown_x[b][i] = act_x[i] + (int16_t)view_left * 8;   /* room pixels */
     shown_y[b][i] = act_y[i];
-    shown_w[b][i] = act_w[i];
+    shown_w[b][i] = ACT_PIXELS(i);
     shown_h[b][i] = act_h[i];
   }
   shown_n[b] = act_n;
@@ -1859,7 +1870,12 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t 
                                   uint8_t width, uint8_t height, uint8_t palette)
 {
   int16_t sx = pos_x - (int16_t)view_left * 8;
-  uint16_t size = (uint16_t)width * height;
+#ifdef C64_ACTORS
+  uint8_t columns = c64_half ? (uint8_t)((width + 1) >> 1) : width;
+#else
+#define columns width
+#endif
+  uint16_t size = (uint16_t)columns * height;
   (void)rrb_idx;
   if (act_n >= MAX_DRAWN) return 0;
   if (!width || !height) return 0;
@@ -1870,7 +1886,10 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t 
   act_canvas[act_n] = canvas_next;
   act_x[act_n] = sx;
   act_y[act_n] = pos_y;
-  act_w[act_n] = width;
+  act_w[act_n] = columns;
+#ifdef C64_ACTORS
+  act_half[act_n] = c64_half;
+#endif
   act_h[act_n] = height;
   act_pal[act_n] = palette & 15;
   {
@@ -1997,6 +2016,7 @@ void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking)
     if (!v3_actor_mask(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i]))
       fatal_error(ERR_SECTOR_DATA_CORRUPT);
 #else
+    ACT_DRAW_AS(i);
     actor_mask(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i]);
 #endif
   }

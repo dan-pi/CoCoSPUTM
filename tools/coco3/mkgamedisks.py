@@ -314,8 +314,14 @@ def entry_number(kind, rid, n_costumes, n_scripts=0):
 
 
 def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), share=True,
-          walk=True, c64=None, extra=(), preconverted=False):
+          walk=True, c64=None, extra=(), preconverted=False, c64_actors=None):
     resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds, preconverted)
+    if c64_actors:
+        import c64actors
+        taken = c64actors.entries(c64_actors, {r[1]: r[2] for r in resources if r[0] == "costume"})
+        resources = [type(r)((r[0], r[1], taken[r[1]]) + tuple(r[3:]))
+                     if r[0] == "costume" and r[1] in taken else r for r in resources]
+        print(f"C64 characters: {len(taken)} costumes")
     images = engine["images"] if engine else []
     # the entry after the sounds: the C64 versions' sounds (c64data.py
     # blob), for an xSID; empty (disk 0) without them
@@ -532,6 +538,8 @@ def main():
     ap.add_argument("--pcjr-drv", metavar="FILE",
                     help="the v2 PCjr player overlay (DRV_PCJR.BIN): the entry after the C64 sounds; "
                          "the engine loads it at start-up (sound.c)")
+    ap.add_argument("--c64-actors", nargs=2, metavar=("DISK1", "DISK2"),
+                    help="take the C64 version's characters (Makefile C64ACTORS=1)")
     ap.add_argument("--c64", nargs=2, metavar=("DISK1", "DISK2"),
                     help="the C64 version's two .d64 sides: its sounds for an xSID (on the boot disk)")
     args = ap.parse_args()
@@ -571,7 +579,7 @@ def main():
     disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds, first,
                                      args.share, not args.file_order, c64,
                                      [open(args.pcjr_drv, "rb").read()] if args.pcjr_drv else (),
-                                     args.preconverted)
+                                     args.preconverted, args.c64_actors)
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):

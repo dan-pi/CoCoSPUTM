@@ -20,6 +20,9 @@
  */
 
 #include "actor.h"
+#ifdef C64_ACTORS
+#include "c64_costume.h"
+#endif
 #include "costume.h"
 #include "error.h"
 #include "gfx.h"
@@ -1002,6 +1005,9 @@ void actor_draw(uint8_t local_id)
 
   map_ds_resource(local_actors.res_slot[local_id]);
   uint8_t *anim_cmds = NEAR_U8_PTR(RES_MAPPED + MAPPED_COSTUME->animation_commands_offset);
+#ifdef C64_ACTORS
+  c64_half = MAPPED_COSTUME->disable_mirroring_and_format & 1;
+#endif
 
   uint16_t *cmd_offsets = local_actors.cel_level_cmd_offs[local_id];
   uint16_t *cel_level_table_offset = MAPPED_COSTUME->level_table_offsets;
@@ -1032,10 +1038,15 @@ void actor_draw(uint8_t local_id)
 
       // calculate scene x position in pixels for this actor cel image
       int16_t cel_x    = pos_x;
+#ifdef C64_ACTORS
+      uint16_t cel_width = cur_cel_data->width << c64_half;   /* (on screen) */
+#else
+#define cel_width cur_cel_data->width
+#endif
       int16_t dx_level = dx + cur_cel_data->offset_x;
 #ifndef SCUMM_V3
       if (mirror) {
-        cel_x -= dx_level + cur_cel_data->width - 16;
+        cel_x -= dx_level + cel_width - 16;
       }
       else {
         cel_x += dx_level + 8;
@@ -1064,7 +1075,7 @@ void actor_draw(uint8_t local_id)
       max_x = max(max_x, cel_x + (int16_t)layout.width);
       max_y = max(max_y, cel_y + (int16_t)layout.height);
 #else
-      max_x = max(max_x, cel_x + (int16_t)cur_cel_data->width);
+      max_x = max(max_x, cel_x + (int16_t)cel_width);
       max_y = max(max_y, cel_y + (int16_t)cur_cel_data->height);
 #endif
 
@@ -1120,6 +1131,9 @@ void actor_draw(uint8_t local_id)
     if (cel_data[level] != NULL) {
       uint8_t x = U8(level_pos_x[level] - min_x);
       uint8_t y = U8(level_pos_y[level] - min_y);
+#ifdef C64_ACTORS
+      x >>= c64_half;                   /* (canvas columns) */
+#endif
 #ifdef SCUMM_V3
       gfx_draw_actor_cel_scaled(x, y, cel_data[level], mirror, v3->scale_x, v3->scale_y,
                                level_phase_x[level], level_phase_y[level]);
