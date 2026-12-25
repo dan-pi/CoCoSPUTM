@@ -113,9 +113,10 @@ static uint8_t  act_h[MAX_DRAWN];
 #ifdef C64_ACTORS
 #include "c64_costume.h"
 /* act_w counts canvas columns: of 2 screen pixels for a C64 character */
-static uint8_t  act_half[MAX_DRAWN];
-#define ACT_PIXELS(i)   (uint8_t)(act_w[i] << act_half[i])
-#define ACT_DRAW_AS(i)  (c64_half = act_half[i])
+static uint8_t  act_px[MAX_DRAWN];     /* its width in screen pixels */
+#define ACT_PIXELS(i)   act_px[i]
+/* (for actor_mask and actor_put: nonzero = half width) */
+#define ACT_DRAW_AS(i)  (c64_half = (uint8_t)(act_px[i] - act_w[i]))
 #else
 #define ACT_PIXELS(i)   act_w[i]
 #define ACT_DRAW_AS(i)
@@ -1888,7 +1889,7 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t 
   act_y[act_n] = pos_y;
   act_w[act_n] = columns;
 #ifdef C64_ACTORS
-  act_half[act_n] = c64_half;
+  act_px[act_n] = c64_half ? (uint8_t)(columns << 1) : columns;
 #endif
   act_h[act_n] = height;
   act_pal[act_n] = palette & 15;
