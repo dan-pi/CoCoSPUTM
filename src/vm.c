@@ -2808,6 +2808,10 @@ static void add_string_to_sentence(const char *str, uint8_t prepend_space)
   add_string_to_sentence_priv(str, prepend_space);
 }
 
+#ifdef GAME_LOOM
+void v3_speech_draw(uint8_t on);       /* script_v3_text.c */
+#endif
+
 static void update_verb_interface(void)
 {
   gfx_clear_verbs();
@@ -2833,6 +2837,7 @@ static void update_verb_interface(void)
   }
 #ifdef GAME_LOOM
   v3_picdraw(PV_DRAW, 0, (ui_state & UI_FLAGS_ENABLE_VERBS) != 0, 0);
+  v3_speech_draw(1);    /* speech moves as the staff comes and goes */
 #endif
 }
 

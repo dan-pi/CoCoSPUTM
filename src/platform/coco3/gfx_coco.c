@@ -311,6 +311,29 @@ void gfx_cursor_refresh(void)
 
 /* ---- text ----------------------------------------------------------- */
 
+#if defined(GAME_LOOM) || defined(GAME_INDY3)
+#define SPEECH_UNDER 1
+void v3_speech_draw(uint8_t on);       /* script_v3_text.c */
+extern uint8_t v3_speech_low;
+#endif
+
+#ifdef GAME_INDY3
+static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
+static void band_dirty(void);
+
+/* Verbs or inventory on the screen: no room there for speech. */
+uint8_t gfx_lower_used(void)
+{
+  uint8_t r, c;
+  for (r = 18; r < TEXT_ROWS; ++r) {
+    for (c = 0; c < TEXT_COLS; ++c) {
+      if (text_chr[KEPT(r)][c] != ' ') return 1;
+    }
+  }
+  return 0;
+}
+#endif
+
 static void clear_rows(uint8_t first, uint8_t count)
 {
   uint8_t r, c;
@@ -350,6 +373,12 @@ static void clear_rows(uint8_t first, uint8_t count)
       text_chr[KEPT(r)][c] = ' ';
     }
   }
+#ifdef SPEECH_UNDER
+  /* this may have wiped speech under the picture, or the staff is back */
+  if (first >= 18 && v3_speech_low) {
+    v3_speech_draw(1);
+  }
+#endif
 }
 
 /* Draw cells x..x+n-1 of a row from the text copy, one run per colour. */
@@ -388,6 +417,9 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
 {
   uint8_t was_end = (uint8_t)(fh_top + fh_rows);
   if (top > bottom || bottom > 200) return;
+#ifdef GAME_INDY3
+  if (bottom > 144) v3_speech_low = 0;  /* (the picture takes the rows) */
+#endif
   top += SCREEN_YOFF;
   bottom += SCREEN_YOFF;
   /* rows the picture no longer covers would keep its last contents */
@@ -409,10 +441,9 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
 #ifdef SCUMM_V3
 static uint8_t fx_in, fx_out, fx_new;  /* oldRoomEffect: what the scripts set (it stays, as in ScummVM), and the one latched at the room change */
 extern uint8_t d_row;                  /* script_v3_text.c */
-#if SCREEN_YOFF
-void v3_speech_draw(uint8_t on);       /* script_v3_text.c */
-#endif
+#ifndef GAME_INDY3
 static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
+#endif
 /* oldRoomEffect: the low byte is the effect the next picture comes in with,
  * the high byte the one the old picture goes out with (ScummVM's
  * _switchRoomEffect and _switchRoomEffect2); zero asks for a cut. They stay
@@ -430,6 +461,11 @@ void gfx_overlay_dirty(uint8_t what, uint8_t on)
   if (what == 1) {          /* speech has its own rows: nothing to redraw */
     v3_speech_draw(on);
     return;
+  }
+#elif defined(SPEECH_UNDER)
+  if (what == 1) {
+    v3_speech_draw(on);     /* (under the picture, if there is room) */
+    if (v3_speech_low) on = 0;          /* none over the picture */
   }
 #endif
   v3_ov_active = on ? (v3_ov_active | what) : (v3_ov_active & ~what);
@@ -492,6 +528,15 @@ static void put_text(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t col
     overlay_put(x, y, s, n, colour);    /* in the play area */
     return;
   }
+#ifdef GAME_INDY3
+  if (y >= 18 && v3_speech_low) {       /* the verbs are back: the speech */
+    v3_speech_low = 0;                  /* goes over the picture again    */
+    video_fill_rect(SCR_A, 0, 144, 320, 56, 0);
+    video_fill_rect(SCR_B, 0, 144, 320, 56, 0);
+    v3_ov_active |= 1;
+    vm_update_bg();
+  }
+#endif
   ky = KEPT(y);
   for (i = 0; i < n && x < TEXT_COLS; ++i, ++x) {
     if (text_chr[ky][x] != (uint8_t)s[i] || text_col[ky][x] != colour) {
@@ -1627,7 +1672,11 @@ void gfx_update_main_screen(void)
   }
 #ifdef SCUMM_V3
   v3_text_draw(scr);
-  if (v3_ov_active & 1) {     /* (d_row: one past the speech's last row) */
+  if ((v3_ov_active & 1)      /* (d_row: one past the speech's last row) */
+#ifdef GAME_INDY3
+      && !v3_speech_low
+#endif
+      ) {
     band_add((uint8_t)v3_slot[0].y & 0xF8, (uint8_t)(d_row << 3));
   }
 #endif
