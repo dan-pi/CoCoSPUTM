@@ -217,6 +217,10 @@ static void show_helpscreen(void);
 static void read_walk_boxes(void);
 static void clear_all_other_object_states(uint8_t local_object_id);
 static void update_camera(void);
+/* vm_asm.asm */
+uint8_t vm_timer_next(uint8_t slot, uint8_t elapsed, uint8_t *state, int32_t *timers);
+uint8_t vm_find_global_slot(uint8_t id, uint8_t *state, uint8_t *type, uint8_t *ids);
+uint8_t vm_same_place(uint8_t i, uint8_t count, const uint8_t *like, uint16_t id);
 static uint8_t get_hovered_verb_slot(void);
 static void verb_new(uint8_t slot, uint8_t verb_id, uint8_t x, uint8_t y, const char* name);
 static void verb_delete(uint8_t slot);
@@ -1058,16 +1062,8 @@ void vm_say_line(uint8_t actor_id)
 
 uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id)
 {
-  for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-    if ((vm_state.proc_state[slot] & 7) != PROC_STATE_FREE &&
-        (vm_state.proc_type[slot] & PROC_TYPE_GLOBAL) &&
-        vm_state.proc_script_or_object_id[slot] == script_id)
-    {
-      return slot;
-    }
-  }
-
-  return 0xff;
+  return vm_find_global_slot(script_id, vm_state.proc_state, vm_state.proc_type,
+                             vm_state.proc_script_or_object_id);
 }
 
 uint8_t vm_is_script_running(uint8_t script_id)
@@ -2517,19 +2513,14 @@ static void update_script_timers(uint8_t elapsed_jiffies)
 {
   // elapsed_jiffies is already the platform's logical tick count, including
   // PAL compensation. Do not apply a second, game-specific adjustment.
-  for (uint8_t slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot)
+  // vm_asm.asm does the counting; this port stores N = -delay - 1, and
+  // ScummVM resumes when delay < 0: with our increasing counter, N >= 0.
+  uint8_t slot = 0;
+  while ((slot = vm_timer_next(slot, elapsed_jiffies, vm_state.proc_state,
+                               vm_state.proc_wait_timer)) != 0xff)
   {
-    // checking for equality will also make sure we won't update slots that are frozen
-    if (vm_state.proc_state[slot] == PROC_STATE_WAITING_FOR_TIMER)
-    {
-      vm_state.proc_wait_timer[slot] += elapsed_jiffies;
-      // This port stores N = -delay - 1. ScummVM resumes when delay < 0;
-      // with our increasing counter, the equivalent boundary is N >= 0.
-      if (vm_state.proc_wait_timer[slot] >= 0)
-      {
-        set_proc_state(slot, PROC_STATE_RUNNING);
-      }
-    }
+    set_proc_state(slot, PROC_STATE_RUNNING);
+    ++slot;
   }
 }
 
@@ -3303,23 +3294,14 @@ static void clear_all_other_object_states(uint8_t local_object_id)
   uint8_t x = obj_hdr->pos_x;
   uint8_t y = obj_hdr->pos_y_and_parent_state & 0x7f;
   uint16_t global_object_id = OBJ_ID(obj_hdr);
-  uint8_t mapped = 0xff;        /* (most objects share a page: map it once) */
+  uint8_t like[4];
+  like[0] = x; like[1] = y; like[2] = width; like[3] = height;
 
-  for (uint8_t i = 0; i < num_objects; ++i)
+  for (uint8_t i = 0;
+       (i = vm_same_place(i, num_objects, like, global_object_id)) != 0xff; ++i)
   {
-    if (obj_page[i] != mapped)
-    {
-      mapped = obj_page[i];
-      map_ds_resource(mapped);
-    }
     struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
-    if (obj_hdr->pos_x == x &&
-        obj_hdr->width == width &&
-       (obj_hdr->height_and_actor_dir >> 3) == height &&
-       (obj_hdr->pos_y_and_parent_state & 0x7f) == y &&
-        obj_id[i] != global_object_id)
     {
-      mapped = 0xff;            /* (the object table is mapped below) */
 #ifdef SCUMM_V3
       uint16_t id = OBJ_ID(obj_hdr);
       v3_obj_set_byte(id, V3_OBJ_OWNER_STATE,

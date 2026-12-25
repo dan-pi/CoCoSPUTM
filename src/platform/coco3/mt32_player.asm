@@ -6,6 +6,11 @@
 ;   Ax            a marker;  8x 9x Bx Ex  two data bytes;  Cx Dx  one
 ;   (a data byte where a status should be: the last status again)
 ;   FF            the end: it loops;  00 (or the track's end) the end
+; The MT-32 is reset at the start (its factory setup: parts 1-8 on MIDI
+; channels 2-9, rhythm on 10). Indy 3's tracks and one of Loom's also use
+; channel 1: at its first event there part 8 moves from channel 9 to it, and
+; if channel 9 turns up after all (Loom) part 8 goes back and part 4
+; (channel 5, a few notes) goes instead. Each new track starts from factory.
 ; Each event goes out as it is, with running status, through a 256-byte
 ; queue: midi_drain sends what the MIDI Maestro's 6850 ACIA ($FF6E status
 ; and control, $FF6F data; 500 kHz, /16: 31250 baud) will take, so a busy
@@ -69,7 +74,36 @@ midi_init
         STA     o_run
         LDA     #1
         STA     m_done
+        CLR     m_map
+        PSHS    X,Y
+        LDY     #sx_reset
+        LBSR    sysex
+mi_dr   LBSR    midi_drain
+        LDB     q_tail
+        CMPB    q_head
+        BNE     mi_dr
+        LDX     #$C000                  ; an early MT-32 drops what follows a
+mi_wt   LEAX    -1,X                    ; reset too soon (about 0.25 s)
+        BNE     mi_wt
+        PULS    X,Y,PC
+
+; sysex: the message at Y (to its F7) queued; running status ends with it
+; (X is the track's read point)
+sysex   LDB     ,Y+
+        LBSR    put
+        CMPB    #$F7
+        BNE     sysex
+        LDB     #$FF
+        STB     o_run
         RTS
+
+; Roland DT1: F0 41, device 17, MT-32, 12, address, data, checksum, F7.
+; 10 00 0D+part is the part's MIDI channel (0 = channel 1)
+sx_reset        FCB     $F0,$41,$10,$16,$12,$7F,$00,$00,$00,$01,$F7
+sx_p8_ch1       FCB     $F0,$41,$10,$16,$12,$10,$00,$14,$00,$5C,$F7
+sx_p8_back      FCB     $F0,$41,$10,$16,$12,$10,$00,$14,$08,$54,$F7
+sx_p4_ch1       FCB     $F0,$41,$10,$16,$12,$10,$00,$10,$00,$60,$F7
+sx_p4_back      FCB     $F0,$41,$10,$16,$12,$10,$00,$10,$04,$5C,$F7
 
 ; midi_drain: as many queued bytes out as the ACIA takes now
 midi_drain
@@ -84,7 +118,8 @@ md_lp   LDB     q_tail
         BITA    #2                      ; transmit register empty?
         BEQ     md_out
         LDX     #queue
-        LDA     B,X
+        ABX                             ; (B unsigned: B,X would reach below)
+        LDA     ,X
         STA     ACIA_DATA
         INCB
         ANDB    #QMASK
@@ -102,9 +137,11 @@ pu_full LDA     q_head
         BSR     midi_drain
         BRA     pu_full
 pu_ok   LDX     #queue
-        LDA     q_head
+        LDB     q_head
+        ABX
         LDB     1,S
-        STB     A,X
+        STB     ,X
+        LDA     q_head
         INCA
         ANDA    #QMASK
         STA     q_head
@@ -182,7 +219,15 @@ midi_begin
 mb_cl   CLR     ,X+
         DECB
         BNE     mb_cl
-        LBSR    map_out
+        LDA     m_map                   ; the last track's channels undone
+        BEQ     mb_map
+        LDY     #sx_p8_back
+        DECA
+        BEQ     mb_sx
+        LDY     #sx_p4_back
+mb_sx   LBSR    sysex
+        CLR     m_map
+mb_map  LBSR    map_out
         PULS    X,Y,U,PC
 
 ; ---- midi_tick: one frame; Z set when the music is over ---------------------
@@ -253,7 +298,34 @@ mt_nz   LDA     #1
 
 ; event: status B (i_run) and its data bytes from the track, queued
 event   STB     t_st
-        ANDB    #$0F                    ; this channel has been used
+        ANDB    #$0F
+        BEQ     ev_ch1
+        CMPB    #8
+        BNE     ev_use
+        LDA     m_map                   ; channel 9, and part 8 is on 1:
+        DECA
+        BNE     ev_use
+        CLRB                            ; give it back, part 4 instead
+        BSR     ch_off
+        LDY     #sx_p8_back
+        LBSR    sysex
+        LDB     #4
+        BSR     ch_off
+        LDY     #sx_p4_ch1
+        LBSR    sysex
+        LDA     #2
+        BRA     ev_map
+ev_ch1  TST     m_map
+        BNE     ev_use
+        LDB     #8
+        BSR     ch_off
+        LDY     #sx_p8_ch1
+        LBSR    sysex
+        LDA     #1
+ev_map  STA     m_map
+        LDB     t_st
+        ANDB    #$0F
+ev_use                                  ; this channel has been used
         LDY     #m_chans
         LDA     #1
         STA     B,Y
@@ -273,6 +345,17 @@ ev_d    LDA     t_st
 ev_1    LBSR    rd
         LBRA    put
 
+; ch_off: all notes off on channel B (before its part moves)
+ch_off  ORB     #$B0
+        CMPB    o_run
+        BEQ     co_d
+        STB     o_run
+        LBSR    put
+co_d    LDB     #$7B
+        LBSR    put
+        CLRB
+        LBRA    put
+
 ; notes_off: B0+ch 7B 00 for each channel used
 notes_off
         PSHS    X
@@ -281,15 +364,7 @@ no_lp   LDX     #m_chans
         TFR     Y,D
         TST     B,X
         BEQ     no_nx
-        ORB     #$B0
-        CMPB    o_run
-        BEQ     no_d
-        STB     o_run
-        LBSR    put
-no_d    LDB     #$7B
-        LBSR    put
-        CLRB
-        LBSR    put
+        BSR     ch_off
 no_nx   LEAY    1,Y
         CMPY    #16
         BNE     no_lp
@@ -328,6 +403,7 @@ i_run           RMB     1               ; the track's last status
 o_run           RMB     1               ; the last status sent
 t_st            RMB     1
 m_chans         RMB     16
+m_map           RMB     1               ; a part on channel 1: 0 none, 1 part 8, 2 part 4
         IFNDEF  MIDI_FIRQ_QUEUE
 q_head          RMB     1
 q_tail          RMB     1
