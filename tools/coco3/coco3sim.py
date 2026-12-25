@@ -125,6 +125,8 @@ class Machine:
         # Speech/Sound Cartridge at $FF7D/$FF7E: a byte written to $FF7E
         # keeps it busy (status bit 7 clear) for ssc_busy_cycles
         self.ssc_present = True
+        self.midi_present = False          # a MIDI Maestro: its 6850 at $FF6E
+        self.midi_log = []                 # bytes written to $FF6F
         self.ssc_busy_cycles = 470         # about what MAME's emulation shows
         self.ssc_busy_until = 0
         self.ssc_log = []                  # (cycle, byte) written to $FF7E
@@ -191,6 +193,8 @@ class Machine:
                 # the Speech/Sound Cartridge's reset port reads $FF; with
                 # nothing there the floating bus shows the last byte fetched
                 return 0xFF if self.ssc_present else 0x7D
+            if addr == 0xFF6E and self.midi_present:
+                return 0x02                # (ready for a byte)
             if addr == 0xFF7E:
                 if self.ssc_present and not self.fm_present:
                     return 0x7F if self.now < self.ssc_busy_until else 0xFF
@@ -226,6 +230,8 @@ class Machine:
                     self.sid_log.append((self.now, addr - self.sid_base, value))
                 elif addr != 0xFF40:               # ($FF40 off-slot: the floppy's DSKREG)
                     self.sid_off_slot += 1
+            elif addr == 0xFF6F and self.midi_present:
+                self.midi_log.append(value)
             elif addr == 0xFF76 and self.fm_present:
                 self.fm_reg, self.fm_reg_at = value, self.now
             elif addr == 0xFF77 and self.fm_present:

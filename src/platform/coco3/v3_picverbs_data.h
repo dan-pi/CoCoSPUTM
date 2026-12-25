@@ -12,9 +12,11 @@
 #if SCREEN_YOFF
 #define BLK_PV_A   (BLK_SOUND_AREA + 4)     /* (the screens use all their rows) */
 #define BLK_PV_B   (BLK_SOUND_AREA + 5)
+#define PV_BLOCKS  1                     /* (B: the AdLib effects' player) */
 #else
 #define BLK_PV_A   (BLK_SCREEN_A + SCREEN_BLOCKS - 1)
 #define BLK_PV_B   (BLK_SCREEN_B + SCREEN_BLOCKS - 1)
+#define PV_BLOCKS  2
 #endif
 #define PV_IDS     64
 #define PV_FIRST   0x0800u                  /* in each block */

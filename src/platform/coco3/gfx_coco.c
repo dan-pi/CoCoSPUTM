@@ -112,6 +112,10 @@ static uint8_t  act_w[MAX_DRAWN];
 static uint8_t  act_h[MAX_DRAWN];
 static uint8_t  act_pal[MAX_DRAWN];
 static uint16_t canvas_next;
+/* The most (in 256-byte pages) each place in the draw order has needed: it
+ * keeps that much, so that a walker's changing size doesn't move the canvases
+ * after it, which would lose them. */
+static uint8_t  ak_room[MAX_DRAWN];
 /* Two screens: the play area is drawn on the one not shown, then they are
  * flipped at vsync. Each keeps the rectangles of the actors drawn on it and
  * whether it still needs the whole composite (after a change). */
@@ -1839,6 +1843,7 @@ extern uint16_t ak_h1[MAX_DRAWN], ak_h2[MAX_DRAWN];
 extern uint16_t ac_ptr[CEL_MAX];
 extern uint8_t  ac_x[CEL_MAX], ac_y[CEL_MAX], ac_mir[CEL_MAX];
 static uint8_t  ak_n;                  /* actors kept from last frame */
+
 static uint8_t  ac_n, ac_drawn;        /* cels held, cels already drawn */
 static uint16_t ac_h1, ac_h2;
 #ifdef SCUMM_V3
@@ -1868,6 +1873,14 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t 
   act_w[act_n] = width;
   act_h[act_n] = height;
   act_pal[act_n] = palette & 15;
+  {
+    uint8_t i = (uint8_t)act_n, pages = (uint8_t)((size + 255) >> 8);
+    if (pages > ak_room[i]) ak_room[i] = pages;
+    /* (not near the end of the work area: every actor must still fit) */
+    if (canvas_next + ((uint16_t)ak_room[i] << 8) <= CANVAS_BYTES / 4 * 3) {
+      size = (uint16_t)ak_room[i] << 8;
+    }
+  }
   canvas_next += size;
   ++act_n;
   ac_n = ac_drawn = 0;
@@ -2016,6 +2029,7 @@ void gfx_reset_actor_drawing(void)
 {
   if (act_n < ak_n) {
     ak_n = act_n;                       /* fewer actors: the rest are gone */
+    memset(ak_room, 0, sizeof ak_room);
   }
   act_n = 0;
   canvas_next = 0;
