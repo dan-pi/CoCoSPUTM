@@ -1002,6 +1002,11 @@ void actor_draw(uint8_t local_id)
 #endif
 
   uint8_t masking = local_actors.masking[local_id];
+#ifdef SCUMM_V3
+  if (v3_obj_class(global_id, 20)) {
+    masking = 0;              /* class 20, never clipped (drawActorCostume) */
+  }
+#endif
   int16_t min_x   = 0x7fff;
 #ifdef SCUMM_V3
   int16_t min_y   = 0x7fff;

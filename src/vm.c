@@ -3362,6 +3362,26 @@ static void update_camera(void)
     return;
   }
 
+#ifdef SCUMM_V3
+  if (VAR_DIRECT8(26)) {      /* VAR_CAMERA_FAST_X: jump (moveCamera) */
+    if (camera_state & CAMERA_STATE_FOLLOW_ACTOR) {
+      int16_t off = (int16_t)camera_target - (int16_t)camera_x;
+      if (off > 15) {
+        camera_x = clamp_camera_x((uint8_t)(camera_target + 10));
+      }
+      else if (off < -15) {
+        camera_x = (uint8_t)camera_target;
+        camera_x = clamp_camera_x(camera_x > 10 ? (uint8_t)(camera_x - 10) : (uint8_t)0);
+      }
+      camera_state &= (uint8_t)~CAMERA_STATE_MOVING;
+    }
+    else {
+      camera_x = clamp_camera_x((uint8_t)camera_target);
+      camera_state = 0;
+    }
+  }
+  else
+#endif
   if (camera_state & CAMERA_STATE_MOVING) {
     if (camera_target > camera_x || camera_x < min_camera_x) {
       //debug_msg("Camera continue moving right");
