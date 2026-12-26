@@ -383,6 +383,10 @@ extern uint8_t         print_message_num_chars;
 extern uint8_t          room_width_chars;
 extern volatile uint8_t script_watchdog;
 extern uint8_t          ui_state;
+extern uint8_t          camera_state;
+#ifdef SCUMM_V3
+extern int8_t           v3_userput;   /* > 0: clicks and keys count */
+#endif
 extern uint16_t         camera_x;
 extern uint8_t          active_script_slot;
 extern uint8_t          proc_res_slot[NUM_SCRIPT_SLOTS];
@@ -501,7 +505,7 @@ void vm_handle_error_wrong_disk(uint8_t expected_disk);
 
 static inline uint16_t vm_read_var(uint8_t var)
 {
-#ifndef GAME_MM
+#ifndef SCUMM_V3
   if (var >= 14 && var <= 16) { // vars 14-16 are special and do automatic indirection
     var = VAR_DIRECT8(var);
   }
@@ -511,7 +515,7 @@ static inline uint16_t vm_read_var(uint8_t var)
 
 static inline uint8_t vm_read_var8(uint8_t var)
 {
-#ifndef GAME_MM
+#ifndef SCUMM_V3
   if (var >= 14 && var <= 16) { // vars 14-16 are special and do automatic indirection
     var = VAR_DIRECT8(var);
   }

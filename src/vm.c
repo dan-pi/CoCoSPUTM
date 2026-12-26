@@ -95,6 +95,9 @@ volatile uint8_t script_watchdog;
 uint8_t need_fadein;
 #endif
 uint8_t ui_state;
+#ifdef SCUMM_V3
+int8_t v3_userput;
+#endif
 uint16_t camera_x;
 uint16_t camera_target;
 uint8_t camera_state;
@@ -2261,7 +2264,7 @@ static void handle_input(void)
     if (key == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
       override_cutscene();
     }
-    if (!(ui_state & UI_FLAGS_ENABLE_CURSOR)) {
+    if (v3_userput <= 0) {
       return;                                /* userPut is off */
     }
     for (i = 1; i < MAX_VERBS; ++i) {        /* a verb's shortcut key */
@@ -2278,7 +2281,7 @@ static void handle_input(void)
 
   if (input_click) {
     input_click = 0;
-    if (ui_state & UI_FLAGS_ENABLE_CURSOR) {
+    if (v3_userput > 0) {
       i = get_hovered_verb_slot();
       if (i != 0xff) {
         run_input_script(1, vm_state.verbs.id[i], 0);
@@ -2497,14 +2500,22 @@ static uint8_t match_parent_object_state(uint8_t parent, uint8_t expected_state)
 
   struct object_code * obj_hdr  = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[parent]);
   uint8_t new_parent   = obj_hdr->parent;
+#ifndef SCUMM_V3
   uint8_t cur_state    = vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE;
+#endif
   uint8_t parent_state = obj_hdr->pos_y_and_parent_state & 0x80;
 
   //debug_out("  check parent %d state %d - expected_state %d", OBJ_ID(obj_hdr), cur_state, expected_state);
 
+#ifdef SCUMM_V3
+  if (!v3_obj_state_is(obj_hdr, expected_state)) {
+    return 0;
+  }
+#else
   if (cur_state != expected_state) {
     return 0;
   }
+#endif
   if (new_parent == 0) {
     //debug_out("  no further parent, match");
     return 1;
@@ -3351,6 +3362,26 @@ static void update_camera(void)
     return;
   }
 
+#ifdef SCUMM_V3
+  if (VAR_DIRECT8(26)) {      /* VAR_CAMERA_FAST_X: jump (moveCamera) */
+    if (camera_state & CAMERA_STATE_FOLLOW_ACTOR) {
+      int16_t off = (int16_t)camera_target - (int16_t)camera_x;
+      if (off > 15) {
+        camera_x = clamp_camera_x((uint8_t)(camera_target + 10));
+      }
+      else if (off < -15) {
+        camera_x = (uint8_t)camera_target;
+        camera_x = clamp_camera_x(camera_x > 10 ? (uint8_t)(camera_x - 10) : (uint8_t)0);
+      }
+      camera_state &= (uint8_t)~CAMERA_STATE_MOVING;
+    }
+    else {
+      camera_x = clamp_camera_x((uint8_t)camera_target);
+      camera_state = 0;
+    }
+  }
+  else
+#endif
   if (camera_state & CAMERA_STATE_MOVING) {
     if (camera_target > camera_x || camera_x < min_camera_x) {
       //debug_msg("Camera continue moving right");

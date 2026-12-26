@@ -79,14 +79,14 @@ Loom, Indy 3 and Monkey Island share one layout, in the block above `E_C` in `Ma
 
 | Bank | What it holds |
 |---|---|
-| 0 | the VM, the object table, actor masking, v3 saves and effects |
+| 0 | the VM, the object table, actor masking, v3 effects |
 | 1 | the script interpreter |
 | 2 | actors, resources, inventory |
 | 3 | graphics and object drawing |
-| 4 | sound (in Monkey Island, the PCjr player too), background repair, text, loading |
+| 4 | sound (in Monkey Island, the PCjr player too), background repair, text, loading, v3 saves, Loom's picture verbs |
 | 6 | walking, disks, heap, room loading |
 
-A file that only some games have goes at the end of its bank (Loom's picture verbs, say). Keep it that way: move a file for all three, not for one.
+A file that only some games have goes at the end of its bank. Keep it that way: move a file for all three, not for one.
 
 Zak and MM share their own, older layout (the other `E_BANKn` lines): VM; scripts, walk boxes and inventory; actors, resources and disks; graphics; video, sound and utilities.
 
