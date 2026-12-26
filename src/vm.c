@@ -2328,6 +2328,13 @@ static void handle_input(void)
     if (key == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
       override_cutscene();
     }
+#ifdef GAME_INDY3
+    if (key == 'i' && VAR_DIRECT8(VAR_SELECTED_ROOM) != 14 &&
+        !message_ptr && !message_timer) {
+      v3_show_iq();
+      return;
+    }
+#endif
     if (v3_userput <= 0) {
       return;                                /* userPut is off */
     }

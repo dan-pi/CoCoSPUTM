@@ -486,6 +486,7 @@ uint16_t v3_read_var_ext(uint16_t ref);
 void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b);
 #ifdef GAME_INDY3
 void v3_save_iq(void);
+void v3_show_iq(void);                     /* Indy 3: the "i" key */
 #endif
 void script_start_args_v3(uint8_t script_id, uint16_t a, uint16_t b, uint16_t c);
 #endif
