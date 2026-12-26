@@ -157,6 +157,7 @@ static const uint8_t savegame_magic[] = {'M', '6', '5', 'Z', 'A', 'K', 'M'};
 static char savegame_file[] = "ZAK.SAV.0";
 static uint8_t savegames_image_mounted;
 #endif
+#define SAVE_BOXES_MARK 0xB5
 static const uint8_t verb_keys[] = {
   0x71, 0x77, 0x65, 0x72, 0x74, // q w e r t
   0x61, 0x73, 0x64, 0x66, 0x67, // a s d f g
@@ -1666,6 +1667,9 @@ uint8_t vm_save_game(uint8_t slot)
 #endif
 
   script_prepare_save();
+  vm_state.saved_camera_x      = U8(camera_x);
+  vm_state.saved_camera_follow = camera_state == CAMERA_STATE_FOLLOW_ACTOR
+                                   ? U8(camera_follow_actor_id | 0x80) : (uint8_t)0;
 
   // write global vm state
   diskio_write((uint8_t __huge *)&vm_state, sizeof(vm_state));
@@ -1692,6 +1696,17 @@ uint8_t vm_save_game(uint8_t slot)
 #ifdef GAME_LOOM
   v3_picverb(PV_SAVE, 0, 0, 0);
 #endif
+
+  {                                /* the walk boxes scripts have locked */
+    uint8_t hdr[2];
+    hdr[0] = SAVE_BOXES_MARK;
+    hdr[1] = num_walk_boxes;
+    diskio_write((uint8_t __huge *)hdr, 2);
+    for (uint8_t i = 0; i < hdr[1]; ++i) {
+      message_buffer[i] = walkbox_get_box_classes(i);
+    }
+    diskio_write((uint8_t __huge *)message_buffer, hdr[1]);
+  }
 
   diskio_close_for_writing(savegame_file, FILE_TYPE_SEQ);
 
@@ -1800,11 +1815,35 @@ uint8_t vm_load_game(uint8_t slot)
   v3_picverb(PV_LOAD, 0, 0, 0);
 #endif
 
+  uint8_t boxes[2];                /* (zeros past the end of an older save) */
+  diskio_read(boxes, 2);
+  if (boxes[0] != SAVE_BOXES_MARK) {
+    boxes[1] = 0;
+  }
+  diskio_read((uint8_t *)message_buffer, boxes[1]);
+
   diskio_close_for_reading();
 
   map_ds_resource(heap_slot);
   gfx_set_remap(pal_ptr);
   load_room(VAR_DIRECT8(VAR_SELECTED_ROOM));
+  for (uint8_t i = 0; i < boxes[1] && i < num_walk_boxes; ++i) {
+#ifdef SCUMM_V3
+    walkbox_set_classes_v3(i, message_buffer[i]);   /* (their own bank) */
+#else
+    walk_box_classes[i] = message_buffer[i];
+#endif
+  }
+  if (vm_state.saved_camera_x) {
+    camera_x = vm_state.saved_camera_x;
+    if (vm_state.saved_camera_follow) {
+      camera_follow_actor_id = vm_state.saved_camera_follow & 0x7f;
+      camera_state           = CAMERA_STATE_FOLLOW_ACTOR;
+    }
+    CAMERA_VAR_SET();
+    vm_update_bg();
+    vm_update_actors();
+  }
   map_ds_resource(heap_slot);
   for (uint8_t proc_slot = 0; proc_slot < NUM_SCRIPT_SLOTS; ++proc_slot) {
     if ((vm_state.proc_state[proc_slot] & 7) == PROC_STATE_FREE) continue;
