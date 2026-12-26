@@ -2500,14 +2500,22 @@ static uint8_t match_parent_object_state(uint8_t parent, uint8_t expected_state)
 
   struct object_code * obj_hdr  = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[parent]);
   uint8_t new_parent   = obj_hdr->parent;
+#ifndef SCUMM_V3
   uint8_t cur_state    = vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE;
+#endif
   uint8_t parent_state = obj_hdr->pos_y_and_parent_state & 0x80;
 
   //debug_out("  check parent %d state %d - expected_state %d", OBJ_ID(obj_hdr), cur_state, expected_state);
 
+#ifdef SCUMM_V3
+  if (!v3_obj_state_is(obj_hdr, expected_state)) {
+    return 0;
+  }
+#else
   if (cur_state != expected_state) {
     return 0;
   }
+#endif
   if (new_parent == 0) {
     //debug_out("  no further parent, match");
     return 1;
