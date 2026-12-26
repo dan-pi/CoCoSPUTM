@@ -32,6 +32,9 @@
 #include "inventory.h"
 #include "script.h"
 #include "actor.h"
+#ifdef SCUMM_V3
+#include "objects_v3.h"
+#endif
 
 void bank_map(uint8_t first_block);
 void zero_low_bss(void);
@@ -228,3 +231,19 @@ int main(void)
   engine_start();                 /* the rest is banked: engine_bank.c */
   return 0;
 }
+
+#ifdef SCUMM_V3
+/* A v3 state is a number: a child object wants its parent in exactly state
+ * 1 or 0 (ScummVM drawRoomObjects), so 2 or more matches neither. In fixed
+ * code (the object table's readers' bank is full); slot 4 as v3_obj_byte. */
+uint8_t v3_obj_state_is(struct object_code *hdr, uint8_t want)
+{
+  uint16_t obj = OBJ_ID(hdr);    /* (before slot 4, where hdr may be) */
+  uint8_t saved = GIME_MMU(4) & 0x3F;
+  uint8_t b;
+  GIME_MMU(4) = BLK_V3_OBJECTS;
+  b = ((uint8_t *)0x8000)[(obj << 2) + V3_OBJ_OWNER_STATE];
+  GIME_MMU(4) = saved;
+  return (uint8_t)(b >> 4) == (uint8_t)(want ? 1 : 0);
+}
+#endif

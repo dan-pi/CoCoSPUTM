@@ -682,6 +682,7 @@ void actor_next_step(uint8_t local_id)
     start_walking(local_id);
   }
 
+#ifdef SCUMM_V3
   if (local_actors.walk_dir[local_id] != old_walk_dir) {
     return;
   }
@@ -690,6 +691,15 @@ void actor_next_step(uint8_t local_id)
   if (local_actors.walk_dir[local_id] != old_walk_dir) {
     return;
   }
+#else
+  /* a new direction costs a cycle only if the actor has to turn to it
+   * (ScummVM calcMovementFactor steps at once when it already faces it) */
+  update_walk_direction(local_id);
+  if (local_actors.walk_dir[local_id] != old_walk_dir &&
+      actors.dir[actor_id] != local_actors.walk_dir[local_id]) {
+    return;
+  }
+#endif
 
   if (actors.dir[actor_id] != local_actors.walk_dir[local_id]) {
     //debug_out("turn");
