@@ -575,8 +575,7 @@ HSTATIC void override_v3(void)
   }
   else {
     vm_state.cs_override_pc = 0;
-    vm_state.cs_proc_slot = 0xff;
-    v3_write_var(5, 0);
+    vm_state.cs_proc_slot = 0xff;   /* (VAR_OVERRIDE stays: v4+ clears it) */
   }
 }
 
@@ -1381,6 +1380,7 @@ HSTATIC void load_room_with_ego_v3(void)
   v3_ego_placed = 0;
   /* (the room changes: no script bytes are read from here on) */
   vm_write_var(38, arrive_at_object_id);      /* VAR_WALKTO_OBJ, for the */
+  room_reload = 1;
   vm_set_current_room(new_room_id);           /*  room's entry script    */
   vm_write_var(38, 0);
   if (!v3_ego_placed) {
