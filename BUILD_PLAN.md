@@ -27,7 +27,7 @@ Not proven:
 - The latest changes have run only in the project's simulator, not on MAME or hardware. Screen shake has only been built.
 - Indy 3's save screen has not been tried, sound needs listening to, and some tests in `tests/coco3/` fail.
 
-Speed (simulator, screen updates a second while a character walks; about 10 on a PC): Maniac Mansion 7.0, Zak 6.7, Loom 4.2, Indy 3 3.4 to 3.8.
+Speed (simulator, screen updates a second while a character walks; about 10 on a PC): Maniac Mansion 7.0, Zak 7.0, Loom 4.2 to 4.8, Indy 3 3.4 to 3.8. With an SSC, the PCjr music player takes about 15% of the time in Loom.
 
 Room left: Loom and Indy 3 have under 60 bytes of fixed code free; Maniac Mansion, Loom and Indy 3 under 20 bytes of fixed data. Anything new there needs room made first.
 
