@@ -714,7 +714,13 @@ HSTATIC void room_ops_v3(void)
     v3_screen_bottom = U8(b);
     gfx_set_screen(U8(a), U8(b));
     break;
-  default:        /* shadow and shake effects are not implemented yet */
+  case 5:                                     /* shake on */
+    gfx_shake(1);
+    break;
+  case 6:                                     /* shake off */
+    gfx_shake(0);
+    break;
+  default:        /* shadow effects are not implemented */
     break;
   }
   opcode = save_op;
