@@ -1814,6 +1814,9 @@ uint8_t vm_load_game(uint8_t slot)
 #ifdef GAME_LOOM
   v3_picverb(PV_LOAD, 0, 0, 0);
 #endif
+#ifdef SCUMM_V3
+  gfx_shake(0);
+#endif
 
   uint8_t boxes[2];                /* (zeros past the end of an older save) */
   diskio_read(boxes, 2);

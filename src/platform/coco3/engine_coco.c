@@ -71,6 +71,27 @@ static uint8_t pan_left;              /* fields until the second half */
 static uint8_t pan_age;               /* fields since the last flip */
 #endif
 
+#ifdef SCUMM_V3
+/* Screen shake (roomOps): ScummVM's lines up, a new one every 2 fields.
+ * Meanwhile the GIME shows fewer lines (192; Loom 200), so what moves into
+ * view at the bottom is still screen and not the data kept after it. */
+static uint8_t shake;                 /* 0: off; else 2 x position + 1... */
+
+void gfx_shake(uint8_t on)
+{
+#ifdef GAME_LOOM
+  GIME_VRES = on ? VRES_320x200x16 : VRES_320x225x16;
+#else
+  GIME_VRES = on ? 0x1E : VRES_320x200x16;
+#endif
+  shake = on;
+  if (!on) {
+    GIME_VOFF_HI = (uint8_t)(flip_addr8 >> 8);
+    GIME_VOFF_LO = (uint8_t)flip_addr8;
+  }
+}
+#endif
+
 static void frame_hook(void)
 {
   uint8_t ticks = 1;
@@ -111,6 +132,15 @@ static void frame_hook(void)
   }
   if (pan_age != 0xFF) ++pan_age;
   split_due = 1;          /* (the sound tick arms the timer) */
+#endif
+#ifdef SCUMM_V3
+  if (shake) {
+    static const uint8_t lines[8] = { 0, 1, 2, 1, 0, 2, 3, 1 };
+    uint16_t a = flip_addr8 + ((uint16_t)lines[(shake >> 1) & 7] << 5);
+    GIME_VOFF_HI = (uint8_t)(a >> 8);
+    GIME_VOFF_LO = (uint8_t)a;
+    if (!++shake) shake = 16;
+  }
 #endif
   frame_counter += ticks;
   if (jiffy_quarters < 0xF0) {
