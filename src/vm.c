@@ -1814,6 +1814,9 @@ uint8_t vm_load_game(uint8_t slot)
 #ifdef GAME_LOOM
   v3_picverb(PV_LOAD, 0, 0, 0);
 #endif
+#ifdef SCUMM_V3
+  gfx_shake(0);
+#endif
 
   uint8_t boxes[2];                /* (zeros past the end of an older save) */
   diskio_read(boxes, 2);
@@ -2325,6 +2328,13 @@ static void handle_input(void)
     if (key == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
       override_cutscene();
     }
+#ifdef GAME_INDY3
+    if (key == 'i' && VAR_DIRECT8(VAR_SELECTED_ROOM) != 14 &&
+        !message_ptr && !message_timer) {
+      v3_show_iq();
+      return;
+    }
+#endif
     if (v3_userput <= 0) {
       return;                                /* userPut is off */
     }
@@ -2376,14 +2386,12 @@ static void handle_input(void)
     if (current_key_pressed == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
       override_cutscene();
     }
-#ifdef SCUMM_V3
     else if (current_key_pressed == '.') {
       input_key_pressed = 0;
       if (message_timer) {
         message_timer = 1;      /* skip to the next line of speech */
       }
     }
-#endif
     else if (current_key_pressed == 0x20) {
       // handle space key, pause
       //static const char pause_str[] = "Game paused, press SPACE to continue.";

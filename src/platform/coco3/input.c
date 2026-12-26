@@ -73,7 +73,7 @@ static const uint8_t key_map[7][8] = {
   /* row 2 */ { 'p', 'q', 'r', 's', 't', 'u', 'v', 'w' },
   /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
   /* row 4 */ { 0x1f, 1, 2, 3, 4, 5, K_IGNORE, K_IGNORE },
-  /* row 5 */ { 8, K_IGNORE, K_IGNORE, K_IGNORE, '<', K_IGNORE, '>', K_IGNORE },
+  /* row 5 */ { 8, K_IGNORE, K_IGNORE, '>', '<', '<', '.', K_IGNORE },  /* as v3 */
   /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, K_IGNORE, 1, 2, K_IGNORE }
 };
 #endif
@@ -141,6 +141,9 @@ void input_update(void)
   PIA0_DB = 0xFF;
   button_rows = (uint8_t)(~PIA0_DA) & 0x0F;
   buttons = button_rows & 0x05;            /* right port: bits 0 and 2 */
+#ifdef GAME_LOOM
+  if (buttons & 0x04) buttons = 0x01;      /* Loom: either button clicks */
+#endif
 
   /* Keyboard. Rows pulled low by a held button can't be read reliably.
    * All columns strobed at once first: with no key down (the usual case)

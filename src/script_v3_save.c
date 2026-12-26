@@ -81,6 +81,46 @@ static void update_iq(void)
   diskio_close_for_writing(file, FILE_TYPE_SEQ);
 }
 
+static char *put_text(char *p, const char *t)
+{
+  while (*t) {
+    *p++ = *t++;
+  }
+  return p;
+}
+
+static char *put_number(char *p, uint16_t n)
+{
+  uint16_t unit;
+  uint8_t  d, any = 0;
+  for (unit = 1000; unit; unit /= 10) {
+    for (d = '0'; n >= unit; ++d) {
+      n -= unit;
+    }
+    if (d != '0' || any || unit == 1) {
+      *p++ = d;
+      any = 1;
+    }
+  }
+  return p;
+}
+
+/* ScummVM's "i" key. Variables 244 and 245 are the episode's and the series'
+ * points; the series' is only as new as the last IQ save or load, so it is
+ * never shown below the episode's. (No disk access here.) */
+void v3_show_iq(void)
+{
+  uint16_t ep = vm_state.variables_lo[244] | ((uint16_t)vm_state.variables_hi[244] << 8);
+  uint16_t ser = vm_state.variables_lo[245] | ((uint16_t)vm_state.variables_hi[245] << 8);
+  char *p = put_text(message_buffer, "IQ Points: Episode = ");
+  p = put_number(p, ep);
+  p = put_text(p, ", Series = ");
+  p = put_number(p, ser > ep ? ser : ep);
+  *p = '\0';
+  vm_say_line(0xff);
+  message_color = 15;
+}
+
 /* A saved game also puts the points so far into the series' file. ScummVM
  * does that whenever points are given (script 125); here that would ask for
  * the save disk in the middle of play. */
