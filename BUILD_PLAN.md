@@ -16,7 +16,7 @@ Games: Zak McKracken and Maniac Mansion (SCUMM v2), Loom and Indiana Jones and t
 The script opcodes, script scheduling, room entry and exit, verbs, inventory, dialogue, saved games and limits have been compared with ScummVM and the differences found fixed. Added last: screen shake (Loom, Indy 3), Loom's second button as a click, "." to skip a line of speech in Zak and Maniac Mansion, and Indy 3's "i" key.
 
 Still different:
-- **Loom and Indy 3 are silent without a sound card or cartridge** (MT-32, OPL/OPLL, GMC or SSC).
+- Loom and Indy 3 are silent without a sound card or cartridge (MT-32, OPL/OPLL, GMC or SSC). This is by design: sound through the CoCo's 6-bit DAC costs too much speed, so the build leaves it off.
 - Indy 3's series IQ is written at IQ saves and loads, not after every points award as ScummVM does: that would ask for the save disk in the middle of play. "i" shows the series total as of the last IQ save or load, and never less than the episode's.
 - Own 8x8 font; drawBox keeps 4 boxes; 20 script slots (ScummVM 80), 10 actors (13), nesting 12 (15); object renames are undone when a room is reloaded.
 - Fades and dissolves, and pixel drawing (masking, costume decoding, scaling), have not been compared.
@@ -475,8 +475,7 @@ make -f Makefile.coco3 m5 GAME=mm BUILD=build/check-default XSID=0
 
 1. Play each of the four games through, on MAME and then hardware, and fix what turns up.
 2. Frame rate, Loom and Indy 3 first.
-3. Decide about sound on a CoCo with no sound card (Loom, Indy 3): a software synthesiser on the 6-bit DAC would cost frame rate.
-4. Monkey Island, when resumed.
+3. Monkey Island, when resumed.
 
 
 ## Compiler-warning cleanup — 15 November 2026
