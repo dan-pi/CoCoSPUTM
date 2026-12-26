@@ -18,8 +18,8 @@ The script opcodes, script scheduling, room entry and exit, verbs, inventory, di
 Still different:
 - Loom and Indy 3 are silent without a sound card or cartridge (MT-32, OPL/OPLL, GMC or SSC). This is by design: sound through the CoCo's 6-bit DAC costs too much speed, so the build leaves it off.
 - Indy 3's series IQ is written at IQ saves and loads, not after every points award as ScummVM does: that would ask for the save disk in the middle of play. "i" shows the series total as of the last IQ save or load, and never less than the episode's.
-- Own 8x8 font; drawBox keeps 4 boxes; 20 script slots (ScummVM 80), 10 actors (13), nesting 12 (15); object renames are undone when a room is reloaded.
-- Fades and dissolves, and pixel drawing (masking, costume decoding, scaling), have not been compared.
+- Own 8x8 font; drawBox keeps 4 boxes on the picture (those below it are drawn straight to the screen); 20 script slots (ScummVM 80), 10 actors (13), nesting 12 (15); object renames are undone when a room is reloaded.
+- The room-change effects the games' scripts ask for match ScummVM. Pixel drawing (masking, costume decoding, scaling) has not been compared.
 - While the screen shakes, 8 fewer lines are shown (Loom 25 fewer).
 
 Not proven:
@@ -27,7 +27,7 @@ Not proven:
 - The latest changes have run only in the project's simulator, not on MAME or hardware. Screen shake has only been built.
 - Indy 3's save screen has not been tried, sound needs listening to, and some tests in `tests/coco3/` fail.
 
-Speed: Indy 3 makes about 1.5 to 1.7 game updates a second against about 10 on a PC.
+Speed (simulator, screen updates a second while a character walks; about 10 on a PC): Maniac Mansion 7.0, Zak 6.7, Loom 4.2, Indy 3 3.4 to 3.8.
 
 Room left: Loom and Indy 3 have under 60 bytes of fixed code free; Maniac Mansion, Loom and Indy 3 under 20 bytes of fixed data. Anything new there needs room made first.
 
