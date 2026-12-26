@@ -480,6 +480,9 @@ __task void vm_mainloop(void)
 
     active_script_slot = 0xff;
 #ifdef SCUMM_V3
+    for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {   /* a new cycle */
+      vm_state.proc_type[i] &= (uint8_t)~PROC_TYPE_DIDEXEC;
+    }
     update_timers_v3(elapsed_jiffies);
 #endif
     handle_input();
@@ -777,11 +780,14 @@ void vm_change_ui_flags(uint8_t flags)
   *
   * Code section: code_main
   */
+uint8_t room_reload;   /* loadRoomWithEgo runs even the current room afresh */
+
 void vm_set_current_room(uint8_t room_no)
 {
-  if (room_no == VAR_DIRECT8(VAR_SELECTED_ROOM)) {
+  if (room_no == VAR_DIRECT8(VAR_SELECTED_ROOM) && !room_reload) {
     return;
   }
+  room_reload = 0;
 
   // save DS
   SAVE_DS_AUTO_RESTORE
@@ -874,6 +880,10 @@ void vm_set_current_room(uint8_t room_no)
     /* ScummVM room.cpp: the camera's limits are the room's, in pixels */
     vm_write_var(VAR_CAMERA_MIN, 160);
     vm_write_var(VAR_CAMERA_MAX, (uint16_t)room_width_chars * 8 - 160);
+#endif
+#ifdef SCUMM_V3
+    camera_x = 20;                /* ScummVM startScene: centred on the left */
+    camera_state = 0;             /* screen, and no longer following */
 #endif
     /* V2 preserves the horizontal camera, constrained by the new room. */
     camera_x = clamp_camera_x(U8(camera_x));

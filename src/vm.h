@@ -88,6 +88,9 @@ enum {
   /* v3: a global-numbered script that lives in the room resource (ids from
    * V3_FIRST_LOCAL_SCRIPT), so it ends with the room */
   PROC_TYPE_LOCAL        = 0x40
+#ifdef SCUMM_V3
+  , PROC_TYPE_DIDEXEC    = 0x80     /* ran this cycle (ScummVM didexec) */
+#endif
 #endif
 };
 
@@ -384,6 +387,7 @@ extern uint8_t          room_width_chars;
 extern volatile uint8_t script_watchdog;
 extern uint8_t          ui_state;
 extern uint8_t          camera_state;
+extern uint8_t room_reload;
 #ifdef SCUMM_V3
 extern int8_t           v3_userput;   /* > 0: clicks and keys count */
 #endif

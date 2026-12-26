@@ -340,9 +340,14 @@ void script_run_cycle(void)
   uint8_t slot;
   active_script_slot = 0xff;
   /* V0-V2 do not suppress didexec: a newly started higher slot may run
-   * immediately and again when the scan reaches it, as in ScummVM. */
+   * immediately and again when the scan reaches it, as in ScummVM. From V3
+   * a script that has run this cycle (when it was started) waits. */
   for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
-    if (vm_state.proc_state[slot] == PROC_STATE_RUNNING)
+    if (vm_state.proc_state[slot] == PROC_STATE_RUNNING
+#ifdef SCUMM_V3
+        && !(vm_state.proc_type[slot] & PROC_TYPE_DIDEXEC)
+#endif
+        )
       script_execute_slot(slot);
     if (vm_flags & VM_FLAGS_RESET_LOADED_GAME) break;
   }
@@ -415,6 +420,9 @@ uint8_t script_execute_slot(uint8_t slot)
   uint8_t result;
 
   active_script_slot = slot;
+#ifdef SCUMM_V3
+  vm_state.proc_type[slot] |= PROC_TYPE_DIDEXEC;
+#endif
 
   if (parallel_script_count == 0) {
     // top-level script
@@ -1903,6 +1911,7 @@ static void come_out_door(void)
   // will not continue its execution cycle afterwards. Also, the resource of this 
   // script might be deleted from memory already if it was a room script. Therefore,
   // we must not access any further script bytes anymore past this point.
+  room_reload = 1;
   vm_set_current_room(new_room_id);
 
   struct object_code *obj_hdr = vm_get_room_object_hdr(arrive_at_object_id);
