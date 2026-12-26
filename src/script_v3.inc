@@ -147,6 +147,10 @@ HSTATIC void put_actor_in_room_v3(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint8_t room_id = resolve_next_param8();
+  if (actor_id == VAR_DIRECT8(VAR_ACTOR_TALKING) && room_id != VAR_DIRECT8(VAR_SELECTED_ROOM) &&
+      actor_is_in_current_room(actor_id)) {
+    vm_stop_talking();          /* he takes his words with him (ScummVM putActor) */
+  }
   actor_put_in_room(actor_id, room_id);
   if (!room_id) {
     actor_place_at(actor_id, 0, 0);
