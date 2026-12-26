@@ -350,7 +350,7 @@ E_WB1   = $(LOGIC)/walk_box.c
 endif
 ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
-E_BANK0 = $(LOGIC)/vm.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
+E_BANK0 = $(LOGIC)/vm.c $(LOGIC)/new_names.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
           $(E_HEAP1)
 E_BANK2 = $(LOGIC)/actor.c $(E_AP2) $(LOGIC)/resource.c $(E_DC2) $(PLAT)/gamedisk.c $(E_PROTO2)
@@ -391,7 +391,7 @@ endif
 # A game's extra files are named at the end of their bank.
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 # 0: the VM and the object table it works on
-E_BANK0 = $(LOGIC)/vm.c $(PLAT)/objects_v3.c $(PLAT)/engine_bank.c $(PLAT)/util_coco.c $(PLAT)/video_coco.c \
+E_BANK0 = $(LOGIC)/vm.c $(LOGIC)/new_names.c $(PLAT)/objects_v3.c $(PLAT)/engine_bank.c $(PLAT)/util_coco.c $(PLAT)/video_coco.c \
           $(PLAT)/v3_actor_mask.c $(PLAT)/v3_strip_window.c $(PLAT)/v3_window_job.c \
           $(PLAT)/v3_renderer_room_slot.c $(LOGIC)/script_v3_fx.c \
           $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_stats.c)
@@ -494,7 +494,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) $(if $(filter loom,$(GAME)),$(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
+	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) $(if $(filter loom,$(GAME)),$(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
 	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
