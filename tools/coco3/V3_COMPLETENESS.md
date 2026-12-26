@@ -119,8 +119,11 @@ v3 uses ScummVM's rule: 60 ticks plus variable 37 (VAR_CHARINC, owned by the gam
   `v3_text_escape` (bank 5). Verb names match the verb's id and skip saved verbs.
 - loadString: the string is sized to its length (two passes over the script bytes); no 32-character cut.
 - Indy 3 IQ: `updateIQPoints` (merge the episode's points into the series file, set variable 245)
-  runs after the game's IQ save and load. ScummVM also runs it after every script 125; that call
-  site did not fit in bank 1 (21 bytes; 4 were free), so a gain is written at the next IQ save.
+  runs after the game's IQ save and load. ScummVM also runs it after every script 125; here that
+  would ask for the save disk in the middle of play, so a gain is written at the next IQ save.
+  "i" shows variables 244 and 245 (the series' never below the episode's), without disk access.
+- Screen shake (roomOps 5 and 6): ScummVM's line pattern through the GIME's vertical offset,
+  with 192 lines shown meanwhile (Loom 200).
 - Moved `input.c` into bank 5 for v3 builds, freeing about 1,000 bytes of fixed code (974 free now:
   room for ~160 thunks). **The frame hook now calls `input_update` through a thunk from the IRQ**,
   as it already does for the sound tick; not run on hardware.

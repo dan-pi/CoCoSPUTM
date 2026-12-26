@@ -4,7 +4,7 @@ SPUTM-CoCo is a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm) by kibo
 
 **Status:** playable Zak and Maniac Mansion builds exist; full playthroughs remain open. Both games share the engine in `src/`, with common function bodies consolidated and explicit game-specific compatibility branches. Interruptible drawing, xSID driver optimisations and PCjr playback on GMC/SSC are implemented. Current gameplay, audio continuity and FPS still need validation.
 
-See [BUILD_PLAN.md](BUILD_PLAN.md) for the reconciled porting plan, sound roadmap and separate `coco3-v3` work. MAME results below are historical; no emulator was run for this documentation update.
+See [BUILD_PLAN.md](BUILD_PLAN.md) for the reconciled porting plan, sound roadmap and the list of remaining gaps. MAME results below are historical; no emulator was run for this documentation update.
 
 ### Building (CoCo 3)
 
@@ -116,7 +116,7 @@ Historical checks covered every resource and shared disk copy (Zak 744, MM 505, 
 
 ### Loom, Indy 3 and Monkey Island
 
-`GAME=loom`, `indy3` or `monkey` builds the SCUMM v3/v4 engine. `make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/game` builds disks from the game's own `.LFL` files. These ports are unfinished.
+`GAME=loom`, `indy3` or `monkey` builds the SCUMM v3/v4 engine. `make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/game` builds disks from the game's own `.LFL` files. Loom and Indy 3 are not proven by a full playthrough, and Monkey Island is not playable yet; [BUILD_PLAN.md](BUILD_PLAN.md) lists the remaining gaps.
 
 Loom runs in the GIME's 225-line mode: speech in three text rows above the picture (lines 0-23), the picture at lines 24-167 (hardware scrolled), the distaff below at 168-223. Speech there is drawn once, and the picture isn't redrawn for it. The extra rows use all of each screen's memory, so the picture-verb images live in two blocks of the sound area, which leaves Loom 16K less resource cache on a 512K machine. The display starts one line before each screen's memory, so the 225th line is a blank one at the top and the picture starts on line 25.
 
@@ -158,7 +158,8 @@ To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the de
 - `PCJRDIR=path` adds resources from your DOS game's directory for the GMC SN76489 or runtime conversion to SSC AY output. The Makefile has no `XSID_MUSIC` or `GMC_MUSIC` switches; `SSC_MUSIC` defaults to 0 and controls the Amiga-derived AY streams.
 - `make -f Makefile.coco3 pcjrdemo` builds the standalone player; `tools/coco3/pcjrdemo.py` packs v2/v3/v4 demo resources from your own files. Build support does not establish listening or gameplay validation.
 - Other-drive checks, PAL/NTSC handling, expanded RAM and RGB/composite switching exist in the platform. Their hardware behaviour remains part of validation.
-- V3 gameplay (Loom, Indy 3) is unfinished.
+- Loom and Indy 3 have not been played to the end. They are silent without a sound card or cartridge.
+- In Indy 3, "i" shows the IQ points.
 
 Drawing now permits interrupts with exact MMU restoration around the IRQ frame hook. Recent text, actor, object, mask and rectangle optimisations have no measured aggregate FPS result. Earlier compile-only integration results predate the latest shared-engine and PCjr changes.
 
