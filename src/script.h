@@ -24,8 +24,13 @@
 #include <stdint.h>
 #include "vm.h"
 
-/* Retain each build's existing stack budget while the implementation is shared. */
-#ifdef GAME_MM
+/* Scripts starting scripts. (v3 builds define GAME_MM too.) The stack runs
+ * down from $0600 and each level costs about 60 bytes (measured in Indy3);
+ * the deepest call chain under a script costs about 500 more, so 12 levels
+ * stay clear of the vectors at $0100. ScummVM allows 15. */
+#if defined(SCUMM_V3)
+#define SCRIPT_MAX_NESTING 12
+#elif defined(GAME_MM)
 #define SCRIPT_MAX_NESTING 6
 #else
 #define SCRIPT_MAX_NESTING 15
