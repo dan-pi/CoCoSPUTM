@@ -9,6 +9,28 @@ Original: 14 November 2026 · @Dan. Reconciled: 15 November 2026.
 - Goal: Port MEGASPUTM, kibo's GPL-3 SCUMM v2 interpreter for the MEGA65, to the Tandy Color Computer 3 (CoCo 3) with 512K RAM, supporting the English Amiga versions of Zak McKracken and Maniac Mansion.
 - The port uses the player's own original game disks. No copyrighted game data is distributed.
 
+## Feature completeness against ScummVM (26 December 2026)
+
+Games: Zak McKracken and Maniac Mansion (SCUMM v2), Loom and Indiana Jones and the Last Crusade (v3). Monkey Island (v4) builds but is paused: its disks do not pack yet. Where this section and the older ones below differ, this one is current.
+
+The script opcodes, script scheduling, room entry and exit, verbs, inventory, dialogue, saved games and limits have been compared with ScummVM and the differences found fixed. Added last: screen shake (Loom, Indy 3), Loom's second button as a click, "." to skip a line of speech in Zak and Maniac Mansion, and Indy 3's "i" key.
+
+Still different:
+- **Loom and Indy 3 are silent without a sound card or cartridge** (MT-32, OPL/OPLL, GMC or SSC).
+- Indy 3's series IQ is written at IQ saves and loads, not after every points award as ScummVM does: that would ask for the save disk in the middle of play. "i" shows the series total as of the last IQ save or load, and never less than the episode's.
+- Own 8x8 font; drawBox keeps 4 boxes; 20 script slots (ScummVM 80), 10 actors (13), nesting 12 (15); object renames are undone when a room is reloaded.
+- Fades and dissolves, and pixel drawing (masking, costume decoding, scaling), have not been compared.
+- While the screen shakes, 8 fewer lines are shown (Loom 25 fewer).
+
+Not proven:
+- No game has been played to the end.
+- The latest changes have run only in the project's simulator, not on MAME or hardware. Screen shake has only been built.
+- Indy 3's save screen has not been tried, sound needs listening to, and some tests in `tests/coco3/` fail.
+
+Speed: Indy 3 makes about 1.5 to 1.7 game updates a second against about 10 on a PC.
+
+Room left: Loom and Indy 3 have under 60 bytes of fixed code free; Maniac Mansion, Loom and Indy 3 under 20 bytes of fixed data. Anything new there needs room made first.
+
 ## Project decisions
 
 | Item | Decision |
@@ -387,8 +409,8 @@ The original MEGA65 sources and documentation were removed once the CoCo build n
 ## Project completion criteria
 
 The port is complete when:
-1.  Both games boot and run on a real 512K CoCo 3.
-2.  Both games can be played through to completion.
+1.  Zak McKracken, Maniac Mansion, Loom and Indiana Jones 3 boot and run on a real 512K CoCo 3.
+2.  All four can be played through to completion.
 3.  Save/load and disk swapping work reliably across supported disk formats.
 4.  The engine runs on both 6809 and HD6309 processors.
 5.  Sound effects and available music hardware work without disrupting gameplay or stuttering during screen draws.
@@ -396,7 +418,7 @@ The port is complete when:
 7.  The project builds reproducibly from source using the documented toolchain.
 
 
-## SCUMM v3 on the CoCo 3 (branch coco3-v3)
+## SCUMM v3 on the CoCo 3 (history: the coco3-v3 work, since merged into main)
 
 A separate line of work on its own branch, coco3-v3 (from coco3-m0): run the v3 demos of Loom and Indiana Jones and the Last Crusade (EGA), then possibly the full games, by extending this engine's v2 interpreter to v3 with ScummVM's v3 code as the reference (ScummVM itself is C++ and can't run on the 6809). Kept off coco3-m0 until it works.
 Already shared with v2: 320x200x16 screen, room/actor/cursor drawing, disk and cache code, the PCjr music player (pcjr_player.asm, already playing v3 resources on the demo disks), the Games Master Cartridge and Speech/Sound Cartridge output.
@@ -451,10 +473,10 @@ make -f Makefile.coco3 m5 GAME=mm BUILD=build/check-default XSID=0
 
 ## Next priorities
 
-1. Increase sound-bank headroom before adding more audio code: real-xSID builds currently leave only 7 bytes free in bank 4. Measure nested-call/interrupt stack headroom separately.
-2. Check game-specific behaviour after the shared camera, dialog, sound and VM changes.
-3. Validate heavy-drawing audio continuity, MMU/slot restoration, drive switching and save/load on real hardware; measure FPS and worst-case tick/frame time.
-4. Continue V3 tooling and opcode work on its separate branch; keep compression and offline AY conversion as backlog items.
+1. Play each of the four games through, on MAME and then hardware, and fix what turns up.
+2. Frame rate, Loom and Indy 3 first.
+3. Decide about sound on a CoCo with no sound card (Loom, Indy 3): a software synthesiser on the 6-bit DAC would cost frame rate.
+4. Monkey Island, when resumed.
 
 
 ## Compiler-warning cleanup — 15 November 2026
