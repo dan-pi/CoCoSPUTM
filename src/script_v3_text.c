@@ -37,13 +37,14 @@ static v3_slot_t kept[KEEP_MAX];           /* where, in what colour */
 static char      kept_text[KEEP_MAX][V3_KEEP_LEN];
 static uint8_t   kept_n, kept_room, kept_at;
 static uint8_t   box_n;                    /* boxes (drawBox) on show, below */
+static uint8_t   low_box;                  /* a coloured box is under the picture */
 
 /* Text and boxes belong to the room they were put in. */
 static void room_check(void)
 {
   if (kept_room != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
     kept_room = VAR_DIRECT8(VAR_SELECTED_ROOM);
-    kept_n = box_n = 0;
+    kept_n = box_n = low_box = 0;
   }
 }
 
@@ -80,7 +81,7 @@ extern uint8_t v3_staff_shown;            /* v3_picdraw.c */
 #define HUD_SHOWN()  v3_staff_shown
 #else
 uint8_t gfx_lower_used(void);             /* gfx_coco.c */
-#define HUD_SHOWN()  gfx_lower_used()
+#define HUD_SHOWN()  (gfx_lower_used() || low_box)
 #endif
 extern uint8_t split_row0, split_rows;    /* sound_firq.asm: the picture */
 uint8_t v3_speech_low;                    /* there is text below the picture */
@@ -152,6 +153,19 @@ void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color)
   room_check();
   x &= 0xFFFE;
   x2 |= 1;
+  /* Under the picture nothing is redrawn, so draw on both screens, once:
+   * Indy's fight meters are many small changes, too many to keep. */
+  if (y >= 144) {
+    if (color) {
+      low_box = 1;
+    }
+    else if (!x && x2 == 319 && y <= 150) {
+      low_box = 0;
+    }
+    video_fill_rect(BLK_SCREEN_A, x, y + SCREEN_YOFF, x2 - x + 1, y2 - y + 1, color);
+    video_fill_rect(BLK_SCREEN_B, x, y + SCREEN_YOFF, x2 - x + 1, y2 - y + 1, color);
+    return;
+  }
   for (b = boxes + box_n; b-- > boxes; ) {       /* merge: a box the new one covers is gone, */
     if (b->x >= (uint16_t)x && b->x + b->w - 1 <= (uint16_t)x2 &&
         b->y >= y && (int16_t)b->y + b->h - 1 <= y2) {
