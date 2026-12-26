@@ -2379,14 +2379,12 @@ static void handle_input(void)
     if (current_key_pressed == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
       override_cutscene();
     }
-#ifdef SCUMM_V3
     else if (current_key_pressed == '.') {
       input_key_pressed = 0;
       if (message_timer) {
         message_timer = 1;      /* skip to the next line of speech */
       }
     }
-#endif
     else if (current_key_pressed == 0x20) {
       // handle space key, pause
       //static const char pause_str[] = "Game paused, press SPACE to continue.";
