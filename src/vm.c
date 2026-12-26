@@ -95,6 +95,9 @@ volatile uint8_t script_watchdog;
 uint8_t need_fadein;
 #endif
 uint8_t ui_state;
+#ifdef SCUMM_V3
+int8_t v3_userput;
+#endif
 uint16_t camera_x;
 uint16_t camera_target;
 uint8_t camera_state;
@@ -2261,7 +2264,7 @@ static void handle_input(void)
     if (key == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
       override_cutscene();
     }
-    if (!(ui_state & UI_FLAGS_ENABLE_CURSOR)) {
+    if (v3_userput <= 0) {
       return;                                /* userPut is off */
     }
     for (i = 1; i < MAX_VERBS; ++i) {        /* a verb's shortcut key */
@@ -2278,7 +2281,7 @@ static void handle_input(void)
 
   if (input_click) {
     input_click = 0;
-    if (ui_state & UI_FLAGS_ENABLE_CURSOR) {
+    if (v3_userput > 0) {
       i = get_hovered_verb_slot();
       if (i != 0xff) {
         run_input_script(1, vm_state.verbs.id[i], 0);
