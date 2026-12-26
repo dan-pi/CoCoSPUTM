@@ -67,6 +67,7 @@ void gfx_print_dialog(uint8_t color, const char *text, uint8_t num_chars);
 #ifdef SCUMM_V3
 /* The game's screen(top, bottom): where the room's picture goes, and how tall. */
 void gfx_set_screen(uint8_t top, uint8_t bottom);
+void gfx_shake(uint8_t on);                /* (v3) */
 /* The text the script puts on the picture (script_v3_text.c, bank 1) changes
  * what the picture shows: redraw it. what: 1 the speech, 2 text that stays;
  * on says whether it is there. */
