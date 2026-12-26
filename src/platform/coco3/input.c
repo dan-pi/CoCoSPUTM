@@ -63,7 +63,7 @@ static const uint8_t key_map[7][8] = {
   /* row 2 */ { 'p', 'q', 'r', 's', 't', 'u', 'v', 'w' },
   /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
   /* row 4 */ { '0', '1', '2', '3', '4', '5', '6', '7' },
-  /* row 5 */ { '8', '9', K_IGNORE, K_IGNORE, '<', K_IGNORE, '>', K_IGNORE },
+  /* row 5 */ { '8', '9', K_IGNORE, '>', '<', '<', '.', K_IGNORE },  /* ; (+) faster, , - slower */
   /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, 0x1f, KEY_SAVE, KEY_RESTART, K_IGNORE }
 };
 #else

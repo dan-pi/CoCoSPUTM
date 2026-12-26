@@ -1051,6 +1051,13 @@ uint8_t vm_is_player(uint8_t actor_id)
   */
 void vm_say_line(uint8_t actor_id)
 {
+  /* ScummVM actorTalk: nothing is said by an actor who is somewhere else,
+   * and whatever is being said carries on */
+  if (actor_id && actor_id < NUM_ACTORS &&
+      actors.room[actor_id] != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
+    return;
+  }
+
   // check if there is already a message going on
   if (VAR_DIRECT8(VAR_MESSAGE_GOING)) {
     stop_current_actor_talking();
@@ -1946,10 +1953,9 @@ static void process_dialog(uint8_t jiffies_elapsed)
         break;
       }
       ++print_message_num_chars;
-      if (c == 0x01 || c == 0x20) {
-        continue;
+      if (c != 0x01) {
+        ++timer_chars;          /* (spaces take their time too, ScummVM) */
       }
-      ++timer_chars;
     }
 
     MSGLEN_ADD(print_message_num_chars);
@@ -1971,8 +1977,7 @@ static void process_dialog(uint8_t jiffies_elapsed)
 #ifdef SCUMM_V3
       /* ScummVM v3: the talk delay is 60 ticks and VAR_CHARINC (variable 37, set
        * by the game and by the speed keys) for every character shown */
-      message_timer = 60 + (uint16_t)print_message_num_chars * VAR_DIRECT8(37);
-      (void)timer_chars;
+      message_timer = 60 + (uint16_t)timer_chars * VAR_DIRECT8(37);
 #else
       message_timer = 60 + (uint16_t)timer_chars * (uint16_t)vm_state.message_speed;
 #endif
@@ -1996,6 +2001,13 @@ static void process_dialog(uint8_t jiffies_elapsed)
   }
 }
 
+#ifdef SCUMM_V3
+void vm_stop_talking(void)
+{
+  stop_current_actor_talking();
+}
+
+#endif
 static void stop_current_actor_talking(void)
 {
   uint8_t actor_talking = VAR_DIRECT8(VAR_ACTOR_TALKING);
@@ -2325,6 +2337,14 @@ static void handle_input(void)
     if (current_key_pressed == VAR_DIRECT8(VAR_OVERRIDE_KEY)) {
       override_cutscene();
     }
+#ifdef SCUMM_V3
+    else if (current_key_pressed == '.') {
+      input_key_pressed = 0;
+      if (message_timer) {
+        message_timer = 1;      /* skip to the next line of speech */
+      }
+    }
+#endif
     else if (current_key_pressed == 0x20) {
       // handle space key, pause
       //static const char pause_str[] = "Game paused, press SPACE to continue.";
