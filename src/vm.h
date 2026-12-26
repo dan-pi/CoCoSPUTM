@@ -443,6 +443,7 @@ void vm_begin_override(void);
 void vm_costume_init();
 #endif
 uint8_t vm_is_player(uint8_t actor_id);
+void vm_stop_talking(void);
 void vm_say_line(uint8_t actor_id);
 uint8_t vm_get_first_script_slot_by_script_id(uint8_t script_id);
 uint8_t vm_is_script_running(uint8_t script_id);
