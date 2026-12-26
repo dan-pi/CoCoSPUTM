@@ -18,7 +18,7 @@ The script opcodes, script scheduling, room entry and exit, verbs, inventory, di
 Still different:
 - Loom and Indy 3 are silent without a sound card or cartridge (MT-32, OPL/OPLL, GMC or SSC). This is by design: sound through the CoCo's 6-bit DAC costs too much speed, so the build leaves it off.
 - Indy 3's series IQ is written at IQ saves and loads, not after every points award as ScummVM does: that would ask for the save disk in the middle of play. "i" shows the series total as of the last IQ save or load, and never less than the episode's.
-- Own 8x8 font; drawBox keeps 4 boxes on the picture (those below it are drawn straight to the screen); 20 script slots (ScummVM 80), 10 actors (13), nesting 12 (15); object renames are undone when a room is reloaded.
+- Own 8x8 font; drawBox keeps 4 boxes on the picture (those below it are drawn straight to the screen); 20 script slots (ScummVM 80), 10 actors (13), nesting 12 (15); object renames are kept and saved (12 names in Indy 3, 8 in Loom, 32 in Zak and Maniac Mansion).
 - The room-change effects the games' scripts ask for match ScummVM. Pixel drawing (masking, costume decoding, scaling) has not been compared.
 - While the screen shakes, 8 fewer lines are shown (Loom 25 fewer).
 
