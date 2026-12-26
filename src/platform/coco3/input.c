@@ -30,6 +30,12 @@ uint8_t  input_key_pressed;
 uint8_t  input_override_key;
 uint8_t  input_cursor_enabled;
 extern uint8_t ui_state;          /* the engine's (vm.c); test programs define it */
+#ifdef SCUMM_V3
+extern int8_t v3_userput;         /* v3 keeps input on/off apart from the cursor */
+#define CLICKS_ON       (v3_userput > 0)
+#else
+#define CLICKS_ON       (ui_state & 0x10)
+#endif
 uint8_t  input_device;
 uint8_t  input_analog_x;
 uint8_t  input_analog_y;
@@ -207,40 +213,44 @@ void input_update(void)
   if (held_arrows & 4) x -= ARROW_SPEED;
   if (held_arrows & 8) x += ARROW_SPEED;
 
-  /* Analog port: one axis a frame, in turn (each read takes a successive
-   * approximation through the DAC). */
-  axis_turn ^= 1;
-  if (axis_turn) {
-    input_analog_x = input_read_axis(0);
-  }
-  else {
-    input_analog_y = input_read_axis(1);
-  }
-  if (input_device == INPUT_DEVICE_MOUSE) {
-    /* Absolute: follow the mouse only when it moves, so arrows still work. */
-    if (input_analog_x != last_mouse_x || input_analog_y != last_mouse_y) {
-      x = (int16_t)input_analog_x * 5;                 /* 0-315 */
-      y = ((int16_t)input_analog_y * 25) >> 3;         /* 0-196 */
-      last_mouse_x = input_analog_x;
-      last_mouse_y = input_analog_y;
+  /* Not while the game shows no pointer and takes no input: the reads
+   * cost time and mute the sound for a moment. */
+  if ((ui_state & 0x10) || CLICKS_ON) {
+    /* Analog port: one axis a frame, in turn (each read takes a successive
+     * approximation through the DAC). */
+    axis_turn ^= 1;
+    if (axis_turn) {
+      input_analog_x = input_read_axis(0);
     }
-  }
-  else {
-    /* Speed = deflection / 4. Done on unsigned values with shifts: CMOC
-     * calls a slow signed-division routine for `int / 4`. */
-    uint8_t ax = input_analog_x;
-    uint8_t ay = input_analog_y;
-    if (ax > 32 + JOY_DEADZONE) {
-      x += (ax - 32) >> 2;
+    else {
+      input_analog_y = input_read_axis(1);
     }
-    else if (ax < 32 - JOY_DEADZONE) {
-      x -= (32 - ax) >> 2;
+    if (input_device == INPUT_DEVICE_MOUSE) {
+      /* Absolute: follow the mouse only when it moves, so arrows still work. */
+      if (input_analog_x != last_mouse_x || input_analog_y != last_mouse_y) {
+        x = (int16_t)input_analog_x * 5;                 /* 0-315 */
+        y = ((int16_t)input_analog_y * 25) >> 3;         /* 0-196 */
+        last_mouse_x = input_analog_x;
+        last_mouse_y = input_analog_y;
+      }
     }
-    if (ay > 32 + JOY_DEADZONE) {
-      y += (ay - 32) >> 2;
-    }
-    else if (ay < 32 - JOY_DEADZONE) {
-      y -= (32 - ay) >> 2;
+    else {
+      /* Speed = deflection / 4. Done on unsigned values with shifts: CMOC
+       * calls a slow signed-division routine for `int / 4`. */
+      uint8_t ax = input_analog_x;
+      uint8_t ay = input_analog_y;
+      if (ax > 32 + JOY_DEADZONE) {
+        x += (ax - 32) >> 2;
+      }
+      else if (ax < 32 - JOY_DEADZONE) {
+        x -= (32 - ax) >> 2;
+      }
+      if (ay > 32 + JOY_DEADZONE) {
+        y += (ay - 32) >> 2;
+      }
+      else if (ay < 32 - JOY_DEADZONE) {
+        y -= (32 - ay) >> 2;
+      }
     }
   }
 
@@ -261,7 +271,7 @@ void input_update(void)
     if (!was_down) {
       click_hold = CLICK_HOLD;
       /* kept until the game takes it: a game cycle can outlast the hold */
-      if (input_cursor_enabled && (ui_state & 0x10)) input_click = 1;
+      if (input_cursor_enabled && CLICKS_ON) input_click = 1;
     }
     was_down = 1;
   }
@@ -271,7 +281,7 @@ void input_update(void)
   if (click_hold) {
     --click_hold;
   }
-  if (input_cursor_enabled && (ui_state & 0x10)) {
+  if (input_cursor_enabled && CLICKS_ON) {
     input_button_pressed = (was_down || click_hold) ? INPUT_BUTTON_LEFT : 0;
   }
 }

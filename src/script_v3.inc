@@ -124,6 +124,7 @@ HSTATIC void put_actor_v3(void)
   uint8_t actor_id = resolve_next_param8();
   uint16_t x = resolve_next_param16();
   uint16_t y = resolve_next_param16();
+  if (actor_id == VAR_DIRECT8(VAR_SELECTED_ACTOR)) v3_ego_placed = 1;
   actor_place_pixels_v3(actor_id, (int16_t)x, (int16_t)y);
 }
 
@@ -717,9 +718,16 @@ HSTATIC void room_ops_v3(void)
   param_mask = save_mask;
 }
 
+/* the sentence script is busy (ScummVM o3_waitForSentence) */
+static uint8_t sentence_busy_v3(void)
+{
+  if (sentence_stack.num_entries &&
+      !sentence_stack.freeze[sentence_stack.num_entries - 1]) return 1;
+  return vm_is_script_running((uint8_t)v3_read_var(33));
+}
+
 /* wait (0xAE): sub-op 1 actor, 2 message, 3 camera, 4 sentence. Until the
- * condition clears the opcode reruns next cycle. (Camera and sentence waits
- * pass for now.) */
+ * condition clears the opcode reruns next cycle. */
 static void wait_v3(void)
 {
   uint8_t *at = pc - 1;
@@ -740,6 +748,12 @@ static void wait_v3(void)
   }
   case 2:
     if (!vm_read_var8(VAR_MESSAGE_GOING)) return;
+    break;
+  case 3:                                /* a pan under way */
+    if (camera_state != (CAMERA_STATE_MOVE_TO_TARGET_POS | CAMERA_STATE_MOVING)) return;
+    break;
+  case 4:
+    if (!sentence_busy_v3()) return;
     break;
   default:
     return;
@@ -784,6 +798,7 @@ HSTATIC void set_class_v3(void)
   while (class_list_next(&cls)) {
     if (cls == 0) {
       v3_obj_clear_classes(obj);
+      if (obj < VM_ACTOR_COUNT) actors.v3[obj].ignore_boxes = 0;
     }
     else {
       v3_obj_put_class(obj, (uint8_t)cls, (uint8_t)(cls & 0x80));
@@ -1222,7 +1237,11 @@ HSTATIC void cursor_or_expression_v3(void)
   case 12: case 13:                       /* set cursor, set charset */
     (void)resolve_next_param8();
     break;
-  default:                                /* 3, 4, 7, 8: userPut (input on/off) */
+  case 3: v3_userput = 1; break;          /* input on, off, soft on, soft off */
+  case 4: v3_userput = 0; break;
+  case 7: ++v3_userput; break;
+  case 8: --v3_userput; break;
+  default:
     break;
   }
   if ((sub & 0x1F) == 1 || (sub & 0x1F) == 2 || (sub & 0x1F) == 5 || (sub & 0x1F) == 6) {
@@ -1357,17 +1376,23 @@ HSTATIC void load_room_with_ego_v3(void)
   int16_t  walk_y              = (int16_t)read_word();
   uint8_t  actor_id            = VAR_DIRECT8(VAR_SELECTED_ACTOR);
 
+  uint8_t  old_dir             = actors.dir[actor_id];
   actor_put_in_room(actor_id, new_room_id);
+  v3_ego_placed = 0;
   /* (the room changes: no script bytes are read from here on) */
-  vm_set_current_room(new_room_id);
-  {
+  vm_write_var(38, arrive_at_object_id);      /* VAR_WALKTO_OBJ, for the */
+  vm_set_current_room(new_room_id);           /*  room's entry script    */
+  vm_write_var(38, 0);
+  if (!v3_ego_placed) {
     int16_t x, y;
     uint8_t dir;
     if (vm_get_object_walk_v3(arrive_at_object_id, &x, &y, &dir)) {
-      dir = actor_invert_direction(dir);
       actor_place_pixels_v3(actor_id, x, y);
-      actor_change_direction(actors.local_id[actor_id], dir);
-      actor_stop_and_turn(actor_id, dir);
+      if (actors.dir[actor_id] == old_dir) {
+        dir = actor_invert_direction(dir);
+        actor_change_direction(actors.local_id[actor_id], dir);
+        actor_stop_and_turn(actor_id, dir);
+      }
     }
   }
   vm_set_camera_to(actors.x[actor_id]);
