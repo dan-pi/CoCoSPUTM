@@ -177,11 +177,14 @@ pt_acc  ADDB    #PLAYER_HZ-TICK_HZ*3    ; (236 = 3 x 60 + 56: three ticks, and
         BLO     pt_3
         SUBB    #TICK_HZ
         STB     acc
+        CLR     full
         LBSR    step
         BRA     pt_rest
 pt_3    STB     acc
-pt_rest LBSR    step
+pt_rest CLR     full                    ; only the last step's pitch reaches
+        LBSR    step                    ;  the chip (see next_freqs)
         LBSR    step
+        INC     full
         LBSR    step
         LBSR    map_out
         TST     _pj_dev
@@ -235,6 +238,15 @@ nf_big  SUBD    tmp                     ; (17 bits: take the modulo off first)
 nf_fm0  CLRA
         CLRB
 nf_fmok STD     C_FMOFF,U
+        ; The pitch is worked out only where it can be heard: on a tick's
+        ; last step, and on a channel's last step before its time is up (it
+        ; may stop there, and keep this pitch).
+        TST     full
+        BNE     nf_calc
+        LDX     C_TIME,U
+        CMPX    #1
+        BNE     nf_quiet
+nf_calc
         ; freq = table[fmtab + offset/16] * multiplier / 256 + base_freq
         LSRA
         RORB
@@ -267,6 +279,7 @@ nf_pos  STA     tmp                     ; |t|
         ADDD    #1
 nf_add  ADDD    C_BASEF,U
         STD     C_FREQ,U
+nf_quiet
         LDD     C_NLEN,U                ; note over: the hull's release
         BEQ     nf_time
         SUBD    #1
@@ -1035,6 +1048,7 @@ pj_base         RMB     2
 pj_blk          RMB     1
 retaddr         RMB     2
 acc             RMB     1
+full            RMB     1               ; this step is the tick's last
 ex_cur          RMB     2
 dest            RMB     2
 op              RMB     1
