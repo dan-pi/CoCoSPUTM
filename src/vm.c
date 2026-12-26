@@ -20,6 +20,7 @@
  */
 
 #include "vm.h"
+#include "new_names.h"
 #ifdef GAME_LOOM
 #include "v3_picverbs.h"
 #endif
@@ -158,6 +159,18 @@ static char savegame_file[] = "ZAK.SAV.0";
 static uint8_t savegames_image_mounted;
 #endif
 #define SAVE_BOXES_MARK 0xB5
+#define SAVE_NAMES_MARK 0xB6
+
+static new_name_t *find_name(uint16_t id)
+{
+  new_name_t *n;
+  for (n = new_names; n < new_names + NEW_NAMES; ++n) {
+    if (n->id == id) {
+      return n;
+    }
+  }
+  return NULL;
+}
 static const uint8_t verb_keys[] = {
   0x71, 0x77, 0x65, 0x72, 0x74, // q w e r t
   0x61, 0x73, 0x64, 0x66, 0x67, // a s d f g
@@ -259,6 +272,7 @@ static uint8_t key_to_inventory(uint8_t key_code);
   */
 void vm_init(void)
 {
+  memset(new_names, 0, sizeof new_names);
   if (!diskio_load_index()) {
     MAP_CS_GFX
     // (the MEGA65 turns its screen on here)
@@ -1264,9 +1278,17 @@ void vm_set_object_name(uint16_t global_object_id, const char *name)
 {
   SAVE_DS_AUTO_RESTORE
 
-  char *name_ptr = (char *)get_object_name(global_object_id);
-  if (name_ptr) {
-    strcpy(name_ptr, name);
+  new_name_t *n = find_name(global_object_id);
+  if (!n) {
+    n = find_name(0);                   /* (an unused one) */
+  }
+  if (n) {
+    uint8_t i;
+    n->id = global_object_id;
+    for (i = 0; i < NEW_NAME_LEN - 1 && name[i] && name[i] != '@'; ++i) {
+      n->name[i] = name[i];             /* ('@' is padding) */
+    }
+    n->name[i] = 0;
   }
 }
 
@@ -1706,6 +1728,12 @@ uint8_t vm_save_game(uint8_t slot)
       message_buffer[i] = walkbox_get_box_classes(i);
     }
     diskio_write((uint8_t __huge *)message_buffer, hdr[1]);
+    hdr[0] = SAVE_NAMES_MARK;           /* and the objects' new names */
+    diskio_write((uint8_t __huge *)hdr, 1);
+    for (uint16_t at = 0; at < sizeof new_names; at += 16) {
+      memcpy(message_buffer, (uint8_t *)new_names + at, 16);
+      diskio_write((uint8_t __huge *)message_buffer, 16);   /* (the disk code */
+    }                                                 /* can't see the bank) */
   }
 
   diskio_close_for_writing(savegame_file, FILE_TYPE_SEQ);
@@ -1824,6 +1852,15 @@ uint8_t vm_load_game(uint8_t slot)
     boxes[1] = 0;
   }
   diskio_read((uint8_t *)message_buffer, boxes[1]);
+  diskio_read(boxes, 1);
+  memset(new_names, 0, sizeof new_names);
+  if (boxes[0] == SAVE_NAMES_MARK) {
+    char one[16];
+    for (uint16_t at = 0; at < sizeof new_names; at += 16) {
+      diskio_read((uint8_t *)one, 16);
+      memcpy((uint8_t *)new_names + at, one, 16);
+    }
+  }
 
   diskio_close_for_reading();
 
@@ -2622,6 +2659,13 @@ static const char *get_object_name(uint16_t global_object_id)
     return actors.name[global_object_id];
   }
 
+  {
+    new_name_t *n = find_name(global_object_id);
+    if (n) {
+      return n->name;
+    }
+  }
+
   uint8_t owner = vm_state.global_game_objects[global_object_id] & 0x0f;
   
   if (owner == 0x0f) {
@@ -3036,7 +3080,8 @@ static void update_inventory_interface()
     char buf[19];
     buf[18] = '\0';
     for (uint8_t ui_pos = 0; ui_pos < inv_ui_entries.num_entries; ++ui_pos) {
-      const char *name = inv_get_object_name(inv_ui_entries.displayed_ids[ui_pos]);
+      const char *name = get_object_name(
+          inv_get_global_object_id(inv_ui_entries.displayed_ids[ui_pos]));
       for (uint8_t j = 0; j < 18; ++j) {
         buf[j] = name[j];
         if (buf[j] == '\0') {
