@@ -365,13 +365,9 @@ struct vm
 
   uint8_t             inv_num_objects;
   struct object_code *inv_objects[MAX_INVENTORY];
-#ifdef GAME_MM
-  uint8_t             reserved1;
-  uint8_t             reserved2;
-#else
-  uint8_t             reserved2;
-  uint8_t             reserved3;
-#endif
+  /* The camera, for saved games (0 in saves made before it was kept). */
+  uint8_t             saved_camera_x;
+  uint8_t             saved_camera_follow;    /* actor | $80 while following */
 
   uint8_t             flashlight_width;
   uint8_t             flashlight_height;
