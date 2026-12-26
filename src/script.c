@@ -104,6 +104,8 @@ extern uint8_t  v3_cutscene_depth;
 extern uint8_t  v3_cutscene_caller;
 static uint8_t  v3_args_n;                        /*  for its locals */
 static void v3_take_args(uint8_t slot);
+static uint8_t v3_ego_placed;   /* a script placed the character (loadRoomWithEgo) */
+static uint8_t sentence_busy_v3(void);
 #else
 typedef uint8_t varref_t;
 #define read_varref()   read_byte()
@@ -375,6 +377,7 @@ void script_init(void)
 #ifdef SCUMM_V3
   v3_cutscene_depth = 0;
   v3_args_n = 0;
+  v3_userput = 1;               /* until a script says otherwise */
   v3_text_init();
 #endif
 #ifndef GAME_MM
@@ -946,6 +949,9 @@ static char read_encoded_string_null_terminated(char *dest)
           dest = vm_append_object_name(obj_id, dest);
           break;
         }
+        case 0x05:
+          read_byte();      /* a verb's name (one odd line in Zak) */
+          break;
         case 0x07:
           // special case char for printing ASCII character from variable
           c = vm_read_var8(read_byte());
@@ -1495,6 +1501,7 @@ HSTATIC void put_actor_at_object(void)
     x = 240;
     y = 120;
   }
+  if (actor_id == VAR_DIRECT8(VAR_SELECTED_ACTOR)) v3_ego_placed = 1;
   actor_place_pixels_v3(actor_id, x, y);
 #else
   uint8_t x, y;
@@ -1907,20 +1914,12 @@ static void come_out_door(void)
   actor_stop_and_turn(actor_id, dir);
   vm_set_camera_to(actors.x[actor_id]);
   vm_set_camera_follow_actor(actor_id);
-#ifdef GAME_MM
   vm_revert_sentence();
-#endif
 
   /* The two trailing V2 coordinates are signed; any negative value skips the walk. */
   if (walk_to_x < 0x80 && walk_to_y < 0x80) {
     actor_walk_to(actor_id, walk_to_x, walk_to_y, 0xff);
   }
-#ifndef GAME_MM
-
-  // Make sure we don't try to execute the next opcode. Our slot if not valid anymore, might have
-  // assigned to another script even, so we can't rely on the proc state still being FREE still.
-  break_script = 1;
-#endif
 }
 #endif
 
@@ -2657,10 +2656,7 @@ HSTATIC void wait_for_sentence_else_psuedo_room(void)
   if (!(opcode & 0x80)) {
     // wait-for-sentence opcode
 #ifdef SCUMM_V3
-    if (sentence_stack.num_entries ?
-        (sentence_stack.freeze[sentence_stack.num_entries - 1] &&
-         !vm_is_script_running((uint8_t)v3_read_var(33))) :
-        !vm_is_script_running((uint8_t)v3_read_var(33))) {
+    if (!sentence_busy_v3()) {
 #else
     if (sentence_stack.num_entries == 0 && !vm_is_script_running(SCRIPT_ID_SENTENCE)) {
 #endif
@@ -2726,8 +2722,7 @@ HSTATIC void pick_up_object(void)
   }
 
   if (inv_object_available(obj_id)) {
-    // already in inventory
-    goto pickup_finished;
+    return;                             /* already carried: leave its owner */
   }
 
   uint8_t local_object_id = vm_get_local_object_id(obj_id);
@@ -2746,7 +2741,6 @@ HSTATIC void pick_up_object(void)
 
 pickup_finished:
 #ifdef SCUMM_V3
-  /* Match the V3 wrapper even when the object was already carried. */
   if (obj_id && obj_id != 0xffff && inv_object_available(obj_id)) {
     v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
                     (uint8_t)((1 << 4) | (VAR_DIRECT8(VAR_SELECTED_ACTOR) & 0x0f)));
@@ -2780,12 +2774,10 @@ HSTATIC void actor_moving(void)
   uint8_t actor_id = resolve_next_param8();
   uint8_t local_id = actors.local_id[actor_id];
   uint8_t moving   = local_id == 0xff ? 0 : local_actors.walking[local_id];
-#ifndef SCUMM_V3
   /* FINISHED has completed the walk; STOPPED is reached on the next tick. */
   if (moving == WALKING_STATE_FINISHED) {
     moving = 0;
   }
-#endif
   WRITE_VAR(var_idx, moving);
 }
 
