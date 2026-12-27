@@ -1248,9 +1248,20 @@ uint16_t vm_get_object_at(uint8_t x, uint8_t y)
     struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
     //debug_out("Checking object %d at %d, %d state %d - parent_state %d", OBJ_ID(obj_hdr), obj_hdr->pos_x, obj_hdr->pos_y_and_parent_state & 0x7f, vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE, obj_hdr->pos_y_and_parent_state & 0x80);
     //debug_out("  obj_state %x", vm_state.global_game_objects[OBJ_ID(obj_hdr)]);
+#ifdef SCUMM_V3
+    /* the live class (setClass changes it): 32 is untouchable */
+    {
+      uint16_t hit_id = OBJ_ID(obj_hdr);
+      if (v3_obj_class(hit_id, 32)) {
+        continue;
+      }
+      map_ds_resource(obj_page[i]);
+    }
+#else
     if (vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_CLASS_UNTOUCHABLE) {
       continue;
     }
+#endif
     if (obj_hdr->parent != 0) {
       if (!match_parent_object_state(obj_hdr->parent - 1, obj_hdr->pos_y_and_parent_state & 0x80)) {
         continue;
@@ -2356,7 +2367,12 @@ static void handle_input(void)
   vm_write_var(VAR_MOUSE_X, input_cursor_x);
   vm_write_var(VAR_MOUSE_Y, y);
   vm_write_var(VAR_SCENE_CURSOR_X, input_cursor_x + (uint16_t)(camera_x - 20) * 8);
+#ifdef SCUMM_V4
+  vm_write_var(VAR_SCENE_CURSOR_Y, y >= v3_screen_top && y < v3_screen_bottom
+               ? (uint16_t)(y - v3_screen_top) : (uint16_t)0xFFFF);
+#else
   vm_write_var(VAR_SCENE_CURSOR_Y, y >= 16 && y < 144 ? (uint16_t)(y - 16) : (uint16_t)0xFFFF);
+#endif
 
   if (key) {
     input_key_pressed = 0;
@@ -2442,7 +2458,11 @@ static void handle_input(void)
         if (i) run_input_script(1, i, 0);
         else
 #endif
+#ifdef SCUMM_V4
+        run_input_script(y >= v3_screen_top && y < v3_screen_bottom ? 2 : 1, 0, 0);
+#else
         run_input_script(y >= 16 && y < 144 ? 2 : 1, 0, 0);
+#endif
       }
     }
   }
@@ -2701,6 +2721,14 @@ static const char *get_object_name(uint16_t global_object_id)
     return actors.name[global_object_id];
   }
 
+#ifdef GAME_INDY3
+  /* ScummVM: the DOS release has no name for the second tunnel of the
+   * catacombs (object 725, room 59): it has the first one's */
+  if (global_object_id == 725 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 59) {
+    global_object_id = 724;
+  }
+#endif
+
   {
     new_name_t *n = find_name(global_object_id);
     if (n) {
@@ -2752,6 +2780,16 @@ static void execute_sentence_stack(void)
   if (sentence_stack.noun2[n] && sentence_stack.noun1[n] == sentence_stack.noun2[n]) {
     return;
   }
+#ifdef GAME_MONKEY
+  /* ScummVM monkey1HermanNoteWorkaround (EGA): giving Herman (7) a note
+   * (296, 297) that still lies in its room loops the scripts: pick it up */
+  if (sentence_stack.verb[n] == 3 && sentence_stack.noun2[n] == 7 &&
+      (sentence_stack.noun1[n] == 296 || sentence_stack.noun1[n] == 297) &&
+      (vm_state.global_game_objects[sentence_stack.noun1[n]] & 0x0f) == 0x0f) {
+    sentence_stack.verb[n] = 11;
+    sentence_stack.noun2[n] = 0;
+  }
+#endif
   active_script_slot = 0xff;
   UNMAP_CS
   script_start_args_v3(script, sentence_stack.verb[n], sentence_stack.noun1[n], sentence_stack.noun2[n]);
@@ -2818,6 +2856,13 @@ static void load_room(uint8_t room_no)
   map_ds_resource(room_res_slot);
   room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
   uint16_t room_width_px = V3_RESOURCE_WORD(room_hdr->bg_width);
+#ifdef GAME_INDY3
+  /* ScummVM (bug #6679): the first EGA release says the book of maps (room
+   * 64) is 1,793 wide: its 224 strips don't exist */
+  if (room_width_px == 1793) {
+    room_width_px = 320;
+  }
+#endif
 #ifdef GAME_MM
   room_width = room_width_px;
 #endif
