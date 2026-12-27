@@ -54,13 +54,13 @@ def check(name, ok):
             print("FAIL", name)
 
 
-def build(tmp):
+def build(tmp, v3):
     stubs = os.path.join(tmp, "stubs.asm")
     open(stubs, "w").write(STUBS)
     objs = []
     for src in (os.path.join(PLAT, "vm_asm.asm"), os.path.join(PLAT, "script_asm.asm"), stubs):
         obj = os.path.join(tmp, os.path.basename(src) + ".o")
-        subprocess.run(["lwasm", "--format=obj", "-o", obj, src], check=True)
+        subprocess.run(["lwasm", *(["--define=SCUMM_V3=1"] if v3 else []), "--format=obj", "-o", obj, src], check=True)
         objs.append(obj)
     link = os.path.join(tmp, "l")
     open(link, "w").write("section code load 4000\n")
@@ -72,10 +72,12 @@ def build(tmp):
     return open(out, "rb").read(), sym
 
 
-def main():
+def run(v3):
+    # where an object header has its height: v3's walk-to point is two words
+    high = 15 if v3 else 13
     rng = random.Random(1)
     with tempfile.TemporaryDirectory() as tmp:
-        code, sym = build(tmp)
+        code, sym = build(tmp, v3)
     c = sim6809.CPU()
     c.m[0x4000:0x4000 + len(code)] = code
 
@@ -123,19 +125,19 @@ def main():
         n = rng.randrange(1, 18)
         hdr = []
         for i in range(n):
-            h = [0] * 14
+            h = [0] * 17
             x, y = rng.randrange(2), rng.randrange(2)
             w, ht = rng.randrange(1, 3), rng.randrange(1, 3)
             h[7], h[8], h[9] = x, y | rng.choice([0, 0x80]), w
-            h[13] = ht << 3 | rng.randrange(8)
+            h[high] = ht << 3 | rng.randrange(8)
             hdr.append(h)
-            put(0x2000 + 14 * i, h)
+            put(0x2000 + 17 * i, h)
             c.m[sym["_obj_page"] + i] = rng.randrange(3)
-            c.m[sym["_obj_offset"] + i] = 14 * i
+            c.m[sym["_obj_offset"] + i] = 17 * i
             put(sym["_obj_id"] + 2 * i, (100 + i).to_bytes(2, "big"))
         put(sym["_res_mapped"], (0x2000).to_bytes(2, "big"))
         k = rng.randrange(n)
-        place = lambda h: (h[7], h[8] & 0x7F, h[9], h[13] >> 3)
+        place = lambda h: (h[7], h[8] & 0x7F, h[9], h[high] >> 3)
         put(0x3000, place(hdr[k]))
         got, i = [], 0
         while True:
@@ -186,6 +188,10 @@ def main():
         call("_script_run_ops", 0x3000, 0x3001)
         check("loop", seen == prog[:stop_at] and c.rd16(sym["_pc"]) == 0x3100 + stop_at)
 
+
+def main():
+    for v3 in (False, True):
+        run(v3)
     print("%d failure(s)" % fails)
     return 1 if fails else 0
 
