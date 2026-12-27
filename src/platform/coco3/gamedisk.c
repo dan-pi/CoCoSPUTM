@@ -303,7 +303,7 @@ static void want_disk(uint8_t n)
 /* Read up to `max` sectors from `sector` on, to the end of its track at most, into
  * block:0 (in the order they pass the head: a track about a revolution); how
  * many came in, 0 if it won't read. */
-uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t block)
+uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t block, uint16_t offset)
 {
   uint16_t total;
   uint8_t track, side, first, n;
@@ -317,7 +317,7 @@ uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t blo
   n = SECTORS + 1 - first;
   if (n > max) n = max;
   if (total - sector < n) n = (uint8_t)(total - sector);
-  return raw_read_many(BOOT_LAYOUT(disk), sector, n, block, 0) == 0 ? n : 0;
+  return raw_read_many(BOOT_LAYOUT(disk), sector, n, block, offset) == 0 ? n : 0;
 }
 #endif
 

@@ -122,12 +122,20 @@ static uint8_t sfx_state;                /* 1: loaded, 2: one may be playing */
 #define NOTE_BYTES 72
 #define NOTES_AT   0x1000u
 static const char pass_tunes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 23, 25, 58, 69, 114, 116, -126,
-                                   -125, -124, -123 };
-/* The last three (131-133) are extra: its Monkey Island rooms are silent, but
- * the full game has music in the same places, so with an MT-32 they get it
- * (sound_handle_play_triggers): the SCUMM Bar, the voodoo lady's, the street
- * with the store. */
+                                   -125, -124, -123, -122, -121, -127,
+                                   -120, -119, -118, -117 };
+/* The last are extra: its Indy 3 has music only for its titles and travels, and
+ * its Monkey Island but two short tunes, so with an MT-32 their rooms get the
+ * full games' (passroland.py says which; sound_handle_play_triggers): rooms 20
+ * to 27, then 51 to 58 (not the kitchen, 51: getting the fish is a matter of
+ * timing, and the music takes some of the machine's). 129 is the pirate's "LeChuck.": its effect, and
+ * LeChuck's theme. */
 #define PASS_EXTRA 131
+#define PASS_DOCK  55
+static const char pass_room_tune[] = {
+  -119, -118, -119, -119, -119, -120, 0, -117,
+  0, -125, -124, -123, -121, -123, -122, -125 };
+static uint8_t last_tune = SOUND_NONE;   /* the last to start */
 #endif
 #endif
 
@@ -423,6 +431,9 @@ static void sound_coco_forget(uint8_t blk)
 static void tune_started(uint8_t id, uint8_t dev)
 {
   sound_music_dev = dev;
+#ifdef GAME_PASS
+  last_tune = id;
+#endif
   music_id = id;
   sound_music_id = id;
 }
@@ -469,9 +480,15 @@ static uint8_t roland_play(uint8_t id)
     }
     diskio_motor_used();
   }
+#ifdef GAME_PASS
+  if (tune_loaded && id == last_tune && id >= PASS_EXTRA) {
+    mt32_resume();                       /* the same room's music, or the next's */
+  }
+  else
+#endif
   mt32_hw_start(blk, 0, 0);
   tune_started(id, MUSIC_MT32);
-  return 1;
+  return id != 129;                      /* (that one is an effect as well) */
 }
 
 /* The game's own AdLib version: an effect, or (without an MT-32) a tune. The
@@ -738,11 +755,17 @@ void sound_stop(uint8_t sound_id)
     effect_id = SOUND_NONE;
   }
 #endif
-  if ((sound_id == music_id
 #ifdef GAME_PASS
-       || (sound_id == 0xFE && music_id >= PASS_EXTRA)
+  if (sound_id >= 0xC0) {                /* off to room sound_id - $C0 */
+    if (sound_id > 0xC0 && sound_id < 0xC0 + 20) {
+      last_tune = SOUND_NONE;            /* (the menu) */
+    }
+    if (music_id >= PASS_EXTRA) {
+      sound_id = music_id;
+    }
+  }
 #endif
-      ) && sound_music_on) {
+  if (sound_id == music_id && sound_music_on) {
     music_hw_stop();
     music_id = SOUND_NONE;
   }
@@ -840,24 +863,35 @@ uint8_t sound_is_music_id(uint8_t sound_id)
 
 #ifdef GAME_PASS
 /* (once a game cycle; it stops as the room is left, before the next is read
- * from the disk: vm.c calls sound_stop with $FE) */
+ * from the disk: vm.c calls sound_stop with $C0 + the next) */
 void sound_handle_play_triggers(void)
 {
-  uint8_t i = 0, room = VAR_DIRECT8(4);  /* VAR_ROOM_NO */
-  if (!sound_midi || sound_music_on) {
+  uint8_t room = VAR_DIRECT8(4), saved, off;   /* VAR_ROOM_NO */
+  if (!sound_midi || (sound_music_on && music_id < PASS_EXTRA)) {
     return;
   }
-  if (room == 52) {
-    i = PASS_EXTRA;
+  saved = MAP_MMU(SLOT_DATA0) & 0x3F;    /* variable 257: the game's music is off */
+  MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+  off = ((uint8_t *)0x8000)[V4_VARS_AT + 3];
+  MAP_MMU(SLOT_DATA0) = saved;
+  if (off) {
+    sound_stop(0xC0);
+    return;
   }
-  else if (room == 53) {
-    i = PASS_EXTRA + 1;
+  room -= 20;
+  if (room >= 8) {
+    room -= 51 - 20 - 8;
+    if (room < 8 || room >= sizeof pass_room_tune) {
+      return;
+    }
   }
-  else if (room == 56) {
-    i = PASS_EXTRA + 2;
+  if (sound_music_on ||
+      (room == PASS_DOCK - 51 + 8 && last_tune == SOUND_NONE)) {   /* (its fanfare first) */
+    return;
   }
-  if (i) {
-    roland_play(i);
+  room = (uint8_t)pass_room_tune[room];
+  if (room) {
+    roland_play(room);
   }
 }
 #else

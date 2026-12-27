@@ -14,6 +14,7 @@
  *   V4_TAB_PUT(at, src, n)
  *   V4_OBJ_PUT(at, src, n)      the object records
  *   V4_OUT(at, src, n)          the resource being loaded, from its start
+ *   V4_COPY(file, at, to, n)    (optional) the two at once
  *
  * Scripts, sounds and costumes are copied as they are.  A room is given the
  * layout the engine reads for v3 (Loom, Indy 3), whose picture and object
@@ -65,11 +66,24 @@ static struct {
 
 static uint8_t v4_fo_file;          /* whose "FO" is in the tables (0: none) */
 
+#ifdef _CMOC_VERSION_                /* (shifts of 32 bits are slow and long there) */
+static uint32_t v4_long(const uint8_t *p)
+{
+  uint32_t v;
+  uint8_t *q = (uint8_t *)&v;
+  q[0] = p[3];
+  q[1] = p[2];
+  q[2] = p[1];
+  q[3] = p[0];
+  return v;
+}
+#else
 static uint32_t v4_long(const uint8_t *p)
 {
   return (uint32_t)(p[0] | ((uint16_t)p[1] << 8)) |
          ((uint32_t)(p[2] | ((uint16_t)p[3] << 8)) << 16);
 }
+#endif
 
 static uint8_t v4_index_load(void)
 {
@@ -229,7 +243,7 @@ static uint16_t v4_room_find(uint32_t ro)
  * or it is too long. */
 static uint16_t v4_find(uint8_t kind, uint8_t id)
 {
-  uint8_t h[6], e[4], room = id;
+  uint8_t h[6], e[5], room = id;
   uint32_t ro, at, size;
   v4_found.room = (uint8_t)(kind == V4_ROOM);
   if (kind != V4_ROOM) {
@@ -241,7 +255,8 @@ static uint16_t v4_find(uint8_t kind, uint8_t id)
   ro = v4_room_start(room, &v4_found.file);
   if (!ro) return 0;
   if (kind != V4_ROOM) {
-    at = ro + (e[1] | ((uint32_t)(e[2] | ((uint16_t)e[3] << 8)) << 8));
+    e[4] = 0;
+    at = ro + v4_long(e + 1);
     size = v4_header(v4_found.file, at, h, kind == V4_COSTUME ? 'C' : 'S',
                      kind == V4_SCRIPT ? 'C' : 'O');
     /* (the upgrade's Roland tracks are tagged RO) */
@@ -284,6 +299,9 @@ static uint16_t v4_find_track(uint8_t id, char tag, uint16_t limit)
 /* `n` bytes of the found file from `at` to the output at `to` */
 static uint8_t v4_piece(uint32_t at, uint16_t to, uint16_t n)
 {
+#ifdef V4_COPY
+  return V4_COPY(v4_found.file, at, to, n);
+#else
   uint8_t b[V4_CHUNK];
   while (n) {
     uint16_t k = n;
@@ -295,6 +313,7 @@ static uint8_t v4_piece(uint32_t at, uint16_t to, uint16_t n)
     n = (uint16_t)(n - k);
   }
   return 1;
+#endif
 }
 
 static void v4_out_be(uint16_t at, uint16_t v)

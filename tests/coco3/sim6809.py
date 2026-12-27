@@ -575,6 +575,14 @@ class CPU:
             mode = {0x83: "imm", 0x93: "dir", 0xA3: "idx", 0xB3: "ext"}[op]
             self.sub16(self.u, self.operand16(mode))
             return
+        if p == 0x10 and op in (0xCE, 0xFE):       # LDS
+            self.s = self.fetch16() if op == 0xCE else self.rd16(self.fetch16())
+            self.ld16(self.s)
+            return
+        if p == 0x10 and op == 0xFF:               # STS
+            self.wr16(self.fetch16(), self.s)
+            self.ld16(self.s)
+            return
         raise NotImplementedError(f"opcode {p:02X}{op:02X} at {self.pc - 2:04X}")
 
 
