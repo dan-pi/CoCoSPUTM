@@ -157,7 +157,7 @@ def main():
                 p.error('--drv-sfx goes with the other drivers')
             extras.append(a.drv_sfx.read_bytes())
         if a.drv_pcjr:
-            if not a.drv_sfx:
+            if not a.drv_sfx and a.game != 'M':   # (Monkey: entry 4, no effect player)
                 p.error('--drv-pcjr goes with --drv-sfx')
             extras.append(a.drv_pcjr.read_bytes())
         boot = build_boot(directory, a.game, len(disks)+1, engine, boot_files, extras)

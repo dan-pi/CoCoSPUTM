@@ -25,7 +25,7 @@ uint16_t find(const uint8_t *room, char t0, char t1, int id)
 {
   uint16_t size = (uint16_t)(room[0] | (room[1] << 8));
   base = room;
-  V4_FIND_BLOCK_BODY(size)
+  V4_FIND_BLOCK_BODY(size, V4_HEADER)
 }
 unsigned scale(unsigned word, const unsigned char *sa, int y)
 {

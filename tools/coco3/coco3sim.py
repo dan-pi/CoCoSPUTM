@@ -125,6 +125,11 @@ class Machine:
         # Speech/Sound Cartridge at $FF7D/$FF7E: a byte written to $FF7E
         # keeps it busy (status bit 7 clear) for ssc_busy_cycles
         self.ssc_present = True
+        # A Games Master Cartridge in Multi-Pak slot gmc_slot (0-3), or None:
+        # its SN76489 takes writes at $FF41 while the slot is selected, and
+        # its square wave reads back on the single-bit sound line ($FF22 bit 1)
+        self.gmc_slot = None
+        self.gmc_log = []                  # (cycle, byte) written to it
         self.midi_present = False          # a MIDI Maestro: its 6850 at $FF6E
         self.midi_log = []                 # bytes written to $FF6F
         self.ssc_busy_cycles = 470         # about what MAME's emulation shows
@@ -185,6 +190,9 @@ class Machine:
                 return 0                           # write-only registers read 0
             if addr == 0xFF00:
                 return self.read_pia0_a()
+            if addr == 0xFF22 and self.gmc_slot is not None \
+                    and self.io[0x7F] & 3 == self.gmc_slot and self.gmc_log:
+                return 0xFF if (self.now // 500) & 1 else 0xFD
             if addr in (0xFF20, 0xFF22):
                 return 0xFF
             if addr == 0xFF7D:
@@ -230,6 +238,9 @@ class Machine:
                     self.sid_log.append((self.now, addr - self.sid_base, value))
                 elif addr != 0xFF40:               # ($FF40 off-slot: the floppy's DSKREG)
                     self.sid_off_slot += 1
+            elif addr == 0xFF41 and self.gmc_slot is not None \
+                    and self.io[0x7F] & 3 == self.gmc_slot:
+                self.gmc_log.append((self.now, value))
             elif addr == 0xFF6F and self.midi_present:
                 self.midi_log.append(value)
             elif addr == 0xFF76 and self.fm_present:
