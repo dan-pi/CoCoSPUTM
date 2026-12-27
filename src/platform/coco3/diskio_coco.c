@@ -838,8 +838,21 @@ void diskio_lfl_cache_prefetch(uint8_t file)
 void diskio_continue_resource_loading_page(uint8_t page)
 {
 #ifdef SCUMM_V4
-  if (!v4_lec_load((uint16_t)page*256)) {
+  uint16_t len = v4_lec_load((uint16_t)page*256);
+  uint8_t blk = (uint8_t)(BLK_HEAP_FIRST+(page >> 5));
+  uint16_t off = (uint16_t)(page & 31)*256;
+  uint8_t saved, costume;
+  if (!len) {
     fatal_error(ERR_READ_TRACK_FAILED);
+    return;
+  }
+  /* a costume's words are swapped, as v3's (a block tagged "CO") */
+  saved = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F);
+  MAP_MMU(SLOT_DATA0) = blk;
+  costume = *(const char *)(0x8004 + off) == 'C' && *(const char *)(0x8005 + off) == 'O';
+  MAP_MMU(SLOT_DATA0) = saved;
+  if (costume && !v3_normalize(blk, off, len, 1)) {
+    fatal_error(ERR_SECTOR_DATA_CORRUPT);
     return;
   }
   motor_ticks=0;

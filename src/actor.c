@@ -833,8 +833,16 @@ static void decode_animation_v3(uint8_t local_id, uint16_t animation)
   uint16_t limb_bit = 1;
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     if (cel_level_mask & 0x8000) {
+#ifdef SCUMM_V4
+      /* v4: the command offset is a word, low byte first (costume_swap
+       * leaves it: it needn't be aligned) */
+      uint16_t offset = anim_ptr[0] | ((uint16_t)anim_ptr[1] << 8);
+      anim_ptr += 2;
+      if (offset == 0xffff) {
+#else
       uint8_t offset = *anim_ptr++;
       if (offset == 0xff) {
+#endif
         cel_level_cmd_offs[level] = 0xffff;
         cel_level_first_cmd_offs[level] = 0;
         cel_level_num_cmd_offs[level] = 0;
@@ -847,7 +855,7 @@ static void decode_animation_v3(uint8_t local_id, uint16_t animation)
         else if (command == 0x7a) cel_stopped[local_id] &= (uint16_t)~limb_bit;
         else {
           cel_level_cmd_offs[level] = offset;
-          cel_level_first_cmd_offs[level] = offset;
+          cel_level_first_cmd_offs[level] = (uint8_t)offset;
           cel_level_num_cmd_offs[level] = extra;
           cel_level_animation[level] = (uint8_t)animation;
         }
@@ -873,7 +881,12 @@ void actor_update_animation(uint8_t local_id)
     if (current != 0xffff) {
       uint8_t old_code = commands[current] & 0x7f;
       if (commands[current] & 0x80) ++local_actors.sound_count[local_id];
+#ifdef SCUMM_V4
+      /* only the first offset's low byte is kept: it is at most 127 back */
+      uint16_t first = current - (uint8_t)((uint8_t)current - cel_level_first_cmd_offs[level]);
+#else
       uint16_t first = cel_level_first_cmd_offs[level];
+#endif
       uint8_t flags = cel_level_num_cmd_offs[level];
       uint16_t end = first + (flags & 0x7f);
       uint8_t advances = 0;
@@ -1050,8 +1063,13 @@ void actor_draw(uint8_t local_id)
   uint16_t stopped = cel_stopped[local_id];
   // step 1: determine bounding box, relative position and image pointers for all cels
   uint8_t mirror = actors.dir[global_id] == 0 && !(MAPPED_COSTUME->disable_mirroring_and_format & 0x80);
+#ifdef SCUMM_V4
+  int16_t dx = 0;                     /* (small-header costumes: from the feet) */
+  int16_t dy = 0;
+#else
   int16_t dx = -72;
   int16_t dy = -100;
+#endif
 
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     //debug_out("level %d", level);

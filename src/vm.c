@@ -1248,9 +1248,20 @@ uint16_t vm_get_object_at(uint8_t x, uint8_t y)
     struct object_code * obj_hdr = (struct object_code *)(RES_MAPPED + obj_offset[i]);
     //debug_out("Checking object %d at %d, %d state %d - parent_state %d", OBJ_ID(obj_hdr), obj_hdr->pos_x, obj_hdr->pos_y_and_parent_state & 0x7f, vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_STATE, obj_hdr->pos_y_and_parent_state & 0x80);
     //debug_out("  obj_state %x", vm_state.global_game_objects[OBJ_ID(obj_hdr)]);
+#ifdef SCUMM_V3
+    /* the live class (setClass changes it): 32 is untouchable */
+    {
+      uint16_t hit_id = OBJ_ID(obj_hdr);
+      if (v3_obj_class(hit_id, 32)) {
+        continue;
+      }
+      map_ds_resource(obj_page[i]);
+    }
+#else
     if (vm_state.global_game_objects[OBJ_ID(obj_hdr)] & OBJ_CLASS_UNTOUCHABLE) {
       continue;
     }
+#endif
     if (obj_hdr->parent != 0) {
       if (!match_parent_object_state(obj_hdr->parent - 1, obj_hdr->pos_y_and_parent_state & 0x80)) {
         continue;
@@ -2348,7 +2359,12 @@ static void handle_input(void)
   vm_write_var(VAR_MOUSE_X, input_cursor_x);
   vm_write_var(VAR_MOUSE_Y, y);
   vm_write_var(VAR_SCENE_CURSOR_X, input_cursor_x + (uint16_t)(camera_x - 20) * 8);
+#ifdef SCUMM_V4
+  vm_write_var(VAR_SCENE_CURSOR_Y, y >= v3_screen_top && y < v3_screen_bottom
+               ? (uint16_t)(y - v3_screen_top) : (uint16_t)0xFFFF);
+#else
   vm_write_var(VAR_SCENE_CURSOR_Y, y >= 16 && y < 144 ? (uint16_t)(y - 16) : (uint16_t)0xFFFF);
+#endif
 
   if (key) {
     input_key_pressed = 0;
@@ -2434,7 +2450,11 @@ static void handle_input(void)
         if (i) run_input_script(1, i, 0);
         else
 #endif
+#ifdef SCUMM_V4
+        run_input_script(y >= v3_screen_top && y < v3_screen_bottom ? 2 : 1, 0, 0);
+#else
         run_input_script(y >= 16 && y < 144 ? 2 : 1, 0, 0);
+#endif
       }
     }
   }
