@@ -70,7 +70,11 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
   v3_lfl_extent value;
   const v3_lfl_extent *entry=&value;
   uint8_t saved;
-  uint16_t sector, pos;
+  uint16_t sector, phys, pos;
+#ifdef LFL_SPAN
+  v3_lfl_extent cut;
+  uint8_t first_disk, i;
+#endif
   if(!v3_lfl_disk_entry(disk,file,&value)) return 0;
   if(at>entry->length || (uint32_t)count>entry->length-at) return 0;
   if(!count) return 1;
@@ -85,36 +89,49 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
   if((uint32_t)entry->first_sector+((at+count-1) >> 8)>0xffffUL) return 0;
   sector=entry->first_sector+(uint16_t)(at >> 8);
 #ifdef LFL_SPAN
-  /* a file longer than a disk runs on from sector 1 of the next one */
-  value.disk=entry->disk;
-  while(sector>=DISK_TRACKS*2*18) { sector-=DISK_TRACKS*2*18-1; ++value.disk; }
+  first_disk=value.disk;
 #endif
   pos=(uint16_t)at & 255;
   while(count) {
     uint16_t n=256-pos;
     uint8_t k;
     if(n>count)n=count;
+    phys=sector;
+#ifdef LFL_SPAN
+    /* File 1 is cut over several disks: entries 6 and 7 give the byte of it
+     * from which each further disk takes over, from its sector 1 (the
+     * sector the cut falls in is on both disks). */
+    value.disk=first_disk;
+    for(i=6;i<8;++i) {
+      uint16_t from=sector-value.first_sector;
+      if(file==1 && v3_lfl_disk_entry(disk,i,&cut) &&
+         ((uint32_t)from<<8)+pos>=cut.length) {
+        value.disk=cut.disk;
+        phys=cut.first_sector+(from-(uint16_t)(cut.length>>8));
+      }
+    }
+#endif
     if(!disk->sector_valid || disk->sector_disk!=entry->disk ||
-       sector<disk->sector_number ||
-       sector-disk->sector_number>=disk->sector_count) {
+       phys<disk->sector_number ||
+       phys-disk->sector_number>=disk->sector_count) {
       uint8_t want=1;
       /* (not with music: the interrupts stay off for the whole run) */
       if(!sound_music_on &&
          ((disk->sector_valid && disk->sector_disk==entry->disk &&
-           sector==disk->sector_number+disk->sector_count) || pos+count>256)) want=32;
+           phys==disk->sector_number+disk->sector_count) || pos+count>256)) want=32;
       disk->sector_valid=0;
-      k=gamedisk_lfl_run(entry->disk,sector,want,BLK_DISK_SCRATCH);
+      k=gamedisk_lfl_run(entry->disk,phys,want,BLK_DISK_SCRATCH);
       if(!k) return 0;
       disk->sector_disk=entry->disk;
-      disk->sector_number=sector;
+      disk->sector_number=phys;
       disk->sector_count=k;
       disk->sector_valid=1;
     }
     saved=MAP_MMU(SLOT_DATA0) & 0x3F;MAP_MMU(SLOT_DATA0)=BLK_DISK_SCRATCH;
 #ifdef SCUMM_V4
-    fastcopy(dst,(const uint8_t *)0x8000+((sector-disk->sector_number)<<8)+pos,n);
+    fastcopy(dst,(const uint8_t *)0x8000+((phys-disk->sector_number)<<8)+pos,n);
 #else
-    fastcopy_inv(dst,(const uint8_t *)0x8000+((sector-disk->sector_number)<<8)+pos,n);
+    fastcopy_inv(dst,(const uint8_t *)0x8000+((phys-disk->sector_number)<<8)+pos,n);
 #endif
     MAP_MMU(SLOT_DATA0)=saved;
 #ifdef SCUMM_V4
@@ -125,9 +142,6 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
     }
 #endif
     dst+=n; count-=n; pos=0; ++sector;
-#ifdef LFL_SPAN
-    if(sector==DISK_TRACKS*2*18) { sector=1; ++value.disk; }
-#endif
   }
   return 1;
 }
