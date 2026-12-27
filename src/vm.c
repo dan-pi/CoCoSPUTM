@@ -896,6 +896,9 @@ void vm_set_current_room(uint8_t room_no)
 
   if (VAR_DIRECT8(VAR_SELECTED_ROOM) != 0) {
 #endif
+#ifdef GAME_PASS
+    sound_stop(0xFE);            /* (sound_coco.c: music that is only the room's) */
+#endif
     map_ds_resource(room_res_slot);
     room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
 #ifdef SCUMM_V4

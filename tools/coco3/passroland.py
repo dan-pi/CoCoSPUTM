@@ -12,6 +12,11 @@ This puts together the sampler's 17 tunes from them, for its boot disks:
   58, 116; 114; 130              Indy 3's 38; 69; 54
   69       9 s of Monkey         Monkey Island 160, from 68.8 s in, with the
            Island's title        instruments and volumes it has got to there
+  131, 132, 133                  Monkey Island 151, 165, 164: extra. The
+                                 sampler's Monkey Island rooms have no music,
+                                 but in the full game the SCUMM Bar, the voodoo
+                                 lady's and the street with the store have, so
+                                 with an MT-32 they do here too
 
   python3 passroland.py LOOMDIR MONKEYDIR INDY3 [OUTDIR]
 
@@ -40,14 +45,15 @@ import v4data  # noqa: E402
 
 NOTE_BYTES = 72                    # (sound_coco.c, with the orders below)
 NOTES = [33, 34, 35, 36, 37, 38, 39, 40, 42]
-TUNES = [13, 23, 25, 58, 69, 114, 116, 130]
+TUNES = [13, 23, 25, 58, 69, 114, 116, 130, 131, 132, 133]
 LOOM = {13: 45, 23: 55, 25: 57}
 INDY = {58: 38, 114: 69, 116: 38, 130: 54}
+EXTRA = {131: 151, 132: 165, 133: 164}   # the bar, the voodoo lady's, the street
 TITLE, TITLE_AT, TITLE_SECS = 160, 68.8, 9.2
 TICKS = 240                        # a second
 # the patches Indy 3's tracks use, which iMUSE sets up: bends of 16 semitones
 # and no reverb (mt32_player.asm's pass_patches; no other tune uses them)
-INDY_PROGRAMS = {49, 50, 51, 56, 72, 88, 90, 92}
+INDY_PROGRAMS = {49, 50, 51, 56, 72, 88, 89, 92}
 
 
 def events(track):
@@ -116,11 +122,13 @@ def excerpt(track, start, secs):
 
 
 def up_a_channel(track):
-    """iMUSE's parts are on channels 1 to 9; the MT-32's own are on 2 to 9."""
+    """iMUSE's parts are on channels 1 to 9; the MT-32's own are on 2 to 9.
+    Instrument 90 becomes 89, its copy (mt32_player.asm's sx_patch89)."""
     evs, length, end = events(track)
     if any(st & 15 > 7 for _t, st, _d in evs):
         raise ValueError("a part that would not fit")
-    return track_of([(t, st + 1, d) for t, st, d in evs], length, end)
+    return track_of([(t, st + 1, b"\x59" if st & 0xF0 == 0xC0 and d == b"\x5a" else d)
+                     for t, st, d in evs], length, end)
 
 
 def programs(track):
@@ -153,9 +161,11 @@ def pass_tracks(loomdir, monkeydir, indy):
     missing = [n for n in NOTES + list(LOOM.values()) if n not in loom]
     if missing:
         raise ValueError(f"{loomdir}: no Roland sounds {missing} (Loom's 82.LFL to 85.LFL are needed)")
-    title = v4data.Game(str(monkeydir)).resource("SO", TITLE)
-    if not title or title[4:8] != b"RO\xc8\0":
-        raise ValueError(f"{monkeydir}: no Roland title music (Monkey Island's DISK09.LEC is needed)")
+    game = v4data.Game(str(monkeydir))
+    monkey = {n: game.resource("SO", n) for n in [TITLE, *EXTRA.values()]
+              if n < len(game.index["SO"])}
+    if len(monkey) != 4 or any(not t or t[4:8] != b"RO\xc8\0" for t in monkey.values()):
+        raise ValueError(f"{monkeydir}: no Roland music (Monkey Island's DISK09.LEC is needed)")
     indy = indy_tracks(indy)
     notes = bytearray()
     for n in NOTES:
@@ -166,7 +176,8 @@ def pass_tracks(loomdir, monkeydir, indy):
     out = {}
     for s in TUNES:
         out[s] = (loom[LOOM[s]] if s in LOOM else up_a_channel(indy[INDY[s]]) if s in INDY
-                  else excerpt(title[8:], TITLE_AT, TITLE_SECS))
+                  else monkey[EXTRA[s]][8:] if s in EXTRA
+                  else excerpt(monkey[TITLE][8:], TITLE_AT, TITLE_SECS))
         used = programs(out[s])
         if s in INDY and used - INDY_PROGRAMS or s not in INDY and used & INDY_PROGRAMS:
             raise ValueError(f"tune {s} uses instruments {sorted(used)}, which are not set up for it")

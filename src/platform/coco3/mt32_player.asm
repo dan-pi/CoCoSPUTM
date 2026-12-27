@@ -120,12 +120,16 @@ mp_wt   LEAX    -1,X
         BNE     mp_wt
         PULS    X
         BRA     mp_lp
-mp_done
+mp_done LDY     #sx_patch89
+        LBSR    sysex
         ENDC
         PULS    X,Y,PC
 
         IFDEF   MT32_PASS
-pass_patches    FCB     49,50,51,56,72,88,90,92,$FF
+pass_patches    FCB     49,50,51,56,72,88,92,$FF
+; one of Monkey Island's tunes plays instrument 90 too, as the factory has it:
+; Indy 3's (passroland.py) is this copy of it, as 89, which nothing else uses
+sx_patch89      FCB     $F0,$41,$10,$16,$12,$05,$05,$48,1,26,24,50,16,0,0,0,$39,$F7
 sx_patch        FCB     $F0,$41,$10,$16,$12,$05,0,0,$10,0,0,0,$F7
         ENDC
 
