@@ -761,6 +761,7 @@ $(M9)/%.o: $(PLAT)/m9/%.c
 # The headless harness emulates a 6809, so the tests run the 6809 paths;
 # the 6309 paths are checked in MAME's coco3h (tools/coco3/mame_m4_test.lua).
 test: m0 m2 m4 $(M9)/SPUTM.BIN
+	$(PYTHON) tests/coco3/test_fastsim.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m0.py
 	$(PYTHON) tests/coco3/test_gameconv.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m2.py
