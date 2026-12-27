@@ -506,6 +506,23 @@ void sound_stop_music(void)
   music_id = SOUND_NONE;
 }
 
+#ifdef SCUMM_V3
+/* What a saved game starts again: the music, or the PCjr sound playing (the
+ * v4 and the PCjr music are PCjr effects). */
+uint8_t sound_coco_playing(void)
+{
+  if (sound_music_on && music_id != SOUND_NONE) {
+    return music_id;
+  }
+#if PCJR_MUSIC
+  if (pcjr_fx_on) {
+    return effect_id;
+  }
+#endif
+  return SOUND_NONE;
+}
+#endif
+
 uint8_t sound_coco_asked;                /* last id a script asked about (tests) */
 
 uint8_t sound_is_playing(uint8_t sound_id)
