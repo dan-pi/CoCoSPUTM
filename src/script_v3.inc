@@ -359,7 +359,7 @@ HSTATIC void verb_ops_v3(void)
   uint8_t verb_id = resolve_next_param8();
   uint8_t slot = 0xff, i, sub;
   uint16_t x, y;
-  char name[80];
+  char name[VERB_NAME_MAX];
   for (i = 1; i < MAX_VERBS; ++i) {
     if (vm_state.verbs.id[i] == verb_id && !vm_state.verbs.saveid[i]) {
       slot = i;
@@ -935,6 +935,8 @@ static void wait_v3(void)
     break;
   case 3:                                /* a pan under way */
     if (camera_state != (CAMERA_STATE_MOVE_TO_TARGET_POS | CAMERA_STATE_MOVING)) return;
+    /* (a script may ask for the same place every cycle: Monkey Island's bar) */
+    if (camera_x == camera_target) return;
     break;
   case 4:
     if (!sentence_busy_v3()) return;
