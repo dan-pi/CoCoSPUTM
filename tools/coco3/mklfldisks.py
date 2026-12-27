@@ -267,6 +267,8 @@ def main():
         print(f'{len(files)} intact files on {len(disks)} data disks; ' + ('boot image created' if a.engine else 'boot disk not created'))
     (a.out_dir / 'lfl-directory.bin').write_bytes(directory)
     save = a.out_dir / {'L': 'LOOMSAVE.DSK', 'I': 'INDYSAVE.DSK', 'M': 'MONKSAVE.DSK'}[a.game]
+    if a.split_at:                          # the Passport: one for its three games
+        save = a.out_dir / 'PASSSAVE.DSK'
     if not save.exists():                   # never overwrite saved games
         label = bytearray(256)              # raw sector 0: disk number $FF
         label[:9] = b'SPUTM' + bytes((2, ord(a.game), 0xff, 0))
