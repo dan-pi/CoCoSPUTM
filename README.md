@@ -137,6 +137,8 @@ It takes `000.LFL` and `DISK01.LEC`, unchanged, and the fonts below, and writes 
 
 They are only read; [BUILD.md](BUILD.md) says which files each must have. The sampler's Monkey Island has only two tunes, a fanfare and a sting, and its rooms are silent on any sound card. Its Indiana Jones has music only for the titles and the travel scenes. With an MT-32 the rooms of both get music from the full games, which the original sampler never had: the bar, the streets, the docks, the voodoo lady's and the forest in Monkey Island (with LeChuck's theme when the old pirate says his name) and all but one of Indiana Jones's places. The choices are ours, by ear and by what the full game plays in the same places. The SCUMM Bar's kitchen stays silent, since the music would make the seagull harder to time. With an FM+ beside the MIDI Maestro, the music is the MT-32's and the effects the AdLib's. In the fast emulator every tune sends the MIDI bytes it should and the three demos play to their ends this way; it hasn't been heard on a real MT-32.
 
+**In German.** The build can make a German disk 3 as well, for the menu, its help and Monkey Island, from the German Monkey Island demo's files and a translation you supply: BUILD.md, "A German disk 3".
+
 #### Text
 
 Loom, Indy 3, Monkey Island and the Passport sampler all run in 320x200 with their own fonts (`99.LFL` and `98.LFL`, or `901.LFL` to `904.LFL`): letters of their own widths, speech straight over the picture with no box behind it, each letter outlined or shadowed in black as the game asks, and the picture put back when the speech goes. `tools/coco3/mkcharset.py` packs the fonts; `src/script_v3_font.c` and `v3_font.asm` draw them. The build needs the font files, which come with the game.

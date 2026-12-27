@@ -85,6 +85,16 @@ glyph   LDX     fnt
         BEQ     gl_no
         TSTB
         BPL     gl_1
+        IFDEF   FNT_GERMAN
+        PSHS    X
+        LDX     #gl_codes
+gl_m    LDA     ,X+
+        BEQ     gl_mx
+        CMPB    ,X+
+        BNE     gl_m
+        TFR     A,B
+gl_mx   PULS    X
+        ELSE
         CMPB    #250
         BNE     gl_2
         LDB     #32+128
@@ -94,6 +104,7 @@ gl_2    CMPB    #136
 gl_3    CMPB    #130
         BNE     gl_1
         LDB     #30
+        ENDC
 gl_1
         ANDB    #$7F
         SUBB    2,X
@@ -107,6 +118,15 @@ gl_1
 gl_no   RTS
 gl_none LDX     #0
         RTS
+        IFDEF   FNT_GERMAN
+; where a letter is, its code (the places are those of characters that no text
+; of the sampler's has: Makefile.coco3, E_ACCENTS)
+gl_codes FCB    30,130,31,136,32,250
+        FCB     91,142,92,153,42,154    ; A, O, U umlaut
+        FCB     123,132,124,148,35,129  ; a, o, u umlaut
+        FCB     36,225                  ; sharp s
+        FCB     0
+        ENDC
 
 _fnt_width
         LDA     MMU6

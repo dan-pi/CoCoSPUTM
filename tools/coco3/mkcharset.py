@@ -97,7 +97,7 @@ def pack_glyph(glyph, outlined):
     return bytes(out)
 
 
-def pack(sets, at, limits, accents, apart=None):
+def pack(sets, at, limits, accents, apart=None, drop=()):
     """The block's bytes from offset `at`, and those of charset apart[0], if it
     is to go into another block from offset apart[1]."""
     first_out = out = bytearray(10)
@@ -108,7 +108,7 @@ def pack(sets, at, limits, accents, apart=None):
         low, high = limits.get(number, (0, 255))
         high_ones = {accents[number][c]: g for c, g in glyphs.items()
                      if c in accents.get(number, ())}
-        glyphs = {c: g for c, g in glyphs.items() if low <= c <= high}
+        glyphs = {c: g for c, g in glyphs.items() if low <= c <= high and c not in drop}
         if high_ones.keys() & glyphs.keys():
             raise ValueError("an accented letter's place is taken")
         glyphs.update(high_ones)
@@ -162,6 +162,7 @@ def main():
                     help="only these characters of charset N")
     ap.add_argument("--accent", action="append", default=[], metavar="N:C=D,C=D",
                     help="and character C, put at code D")
+    ap.add_argument("--drop", default="", metavar="C,C", help="leave these characters out")
     ap.add_argument("--apart", metavar="N:OFFSET:OUT.BIN",
                     help="charset N goes into another block, from OFFSET to its end")
     ap.add_argument("--png")
@@ -186,7 +187,8 @@ def main():
         if a.apart:
             n, offset, apart_out = a.apart.split(":", 2)
             apart = int(n), int(offset, 0)
-        data, other = pack(sets, a.at, limits, accents, apart)
+        data, other = pack(sets, a.at, limits, accents, apart,
+                           {int(c) for c in a.drop.split(",") if c})
         if apart:
             if apart[1] + len(other) > 0x2000:
                 sys.exit(f"charset {apart[0]} takes {len(other)} bytes: too many")

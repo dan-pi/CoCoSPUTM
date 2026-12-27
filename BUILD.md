@@ -148,6 +148,22 @@ It makes three disks: 1 is Indiana Jones, 2 Loom, 3 Monkey Island, and any
 of them boots. All three demos can be played to their endings (in the
 emulator; not tried on MAME or hardware yet).
 
+**A German disk 3.** With the German Monkey Island demo's files (`000.LFL`,
+`DISK01.LEC`, `901.LFL`, `902.LFL`, `904.LFL`) and a text file with the rest of
+the German lines (`tools/coco3/passgerman.py` describes it; the lines are the
+game's, so none is in this repository):
+
+    python3 tools/coco3/passgerman.py /path/to/passport /path/to/german-demo german.txt build/german
+    make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/passde \
+        V3_GAMEDIR=build/german/english PASS_GERMAN=build/german/german
+
+This makes `lfl-disk-3-german.dsk` too. Boot from it and the menu, its help and
+Monkey Island are in German; Indiana Jones and Loom stay in English, but for
+Indy's replies that Monkey Island shares ("Das geht nicht auf."). Put in for
+disk 3 after booting from disk 1, it gives Monkey Island in German with the
+verbs in English. All four disks go together: they don't mix with a set built
+without `PASS_GERMAN`.
+
 ### Zak McKracken, Maniac Mansion (Amiga disks, SCUMM v2)
 
 First convert your English Amiga disks, once per game:
@@ -235,7 +251,8 @@ one. With `DISK_TRACKS=40` a 40-track drive reads it directly.
 In every game `@` switches between a joystick and a Tandy Color Mouse, both in
 the right port.
 
-On the Passport's selection screen F1 is the sampler's own help.
+In the Passport CTRL is the sampler's own help (the "F1 for help" of its
+selection screen; in a game, pages about that game), and / the CoCo's keys.
 
 Loading a saved game starts its music again, from the beginning of the tune.
 Saves made by earlier builds still load.

@@ -22,6 +22,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "vm.h"
+#include "map.h"
 #include "gfx.h"
 #include "actor.h"
 #include "platform.h"
@@ -41,10 +42,21 @@ extern uint8_t split_row0, split_rows;     /* sound_firq.asm: the picture */
 #define PICTURE_END ((uint8_t)(split_row0 + split_rows))
 
 #define KEEP_MAX   10                      /* texts that stay (print(254)) */
+#ifdef GAME_PASS
+/* the sampler's help pages: up to 520 letters, past the variables in $34
+ * (seen at $8000: KEPT_IN and KEPT_OUT round every use) */
+#define KEEP_CHARS 800
+#define kept_text  ((char *)(0x8000 + V4_VARS_AT + (V4_NUM_VARS - 256) * 2))
+#define KEPT_IN    uint8_t was = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F); MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+#define KEPT_OUT   MAP_MMU(SLOT_DATA0) = was;
+#else
 #define KEEP_CHARS 400                     /*  and their letters */
+static char      kept_text[KEEP_CHARS];
+#define KEPT_IN
+#define KEPT_OUT
+#endif
 static v3_slot_t kept[KEEP_MAX];
 static uint8_t   kept_len[KEEP_MAX];
-static char      kept_text[KEEP_CHARS];
 static uint8_t   kept_n;
 static uint8_t   box_n;                    /* boxes (drawBox) on show, below */
 static uint8_t   low_box;
@@ -153,9 +165,13 @@ void v3_text_draw(uint8_t scr)
     v3_text_y0 = 0;                        /* (they may be anywhere) */
     v3_text_y1 = 200;
   }
-  for (i = 0; i < kept_n; ++i) {
-    draw_text(scr, &kept[i], kept_text + at, kept_len[i], kept[i].color);
-    at += kept_len[i];
+  {
+    KEPT_IN
+    for (i = 0; i < kept_n; ++i) {
+      draw_text(scr, &kept[i], kept_text + at, kept_len[i], kept[i].color);
+      at += kept_len[i];
+    }
+    KEPT_OUT
   }
   if (print_message_ptr) {
     draw_text(scr, &v3_slot[0], print_message_ptr, print_message_num_chars, message_color);
@@ -188,13 +204,30 @@ static void forget(uint8_t i)
 {
   uint8_t k;
   uint16_t at = 0;
+  KEPT_IN
   for (k = 0; k < i; ++k) at += kept_len[k];
   for (k = kept_len[i]; at + k < KEEP_CHARS; ++at) kept_text[at] = kept_text[at + k];
+  KEPT_OUT
   for (--kept_n; i < kept_n; ++i) {
     kept[i] = kept[i + 1];
     kept_len[i] = kept_len[i + 1];
   }
 }
+
+#ifdef GAME_PASS
+/* An object's picture is drawn (at x, y, w wide in cells, h high): what text
+ * starts under it goes (a page of the sampler's help, for the next). */
+void v3_text_under(uint8_t x, uint8_t y, uint8_t w, uint8_t h)
+{
+  uint8_t i, c;
+  room_check();
+  for (i = 0; i < kept_n; ) {
+    c = (uint8_t)(kept[i].x >> 3);
+    if ((uint8_t)(c - x) < w && (uint8_t)(kept[i].y - y) < h) forget(i);
+    else ++i;
+  }
+}
+#endif
 
 /* Text that stays (print(254, ...)): until the room changes or it is put
  * again at the same place. Below the picture nothing is redrawn: it is drawn
@@ -202,8 +235,20 @@ static void forget(uint8_t i)
 void v3_text_put(const char *text)
 {
   const v3_slot_t *s = v3_slot + 1;
-  uint8_t i, n = (uint8_t)strlen(text);
+  uint8_t i, n;
   uint16_t at = 0;
+#ifdef GAME_PASS
+  /* (without the spaces before a line's end: the longest page of its help is
+   * 258 letters with them) */
+  {
+    const char *from = text;
+    char *to = (char *)text;
+    while ((*to = *from++) != 0) {
+      if (*to != ' ' || *from != 1) ++to;
+    }
+  }
+#endif
+  n = (uint8_t)strlen(text);
   room_check();
   if (s->y >= PICTURE_END) {
 #ifdef HAS_PICVERBS
@@ -224,7 +269,11 @@ void v3_text_put(const char *text)
       if (at + n <= KEEP_CHARS || !kept_n) break;
       forget(0);
     }
-    memcpy(kept_text + at, text, n);
+    {
+      KEPT_IN
+      memcpy(kept_text + at, text, n);
+      KEPT_OUT
+    }
     kept_len[kept_n] = n;
     kept[kept_n++] = *s;
   }

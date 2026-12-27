@@ -1562,6 +1562,10 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
     obj_hdr->pos_y_and_parent_state = (obj_hdr->pos_y_and_parent_state & 0x80) | (y & 0x7f);
   }
 
+#ifdef GAME_PASS
+  v3_text_under(obj_hdr->pos_x, (uint8_t)(obj_hdr->pos_y_and_parent_state << 3), obj_hdr->width,
+                (uint8_t)(obj_hdr->height_and_actor_dir & 0xF8));
+#endif
   MAP_CS_MAIN_PRIV
   clear_all_other_object_states(local_id);
 #ifdef SCUMM_V3
@@ -2600,7 +2604,11 @@ static void handle_input(void)
       return;
     }
 #endif
+#ifdef GAME_PASS
+    if (key == '/') {                        /* (the sampler has help of its own) */
+#else
     if (key == 0x1f) {                       /* help */
+#endif
       show_helpscreen();
       wait_for_jiffy();
       return;
@@ -2626,6 +2634,12 @@ static void handle_input(void)
       }
     }
     /* the scripts see ScummVM's 319 (F5: save/load) for the CoCo's F1 */
+#ifdef GAME_PASS
+    if (key == 0x1f) {                       /* and 315 (F1: help) for CTRL */
+      run_input_script(4, 315, 1);
+      return;
+    }
+#endif
     run_input_script(4, key == KEY_SAVE ? (uint16_t)319 : (uint16_t)key, 1);
     return;
   }

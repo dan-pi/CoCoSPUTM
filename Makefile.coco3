@@ -302,6 +302,11 @@ PASS_SHARED ?= 20
 ROLAND_LOOM ?=
 ROLAND_MONKEY ?=
 ROLAND_INDY3 ?=
+# PASS_GERMAN: the German edition from tools/coco3/passgerman.py (its OUT/german;
+# V3_GAMEDIR is then OUT/english): one more disk 3, in German
+PASS_GERMAN ?=
+COMMA := ,
+LWASM_DEFS += $(if $(PASS_GERMAN),--define=FNT_GERMAN=1)
 PASS_ROLAND = $(if $(ROLAND_LOOM)$(ROLAND_MONKEY)$(ROLAND_INDY3),--roland "$(ROLAND_LOOM)" "$(ROLAND_MONKEY)" "$(ROLAND_INDY3)")
 # Monkey Island's fourth font, the upside-down one, is at the end of bank 5's
 # block (v3_font.asm)
@@ -616,9 +621,10 @@ $(M5E)/img/images.json: $(M5E)/engine.bin $(TOOLS)/engineimg.py $(FONT_IMG)
 # (The sampler and Monkey Island: only
 # the characters they print, as the rest wouldn't fit)
 ifeq ($(GAME),monkey)
-E_ACCENTS = 130=30,136=31
+E_ACCENTS = 130=30,136=31$(if $(PASS_GERMAN),$(COMMA)142=91$(COMMA)153=92$(COMMA)154=42$(COMMA)132=123$(COMMA)148=124$(COMMA)129=35$(COMMA)225=36)
 FONT_CHARS = --first 1:1-126 --accent 1:$(E_ACCENTS) --first 2:15-127 --accent 2:$(E_ACCENTS) \
-             --first 4:32-126 --accent 4:$(E_ACCENTS) $(if $(FONT3_AT),--first 3:32-126 --accent 3:$(E_ACCENTS))
+             --first 4:32-126 --accent 4:$(E_ACCENTS) $(if $(FONT3_AT),--first 3:32-126 --accent 3:$(E_ACCENTS)) \
+             $(if $(PASS_GERMAN),--drop 34$(COMMA)35$(COMMA)36$(COMMA)42$(COMMA)62$(COMMA)91$(COMMA)92$(COMMA)123$(COMMA)124$(COMMA)125$(COMMA)126)
 endif
 $(M5E)/FONTS.BIN: $(TOOLS)/mkcharset.py $(M5E)/engine.bin
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory (it has the fonts)"; exit 1; }
@@ -659,7 +665,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 # disk carries the three music drivers and the AdLib effect and PCjr players.
 m5lfldisks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mklfldisks.py v3drivers
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory"; exit 1; }
-	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) $(if $(filter monkey1,$(GAME)$(PASS)),--split-at $(PASS_SPLIT) --shared-below $(PASS_SHARED) $(PASS_ROLAND)) \
+	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) $(if $(filter monkey1,$(GAME)$(PASS)),--split-at $(PASS_SPLIT) --shared-below $(PASS_SHARED) $(PASS_ROLAND) $(if $(PASS_GERMAN),--german "$(PASS_GERMAN)")) \
 	    --engine $(M5E)/img/images.json --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(filter loom indy3 monkey,$(GAME)),--drv-sfx $(M5E)/DRV_SFX.BIN) $(if $(filter loom indy3 monkey,$(GAME)),--drv-pcjr $(M5E)/DRV_PCJR.BIN)
 
@@ -836,6 +842,7 @@ test: m0 m2 m4 $(M9)/SPUTM.BIN
 	$(PYTHON) tests/coco3/test_dos_boot.py
 	$(PYTHON) tests/coco3/test_mt32_asm.py
 	$(PYTHON) tests/coco3/test_passroland.py
+	$(PYTHON) tests/coco3/test_passgerman.py
 	$(PYTHON) tests/coco3/test_fdc.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m0.py
 	$(PYTHON) tests/coco3/test_gameconv.py
