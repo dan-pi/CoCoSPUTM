@@ -109,6 +109,7 @@ Optional, from other releases of the same game that you own:
 | Game | Boot disk | Other disks |
 |---|---|---|
 | Loom, Indy 3, Monkey | `build/GAME/m5/GAME/lfl-boot.dsk` | `lfl-data-*.dsk` beside it |
+| Passport (`GAME=monkey PASS=1`) | `BUILD/m5/monkey/lfl-disk-1.dsk` (any of the three boots) | `lfl-disk-2.dsk`, `lfl-disk-3.dsk` |
 | Zak | `build/zak/m5/zak/ZAK1.DSK` | `ZAK2.DSK` and on, `ZAKSAVE.DSK` |
 | Maniac Mansion | `build/mm/m5/mm/MM1.DSK` | `MM2.DSK` and on, `MMSAVE.DSK` |
 
