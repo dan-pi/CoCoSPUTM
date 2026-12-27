@@ -407,7 +407,7 @@ void script_schedule_init_script(void)
 {
   uint8_t page = res_provide(RES_TYPE_SCRIPT, 1, 0);
   res_activate_slot(page);
-  reset_script_slot(0, PROC_TYPE_GLOBAL, 1, page, 4);
+  reset_script_slot(0, PROC_TYPE_GLOBAL, 1, page, V3_GLOBAL_CODE);
 }
 
 uint8_t script_execute_slot(uint8_t slot)
@@ -457,6 +457,22 @@ void script_break(void)
   *
   * Code section: code_script
   */
+#ifdef SCUMM_V4
+#include "v4_room.h"
+/* A block of the current room, from the room's start (0: none).  The room is
+ * mapped 256 bytes at a time: a block header may be anywhere in it. */
+#define V4_AT(o) (map_ds_resource((uint8_t)(room_res_slot + MSB(o))),        \
+                  (const uint8_t *)NEAR_U8_PTR(RES_MAPPED) + LSB(o))
+uint16_t v4_room_block(char t0, char t1, int16_t id)
+{
+  SAVE_DS_AUTO_RESTORE
+  uint16_t size;
+  const uint8_t *room = V4_AT((uint16_t)0);
+  size = (uint16_t)(room[0] | ((uint16_t)room[1] << 8));
+  V4_FIND_BLOCK_BODY(size)
+}
+#endif
+
 #ifdef SCUMM_V3
 /* The table follows the room header, its objects' offsets and its sound and
  * script lists: (id, offset low, offset high) until a zero id (ScummVM
@@ -464,10 +480,10 @@ void script_break(void)
 uint16_t script_local_offset(uint8_t script_id)
 {
 #ifdef SCUMM_V4
-  /* v4 rooms hold each local script in its own LS block, not in the v3
-   * header's table: not read yet (the Monkey Island plan, stage 4) */
-  fatal_error(ERR_NOT_IMPLEMENTED);
-  return script_id;
+  /* each local script is its own "LS" block in the room */
+  uint16_t o = v4_room_block('L', 'S', script_id);
+  if (!o) fatal_error(ERR_RESOURCE_NOT_FOUND);
+  return (uint16_t)(o + V4_LS_CODE);
 #else
   SAVE_DS_AUTO_RESTORE
   uint8_t *room, *p;
@@ -485,7 +501,7 @@ uint16_t script_local_offset(uint8_t script_id)
 static uint8_t script_start_flags(uint8_t script_id, uint8_t flags)
 {
   uint8_t slot, page, type = PROC_TYPE_GLOBAL;
-  uint16_t offset = 4;
+  uint16_t offset = V3_GLOBAL_CODE;
   if (!script_id) return 0xff;
   if (!(flags & 0x40)) script_stop(script_id);
   if (flags & 0x20) type |= PROC_TYPE_FREEZE_RESISTANT;
@@ -532,7 +548,7 @@ uint8_t script_start(uint8_t script_id)
   slot = find_free_script_slot();
   page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
   res_activate_slot(page);
-  reset_script_slot(slot, PROC_TYPE_GLOBAL, script_id, page, 4);
+  reset_script_slot(slot, PROC_TYPE_GLOBAL, script_id, page, V3_GLOBAL_CODE);
   run_script_first_time(slot);
   return slot;
 #endif
@@ -2114,9 +2130,9 @@ static void jump_if_or_if_not_locked(void)
 HSTATIC void set_box(void)
 {
 #ifdef SCUMM_V4
-  /* matrixOps (ScummVM o5_matrixOps): a sub-op, then its parameters. Flags
-   * are set; box scales are not implemented yet; 4 (make the box matrix)
-   * has nothing to do here. */
+  /* matrixOps (ScummVM o5_matrixOps): a sub-op, then its parameters: flags,
+   * a box's scale, or its scale slot; 4 (make the box matrix) has nothing to
+   * do here. */
   uint8_t save_op = opcode, save_mask = param_mask;
   uint8_t sub = read_byte();
   opcode = sub;
@@ -2125,6 +2141,17 @@ HSTATIC void set_box(void)
     uint8_t box = resolve_next_param8();
     uint8_t value = resolve_next_param8();
     if ((sub & 0x1F) == 1) walkbox_set_classes_v3(box, value);
+    else {
+      uint16_t scale = value;
+      if ((sub & 0x1F) == 3) scale = (uint16_t)((uint16_t)(scale - 1) | 0x8000);
+      if (box < num_walk_boxes) {       /* the word in the room's box record */
+        SAVE_DS_AUTO_RESTORE
+        uint8_t *p;
+        map_ds_resource(room_res_slot);
+        p = (uint8_t *)walk_boxes + (uint16_t)box * 20 + 18;
+        p[0] = LSB(scale); p[1] = MSB(scale);
+      }
+    }
   }
   opcode = save_op;
   param_mask = save_mask;

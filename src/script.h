@@ -53,6 +53,14 @@ void script_break(void);
 /* offset of a room's local script from the start of the room resource */
 uint16_t script_local_offset(uint8_t script_id);
 #endif
+/* where a global script's code starts: past its block header */
+#ifdef SCUMM_V4
+#define V4_BLOCK 6                 /* a v4 block's header: size, two letters */
+#define V3_GLOBAL_CODE V4_BLOCK
+uint16_t v4_room_block(char t0, char t1, int16_t id);
+#else
+#define V3_GLOBAL_CODE 4
+#endif
 uint8_t script_start(uint8_t script_id);
 void script_execute_room_script(uint16_t room_script_offset);
 void script_execute_object_script(uint8_t verb, uint16_t object, uint8_t background);
