@@ -37,7 +37,7 @@
  */
 
 #include "gfx.h"
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
 #include "v3_picverbs.h"
 #endif
 #include <string.h>
@@ -1570,7 +1570,7 @@ static uint8_t actor_kept(uint8_t b, uint8_t i)
          shown_y[b][i] == act_y[i] && shown_w[b][i] == ACT_PIXELS(i) && shown_h[b][i] == act_h[i];
 }
 
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
 static uint8_t pic_on;           /* picture verbs are on rows 18-23 */
 uint8_t gfx_picture_screen(uint8_t b, uint8_t show)
 {
