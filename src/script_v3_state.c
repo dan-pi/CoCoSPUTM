@@ -9,8 +9,11 @@
  *   - the actors on screen: costume frames and walk in progress
  *   - the sentence stack, userput, the cursor's and the interface's state
  *
+ *   - the room's colours, screen(top, bottom), moved objects, box scales,
+ *     the camera's target and the sound playing
+ *
  * It starts with a mark, so an older save (zeros past its end) still loads.
- * In bank 1, with script_v3_data.c, whose data it reads directly.
+ * In bank 4, or Monkey's bank 5.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,33 +27,43 @@
 #include "vm.h"
 #include "actor.h"
 #include "diskio.h"
+#include "gfx.h"
 #include "inventory.h"
 #include "map.h"
 #include "memory.h"
 #include "resource.h"
+#include "sound.h"
+#include "walk_box.h"
 #include "save_v3.h"
 #include "platform/coco3/memmap.h"
 #include "platform/coco3/actor_private_v3.h"
 #include "platform/coco3/objects_v3.h"
+#include "platform/coco3/platform.h"
 
-#define MARK 0xB7
+#define MARK      0xB7
+#define MARK_ROOM 0xB8
 
 /* where a part is */
 #define HERE  0          /* this bank's, or always mapped */
-#define BANK2 1          /* actor_private_v3.c's */
+#define BANK1 1          /* script_v3_data.c's */
+#define BANK2 2          /* actor_private_v3.c's */
                          /* else: a physical block, `at` from its start */
 
-#ifdef SCUMM_V4
-extern uint8_t  v3_bitvars[256];
-#endif
-extern uint16_t v3_locals[NUM_SCRIPT_SLOTS][16];
-extern uint16_t v3_cutscene_arg[5], v3_cutscene_pc[5];
-extern uint8_t  v3_cutscene_slot[5], v3_cutscene_depth, v3_cutscene_caller;
-extern int8_t   v3_cursor_state;
+extern int8_t  v3_cursor_state;
+extern uint8_t  num_objects;             /* vm.c: the room's */
+extern uint16_t camera_target;           /* vm.c: where a pan is going */
+extern uint8_t pal_src[16];             /* platform.c: the room's colours */
 
 static uint8_t loading;
 static uint8_t found;                   /* the load had this part */
+static uint8_t found_room;              /*  and the room's */
 static uint8_t room_page[NUM_SCRIPT_SLOTS];  /* room scripts: page in the room */
+/* What the room holds that loading it again would undo */
+static uint8_t object_pos[MAX_OBJECTS * 2];  /* drawObject moves them */
+static uint8_t sound;
+#ifdef SCUMM_V4
+static v4_scale_slot scales[V4_SCALE_SLOTS];
+#endif
 
 /* n bytes of a part, written or read through the stack: the disk code is in
  * another bank, and message_buffer holds the box classes during a load. */
@@ -78,7 +91,10 @@ static void part(uint8_t where, void *at, uint16_t len)
       to = q;
       from = buf;
     }
-    if (where == BANK2) {
+    if (where == BANK1) {
+      script_state_copy(to, from, n);
+    }
+    else if (where == BANK2) {
       actor_state_copy(to, from, n);
     }
     else {
@@ -91,6 +107,28 @@ static void part(uint8_t where, void *at, uint16_t len)
   }
 }
 
+/* The positions of the room's objects, between their headers (in the room's
+ * pages) and object_pos. */
+static void objects(uint8_t put)
+{
+  uint8_t i;
+  struct object_code *o;
+  SAVE_DS_AUTO_RESTORE
+
+  for (i = 0; i < num_objects; ++i) {
+    map_ds_resource(obj_page[i]);
+    o = (struct object_code *)NEAR_U8_PTR(RES_MAPPED + obj_offset[i]);
+    if (put) {
+      o->pos_x = object_pos[2 * i];
+      o->pos_y_and_parent_state = object_pos[2 * i + 1];
+    }
+    else {
+      object_pos[2 * i] = o->pos_x;
+      object_pos[2 * i + 1] = o->pos_y_and_parent_state;
+    }
+  }
+}
+
 static void here(void *at, uint16_t len)
 {
   part(HERE, at, len);
@@ -98,17 +136,17 @@ static void here(void *at, uint16_t len)
 
 static void state(void)
 {
-  here(v3_locals, sizeof(uint16_t) * 16 * NUM_SCRIPT_SLOTS);
-  here(v3_cutscene_arg, sizeof(uint16_t) * 5);
-  here(v3_cutscene_pc, sizeof(uint16_t) * 5);
-  here(v3_cutscene_slot, 5);
-  here(&v3_cutscene_depth, 1);
-  here(&v3_cutscene_caller, 1);
+  part(BANK1, script_state_at(0), sizeof(uint16_t) * 16 * NUM_SCRIPT_SLOTS);
+  part(BANK1, script_state_at(1), sizeof(uint16_t) * 5);
+  part(BANK1, script_state_at(2), sizeof(uint16_t) * 5);
+  part(BANK1, script_state_at(3), 5);
+  part(BANK1, script_state_at(4), 1);
+  part(BANK1, script_state_at(5), 1);
 #ifdef SCUMM_V4
-  here(v3_bitvars, 256);
+  part(BANK1, script_state_at(6), 256);
 #endif
 #ifdef GAME_MONKEY
-  part(BLK_V4_VARS, 0, (V4_NUM_VARS - 256) * 2);
+  part(BLK_V4_VARS, (void *)V4_VARS_AT, (V4_NUM_VARS - 256) * 2);
 #endif
   part(BLK_V3_OBJECTS, 0, V3_NUM_OBJECTS * 4);
   here(room_page, sizeof room_page);
@@ -120,15 +158,39 @@ static void state(void)
   v3_names_io(loading);                  /* strings and verbs' names */
 }
 
+/* What the room holds, after a mark of its own (a game saved before it was
+ * kept has the part above only). */
+static void room_state(void)
+{
+  here(object_pos, sizeof object_pos);
+  here(pal_src, 16);
+  here(&v3_screen_top, 1);
+  here(&v3_screen_bottom, 1);
+  here(&camera_target, sizeof camera_target);
+  here(&camera_state, 1);
+  here(&sound, 1);
+#ifdef SCUMM_V4
+  here(scales, sizeof scales);
+#endif
+}
+
 void v3_state_save(void)
 {
   uint8_t mark = MARK, slot;
   for (slot = 0; slot < NUM_SCRIPT_SLOTS; ++slot) {
     room_page[slot] = (uint8_t)(proc_res_slot[slot] - room_res_slot);
   }
+  objects(0);
+#ifdef SCUMM_V4
+  memcpy(scales, walk_scale_slots, sizeof scales);
+#endif
+  sound = sound_coco_playing();
   loading = 0;
   part(HERE, &mark, 1);
   state();
+  mark = MARK_ROOM;
+  part(HERE, &mark, 1);
+  room_state();
 }
 
 void v3_state_load(void)
@@ -139,6 +201,11 @@ void v3_state_load(void)
   found = mark == MARK;
   if (found) {
     state();
+    part(HERE, &mark, 1);
+  }
+  found_room = found && mark == MARK_ROOM;
+  if (found_room) {
+    room_state();
   }
 }
 
@@ -154,6 +221,19 @@ void v3_state_fixup(void)
       }
     }
   }
+  if (found_room) {
+    objects(1);
+#ifdef SCUMM_V4
+    memcpy(walk_scale_slots, scales, sizeof scales);
+#endif
+    for (i = 0; i < 16; ++i) {
+      platform_room_colour(i, pal_src[i]);
+    }
+    gfx_set_screen(v3_screen_top, v3_screen_bottom);
+    if (sound != SOUND_NONE) {
+      sound_play(sound);
+    }
+  }
   actor_state_fixup(found);
 }
 
@@ -161,11 +241,8 @@ void v3_state_fixup(void)
  * read again from the game's index. */
 void v3_state_reset(void)
 {
-#ifdef SCUMM_V4
-  memset(v3_bitvars, 0, 256);
-#endif
-  v3_cutscene_depth = 0;
-  v3_cutscene_caller = 0;
+  script_state_reset();
   v3_cursor_state = 0;
   v3_names_reset();                  /* (the rest is in any bank's reach) */
+  platform_reset_colours();          /* (setPalColor's) */
 }

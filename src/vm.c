@@ -1814,7 +1814,8 @@ uint8_t vm_load_game(uint8_t slot)
 #ifdef GAME_MM
   uint16_t     cur_pc           = script_get_current_pc();
 #endif
-  uint8_t      cur_script_id    = vm_state.proc_script_or_object_id[active_script_slot];
+  uint8_t      cur_script_id    = active_script_slot < NUM_SCRIPT_SLOTS   /* (not from F1's menu) */
+                                    ? vm_state.proc_script_or_object_id[active_script_slot] : (uint8_t)0;
   uint8_t      heap_slot        = res_reserve_heap(5);
   struct object_code *  heap_obj_huge    = (struct object_code *)res_get_huge_ptr(heap_slot);
   struct object_code *  heap_obj_near    = (struct object_code *)RES_MAPPED;
@@ -1985,10 +1986,6 @@ uint8_t vm_load_game(uint8_t slot)
     }
   }
 
-#ifdef SCUMM_V3
-  v3_state_fixup();             /* (after the scripts' pages above) */
-#endif
-
   // lock resources
   for (uint8_t i = 0; i < num_locked_resources; ++i, ++locked_resources) {
     uint8_t  type  = MSB(*locked_resources);
@@ -1997,7 +1994,9 @@ uint8_t vm_load_game(uint8_t slot)
     res_lock(type, index, 0);
   }
   
-#ifndef SCUMM_V3
+#ifdef SCUMM_V3
+  v3_state_fixup();             /* (last: the locks were in message_buffer) */
+#else
   res_free_heap(heap_slot);
 #endif
 
@@ -2447,6 +2446,13 @@ static void handle_input(void)
       wait_for_jiffy();
       return;
     }
+#ifdef GAME_MONKEY
+    if (key == KEY_SAVE) {                   /* (the game has no menu script) */
+      v4_save_menu();
+      wait_for_jiffy();
+      return;
+    }
+#endif
     if (key == 0x1f) {                       /* help */
       show_helpscreen();
       wait_for_jiffy();
@@ -3423,7 +3429,7 @@ static void reset_game_state(void)
 #ifdef GAME_MONKEY
   var_idx = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F);
   MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
-  memset((void *)0x8000, 0, (V4_NUM_VARS - 256) * 2);
+  memset((void *)(0x8000 + V4_VARS_AT), 0, (V4_NUM_VARS - 256) * 2);
   MAP_MMU(SLOT_DATA0) = var_idx;
 #endif
 

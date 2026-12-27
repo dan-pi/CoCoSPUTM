@@ -162,7 +162,7 @@ class Game:
             self.m.ram[ram:ram + 256] = self.disk[at:at + 256]
         self.e.ret(0)
 
-    def run(self, frames=None, until=None):
+    def run(self, frames=None, until=None, skip=True):
         sim, m, cpu = self.e.sim, self.m, self.cpu
         target = None if frames is None else sim.frame + frames
         while target is None or sim.frame < target:
@@ -187,12 +187,12 @@ class Game:
             if wanted and wanted <= len(self.e.disks):
                 self.e.current = wanted - 1
                 m.write_byte(self.sym["_input_key_pressed"], 13)
-            elif frames and sim.frame % 400 == 0:      # skip the cut scenes
+            elif skip and frames and sim.frame % 400 == 0:      # skip the cut scenes
                 m.write_byte(self.sym["_input_key_pressed"], 27)
             if self.e.byte("_engine_error"):
                 raise AssertionError("engine error %d" % self.e.byte("_engine_error"))
 
-    def call(self, name, arg):
+    def call(self, name, arg, save_disk=True):
         """Between two cycles of the main loop, call a function of vm.c."""
         here = self.sym["_script_run_cycle_far"]
         self.run(until=here)
@@ -201,7 +201,8 @@ class Game:
         self.m.write_word(sp - 2, arg)
         self.cpu.system_stack_pointer.set(sp - 4)
         self.cpu.program_counter.set(self.sym[name + "_far"])
-        self.m.write_byte(self.sym["_gamedisk_current"], 0xFF)   # the save disk is in
+        if save_disk:
+            self.m.write_byte(self.sym["_gamedisk_current"], 0xFF)   # the save disk is in
         self.run(until=STOP)
         value = self.cpu.accu_d.value & 0xFF
         self.cpu.system_stack_pointer.set(sp)
@@ -230,11 +231,37 @@ class Game:
              "new names": (self.at("_new_names", 0), self.names_size),
              "sentences": (self.at("_sentence_stack"), 1),
              "userput": (self.at("_v3_userput"), 1),
-             "interface state": (self.at("_ui_state"), 1)}
+             "interface state": (self.at("_ui_state"), 1),
+             "room colours": (self.at("_pal_src"), 16),
+             "screen top and bottom": (self.at("_v3_screen_top"), 1),
+             "screen bottom": (self.at("_v3_screen_bottom"), 1),
+             "camera target": (self.at("_camera_target"), 2)}
         if self.name == "monkey":
-            r["variables 256-799"] = (0x33 * 0x2000, 544 * 2)
+            r["variables 256-799"] = (0x34 * 0x2000 + 0x1800, 544 * 2)
+            r["box scales"] = (self.at("_walk_scale_slots"), 12)
             r["bit variables"] = (self.at("_v3_bitvars", 1), 256)
         return r
+
+    def press(self, key, frames=120):
+        self.m.write_byte(self.sym["_input_key_pressed"], key if isinstance(key, int) else ord(key))
+        self.run(frames, skip=False)
+
+    def objects(self):
+        """Where the room's objects are: drawObject moves them."""
+        ram, got = self.m.ram, b""
+        for i in range(self.m.ram[self.at("_num_objects")]):
+            page = ram[self.at("_obj_page", off=i)]
+            o = 0x22 * 0x2000 + page * 256 + ram[self.at("_obj_offset", off=i)]
+            got += bytes(ram[o + 7:o + 9])
+        return got
+
+    def playing(self):
+        """The music, or else the PCjr effect, that is sounding."""
+        ram = self.m.ram
+        music, effect = ram[self.at("_music_id")], ram[self.at("_effect_id")]
+        if ram[self.at("_sound_music_on")] and music != 0xFF:
+            return music
+        return effect if ram[self.at("_pcjr_fx_on", 4)] else 0xFF
 
     def heap_text(self, pointer):
         a, s = 0x39 * 0x2000 + pointer, b""
@@ -258,6 +285,7 @@ class Game:
         names = self.at("_vm_state", off=self.verb_names)
         got["verb names"] = [word(names + 2 * i) and self.heap_text(word(names + 2 * i))
                              for i in range(self.max_verbs)]
+        got["moved objects"] = self.objects()
         return got
 
 
@@ -286,16 +314,37 @@ def game_state():
             ram[a + n - 4:a + n] = b"\xca\xfe\x12\x34"
         elif k == "new names":
             ram[a + n - 16:a + n] = bytes([9, 9]) + b"x" * 13 + b"\0"
+    ram[g.at("_pal_src", off=3)] = 12          # setPalColor, screen(), a pan
+    ram[g.at("_v3_screen_bottom")] -= 8
+    ram[g.at("_camera_target", off=1)] += 8
+    if g.name == "monkey":
+        a = g.at("_walk_scale_slots")
+        ram[a:a + 4] = b"\x40\x20\x80\x60"
+    count = ram[g.at("_num_objects")]
+    for i in (0, count - 1):                   # drawObject
+        page = ram[g.at("_obj_page", off=i)]
+        o = 0x22 * 0x2000 + page * 256 + ram[g.at("_obj_offset", off=i)]
+        ram[o + 7] ^= 3
+    for i in range(1, 100):                     # and something sounding
+        if g.playing() != 0xFF:
+            break
+        g.call("_sound_play", i, save_disk=False)
+    sound = g.playing()
+    check(sound != 0xFF, "a sound is playing")
+    print("    sound playing: %d, objects in the room: %d" % (sound, count))
     check(g.call("_vm_save_game", 1) == 0, "the game saves")
     before = g.snapshot()
     g.m.write_byte(g.sym["_vm_flags"], g.m.read_byte(g.sym["_vm_flags"]) | 1)
     g.run(1500)
     after = g.snapshot()
-    for k in ("object table", "variables 256-799", "bit variables", "new names"):
+    check(g.playing() != sound, "restart stops the sound (%d)" % g.playing())
+    for k in ("object table", "variables 256-799", "bit variables", "new names",
+              "room colours", "screen bottom", "box scales"):
         if k in before:
             check(after[k] != before[k], "restart clears the " + k)
     check(g.call("_vm_load_game", 1) == 0, "the game loads")
     loaded = g.snapshot()
+    check(g.playing() == sound, "the sound plays again (%d, was %d)" % (g.playing(), sound))
     for k in before:
         same = loaded[k] == before[k]
         check(same, "kept: " + k)
@@ -306,9 +355,56 @@ def game_state():
             print("    ", before[k], "\n    ", loaded[k])
     g.run(600)
     check(not g.e.byte("_engine_error"), "and runs on")
+    if g.name == "monkey":
+        menu_state(g)
     png = os.environ.get("STATE_PNG")
     if png:
         simengine.coco3sim.save_png(g.m, png)
+
+
+def menu_state(g):
+    """Monkey's F1 menu, by the keys: save, load, restart."""
+    ram = g.m.ram
+    marker = 0x34 * 0x2000 + 0x1800 + 2 * 500
+    shot = os.environ.get("MENU_PNG")
+
+    def picture(n):
+        if shot:
+            simengine.coco3sim.save_png(g.m, "%s%d.png" % (shot, n))
+
+    def put(value):
+        ram[marker:marker + 2] = bytes(value)
+
+    def get():
+        return bytes(ram[marker:marker + 2])
+
+    g.m.write_byte(g.sym["_gamedisk_current"], 0xFF)
+    put(b"\x11\x22")
+    g.press(0x90)                              # F1
+    picture(1)
+    g.press("x")
+    check(get() == b"\x11\x22", "menu: another key goes back")
+    g.press(0x90)
+    g.press("s")
+    picture(2)
+    g.press("2", 600)
+    picture(3)
+    g.press("y", 600)                          # (slot 2 is free: any key)
+    put(b"\x33\x44")
+    g.press(0x90)
+    g.press("l")
+    picture(4)
+    g.press("2", 900)
+    picture(5)
+    check(get() == b"\x11\x22", "menu: save then load brings the game back (%r)" % get())
+    check(not g.e.byte("_engine_error"), "menu: no engine error")
+    g.press(0x90)
+    g.press("r")
+    picture(6)
+    g.press("y", 900)
+    picture(7)
+    check(get() == b"\0\0", "menu: restart starts again (%r)" % get())
+    check(not g.e.byte("_engine_error"), "menu: and runs on")
 
 
 def main():

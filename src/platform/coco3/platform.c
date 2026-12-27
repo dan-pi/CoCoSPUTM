@@ -40,7 +40,7 @@ static const uint8_t cmp_palette[16] = {
 
 uint8_t platform_keep_map;
 uint8_t video_composite;       /* 1: the composite palette (ALT switches) */
-static uint8_t pal_src[16];    /* the default colour each register shows */
+uint8_t pal_src[16];    /* the default colour each register shows */
 
 static void set_colour(uint8_t i)
 {

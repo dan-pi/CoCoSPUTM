@@ -33,6 +33,18 @@ void v3_state_reset(void);
  * the sentences, userput and inventory scroll cleared. */
 void v3_names_io(uint8_t loading);
 void v3_names_reset(void);
+
+/* script_v3_data.c, for script_v3_state.c */
+uint8_t *script_state_at(uint8_t which);
+void script_state_copy(uint8_t *to, const uint8_t *from, uint8_t n);
+void script_state_reset(void);
+
+/* sound_coco.c: the sound a saved game starts again (SOUND_NONE: none) */
+uint8_t sound_coco_playing(void);
+
+#ifdef GAME_MONKEY
+void v4_save_menu(void);                /* script_v4_menu.c: F1 */
+#endif
 #endif
 
 #endif
