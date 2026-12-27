@@ -93,10 +93,20 @@
 #if defined(GAME_LOOM)
 #define BLK_SOUND_COUNT  4     /* $33-$34 hold the picture verbs */
 #elif defined(GAME_MONKEY)
-/* (PCjr tracks only, the largest 11.5K: three blocks hold the music and an
- * effect. $32-$33 are code bank 5, the saved games; $34: the PCjr player,
- * with variables 256-799 past it) */
-#define BLK_SOUND_COUNT  3
+/* Monkey Island and the Passport sampler share one map of $2F-$34:
+ *   $2F-$30  sounds (PCjr tracks only; the longest, 11.5K, takes both blocks,
+ *            so an effect asked for while it plays is not heard)
+ *   $31-$32  the costumes' own 16K (costume_heap.c)
+ *   $33      code bank 5: saved games and their menu, and the sampler's
+ *            picture verbs.  Banks are two blocks, so $34 is mapped at $4000
+ *            while it runs: its code and data must fit in 8K (the Makefile
+ *            checks)
+ *   $34      the PCjr player, with variables 256-799 past it */
+#define BLK_SOUND_COUNT  2
+#define BLK_COSTUME_AREA 0x31  /* 2 blocks */
+#define COSTUME_AREA_PAGES 64
+/* its pages follow on from the heap's, as map_ds_heap_page counts them */
+#define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #define BLK_V4_VARS      (BLK_SOUND_AREA + 5)  /* $34: variables 256-799 */
 #define V4_VARS_AT       0x1800u               /* (DRV_PCJR.BIN ends below) */
 #elif defined(GAME_INDY3)
