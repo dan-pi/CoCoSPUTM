@@ -1,0 +1,168 @@
+# Building SPUTM-CoCo
+
+This turns your own copy of a game into floppy images for a 512K CoCo 3.
+No game data is in this repository. Run every command from the repository's
+top directory. The instructions are for Linux, including Ubuntu under WSL.
+
+## 1. What you need
+
+| Tool | Version used | For |
+|---|---|---|
+| GNU make, gcc, g++, bison, flex | any recent | building the two tools below |
+| [lwtools](https://www.lwtools.ca/) | 4.25 | assembler and linker |
+| [CMOC](http://perso.b2b2c.ca/~sarrazip/dev/cmoc.html) | 0.1.102, **patched** | C compiler |
+| Python 3 | 3.13 | the build and disk tools |
+
+On Ubuntu:
+
+    sudo apt install build-essential bison flex python3 python3-pip
+
+### lwtools
+
+Download the source from the lwtools site, then:
+
+    tar xzf lwtools-4.25.tar.gz
+    cd lwtools-4.25
+    make
+    sudo make install
+
+### CMOC, with the patch
+
+Unpatched CMOC 0.1.101 and 0.1.102 drop some array index loads, and the
+engine does not run. Download the 0.1.102 source, then:
+
+    tar xzf cmoc-0.1.102.tar.gz
+    cd cmoc-0.1.102
+    patch -p1 < /path/to/sputm-coco/tools/coco3/cmoc/dropped-index-load.patch
+    ./configure
+    make
+    sudo make install
+
+Details are in [tools/coco3/cmoc/README.md](tools/coco3/cmoc/README.md). The
+build stops with an error if the compiler was not patched.
+
+Check that both are found:
+
+    cmoc --version      # cmoc 0.1.102
+    lwasm --version     # lwasm from lwtools 4.25
+
+The Makefile finds CMOC's libraries next to the `cmoc` it runs
+(`../share/cmoc/lib`). If yours are elsewhere, add `CMOC_LIB=/path/to/lib`.
+
+### Optional Python packages
+
+| Package | Needed for |
+|---|---|
+| `py65` | a build with `C64DISKS` (C64 characters and SID music) |
+| `MC6809`, `Pillow` | the tests and the headless emulator |
+
+    pip install py65 MC6809 Pillow
+
+On newer Ubuntu releases pip also needs `--break-system-packages`, or use a
+virtual environment.
+
+## 2. Build a game
+
+Give each game its own `BUILD` directory, as below. Objects are not rebuilt
+when you change a flag or a game, so with a shared directory run
+`make -f Makefile.coco3 clean` first.
+
+Put your game files anywhere outside the repository. Quote paths that have
+spaces.
+
+### Loom, Indiana Jones and the Last Crusade (DOS EGA, SCUMM v3)
+
+The directory holds the game's `00.LFL` and its other `NN.LFL` files.
+
+    make -f Makefile.coco3 m5lfldisks GAME=loom  BUILD=build/loom  V3_GAMEDIR=/path/to/loom
+    make -f Makefile.coco3 m5lfldisks GAME=indy3 BUILD=build/indy3 V3_GAMEDIR=/path/to/indy3
+
+### The Secret of Monkey Island (DOS EGA floppy, SCUMM v4; unfinished)
+
+The directory holds `000.LFL` and `DISK01.LEC` to `DISK04.LEC`.
+
+    make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
+
+Monkey Island builds and starts but cannot be played through.
+
+### Zak McKracken, Maniac Mansion (Amiga disks, SCUMM v2)
+
+First convert your English Amiga disks, once per game:
+
+    python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF /path/to/zakdata
+
+Then build:
+
+    make -f Makefile.coco3 m5disks GAME=zak BUILD=build/zak GAMEDATA=/path/to/zakdata
+    make -f Makefile.coco3 m5disks GAME=mm  BUILD=build/mm  GAMEDATA=/path/to/mmdata
+
+Optional, from other releases of the same game that you own:
+
+| Add | Gives |
+|---|---|
+| `PCJRDIR=/path/to/dos-version` | the DOS version's PCjr sound, for the Games Master and Speech/Sound Cartridges |
+| `C64DISKS="SIDE1.d64 SIDE2.d64"` | the C64 characters, and SID music for an xSID |
+| `C64BOOT=BOOT.d64` | Zak only: its C64 sound driver disk. Without it, Zak is built with no SID music |
+
+## 3. The disks
+
+| Game | Boot disk | Other disks |
+|---|---|---|
+| Loom, Indy 3, Monkey | `build/GAME/m5/GAME/lfl-boot.dsk` | `lfl-data-*.dsk` beside it |
+| Zak | `build/zak/m5/zak/ZAK1.DSK` | `ZAK2.DSK` and on, `ZAKSAVE.DSK` |
+| Maniac Mansion | `build/mm/m5/mm/MM1.DSK` | `MM2.DSK` and on, `MMSAVE.DSK` |
+
+The images are 80-track, double-sided. For 40-track drives add
+`DISK_TRACKS=40`.
+
+On the CoCo 3, or in an emulator, put the boot disk in drive 0 and type:
+
+    LOADM"SPUTM":EXEC
+
+In MAME:
+
+    mame coco3 -ramsize 512K -ext fdc -ext:fdc:wd17xx:0 525qd -flop1 /path/to/boot.dsk
+
+The engine asks when it wants another disk.
+
+## 4. Build options
+
+Add these to the `make` command.
+
+| Option | Default | Effect |
+|---|---|---|
+| `DISK_TRACKS=40` | 80 | 40-track disks |
+| `WALK2=0` or `1` | 1 for Loom and Indy 3 | two walking steps per update |
+| `SUPERSPRITE_VM=0` | 1 | leave out SuperSprite FM+ music |
+| `SSC=0` | 1 | do not use a Speech/Sound Cartridge |
+| `GMC=0` | 1 | do not use a Games Master Cartridge |
+| `XSID=0` | 1 (Zak and MM) | leave out SID music, giving 16K more cache |
+| `SOUND_EFFECTS=0` | 1 | music only |
+| `DAC_SOUND=1` | 0 | sound on the CoCo's own DAC; much slower |
+| `CHARGEN=c64.rom` | none | use the font from your Commodore character ROM |
+| `PERF_STATS=1` | 0 | debug build that shows timing on screen |
+
+## 5. Checking a build
+
+A good build ends with the disk images and prints, on the way:
+
+    0 reference(s) into a bank that isn't the caller's
+
+It also prints the free bytes in fixed memory and in each code bank. The
+build fails if any section is too big.
+
+Tests:
+
+    make -f Makefile.coco3 test                  # headless emulator checks
+    python3 tests/coco3/test_engine_map.py       # memory layout rules
+
+## 6. When a build fails
+
+| Message | Cause |
+|---|---|
+| `cmoc: command not found` | CMOC is not on your `PATH` |
+| `check_lostb.py` reports a dropped load | CMOC was built without the patch |
+| `set V3_GAMEDIR ...` or `set GAMEDATA ...` | the game directory was not given |
+| `... are required` or `00.LFL is required` | a game file is missing from the directory |
+| `No module named 'py65'` | `C64DISKS` needs `pip install py65` |
+| odd crashes after changing a flag | old objects: use a new `BUILD` directory, or clean |
