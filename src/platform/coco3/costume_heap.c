@@ -19,6 +19,25 @@
 #include "memmap.h"
 #include "util.h"
 
+/* Entry p of the tables below is this page (memmap.h: the sampler's last 32
+ * are in another block), and back */
+static res_page_t page_of(uint8_t p)
+{
+#ifdef COSTUME_MORE_SKIP
+  if (p >= 64) return COSTUME_PAGE_FIRST + COSTUME_MORE_SKIP + p;
+#endif
+  return COSTUME_PAGE_FIRST + p;
+}
+
+static uint8_t entry_of(res_page_t page)
+{
+  uint8_t p = (uint8_t)(page - COSTUME_PAGE_FIRST);
+#ifdef COSTUME_MORE_SKIP
+  if (p >= 64) p -= COSTUME_MORE_SKIP;
+#endif
+  return p;
+}
+
 static uint8_t owner[COSTUME_AREA_PAGES];  /* the costume in a page, 0 free */
 static uint8_t use[COSTUME_AREA_PAGES];    /* RES_ACTIVE_MASK, RES_LOCKED_MASK */
 
@@ -33,7 +52,7 @@ res_page_t cost_find(uint8_t id)
   uint8_t p;
   for (p = 0; p < COSTUME_AREA_PAGES; ++p) {
     if (owner[p] == id) {
-      return COSTUME_PAGE_FIRST + p;
+      return page_of(p);
     }
   }
   return COST_NONE;
@@ -65,10 +84,19 @@ static void evict(uint8_t id)
 /* the first run of pages that are free, or may be freed */
 res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
 {
-  uint8_t p, q, run = 0;
+  uint8_t p, q, run = 0, n = COSTUME_AREA_PAGES;
   uint8_t keep = may == COST_UNLOCKED ? (RES_ACTIVE_MASK | RES_LOCKED_MASK)
                                       : RES_ACTIVE_MASK;
-  for (p = 0; p < COSTUME_AREA_PAGES; ++p) {
+  p = 0;
+#ifdef COSTUME_MORE_SKIP
+  /* one that fits the last 8K goes there first: the 16K for the long ones */
+  if (pages <= COSTUME_AREA_PAGES - 64) p = 64;
+#endif
+  for (; n; --n, ++p) {
+#ifdef COSTUME_MORE_SKIP
+    if (p == COSTUME_AREA_PAGES) p = 0;
+    if (!(p & 63)) run = 0;            /* (the two aren't next to each other) */
+#endif
     if (owner[p] && (may == COST_FREE || (use[p] & keep))) {
       run = 0;
       continue;
@@ -81,7 +109,7 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
         }
         owner[q] = id;
       }
-      return COSTUME_PAGE_FIRST + p;
+      return page_of(p);
     }
   }
   return COST_NONE;
@@ -93,7 +121,7 @@ void res_activate_costume(res_page_t page)
     res_activate_slot((uint8_t)page);
   }
   else {
-    mark(owner[(uint8_t)(page - COSTUME_PAGE_FIRST)], RES_ACTIVE_MASK, 1);
+    mark(owner[entry_of(page)], RES_ACTIVE_MASK, 1);
   }
 }
 
@@ -103,7 +131,7 @@ void res_deactivate_costume(res_page_t page)
     res_deactivate_slot((uint8_t)page);
   }
   else {
-    mark(owner[(uint8_t)(page - COSTUME_PAGE_FIRST)], RES_ACTIVE_MASK, 0);
+    mark(owner[entry_of(page)], RES_ACTIVE_MASK, 0);
   }
 }
 

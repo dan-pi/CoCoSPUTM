@@ -1385,6 +1385,22 @@ uint8_t vm_get_actor_or_object_room(uint16_t actor_or_object_id)
   return room_id;
 }
 
+#ifdef SCUMM_V4
+/* resolve_position's (x, y) in pixels: exact for an actor or a room's object */
+static void pixel_position(uint16_t id, uint8_t is_actor, uint8_t x, uint8_t y, int16_t *px, int16_t *py)
+{
+  uint8_t dir;
+  if (is_actor) {
+    *px = actors.v3[U8(id)].x;
+    *py = actors.v3[U8(id)].y;
+  }
+  else if (!vm_get_object_walk_v3(id, px, py, &dir)) {
+    *px = (int16_t)x << 3;
+    *py = (int16_t)y << 1;
+  }
+}
+#endif
+
 proximity_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object_id2)
 {
   SAVE_DS_AUTO_RESTORE
@@ -1419,6 +1435,19 @@ proximity_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_ob
   }
 #endif
 
+#ifdef SCUMM_V4
+  /* v4's scripts compare getDist in pixels, some with 2 (the sampler's Loom:
+   * has he reached the exit?), so the coarse positions above won't do. */
+  {
+    int16_t ax, ay, bx, by;
+    pixel_position(actor_or_object_id1, is_actor1, x1, y1, &ax, &ay);
+    pixel_position(actor_or_object_id2, is_actor2, x2, y2, &bx, &by);
+    if (is_actor1 && !is_actor2) walkbox_correct_pixels(U8(actor_or_object_id1), &bx, &by);
+    if ((ax -= bx) < 0) ax = -ax;
+    if ((ay -= by) < 0) ay = -ay;
+    return (proximity_t)(ax > ay ? ax : ay);
+  }
+#else
   if (is_actor1 && !is_actor2) {
     // if object1 is an actor and object2 is an object, we need to correct the walk-to position
     // of the object to be in the closest box (seems walk-to positions are often outside of
@@ -1431,13 +1460,6 @@ proximity_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_ob
   uint8_t dx = x1 >= x2 ? x1 - x2 : x2 - x1;
   uint8_t dy = y1 >= y2 ? y1 - y2 : y2 - y1;
 
-#ifdef SCUMM_V4
-  /* v4's scripts compare getDist in pixels; positions here are x / 8, y / 2 */
-  {
-    uint16_t px = (uint16_t)dx << 3, py = (uint16_t)dy << 1;
-    return px > py ? px : py;
-  }
-#else
   return max(dx, dy);
 #endif
 }

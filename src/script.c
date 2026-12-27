@@ -459,19 +459,6 @@ void script_break(void)
   */
 #ifdef SCUMM_V4
 #include "v4_room.h"
-/* A block of the current room, from the room's start (0: none).  The room is
- * mapped 256 bytes at a time: a block header may be anywhere in it. */
-#define V4_AT(o) (map_ds_resource((uint8_t)(room_res_slot + MSB(o))),        \
-                  (const uint8_t *)NEAR_U8_PTR(RES_MAPPED) + LSB(o))
-uint16_t v4_room_block(char t0, char t1, int16_t id)
-{
-  SAVE_DS_AUTO_RESTORE
-  uint16_t size;
-  const uint8_t *room = V4_AT((uint16_t)0);
-  size = (uint16_t)(room[1] | ((uint16_t)room[0] << 8));
-  /* (the blocks follow the header and the two object tables) */
-  V4_FIND_BLOCK_BODY(size, (uint16_t)(29 + (uint16_t)room[20] * 4))
-}
 #endif
 
 #ifdef SCUMM_V3
@@ -1906,6 +1893,12 @@ static uint16_t actor_or_object_pos(uint8_t want_y)
   if (id < NUM_ACTORS) {
     return (uint16_t)(want_y ? actors.v3[id].y : actors.v3[id].x);
   }
+#ifdef SCUMM_V4
+  {                                     /* exact in the room; else coarse */
+    int16_t wx, wy;
+    if (vm_get_object_walk_v3(id, &wx, &wy, &x)) return (uint16_t)(want_y ? wy : wx);
+  }
+#endif
   if (!vm_get_object_position(id, &x, &y)) {
     return 0xFFFF;
   }

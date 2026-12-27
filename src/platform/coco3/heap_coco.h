@@ -21,7 +21,11 @@
 #define INV_HEAP_SKIP 0u
 #endif
 #ifdef SCUMM_V3
+#ifdef GAME_PASS
+#define INV_HEAP_SIZE (0x2000u - INV_HEAP_SKIP)   /* (the rest: BLK_COSTUME_MORE) */
+#else
 #define INV_HEAP_SIZE (0x4000u - INV_HEAP_SKIP)
+#endif
 #else
 #define INV_HEAP_SIZE 0x4000u
 #endif

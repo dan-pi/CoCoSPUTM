@@ -108,7 +108,16 @@
  * other track is under 4K */
 #define SOUND_TAIL       0x1000u
 #define BLK_COSTUME_AREA 0x31  /* 2 blocks */
+#ifdef GAME_PASS
+/* ...and in the sampler 8K more, $36: half of the inventory's 16K, which its
+ * few objects (none over 500 bytes) don't need, while the scene with Loom's
+ * elders has 70K of costumes on show at once */
+#define BLK_COSTUME_MORE 0x36
+#define COSTUME_AREA_PAGES 96
+#define COSTUME_MORE_SKIP ((BLK_COSTUME_MORE - BLK_COSTUME_AREA - 2) * 32u)
+#else
 #define COSTUME_AREA_PAGES 64
+#endif
 /* its pages follow on from the heap's, as map_ds_heap_page counts them */
 #define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #define BLK_V4_VARS      (BLK_SOUND_AREA + 5)  /* $34: variables 256-799 */

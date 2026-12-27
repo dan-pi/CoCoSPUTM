@@ -28,6 +28,10 @@
  */
 
 #include "savefs.h"
+#ifdef SCUMM_V3
+#include "v3_lfl_disk.h"
+extern v3_lfl_disk native_lfl_disk;
+#endif
 #include "gamedisk.h"
 #include "fdc.h"
 #include "memmap.h"
@@ -147,6 +151,9 @@ static uint8_t sv_check(void)
       return 0;
     }
   }
+#ifdef SCUMM_V3
+  native_lfl_disk.sector_valid = 0;     /* (its sectors are read ahead there) */
+#endif
   if (savefs_io(DIR_TRACK, FAT_SECTOR, BLK_DISK_SCRATCH, 0, 0)) {
     return 0;
   }

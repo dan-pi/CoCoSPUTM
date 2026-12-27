@@ -1370,6 +1370,17 @@ static void deactivate_costume(uint8_t actor_id)
   uint8_t local_id = actors.local_id[actor_id];
   if (actors.costume[actor_id]) {
     res_deactivate_costume(local_actors.res_slot[local_id]);
+#ifdef SCUMM_V4
+    {                     /* (still in use if another actor wears it too) */
+      uint8_t i;
+      for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
+        if (i != local_id && local_actors.global_id[i] != 0xff &&
+            actors.costume[local_actors.global_id[i]] == actors.costume[actor_id]) {
+          res_activate_costume(local_actors.res_slot[i]);
+        }
+      }
+    }
+#endif
   }
 }
 

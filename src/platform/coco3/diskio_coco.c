@@ -846,9 +846,13 @@ void diskio_continue_resource_loading_page(res_page_t page)
   MAP_MMU(SLOT_DATA0) = blk;
   costume = *(const char *)(0x8004 + off) == 'C' && *(const char *)(0x8005 + off) == 'O';
   MAP_MMU(SLOT_DATA0) = saved;
-  if (costume && !v3_normalize(blk, off, len, 1)) {
-    fatal_error(ERR_SECTOR_DATA_CORRUPT);
-    return;
+  if (costume) {
+    /* v3_normalize works in the block the disk is read ahead into */
+    native_lfl_disk.sector_valid = 0;
+    if (!v3_normalize(blk, off, len, 1)) {
+      fatal_error(ERR_SECTOR_DATA_CORRUPT);
+      return;
+    }
   }
   motor_ticks=0;
 #elif defined(SCUMM_V3)
@@ -857,7 +861,9 @@ void diskio_continue_resource_loading_page(res_page_t page)
     fatal_error(ERR_READ_TRACK_FAILED);
     return;
   }
-  /* The disks hold the original files: swap their words now. */
+  /* The disks hold the original files: swap their words now (a costume's in
+   * the block the disk is read ahead into). */
+  native_lfl_disk.sector_valid = 0;
   if (!v3_normalize(BLK_HEAP_FIRST+(page >> 5),
                     (uint16_t)(page & 31)*256,native_pending.length,
                     native_pending_kind)) {
