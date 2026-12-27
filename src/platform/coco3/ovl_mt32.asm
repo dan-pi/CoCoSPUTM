@@ -30,5 +30,9 @@ ovl_start
         PSHS    X,Y                     ; +12 probe: X = the struct
         LBSR    _sound_probe
         PULS    X,Y,PC
+        IFDEF   MT32_PASS
+midi_resume     IMPORT
+        LBRA    midi_resume             ; +19 on with the last track
+        ENDC
 
         ENDSECTION

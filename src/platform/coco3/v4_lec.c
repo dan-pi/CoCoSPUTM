@@ -38,24 +38,40 @@ static void heap_put(uint16_t to, uint8_t *src, uint16_t n)
   }
 }
 
+static uint8_t heap_copy(uint8_t file, uint32_t at, uint16_t to, uint16_t n)
+{
+  uint8_t block = (uint8_t)(out_block + (uint8_t)(to >> 13));
+  to = (to & 0x1fff) + out_start;              /* (both under 8K) */
+  if (to >= 0x2000u) { to -= 0x2000u; ++block; }
+  return v3_lfl_disk_copy(&native_lfl_disk, file, at, block, to, n);
+}
+
 #define V4_READ(file, at, dst, n) v3_lfl_disk_read(&native_lfl_disk, file, at, dst, n)
 #define V4_TAB_GET(at, dst, n) block_move(BLK_DISK_DIR, V4_TABLES_AT + (at), dst, n, 0)
 #define V4_TAB_PUT(at, src, n) block_move(BLK_DISK_DIR, V4_TABLES_AT + (at), src, n, 1)
 #define V4_OBJ_PUT(at, src, n) block_move(BLK_V3_OBJECTS, at, src, n, 1)
 #define V4_OUT(at, src, n) heap_put(at, src, n)
+#define V4_COPY(file, at, to, n) heap_copy(file, at, to, n)
 #include "v4_lec_core.h"
 
 uint8_t v4_lec_index(void) { return v4_index_load(); }
 
-uint16_t v4_lec_find(uint8_t kind, uint8_t id) { return v4_find(kind, id); }
+uint16_t v4_lec_find(uint8_t kind, uint8_t id)
+{
+  if (kind == V4_ROOM) v3_lfl_disk_more(1);    /* (until v4_lec_load) */
+  return v4_find(kind, id);
+}
 
 /* `page`: in the heap, or past it in the costumes' area */
 uint16_t v4_lec_load(uint16_t page)
 {
+  uint8_t ok;
   out_block = (uint8_t)(BLK_HEAP_FIRST + (page >> 5));
   out_start = (page & 31) << 8;
   if (page < 256 && (uint32_t)page * 256 + v4_found.length > 0x10000UL) return 0;
-  if (!v4_copy()) return 0;
+  ok = v4_copy();
+  v3_lfl_disk_more(0);
+  if (!ok) return 0;
   return v4_found.length;
 }
 

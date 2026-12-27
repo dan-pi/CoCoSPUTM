@@ -502,6 +502,16 @@ no_nx   LEAY    1,Y
         BNE     no_lp
         PULS    X,PC
 
+        IFDEF   MT32_PASS
+; ---- midi_resume: on from where midi_silence stopped it ----------------------
+midi_resume     EXPORT
+midi_resume
+        LDA     #$FF
+        STA     o_run
+        CLR     m_done
+        RTS
+        ENDC
+
 ; ---- midi_silence: every channel's notes off, all of it sent -----------------
 midi_silence
         PSHS    X,Y

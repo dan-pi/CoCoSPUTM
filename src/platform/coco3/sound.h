@@ -99,6 +99,7 @@ uint8_t gmc_detect(void);           /* the GMC's Multi-Pak slot + 1, or 0 */
 void adlib_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
 uint8_t adlib_native_start(uint8_t bank_block);   /* the game's own AdLib resource */
 void mt32_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);
+void mt32_resume(void);          /* the last track, from where it was stopped */
 void v3_drv_init(void);          /* the loaded driver overlay's init */
 uint8_t midi_detect(void);          /* a MIDI Maestro's ACIA answers (and is set up) */
 extern uint8_t sound_midi;          /* an MT-32 can be played (MIDI Maestro) */

@@ -12,11 +12,25 @@ This puts together the sampler's 17 tunes from them, for its boot disks:
   58, 116; 114; 130              Indy 3's 38; 69; 54
   69       9 s of Monkey         Monkey Island 160, from 68.8 s in, with the
            Island's title        instruments and volumes it has got to there
-  131, 132, 133                  Monkey Island 151, 165, 164: extra. The
-                                 sampler's Monkey Island rooms have no music,
-                                 but in the full game the SCUMM Bar, the voodoo
-                                 lady's and the street with the store have, so
-                                 with an MT-32 they do here too
+  129, 131-139                   extra: below
+
+The sampler's Indy 3 has music only for its titles and travels, and its Monkey
+Island a fanfare and a sting. With an MT-32 their rooms get music from the full
+games (sound_coco.c: pass_room_tune). Monkey Island's:
+
+  131  Monkey 151, the SCUMM Bar's: the bar and the pirate's story
+  132  165, the voodoo lady's
+  133  164, the street with the store: there, and the jail off it
+  134  153, the town's other tune: the low street
+  135  158, the lookout's: the dock, after the fanfare
+  129  150, LeChuck's theme, as the pirate says his name
+
+Indy 3's (whose own college is silent, so these are borrowed from later on):
+
+  136  Indy 3's 66, where a fist fight may start: the gym
+  137  40, Venice's: the college hall, the students' office, outside
+  138  39, a quiet one: Indy's own office
+  139  41, the catacombs' and the castle's: Henry's ransacked house
 
   python3 passroland.py LOOMDIR MONKEYDIR INDY3 [OUTDIR]
 
@@ -45,15 +59,16 @@ import v4data  # noqa: E402
 
 NOTE_BYTES = 72                    # (sound_coco.c, with the orders below)
 NOTES = [33, 34, 35, 36, 37, 38, 39, 40, 42]
-TUNES = [13, 23, 25, 58, 69, 114, 116, 130, 131, 132, 133]
+TUNES = [13, 23, 25, 58, 69, 114, 116, 130, 131, 132, 133, 134, 135, 129, 136, 137, 138, 139]
 LOOM = {13: 45, 23: 55, 25: 57}
-INDY = {58: 38, 114: 69, 116: 38, 130: 54}
-EXTRA = {131: 151, 132: 165, 133: 164}   # the bar, the voodoo lady's, the street
+INDY = {58: 38, 114: 69, 116: 38, 130: 54, 136: 66, 137: 40, 138: 39, 139: 41}
+EXTRA = {131: 151, 132: 165, 133: 164, 134: 153, 135: 158, 129: 150}
 TITLE, TITLE_AT, TITLE_SECS = 160, 68.8, 9.2
 TICKS = 240                        # a second
 # the patches Indy 3's tracks use, which iMUSE sets up: bends of 16 semitones
 # and no reverb (mt32_player.asm's pass_patches; no other tune uses them)
 INDY_PROGRAMS = {49, 50, 51, 56, 72, 88, 89, 92}
+SHARED = {112}                     # in Loom's too: left as the factory has it (reverb)
 
 
 def events(track):
@@ -164,7 +179,7 @@ def pass_tracks(loomdir, monkeydir, indy):
     game = v4data.Game(str(monkeydir))
     monkey = {n: game.resource("SO", n) for n in [TITLE, *EXTRA.values()]
               if n < len(game.index["SO"])}
-    if len(monkey) != 4 or any(not t or t[4:8] != b"RO\xc8\0" for t in monkey.values()):
+    if len(monkey) != 1 + len(EXTRA) or any(not t or t[4:8] != b"RO\xc8\0" for t in monkey.values()):
         raise ValueError(f"{monkeydir}: no Roland music (Monkey Island's DISK09.LEC is needed)")
     indy = indy_tracks(indy)
     notes = bytearray()
@@ -178,8 +193,11 @@ def pass_tracks(loomdir, monkeydir, indy):
         out[s] = (loom[LOOM[s]] if s in LOOM else up_a_channel(indy[INDY[s]]) if s in INDY
                   else monkey[EXTRA[s]][8:] if s in EXTRA
                   else excerpt(monkey[TITLE][8:], TITLE_AT, TITLE_SECS))
+        if s > 130:                    # (a room's: from the top again at its end)
+            evs, length, _end = events(out[s])
+            out[s] = track_of(evs, length, 0xFF)
         used = programs(out[s])
-        if s in INDY and used - INDY_PROGRAMS or s not in INDY and used & INDY_PROGRAMS:
+        if s in INDY and used - INDY_PROGRAMS - SHARED or s not in INDY and used & INDY_PROGRAMS:
             raise ValueError(f"tune {s} uses instruments {sorted(used)}, which are not set up for it")
     for n in NOTES:
         if programs(loom[n]) & INDY_PROGRAMS:
