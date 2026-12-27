@@ -260,6 +260,9 @@ mux_cart
         LDA     PIA0_CB
         ORA     #$08
         STA     PIA0_CB
+        LDA     PIA1_CB                 ; and sound output on: a chip written
+        ORA     #$08                    ;  at once (GMC, FM) starts no timer,
+        STA     PIA1_CB                 ;  so nothing else turns it on
         LDA     #1
         STA     _sound_mux
         RTS
