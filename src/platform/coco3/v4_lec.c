@@ -1,0 +1,56 @@
+/* Monkey Island's files (v4_lec_core.h) from the CoCo's disks.  The disks hold
+ * them unchanged: 000.LFL as file 0, DISKnn.LEC as file nn (v3_lfl_disk.c
+ * unscrambles the .LEC bytes).  The index tables are in the unused part of
+ * block $38, past the few directory entries Monkey Island has. */
+#include <stdint.h>
+#include "v4_lec.h"
+#include "v3_lfl_disk.h"
+#include "map.h"
+#include "memmap.h"
+#include "objects_v3.h"
+
+void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
+extern v3_lfl_disk native_lfl_disk;
+
+#define V4_TABLES_AT 0x1100u        /* to $1ec3 of block $38 */
+
+/* `n` bytes to or from `at` in a block (not across its end) */
+static void block_move(uint8_t block, uint16_t at, uint8_t *near_data, uint16_t n, uint8_t out)
+{
+  uint8_t saved = MAP_MMU(SLOT_DATA0) & 0x3F;
+  MAP_MMU(SLOT_DATA0) = block;
+  if (out) fastcopy((uint8_t *)0x8000 + at, near_data, n);
+  else fastcopy(near_data, (const uint8_t *)0x8000 + at, n);
+  MAP_MMU(SLOT_DATA0) = saved;
+}
+
+static uint16_t out_start;          /* where the load goes, from the heap's start */
+
+static void heap_put(uint16_t to, uint8_t *src, uint16_t n)
+{
+  uint16_t dest = out_start + to;
+  while (n) {
+    uint16_t k = 0x2000u - (dest & 0x1fff);
+    if (k > n) k = n;
+    block_move(BLK_HEAP_FIRST + (uint8_t)(dest >> 13), dest & 0x1fff, src, k, 1);
+    dest += k; src += k; n -= k;
+  }
+}
+
+#define V4_READ(file, at, dst, n) v3_lfl_disk_read(&native_lfl_disk, file, at, dst, n)
+#define V4_TAB_GET(at, dst, n) block_move(BLK_DISK_DIR, V4_TABLES_AT + (at), dst, n, 0)
+#define V4_TAB_PUT(at, src, n) block_move(BLK_DISK_DIR, V4_TABLES_AT + (at), src, n, 1)
+#define V4_OBJ_PUT(at, src, n) block_move(BLK_V3_OBJECTS, at, src, n, 1)
+#define V4_OUT(at, src, n) heap_put(at, src, n)
+#include "v4_lec_core.h"
+
+uint8_t v4_lec_index(void) { return v4_index_load(); }
+
+uint16_t v4_lec_find(uint8_t kind, uint8_t id) { return v4_find(kind, id); }
+
+uint8_t v4_lec_load(uint16_t start)
+{
+  if ((uint32_t)start + v4_found.length > 0x10000UL) return 0;
+  out_start = start;
+  return v4_copy();
+}
