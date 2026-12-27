@@ -487,28 +487,37 @@ uint8_t sound_init(uint8_t bank_block)
     fm_init();
   }
 #endif
-#if PCJR_MUSIC && (defined(SFX_OVL) || defined(PJ_OVL))
-  /* Loom, Indy 3: the PCjr player and the AdLib effect player share a block,
-   * so the PCjr one is loaded only where FM won't be playing the effects
-   * (boot disk entry 5). */
-  pj_ok = (sound_midi || !sound_fm_here) && (GMC || (SSC_AY && sound_ssc_here)) &&
-          gamedisk_load(PCJR_ENTRY, BLK_PCJR_DRV, 0) == GAMEDISK_OK;
-#if GMC
-  if (pj_ok) {
-    sound_gmc = gmc_detect();
-    if (sound_gmc) {
-      gmc_slot = sound_gmc - 1;
-    }
-    else if (!(SSC_AY && sound_ssc_here)) {
-      pj_ok = 0;
-    }
-  }
-#endif
-#endif
 #if defined(SCUMM_V3) && !XSID
   sound_opl = OPL_DETECT();
   if (sound_opl) {
     sound_fm_here = 1;
+  }
+#endif
+#if PCJR_MUSIC && (defined(SFX_OVL) || defined(PJ_OVL))
+  /* Loom, Indy 3: the PCjr player and the AdLib effect player share a block,
+   * so the PCjr one stays only where FM won't be playing the effects (boot
+   * disk entry 5). It holds the probes for the chips it plays on, so with
+   * GMC=1 it is loaded to look. */
+  pj_ok = (GMC || (SSC_AY && sound_ssc_here)) &&
+          gamedisk_load(PCJR_ENTRY, BLK_PCJR_DRV, 0) == GAMEDISK_OK;
+#if GMC
+  if (pj_ok) {
+    sound_gmc = gmc_detect();       /* slot + 1, or 5: an xSID in slot 1 */
+    if (sound_gmc) {
+      gmc_slot = sound_gmc - 1;
+    }
+  }
+#endif
+  if (sound_gmc == 5) {             /* an xSID: all the sound, as a PCjr's */
+    sound_midi = 0;
+    sound_fm_here = 0;
+    sound_opl = 0;
+    sound_music_device = MUSIC_NONE;
+  }
+  else if (pj_ok && ((!sound_midi && sound_fm_here) ||
+                     (!sound_gmc && !(SSC_AY && sound_ssc_here)))) {
+    pj_ok = 0;                      /* FM's, or nothing to play it on */
+    sound_gmc = 0;
   }
 #endif
   /* ScummVM's VAR_SOUNDCARD: 4 Roland, 3 AdLib, 1 PCjr/Tandy, 0 speaker */
