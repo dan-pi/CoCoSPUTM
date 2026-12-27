@@ -61,9 +61,13 @@ uint16_t v4_lec_load(uint16_t page)
 
 uint16_t v4_lec_sound(uint8_t id, uint8_t block, uint16_t limit)
 {
+  out_start = 0;
+  if (!limit) {                          /* past a long tune (SOUND_TAIL) */
+    out_start = SOUND_TAIL;
+    limit = 0x2000u - SOUND_TAIL;
+  }
   if (!v4_find_pcjr(id, limit)) return 0;
   out_block = block;
-  out_start = 0;
   if (!v4_copy()) return 0;
   return v4_found.length;
 }

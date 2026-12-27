@@ -103,6 +103,10 @@
  *            checks)
  *   $34      the PCjr player, with variables 256-799 past it */
 #define BLK_SOUND_COUNT  2
+/* Both tracks over 8K (11,565 in the game, 8,200 in the sampler) end below
+ * this in the second block, so an effect can be loaded past them there: every
+ * other track is under 4K */
+#define SOUND_TAIL       0x1000u
 #define BLK_COSTUME_AREA 0x31  /* 2 blocks */
 #define COSTUME_AREA_PAGES 64
 /* its pages follow on from the heap's, as map_ds_heap_page counts them */
