@@ -701,17 +701,28 @@ HSTATIC void room_ops_v3(void)
     fwd_gfx_copy_palette(14, U8(a), U8(b));
     vm_update_bg();
     break;
-  case 7:                                     /* scale: two operand pairs */
-    (void)resolve_next_param8();
-    (void)resolve_next_param8();
+  case 7: {                                   /* scale: two operand pairs */
+    uint8_t v[4], slot;                            /* scale1, y1, scale2, y2 */
+    v[0] = resolve_next_param8();
+    v[1] = resolve_next_param8();
     opcode = read_byte();
     param_mask = 0x80;
-    (void)resolve_next_param8();
-    (void)resolve_next_param8();
+    v[2] = resolve_next_param8();
+    v[3] = resolve_next_param8();
     opcode = read_byte();
     param_mask = 0x40;
-    (void)resolve_next_param8();
+    slot = resolve_next_param8();
+#ifdef SCUMM_V4                                    /* (ScummVM: slot e - 1, from 1) */
+    slot = (uint8_t)(slot - 2);
+    if (slot < V4_SCALE_SLOTS) {
+      walk_scale_slots[slot].s1 = v[0]; walk_scale_slots[slot].y1 = v[1];
+      walk_scale_slots[slot].s2 = v[2]; walk_scale_slots[slot].y2 = v[3];
+    }
+#else
+    (void)v; (void)slot;
+#endif
     break;
+  }
   case 8:                                     /* intensity: 3 bytes */
     (void)resolve_next_param8();
     (void)resolve_next_param8();
@@ -899,7 +910,7 @@ HSTATIC void chain_script_v3(void)
     vm_state.proc_type[active_script_slot] &= (uint8_t)~PROC_TYPE_LOCAL;
     new_page = res_provide(RES_TYPE_SCRIPT, script_id, 0);
     res_activate_slot(new_page);
-    offset = 4;
+    offset = V3_GLOBAL_CODE;
   }
   map_ds_resource(new_page);
   proc_res_slot[active_script_slot]                     = new_page;

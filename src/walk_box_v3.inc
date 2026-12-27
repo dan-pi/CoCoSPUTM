@@ -14,6 +14,12 @@ extern uint8_t walk_box_classes[256];
 static const uint8_t *v3_matrix_end;
 
 typedef struct { walk_point_v3_t p[4]; } v3_box_t;
+#ifdef SCUMM_V4
+#include "script.h"                     /* v4_room_block, V4_BLOCK */
+#define BOX_BYTES 20                    /* v4: and a scale word */
+#else
+#define BOX_BYTES 18
+#endif
 
 #ifdef _CMOC_VERSION_
 /* walk_math.asm: CMOC's 32-bit multiply and divide are far too slow here */
@@ -46,7 +52,7 @@ static uint8_t v3_box(uint8_t id, v3_box_t *b)
   if (!num_walk_boxes || id == 255) return 0;
   if (id == num_walk_boxes) --id;       /* ScummVM's v3/v4 last+1 workaround */
   if (id >= num_walk_boxes) return 0;
-  p = (const uint8_t *)walk_boxes + (uint16_t)id * 18;
+  p = (const uint8_t *)walk_boxes + (uint16_t)id * BOX_BYTES;
   for (i = 0; i < 4; ++i) {
     b->p[i].x = v3_word(p + i * 4);
     b->p[i].y = v3_word(p + i * 4 + 2);
@@ -209,6 +215,51 @@ static uint8_t v3_gates(const v3_box_t *a, const v3_box_t *b,
   return 1;
 }
 
+#ifdef SCUMM_V4
+#include "v4_room.h"
+/* A box's scale is the word at the end of its record in the room: read
+ * there, and changed there by scripts (script.c), as ScummVM does.  The
+ * slots are fixed data, which the scripts write too. */
+v4_scale_slot walk_scale_slots[V4_SCALE_SLOTS];
+
+static uint8_t v4_byte(const uint8_t *p) { return p[1] ? (uint8_t)255 : p[0]; }
+
+/* the room's "BX" block (count, boxes, matrix) and "SA" scale slots */
+static uint16_t v4_block_end(uint16_t o)
+{
+  const uint8_t *p = (const uint8_t *)RES_MAPPED + o;
+  return (uint16_t)(o + (p[0] | ((uint16_t)p[1] << 8)));
+}
+
+static void load_scales_v4(void)
+{
+  uint16_t o = v4_room_block('S', 'A', -1), len = 0;
+  const uint8_t *sa;
+  uint8_t i;
+  if (o) len = (uint16_t)(v4_block_end(o) - o - V4_BLOCK);
+  sa = (const uint8_t *)RES_MAPPED + o + V4_BLOCK;
+  for (i = 0; i < V4_SCALE_SLOTS; ++i) {
+    v4_scale_slot *s = &walk_scale_slots[i];
+    s->s1 = s->y1 = s->s2 = s->y2 = 0;
+    if ((uint16_t)((uint16_t)(i + 1) * 8) > len) continue;
+    s->s1 = v4_byte(sa);
+    s->y1 = v4_byte(sa + 2);
+    s->s2 = v4_byte(sa + 4);
+    s->y2 = v4_byte(sa + 6);
+    sa += 8;
+  }
+}
+
+uint8_t walkbox_scale_v4(uint8_t box, int16_t y)
+{
+  SAVE_DS_AUTO_RESTORE
+  if (box >= num_walk_boxes) return 255;
+  map_ds_resource(room_res_slot);
+  return v4_word_scale((uint16_t)v3_word((const uint8_t *)walk_boxes +
+      (uint16_t)box * BOX_BYTES + 18), walk_scale_slots, y);
+}
+#endif
+
 void walkbox_load_v3(uint16_t offset, uint16_t image_offset, uint16_t room_size)
 {
   const uint8_t *base = (const uint8_t *)RES_MAPPED;
@@ -216,12 +267,19 @@ void walkbox_load_v3(uint16_t offset, uint16_t image_offset, uint16_t room_size)
   uint8_t i;
   num_walk_boxes = 0;
   walk_boxes = NULL; walk_box_matrix = NULL; v3_matrix_end = NULL;
+#ifdef SCUMM_V4
+  load_scales_v4();
+  offset = v4_room_block('B', 'X', -1);
+  if (!offset) return;
+  image_offset = v4_block_end(offset);
+  offset += V4_BLOCK;
+#endif
   if (!offset || offset >= room_size || image_offset > room_size) return;
-  end = offset + 1 + (uint16_t)base[offset] * 18;
+  end = offset + 1 + (uint16_t)base[offset] * BOX_BYTES;
   if (end < offset || end > image_offset) return;
   num_walk_boxes = base[offset];
   walk_boxes = (struct walk_box *)(base + offset + 1);
-  for (i = 0; i < num_walk_boxes; ++i) walk_box_classes[i] = base[offset + 1 + (uint16_t)i * 18 + 17];
+  for (i = 0; i < num_walk_boxes; ++i) walk_box_classes[i] = base[offset + 1 + (uint16_t)i * BOX_BYTES + 17];
   walk_box_matrix = (uint8_t *)base + end;
   v3_matrix_end = base + image_offset;
 }

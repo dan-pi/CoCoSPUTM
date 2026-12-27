@@ -46,6 +46,11 @@ extern uint8_t         *walk_box_matrix;
 
 #ifdef SCUMM_V3
 void walkbox_set_classes_v3(uint8_t box, uint8_t flags);
+#ifdef SCUMM_V4
+uint8_t walkbox_scale_v4(uint8_t box, int16_t y);
+#include "v4_room.h"
+extern v4_scale_slot walk_scale_slots[V4_SCALE_SLOTS];
+#endif
 typedef struct { int16_t x, y; } walk_point_v3_t;
 void walkbox_load_v3(uint16_t offset, uint16_t image_offset, uint16_t room_size);
 uint8_t walkbox_correct_pixels(uint8_t actor, int16_t *x, int16_t *y);
