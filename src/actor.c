@@ -241,9 +241,22 @@ static uint8_t actor_position_box_v3(uint8_t actor_id, uint8_t *x, uint8_t *y)
   return walkbox_correct_position_to_closest_box(actor_id, x, y);
 }
 
+#ifdef SCUMM_V4
+/* ScummVM Actor::setupActorScale: the box's scale at the actor's y */
+static void actor_box_scale_v4(uint8_t actor_id, uint8_t box)
+{
+  actor_v3_t *a = &actors.v3[actor_id];
+  if (a->ignore_boxes || box == 0xff) return;
+  a->scale_x = a->scale_y = walkbox_scale_v4(box, a->y);
+}
+#endif
+
 static uint8_t actor_box_mask_v3(uint8_t actor_id, uint8_t box)
 {
   if (actors.v3[actor_id].ignore_boxes || box == 0xff) return 0;
+#ifdef SCUMM_V4
+  actor_box_scale_v4(actor_id, box);
+#endif
   return walkbox_get_box_masking(box);
 }
 #endif
@@ -1747,6 +1760,9 @@ static void do_step_v3(uint8_t actor_id, uint8_t local_id)
   }
   actors.x[actor_id] = (uint8_t)(a->x >> 3);
   actors.y[actor_id] = (uint8_t)(a->y >> 1);
+#ifdef SCUMM_V4
+  actor_box_scale_v4(actor_id, local_actors.cur_box[local_id]);   /* (slots go by y) */
+#endif
 }
 #endif
 

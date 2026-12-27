@@ -843,7 +843,12 @@ void vm_set_current_room(uint8_t room_no)
 #endif
     map_ds_resource(room_res_slot);
     room_hdr = (struct room_header *)RES_MAPPED;   // (on the CoCo the room's address depends on its page)
+#ifdef SCUMM_V4
+    uint16_t exit_script_offset = v4_room_block('E', 'X', -1);
+    if (exit_script_offset) exit_script_offset += V4_BLOCK;
+#else
     uint16_t exit_script_offset = V3_RESOURCE_WORD(room_hdr->exit_script_offset);
+#endif
 #ifdef SCUMM_V3
     UNMAP_CS                     /* ScummVM runExitScript: the game's script, the room's, the game's second */
     script_start((uint8_t)VAR_DIRECT8(VAR_EXIT_SCRIPT));
@@ -913,7 +918,12 @@ void vm_set_current_room(uint8_t room_no)
   
     // run entry script
     room_hdr = (struct room_header *)RES_MAPPED;   // (load_room left the room mapped)
+#ifdef SCUMM_V4
+    uint16_t entry_script_offset = v4_room_block('E', 'N', -1);
+    if (entry_script_offset) entry_script_offset += V4_BLOCK;
+#else
     uint16_t entry_script_offset = V3_RESOURCE_WORD(room_hdr->entry_script_offset);
+#endif
 #ifdef SCUMM_V3
     UNMAP_CS                     /* ScummVM runEntryScript, in the same order */
     script_start((uint8_t)VAR_DIRECT8(VAR_ENTRY_SCRIPT));
@@ -3381,7 +3391,9 @@ static void reset_game_state(void)
 static void read_walk_boxes(void)
 {
   struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
-#ifdef SCUMM_V3
+#ifdef SCUMM_V4
+  walkbox_load_v3(0, 0, V3_RESOURCE_WORD(room_hdr->chunk_size));   /* (finds its blocks) */
+#elif defined(SCUMM_V3)
   walkbox_load_v3(V3_RESOURCE_WORD(room_hdr->walk_boxes_offset),
                   V3_RESOURCE_WORD(room_hdr->bg_data_offset),
                   V3_RESOURCE_WORD(room_hdr->chunk_size));
