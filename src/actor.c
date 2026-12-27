@@ -1193,7 +1193,7 @@ void actor_draw(uint8_t local_id)
 
 #ifdef SCUMM_V3
   if (min_x >= max_x || min_y >= max_y) return;
-#ifdef V3_PARTIAL
+#ifdef CROP_ACTORS
   /* A big one that is partly off the screen (Loom's swan: the neck, 102 by
    * 121, beside the head): only what shows, or the canvases don't hold both.
    * The scaled cels' drawing keeps to the canvas. */
@@ -1271,7 +1271,7 @@ void actor_draw(uint8_t local_id)
         cel_data[level] = (struct costume_cel *)(RES_MAPPED + (uint8_t)offs);
       }
 #endif
-#ifdef V3_PARTIAL
+#ifdef CROP_ACTORS
 #define CEL_X (level_pos_x[level] - min_x)
 #else
 #define CEL_X x

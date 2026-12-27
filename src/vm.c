@@ -132,8 +132,8 @@ static uint8_t objects_rest;            /* jiffies until they are drawn again */
  * the highest at the back; one that a script draws comes to the front, as it
  * painted over the others (the plateau's bridge over the twisted steps). */
 static uint8_t object_order[MAX_OBJECTS];
-uint8_t gfx_crop_cels;                  /* gfx.h (here: every bank sees it) */
 #ifdef GAME_LOOM
+uint8_t gfx_crop_cels;                  /* gfx.h (here: every bank sees it) */
 uint16_t gfx_cel_page;
 uint8_t canvas_first = 0x2D;            /* BLK_ACTOR_WORK */
 #endif
@@ -311,8 +311,10 @@ void vm_init(void)
     case LANG_EN:
       init_strings_en();
       break;
+#ifndef GAME_PASS
     case LANG_DE:
       init_strings_de();
+#endif
 #ifndef GAME_MM
       break;
     case LANG_ES:
@@ -1573,10 +1575,13 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
    * necessary even if the new object lies entirely outside the viewport. */
 #ifdef V3_PARTIAL
   {
-    uint8_t n = 0;
-    while (object_order[n] != local_id) ++n;
-    for (; n + 1 < num_objects; ++n) object_order[n] = object_order[n + 1];
-    object_order[n] = local_id;
+    /* to the end, the ones after it down by one */
+    uint8_t *o = object_order + num_objects, put = local_id, was;
+    do {
+      was = *--o;
+      *o = put;
+      put = was;
+    } while (was != local_id);
   }
   objects_waiting = 1;
 #else
@@ -2425,12 +2430,12 @@ static void redraw_screen(void)
   // draw all visible room objects
   uint8_t mapped;             /* (most objects share a page: map it once) */
 #ifdef V3_PARTIAL
-  do
+  do {
+  mapped = 0xff;
 #endif
 #ifdef V3_PARTIAL
   for (uint8_t n = 0; n < num_objects; ++n)
   {
-    if (!n) mapped = 0xff;
     uint8_t i = object_order[n];
 #else
   for (int8_t i = (mapped = 0xff, num_objects - 1); i >= 0; --i)
@@ -2462,7 +2467,7 @@ static void redraw_screen(void)
     gfx_draw_object(i, x, screen_y, screen_x);
   }
 #ifdef V3_PARTIAL
-  while (gfx_objects_done());
+  } while (gfx_objects_done());
 #endif
 #ifndef SCUMM_V3
   gfx_mask_done();

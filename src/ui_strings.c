@@ -41,6 +41,7 @@ void init_strings_en(void)
   restart_key_yes = 'y';
 }
 
+#ifndef GAME_PASS                       /* (the sampler is in English only) */
 void init_strings_de(void)
 {
   // Upstream font: '[' ($5B) is ue, backslash ($5C) is ae.
@@ -55,6 +56,7 @@ void init_strings_de(void)
 
   restart_key_yes = 'j';
 }
+#endif
 
 #ifndef GAME_MM
 void init_strings_es(void)

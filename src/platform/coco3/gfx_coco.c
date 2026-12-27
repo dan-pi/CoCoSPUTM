@@ -2027,7 +2027,7 @@ void gfx_draw_actor_cel_scaled(cel_x_t x, uint8_t y, struct costume_cel *cel,
 {
   uint8_t i;
   if (sx == 255 && sy == 255
-#ifdef V3_PARTIAL
+#ifdef CROP_ACTORS
       && !gfx_crop_cels
 #endif
       ) {

@@ -14,8 +14,7 @@ uint8_t v3_window_begin(v3_window_job *j, uint8_t block, uint16_t offset,
 uint8_t v3_window_step(v3_window_job *j, uint16_t budget)
 {
   uint8_t result;
-  if (j->state==2) return 2;
-  if (j->state!=1) return 0;
+  if (j->state!=1) return j->state;     /* (2 done, 0 failed) */
   result=v3_lfl_strip_step(&j->strip,budget);
   if (!result) {j->state=0; return 0;}
   if (result==1) return 1;

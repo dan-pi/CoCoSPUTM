@@ -467,6 +467,9 @@ E_BANK6 = $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_
 # (the sampler's Loom demo has the distaff: its picture verbs go in bank 5 too)
 ifeq ($(GAME)$(PASS),monkey1)
 E_BANK5 += $(PLAT)/v3_picverbs.c $(PLAT)/v3_picdraw.c
+# (and bank 0 has no room for this)
+E_BANK0 := $(filter-out $(PLAT)/v3_window_job.c,$(E_BANK0))
+E_BANK1 += $(PLAT)/v3_window_job.c
 endif
 # the game's own fonts (its 99.LFL, or 901.LFL and so on), in the object table's block
 FONT_IMG = $(M5E)/FONTS.BIN
