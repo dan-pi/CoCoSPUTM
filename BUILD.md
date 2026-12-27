@@ -138,7 +138,6 @@ Add these to the `make` command.
 | `GMC=0` | 1 | do not use a Games Master Cartridge |
 | `XSID=0` | 1 (Zak and MM) | leave out SID music, giving 16K more cache |
 | `SOUND_EFFECTS=0` | 1 | music only |
-| `DAC_SOUND=1` | 0 | sound on the CoCo's own DAC; much slower |
 | `CHARGEN=c64.rom` | none | use the font from your Commodore character ROM |
 | `PERF_STATS=1` | 0 | debug build that shows timing on screen |
 

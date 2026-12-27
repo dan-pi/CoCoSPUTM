@@ -18,7 +18,7 @@ All five games look for a Games Master Cartridge by default (`GMC=1`): its SN764
 The script opcodes, script scheduling, room entry and exit, verbs, inventory, dialogue, saved games and limits have been compared with ScummVM and the differences found fixed. Added last: screen shake (Loom, Indy 3), Loom's second button as a click, "." to skip a line of speech in Zak and Maniac Mansion, and Indy 3's "i" key.
 
 Still different:
-- Loom and Indy 3 are silent without a sound card or cartridge (MT-32, OPL/OPLL, GMC or SSC). This is by design: sound through the CoCo's 6-bit DAC costs too much speed, so the build leaves it off.
+- Loom and Indy 3 are silent without a sound card or cartridge (MT-32, OPL/OPLL, GMC or SSC). This is by design: there is no sound through the CoCo's 6-bit DAC, which costs too much speed.
 - Indy 3's series IQ is written at IQ saves and loads, not after every points award as ScummVM does: that would ask for the save disk in the middle of play. "i" shows the series total as of the last IQ save or load, and never less than the episode's.
 - Own 8x8 font; drawBox keeps 4 boxes on the picture (those below it are drawn straight to the screen); 20 script slots (ScummVM 80), 10 actors (13), nesting 12 (15); object renames are kept and saved (12 names in Indy 3, 8 in Loom, 32 in Zak and Maniac Mansion).
 - The room-change effects the games' scripts ask for match ScummVM. Pixel drawing (masking, costume decoding, scaling) has not been compared.
@@ -90,7 +90,7 @@ In progress:
 | Hardware palettes | GIME palette and software remapping |
 | Raster interrupt | GIME 60 Hz vsync interrupt |
 | FDC/D81 | WD1793-family controller and raw-sector loader |
-| Audio DMA | CoCo DAC and supported sound cartridges |
+| Audio DMA | Supported sound cartridges |
 | CIA input | CoCo keyboard, joystick and analog mouse |
 | Hardware arithmetic | 6809 MUL and assembly helpers |
 - The platform tick and rendered update rate differ. A 60 Hz logical tick does not establish 60 FPS; frame-driven animation and scripts can still be delayed by expensive work.
@@ -286,7 +286,7 @@ Historical profiling informed the work below. Recent optimisations used static c
 
 ## M9 – Sound
 
-Status: Amiga-derived DAC effects, xSID translation, PCjr playback on GMC/SSC and FM+ support are implemented. Recent playback and hardware-selection behaviour still require validation.
+Status: xSID translation, PCjr playback on GMC/SSC and FM+ support are implemented. Recent playback and hardware-selection behaviour still require validation.
 
 ## Sound architecture
 
@@ -313,8 +313,8 @@ Target hardware-selection requirements (validate slot safety and priority on har
 - Preserve and restore the Multi-Pak Interface (MPI) slot register ($FF7F) around non-disk slot probes, skipping the active FDC/CoCoSDC slot.
 - Check for xSID first; if absent, check for GMC (SN76489), then SSC (AY-3-8913), and finally SuperSprite FM+.
 - v3 games (native mode): MT-32 on a MIDI Maestro first (Loom), then an OPL2/OPL3 on the Multi-Pak (`$FF50`/`$FF51`, AdLib timer test; never run on a card). A MEGAmini's built-in YMF262 is looked for in its "virtual slot" 5 (`$FF7F` low nibble `0100`), selected around each write, with its audio sent to the cartridge port (`$FF42`, virtual slot 16); taken from its manual, not tried on one, and skipped if the floppy controller is in slot 1, then the SuperSprite FM+ (YM2413).
-- If no supported music hardware is present, run with sound effects only (or silent if disabled).
-- Sound effects use the selected PSG/SID hardware where supported, falling back to the existing Amiga-derived 6-bit internal DAC routines.
+- If no supported music hardware is present, run silent.
+- Sound effects use the selected PSG/SID hardware where supported.
 
 ## Testing
 
@@ -346,7 +346,7 @@ The platform supports the following detection/adaptation paths; exact timing, ha
 - Expanded RAM Detection (512K up to 2 MB): Probes MMU blocks above $3F (up to $FF) to detect 1 MB or 2 MB upgrades (such as Triad or Boone expansions) and automatically claims all extra banks for the decompressed resource cache, eliminating most mid-game floppy reads.
 - Multi-Drive & CoCoSDC Awareness: Checks Drive 1 before prompting for a disk swap on Drive 0, allowing dual-drive setups or CoCoSDC dual-image mounts to run Maniac Mansion swap-free and halve swaps in Zak McKracken.
 - RGB vs. Composite Palette Switching: Supports instant toggling between the crisp 64-colour RGB palette and a perceptual composite-approximated palette (plus artifact-safe UI text contrast) for composite/RF monitors.
-- Non-Destructive Sound Hardware Probe: Preserves Multi-Pak Interface slot selection ($FF7F) and skips active FDC/CoCoSDC slots while probing for xSID → GMC (SN76489) → SSC (AY-3-8913) → SuperSprite FM+, falling back cleanly to the internal 6-bit DAC.
+- Non-Destructive Sound Hardware Probe: Preserves Multi-Pak Interface slot selection ($FF7F) and skips active FDC/CoCoSDC slots while probing for xSID → GMC (SN76489) → SSC (AY-3-8913) → SuperSprite FM+, staying silent without one.
 
 ## Build and development tools
 

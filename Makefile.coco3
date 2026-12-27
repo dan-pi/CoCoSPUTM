@@ -66,18 +66,13 @@ endif
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
-# DAC_SOUND: the CoCo's own 6-bit DAC (the Amiga sound effects as samples,
-# and DAC music where there is no music cartridge). 0 (the default) leaves
-# it out: the engine plays nothing on the DAC, and the disks hold no samples.
-DAC_SOUND ?= 0
 # PERF_STATS=1: a debug build that shows a 0/1/2/3/4/5+ vsync histogram,
 # screen flips per second (F), game cycles per second (C), and the longest
 # cycle in vsyncs (M), over 64 game cycles. Works on PAL and NTSC.
 PERF_STATS ?= 0
 # SOUND_EFFECTS: 0 leaves the sound effects off the game disks, so only the
-# music plays; 1 keeps them: with DAC_SOUND=0 as the DOS version's PCjr
-# effects (PCJRDIR), played on a Games Master Cartridge or the
-# Speech/Sound Cartridge; with DAC_SOUND=1 as the Amiga samples (the DAC).
+# music plays; 1 keeps them: the DOS version's PCjr effects (PCJRDIR for Zak
+# and MM), played on a Games Master Cartridge or the Speech/Sound Cartridge.
 SOUND_EFFECTS ?= 1
 # SHARE: 1 copies every costume and script onto every game disk, so only
 # rooms (sounds are skipped) ever ask for another disk; 0 stores them once.
@@ -101,8 +96,8 @@ GMC ?= 1
 # SPLIT_SCROLL: the text rows stay put while the picture
 # scrolls, by changing the GIME's horizontal offset mid-frame (timer FIRQ).
 SPLIT_SCROLL ?= 1
-SPLIT = $(if $(filter 1,$(SPLIT_SCROLL)),$(if $(filter zak mm loom indy3 monkey,$(GAME)),$(if $(filter 0,$(DAC_SOUND)),1)))
-LWASM_DEFS = --define=DAC_SOUND=$(DAC_SOUND) --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_AY=$(SSC_AY) --define=DISK_TRACKS=$(DISK_TRACKS)
+SPLIT = $(if $(filter 1,$(SPLIT_SCROLL)),$(if $(filter zak mm loom indy3 monkey,$(GAME)),1))
+LWASM_DEFS = --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_AY=$(SSC_AY) --define=DISK_TRACKS=$(DISK_TRACKS)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
 # switch it to native mode and the assembly uses its instructions; on a
@@ -368,7 +363,7 @@ ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_PROTO4 += $(PLAT)/v2_objcache.c
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DDAC_SOUND=$(DAC_SOUND) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(LOGIC)/new_names.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
@@ -558,7 +553,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
 	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
-	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) \
 	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(C64_CHARS),--c64-actors $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR)) --pcjr-drv $(M5E)/DRV_PCJR.BIN
 
 # v3 disks: the original PC EGA game's LFL files as they are (mklfldisks.py).
@@ -672,13 +667,14 @@ $(SIDT)/SIDTEST.BIN: $(PLAT)/sidtest/sidtest_main.c $(SIDT)/sid_glue.o $(SIDT)/s
 	$(CMOC) $(subst -DXSID=$(XSID),-DXSID=1,$(CFLAGS)) -i --intdir=$(SIDT) --org=2000 --limit=7800 \
 	    -o $@ $^
 
-# ---- Milestone M9: sound effects ------------------------------------------
+# ---- Milestone M9: cartridge music demo -----------------------------------
 # The demo disks need the sound banks, made from your own game disks:
 #   python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF zakfull --keep-sounds
 #   make -f Makefile.coco3 m9 GAME=zak GAMEDATA=zakfull
-# (GAME=mm for Maniac Mansion.) A game's effects don't fit one Disk BASIC
-# disk, so they are split over several demo disks, build/coco3/m9/GAME/M9A.DSK,
-# M9B.DSK, ..., each holding a range of sound ids. On the CoCo: RUN"PLAY"
+# (GAME=mm for Maniac Mansion.) The disks hold the music for the SuperSprite
+# FM+ (and with SSC_MUSIC=1 for the Speech/Sound Cartridge), over as many
+# demo disks as it takes, build/coco3/m9/GAME/M9A.DSK, M9B.DSK, ..., each
+# holding a range of sound ids. On the CoCo: RUN"PLAY"
 
 GAME     ?= zak
 GAMEDATA ?=
@@ -691,17 +687,16 @@ M9_DISK_BYTES = 140000
 
 m9: $(M9G)/disks.stamp
 
-# up to $7A00: the sound tables are large; Disk BASIC's stack sits near $7F00
+# up to $7A00: Disk BASIC's stack sits near $7F00
 $(M9)/SPUTM.BIN: $(M9_OBJS)
 	$(CMOC) --coco -i --intdir=$(M9) --org=4000 --limit=7A00 -o $@ $^
 
-$(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/paula.py $(TOOLS)/v2a_recipes.py
+$(M9G)/banks.stamp: $(TOOLS)/gamesound.py $(TOOLS)/aymusic.py $(TOOLS)/fmmusic.py $(TOOLS)/v2a_recipes.py
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract --keep-sounds"; exit 1; }
 	@mkdir -p $(M9G)
 	rm -f $(M9G)/SOUNDS?.DAT
 	$(PYTHON) $(TOOLS)/gamesound.py $(GAMEDATA)/rooms $(M9G)/SOUNDS.DAT --split $(M9_DISK_BYTES) \
-	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) $(if $(filter 0,$(DAC_SOUND)),--no-dac) \
-	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(C64_CHARS),--c64-actors $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR))
+	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay)
 	touch $@
 
 $(M9G)/disks.stamp: $(M9)/SPUTM.BIN $(M9G)/banks.stamp $(TOOLS)/mkloader.py $(TOOLS)/mkdsk.py
