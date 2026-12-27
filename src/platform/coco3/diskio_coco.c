@@ -414,6 +414,11 @@ static const uint8_t seg_blk[] = {
 static const uint8_t seg_first[] = { 0, 0, 0, 0 };
 #define SEG_SOUND 0
 #define BASE_PAGES (BLK_SOUND_COUNT * 32)
+#elif defined(GAME_PASS)        /* (screen tails: the picture verbs and objects) */
+static const uint8_t seg_blk[] = { BLK_SOUND_AREA, BLK_SOUND_AREA + 1 };
+static const uint8_t seg_first[] = { 0, 0 };
+#define SEG_SOUND 0
+#define BASE_PAGES (BLK_SOUND_COUNT * 32)
 #elif defined(GAME_INDY3) || defined(GAME_MONKEY) /* (screen B's tail: v3_objcache.c; $34: a sound player) */
 static const uint8_t seg_blk[] = {
   BLK_SCREEN_A + SCREEN_BLOCKS - 1,

@@ -92,6 +92,9 @@
 #define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
 #if defined(GAME_LOOM)
 #define BLK_SOUND_COUNT  4     /* $33-$34 hold the picture verbs */
+#elif defined(GAME_PASS)
+#define BLK_SOUND_COUNT  2     /* (PCjr tracks; $31-$32: code bank 5) */
+#define BLK_V4_VARS      (BLK_SOUND_AREA + 4)
 #elif defined(GAME_MONKEY)
 #define BLK_SOUND_COUNT  4     /* (PCjr tracks only) $34: the PCjr player */
 #define BLK_V4_VARS      (BLK_SOUND_AREA + 4)  /* $33: variables 256-799 */
