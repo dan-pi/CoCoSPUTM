@@ -40,7 +40,7 @@ SUPERSPRITE_VM ?= 1
 # xSID (a SID cartridge in a Multi-Pak): XSID=1 builds its music player
 # in. The SID answers at XSID_BASE ($FF40-$FF58) while the Multi-Pak's
 # $FF7F selects XSID_SLOT (0 = slot 1, as on the xSID demo disk).
-XSID ?= 0
+XSID ?= 1
 XSID_BASE ?= 0xFF40
 XSID_SLOT ?= 0
 # The C64 version's two .d64 sides (C64DISKS="DISK1.d64 DISK2.d64"): with
@@ -53,6 +53,16 @@ PCJRDIR ?=
 # Zak's engine (with its sound driver) is on disk 1 side A, not on the two
 # data sides: C64BOOT=ZAK1A.d64 (Maniac Mansion's is on its disk 1).
 C64BOOT ?=
+# Zak's C64 disks without that one still give the C64 characters: xSID is left
+# out then, since its driver cannot be made.
+ifeq ($(GAME),zak)
+ifneq ($(strip $(C64DISKS)),)
+ifeq ($(strip $(C64BOOT)),)
+$(warning no C64BOOT: building Zak without xSID music)
+override XSID = 0
+endif
+endif
+endif
 # SOUNDS: 1 puts every sound on the game disks for the engine to play
 # (GAMEDATA from gameconv.py extract --keep-sounds); 0 leaves them off.
 SOUNDS ?= 1
@@ -313,7 +323,7 @@ endif
 # (the PCjr player is never in the program: an overlay, loaded for its chip)
 E_PJA   =
 ifeq ($(GAME),monkey)
-LWASM_DEFS += --define=PJ_OVL=1
+LWASM_DEFS += --define=PJ_OVL=1 --define=SCUMM_V4=1
 endif
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 # an overlay in the AdLib effect player's block: one of the two is loaded
@@ -598,7 +608,7 @@ OVL = $(M5E)/ovl
 v3drivers: $(V3_DRVS)
 $(OVL)/syms.inc: $(M5E)/engine.bin
 	@mkdir -p $(OVL)
-	sed -n 's/^Symbol: \(_sfx_shared\|fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
+	sed -n 's/^Symbol: \(_sfx_shared\|fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\|_opl_mpi\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
 $(OVL)/%.o: $(PLAT)/%.asm $(OVL)/syms.inc
 	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
 $(OVL)/ovl.ld:

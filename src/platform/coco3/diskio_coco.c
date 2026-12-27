@@ -418,11 +418,18 @@ static const uint8_t seg_first[] = { 0, 0, 0, 0 };
 static const uint8_t seg_blk[] = {
   BLK_SCREEN_A + SCREEN_BLOCKS - 1,
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
-  BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4
+  BLK_SOUND_AREA + 3
+#ifndef GAME_MONKEY                       /* (there: variables 256-799) */
+  , BLK_SOUND_AREA + 4
+#endif
 };
-static const uint8_t seg_first[] = { 8, 0, 0, 0, 0, 0 };
+static const uint8_t seg_first[] = { 8, 0, 0, 0, 0
+#ifndef GAME_MONKEY
+  , 0
+#endif
+};
 #define SEG_SOUND 1
-#define BASE_PAGES (24 + 5 * 32)
+#define BASE_PAGES (24 + BLK_SOUND_COUNT * 32)
 #else
 static const uint8_t seg_blk[] = {
   BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_SCREEN_A + SCREEN_BLOCKS - 1,

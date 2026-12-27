@@ -39,7 +39,11 @@
 #else
 #define MAX_OBJECTS          55
 #endif
-#ifdef GAME_INDY3
+#if defined(GAME_MONKEY)
+/* Monkey's verb script sets up 28 by itself, then inventory and dialogue
+ * lines (ScummVM allows 100); slot 0 is unused */
+#define MAX_VERBS            50
+#elif defined(GAME_INDY3)
 /* Indy 3 keeps its commands, inventory lines and dialogue choices in up to
  * 41 slots at once (ScummVM allows 100); slot 0 is unused */
 #define MAX_VERBS            44

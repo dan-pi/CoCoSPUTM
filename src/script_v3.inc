@@ -39,6 +39,27 @@ static uint8_t *v3_flag_byte(varref_t ref)
 }
 #endif
 
+#ifdef GAME_MONKEY
+/* variables 256 up live in their own block, mapped for the access */
+static uint16_t v4_high_var(uint16_t var, uint16_t value, uint8_t write)
+{
+  uint16_t *at;
+  uint8_t old;
+  if (var >= V4_NUM_VARS) {
+    return 0;
+  }
+  at = (uint16_t *)(0x8000 + ((var - 256) << 1));
+  old = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F);
+  MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+  if (write) {
+    *at = value;
+  }
+  value = *at;
+  MAP_MMU(SLOT_DATA0) = old;
+  return value;
+}
+#endif
+
 static uint16_t v3_read_var(varref_t ref)
 {
   if (ref & 0x8000) {
@@ -53,6 +74,11 @@ static uint16_t v3_read_var(varref_t ref)
   if (ref & 0x4000) {
     return v3_locals[active_script_slot][ref & 0x0F];
   }
+#ifdef GAME_MONKEY
+  if (ref >= 256) {
+    return v4_high_var(ref, 0, 0);
+  }
+#endif
   return vm_read_var((uint8_t)ref);
 }
 
@@ -84,6 +110,12 @@ static void v3_write_var(varref_t ref, uint16_t value)
     v3_locals[active_script_slot][ref & 0x0F] = value;
     return;
   }
+#ifdef GAME_MONKEY
+  if (ref >= 256) {
+    v4_high_var(ref, value, 1);
+    return;
+  }
+#endif
   vm_write_var((uint8_t)ref, value);
 }
 
