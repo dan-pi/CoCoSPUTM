@@ -1,9 +1,9 @@
-/* SPUTM-CoCo - sound effects through the 6-bit DAC (see sound.h)
+/* SPUTM-CoCo - music and PCjr effects on a sound cartridge (see sound.h)
  *
- * Bank layout (version 2): "SN", version, rate (u16), count, then one
- * 4-byte entry per sound id: offset (u24 from the bank start) and kind
- * (0 none, 1 effect script, 2 music stream). Scripts and streams start with
- * the sound's priority byte.
+ * Bank layout (version 2): "SN", version, rate (u16, not used), count, then
+ * one 4-byte entry per sound id: offset (u24 from the bank start) and kind
+ * (0 none, 2 music, 4 PCjr effect). Each starts with the sound's priority
+ * byte (tools/coco3/gamesound.py).
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,10 +29,8 @@
 #define ENTRY_SIZE       4
 #define HEADER_SIZE      6
 #define NUM_SOUNDS       120
-#define KIND_EFFECT      1
 #define KIND_MUSIC       2
-#define KIND_LOOPED      3     /* an effect that plays until stopped (engine banks) */
-#define KIND_PCJR_FX     4     /* an effect as its PCjr resource (no DAC sound) */
+#define KIND_PCJR_FX     4     /* an effect as its PCjr resource */
 
 #define SSC_RESET        (*(volatile uint8_t *)0xFF7D)
 #define SSC_PORT         (*(volatile uint8_t *)0xFF7E)
@@ -49,7 +47,6 @@ uint8_t sound_music_id;
 uint8_t sound_music_device;
 
 static uint8_t bank;
-static uint8_t current_priority;
 
 /* Read one byte at a 24-bit bank offset (slot 6 borrowed). */
 static uint8_t bank_byte(uint8_t hi, uint16_t lo)
@@ -72,48 +69,6 @@ static void read_entry(uint8_t id, uint8_t *e)
   }
 }
 
-#if DAC_SOUND
-/* Volume table: row v (0-31) maps a 6-bit level i to 32 + (i - 32) * v / 31,
- * rounded toward the midpoint, as a DAC byte. */
-static void build_voltab(void)
-{
-  uint8_t *p = sound_voltab;
-  uint8_t v, i;
-  uint16_t n;
-  for (v = 0; v < 32; ++v) {
-    for (i = 0; i < 64; ++i) {
-      uint16_t q;
-      uint8_t level;
-      if (i >= 32) {
-        q = (uint16_t)(i - 32) * v / 31;
-        level = 32 + (uint8_t)q;
-      }
-      else {
-        q = (uint16_t)(32 - i) * v / 31;
-        level = 32 - (uint8_t)q;
-      }
-      *p++ = (level << 2) | 2;
-    }
-  }
-  /* mixing: one voice's signed share, |i - 32| * v / 62 rounded down,
-   * which is half the volume table's step (floor(floor(a/31)/2) =
-   * floor(a/62)), and the clamp from a mix sum (-128..127, stored from
-   * offset 128) to a DAC byte */
-  {
-    uint8_t *src = sound_voltab;
-    p = (uint8_t *)sound_mixtab;
-    for (n = 0; n < 2048; ++n) {
-      uint8_t level = *src++ >> 2;
-      *p++ = level >= 32 ? (uint8_t)((level - 32) >> 1) : (uint8_t)(0 - ((32 - level) >> 1));
-    }
-  }
-  for (n = 0; n < 256; ++n) {
-    int16_t sum = (int16_t)n - 128 + 32;
-    uint8_t level = sum < 0 ? 0 : sum > 63 ? 63 : (uint8_t)sum;
-    sound_clamptab[n] = (level << 2) | 2;
-  }
-}
-#endif
 
 /* Send one byte to the cartridge, waiting while it is busy (start-up only;
  * during play the FIRQ handler feeds it). Gives up after a while, so a
@@ -426,9 +381,9 @@ uint8_t sound_init(uint8_t bank_block)
   music_hw_stop();
   /* Preference: xSID, then the SuperSprite FM+, then the Speech/Sound
    * Cartridge (looked for only without an FM+: its AY plays the PCjr's three
-   * voices), else the DAC. */
+   * voices), else nothing. */
   sound_ssc_here = 0;
-  sound_music_device = MUSIC_NONE;      /* music on the DAC where there is a DAC version */
+  sound_music_device = MUSIC_NONE;
 #if SUPERSPRITE_VM
   if (FM_DETECT()) {
     sound_music_device = MUSIC_FM;
@@ -529,22 +484,7 @@ uint8_t sound_init(uint8_t bank_block)
 #endif
                   (sound_gmc || sound_music_device == MUSIC_SSC) ? 1 : 0;
 #endif
-  current_priority = 0;
-  sound_hw_stop();
-#if DAC_SOUND
-  build_voltab();
-#endif
   return bank_byte(0, 0) == 'S' && bank_byte(0, 1) == 'N' && bank_byte(0, 2) == BANK_VERSION;
-}
-
-uint8_t sound_is_looped(uint8_t id)
-{
-  uint8_t e[ENTRY_SIZE];
-  if (id >= NUM_SOUNDS) {
-    return 0;
-  }
-  read_entry(id, e);
-  return e[3] == KIND_LOOPED;
 }
 
 void sound_set_bank(uint8_t bank_block)
@@ -559,7 +499,7 @@ uint8_t sound_available(uint8_t id)
     return 0;
   }
   read_entry(id, e);
-  return e[3] == KIND_EFFECT || e[3] == KIND_MUSIC || e[3] == KIND_LOOPED || e[3] == KIND_PCJR_FX;
+  return e[3] == KIND_MUSIC || e[3] == KIND_PCJR_FX;
 }
 
 uint8_t sound_is_music(uint8_t id)
@@ -612,14 +552,13 @@ void sound_play(uint8_t id)
 {
   uint8_t e[ENTRY_SIZE];
   uint16_t lo;
-  uint8_t priority;
   if (id >= NUM_SOUNDS) {
     return;
   }
   read_entry(id, e);
   lo = ((uint16_t)e[1] << 8) | e[2];
   if (e[3] == KIND_MUSIC) {
-    /* header: priority, AY stream, FM stream, DAC script, SID stream,
+    /* header: priority, AY stream, FM stream, (unused), SID stream,
      * PCjr resource (u24 each) */
 #define MUSIC_HDR 16
     uint8_t h[MUSIC_HDR];
@@ -640,7 +579,7 @@ void sound_play(uint8_t id)
       dev = MUSIC_NONE;             /* nothing here for the cartridge */
     }
 #endif
-    at = dev == MUSIC_SID ? 10 : dev == MUSIC_FM ? 4 : dev == MUSIC_SSC ? 1 : 7;
+    at = dev == MUSIC_SID ? 10 : dev == MUSIC_FM ? 4 : 1;
     hi = h[at];
     slo = ((uint16_t)h[at + 1] << 8) | h[at + 2];
 #if PCJR_MUSIC
@@ -666,22 +605,8 @@ void sound_play(uint8_t id)
       return;
     }
 #endif
-    if ((hi | slo) == 0) {
+    if (dev == MUSIC_NONE || (hi | slo) == 0) {
       return;                       /* no version for this machine */
-    }
-    if (dev == MUSIC_NONE) {
-#if !DAC_SOUND
-      return;                       /* (no DAC sound in this build) */
-#else
-      /* the DAC version plays like an effect, taking the DAC */
-      if (sound_state && h[0] < current_priority) {
-        return;
-      }
-      sound_current_id = id;
-      current_priority = h[0];
-      sound_hw_start(bank, hi, slo);
-      return;
-#endif
     }
     music_hw_stop();
     sound_music_id = id;            /* a new track replaces the old one */
@@ -704,29 +629,11 @@ void sound_play(uint8_t id)
     return;
   }
 #endif
-  if (e[3] != KIND_EFFECT && e[3] != KIND_LOOPED) {
-    return;                         /* nothing for this id: stay silent */
-  }
-#if !DAC_SOUND
-  return;                           /* effects are DAC samples: none in this build */
-#else
-  priority = bank_byte(e[0], lo);
-  if (sound_state && priority < current_priority) {
-    return;                         /* a more important sound is playing */
-  }
-  sound_current_id = id;
-  current_priority = priority;
-  sound_hw_start(bank, e[0], lo);
-#endif
 }
 #endif
 
 void sound_stop(uint8_t id)
 {
-  if (sound_state && sound_current_id == id) {
-    sound_hw_stop();
-    sound_current_id = SOUND_NONE;
-  }
   if (sound_music_on && sound_music_id == id) {
     music_hw_stop();
     sound_music_id = SOUND_NONE;
@@ -735,7 +642,6 @@ void sound_stop(uint8_t id)
 
 void sound_stop_all(void)
 {
-  sound_hw_stop();
   music_hw_stop();
   sound_current_id = SOUND_NONE;
   sound_music_id = SOUND_NONE;
@@ -744,8 +650,7 @@ void sound_stop_all(void)
 #if !(defined(SPUTM_BANKLINK) && defined(SCUMM_V3))   /* (the v3 engine uses sound_coco.c's) */
 uint8_t sound_is_playing(uint8_t id)
 {
-  return (sound_state != 0 && sound_current_id == id) ||
-         (sound_music_on != 0 && sound_music_id == id);
+  return sound_music_on != 0 && sound_music_id == id;
 }
 #endif
 

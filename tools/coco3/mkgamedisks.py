@@ -529,12 +529,10 @@ def main():
     ap.add_argument("--no-effects", action="store_true",
                     help="with --sounds, store only the music: no sound effects (SOUND_EFFECTS=0)")
     ap.add_argument("--no-fm", action="store_true", help="music without SuperSprite FM+ versions")
-    ap.add_argument("--no-dac", action="store_true",
-                    help="no DAC sound (DAC_SOUND=0): effects as their PCjr versions (--pcjr), or none")
     ap.add_argument("--no-ay", action="store_true", help="music without AY-3-8913 versions")
     ap.add_argument("--pcjr", metavar="DOSDIR",
-                    help="the DOS version's directory (00.LFL ...): its PCjr music, played on "
-                         "the Speech/Sound Cartridge (Maniac Mansion)")
+                    help="the DOS version's directory (00.LFL ...): its PCjr music and effects, "
+                         "played on the Games Master or Speech/Sound Cartridge")
     ap.add_argument("--pcjr-drv", metavar="FILE",
                     help="the v2 PCjr player overlay (DRV_PCJR.BIN): the entry after the C64 sounds; "
                          "the engine loads it at start-up (sound.c)")
@@ -547,7 +545,6 @@ def main():
     global NO_EFFECTS
     NO_EFFECTS = args.no_effects
     gamesound.WITH_FM = not args.no_fm
-    gamesound.WITH_DAC = not args.no_dac
     gamesound.WITH_AY = not args.no_ay
 
     with open(os.path.join(args.gamedata, "manifest.json")) as f:

@@ -1,78 +1,38 @@
-; SPUTM-CoCo - sound: effects on the 6-bit DAC (one voice run by a script)
-; and music on a cartridge: the Speech/Sound Cartridge's AY-3-8913, or the
-; SuperSprite FM+'s YM2413
+; SPUTM-CoCo - sound: music and PCjr effects on a cartridge: the
+; Speech/Sound Cartridge's AY-3-8913, the SuperSprite FM+'s YM2413 and the
+; others below. (The CoCo's own DAC plays nothing.)
 ;
-; Output: the GIME timer raises FIRQ at the sample rate (5,966 Hz). While an
-; effect plays, the FIRQ handler writes the next byte of a 256-byte ring
-; buffer to the DAC at $FF20, or silence when the ring is empty. While music
-; plays, it also feeds the cartridge: one byte from a 128-byte queue at a
-; time, once the cartridge has reported ready ($FF7E bit 7) for SSC_SETTLE
-; interrupts in a row, so the CPU never waits on it. It never touches the
-; MMU. The timer runs only while an effect plays or a byte is waiting. The SuperSprite's YM2413 needs
-; no queue: the 60 Hz tick writes it directly ($FF76 register, $FF77 value)
-; with the short pauses the chip needs after each write.
+; The 60 Hz IRQ calls sound_refill, which runs the music stream for this tick
+; (tools/coco3/aymusic.py describes it) and a PCjr effect. The Speech/Sound
+; Cartridge's bytes go through a queue: the GIME timer raises FIRQ, and the
+; handler (sound_firq.asm) feeds the cartridge one byte at a time, once it has
+; reported ready ($FF7E bit 7) for SSC_SETTLE interrupts in a row, so the CPU
+; never waits on it. The timer runs only while a byte is waiting. The
+; SuperSprite's YM2413 needs no queue: the 60 Hz tick writes it directly
+; ($FF76 register, $FF77 value) with the short pauses the chip needs after
+; each write.
 ;
-; The CoCo's sound switch passes one source to the speaker: the DAC while an
-; effect plays, the cartridge otherwise when music is on (sound_mux, which
-; the joystick routine restores after a read).
-;
-; The 60 Hz IRQ calls sound_refill, which
-;   1. runs the sound's script for this tick (tools/coco3/gamesound.py
-;      describes the commands): PLAY a sample, set RATE and VOL, WAIT,
-;      STOP, JUMP, END;
-;   2. fills the ring from the voice. A voice at rate 1.00 and full volume
-;      is copied straight from the sample; anything else goes through the
-;      synth loop, which steps through the sample in 8.8 fixed point and
-;      looks each byte up in a volume table;
-;   3. runs the music stream for this tick (tools/coco3/aymusic.py describes
-;      it), queueing AY register writes for the cartridge.
-;
-; Samples are reached through slots 5 and 6 ($A000-$DFFF), borrowed for
-; the length of the refill and put back afterwards. The copy path maps the
-; two blocks around its current position; the synth path maps the two
-; blocks from the sample's start, so synth samples must lie within them
-; (the converter places them so). Scripts never straddle a block.
-;
-; Ring indexes are kept XORed with $80: as signed 8-bit offsets from the
-; middle of the ring they address ring+0..ring+255 with B,X indexing, and
-; INC still wraps 255 -> 0. ring + (index XOR $80) is the byte's address.
-;
-; Bytes in the bank are ready for the DAC: 6-bit value in bits 7-2,
-; bit 1 (RS-232 out) set.
-;
-; The synth loop patches its own immediate operands (step, end pointers)
-; before each run.
+; The CoCo's sound switch passes one source to the speaker: the cartridge
+; while music or an effect plays, else the DAC, which holds still and so is
+; silent (sound_mux, which the joystick routine restores after a read).
 ;
 ; C interface (see sound.h):
-;   void sound_hw_start(uint8_t bank_block, uint8_t script_hi, uint16_t script_lo);
-;   void sound_hw_stop(void);
 ;   void sound_refill(void);         from the 60 Hz interrupt
 ;   void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);
 ;   void music_hw_stop(void);
-;   extern uint8_t sound_state;      0 idle, 1 playing, 2 draining the ring
 ;   extern uint8_t sound_music_on;   1 while a music stream runs
 ;   extern uint8_t sound_music_dev;  where music goes: 1 Speech/Sound
 ;                                    Cartridge, 2 SuperSprite FM+ (only
 ;                                    when built with SUPERSPRITE_VM=1), 3 xSID
 ;                                    (XSID=1: a SID at XSID_BASE); set by
 ;                                    sound.c before music_hw_start)
-;   extern uint8_t sound_mux;        0 DAC to the speaker, 1 cartridge
-;   extern uint8_t sound_voltab[];   32 x 64 volume table, filled by sound.c
-;   extern int8_t sound_mixtab[];    32 x 64: one voice's signed share of a mix
-;   extern uint8_t sound_clamptab[]; 256: mix sum (offset 128) -> DAC byte
-;
-; Music on the DAC (for CoCos with no music cartridge) is a script that
-; starts with MIX: four voices, each stepped through its own sample, are
-; added together in a buffer, then clamped into the ring. That takes most
-; of the CPU while it plays. Scripts may straddle blocks: each tick maps the
-; two blocks holding the next command into slots 5-6.
+;   extern uint8_t sound_mux;        0 DAC (silent) to the speaker, 1 cartridge
 ;
 ; This program is free software: you can redistribute it and/or modify
 ; it under the terms of the GNU General Public License as published by
 ; the Free Software Foundation, either version 3 of the License, or
 ; (at your option) any later version.
 
-DAC             EQU     $FF20
 PIA0_CA         EQU     $FF01
 PIA0_CB         EQU     $FF03
 PIA1_CB         EQU     $FF23
@@ -92,59 +52,19 @@ GIME_INIT1      EQU     $FF91
 GIME_FIRQENR    EQU     $FF93
 GIME_TIMER_HI   EQU     $FF94
 GIME_TIMER_LO   EQU     $FF95
-MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
 VEC_FIRQ        EQU     $FEF4
-WIN             EQU     $A000           ; slots 5-6 while refilling
-SILENCE         EQU     $82
 TIMER_COUNT     EQU     598             ; 3,579,545 Hz / ~600 = 5,966 Hz
 FIRQ_TIMER      EQU     $20
-REFILL_MAX      EQU     160             ; bytes per refill (one frame needs ~100)
-NO_LOOP         EQU     $FFFF
-UNIT            EQU     $0100
-FULL            EQU     31
 QMASK           EQU     $3F             ; cartridge queue: 64 bytes
 MUS_WIN         EQU     $C000           ; slot 6 while reading music
 MUS_END         EQU     $FF
 MUS_WAIT        EQU     $80
 
-OP_END          EQU     0
-OP_PLAY         EQU     1
-OP_RATE         EQU     2
-OP_VOL          EQU     3
-OP_WAIT         EQU     4
-OP_STOP         EQU     5
-OP_JUMP         EQU     6
-OP_VOICE        EQU     7
-OP_MIX          EQU     8
-
-; one voice (four of them; voice 0 is the effect voice)
-V_ON            EQU     0
-V_BLK           EQU     1
-V_OFF           EQU     2
-V_LEN           EQU     4
-V_LOOP          EQU     6
-V_POS           EQU     8
-V_FRAC          EQU     10
-V_STEP          EQU     11
-V_VOL           EQU     13
-VSIZE           EQU     14
-NVOICES         EQU     4
-
-        IFNDEF  DAC_SOUND
-DAC_SOUND       EQU     0
-        ENDC
         SECTION code
 
-        IFNE    DAC_SOUND
-_sound_hw_start         EXPORT
-        ENDC
-_sound_hw_stop          EXPORT
 _sound_refill           EXPORT
         IMPORT  _sound_firq             ; sound_firq.asm (always mapped)
-rd_s                    EXPORT
-wr_s                    EXPORT
-ring                    EXPORT
 q_rd                    EXPORT
         IFNE    SSC_AY
         IMPORT  q
@@ -156,12 +76,6 @@ timer_on                EXPORT
         IFDEF   SCUMM_V3
         IMPORT  q_head                  ; sound_firq.asm: the MIDI queue
         IMPORT  q_tail
-        ENDC
-_sound_state            EXPORT
-        IFNE    DAC_SOUND
-_sound_voltab           EXPORT
-_sound_mixtab           EXPORT
-_sound_clamptab         EXPORT
         ENDC
 _music_hw_start         EXPORT
 _music_hw_stop          EXPORT
@@ -227,46 +141,6 @@ BLANK_50        EQU     112-1-3
         ENDC
         ENDC
 
-        IFNE    DAC_SOUND
-; ---- sound_hw_start(bank_block, script_hi, script_lo) -----------------------
-; Stack after PSHS Y,U: 0-3 Y,U, 4-5 return, 7 bank_block, 9 script_hi,
-; 10-11 script_lo.
-_sound_hw_start
-        PSHS    Y,U
-        ORCC    #$50
-        LBSR    effect_off
-        LDA     7,S
-        STA     bank_blk
-        LDB     9,S                     ; offset bits 23-16
-        LDX     10,S                    ; offset bits 15-0
-        LBSR    bank_addr               ; -> A = block, X = offset in block
-        STA     scr_blk
-        STX     scr_off
-        LDD     #1                      ; skip the priority byte
-        STD     pc_off
-        CLR     wait_cnt
-        CLR     scr_done
-        LBSR    all_off
-        CLR     mix_mode
-        LDX     #voices
-        STX     cur_voice
-        CLR     v_frac
-        LDD     #UNIT
-        STD     v_step
-        LDA     #FULL
-        STA     v_vol
-        LDA     #$80                    ; empty ring: rd = wr = 0
-        STA     rd_s
-        STA     wr_s
-        LDA     #1
-        STA     _sound_state
-        LBSR    tick                    ; first tick: start the voice
-        LBSR    fill                    ; prime the ring before the first FIRQ
-        LBSR    mux_dac
-        LBSR    timer_start
-        ANDCC   #$AF                    ; unmask IRQ and FIRQ
-        PULS    Y,U,PC
-        ENDC
 
 ; timer_start: FIRQ handler in place, timer running, sound output on.
 ; Interrupts masked.
@@ -299,7 +173,7 @@ ts_out  LDA     PIA1_CB                 ; sound output on (CB2 high)
         STA     PIA1_CB
         RTS
 
-; timer_maybe_stop: FIRQs run only while an effect plays or bytes wait for
+; timer_maybe_stop: FIRQs run only while bytes wait for
 ; the cartridge (or the MT-32): start them if bytes wait, stop them if not.
 ; (The FIRQ handler stops itself when it sends the last one.) Interrupts
 ; masked.
@@ -308,8 +182,6 @@ timer_maybe_stop
         LDA     split_phase
         BNE     tm_out
         ENDC
-        LDA     _sound_state
-        BNE     tm_out
         LDA     q_rd
         CMPA    q_wr
         LBNE    timer_start
@@ -416,29 +288,6 @@ bank_addr
         LEAS    2,S
         RTS
 
-; ---- sound_hw_stop ----------------------------------------------------------
-_sound_hw_stop
-        PSHS    CC
-        ORCC    #$50
-        BSR     effect_off
-        LBSR    timer_maybe_stop
-        PULS    CC,PC
-
-; effect_off: DAC to silence, effect idle, speaker back to the cartridge if
-; music runs. Interrupts masked.
-effect_off
-        LDA     #SILENCE
-        STA     DAC
-        CLR     _sound_state
-        IFNE    DAC_SOUND
-        LBSR    all_off
-        CLR     mix_mode
-        ENDC
-        LDA     _sound_music_on
-        BEQ     eo_out
-        LBSR    mux_cart
-eo_out  RTS
-
 ; ---- sound_refill: from the 60 Hz IRQ ---------------------------------------
 _sound_refill
         PSHS    Y,U
@@ -449,33 +298,9 @@ _sound_refill
         LBSR    split_arm
 rf_armed
         ENDC
-        IFNE    DAC_SOUND
-        LDA     _sound_state
-        BEQ     refill_music
-        CMPA    #2
-        BNE     refill_run
-        LDA     rd_s                    ; draining: stop once the ring is empty
-        CMPA    wr_s
-        BNE     refill_music
-        PSHS    CC
-        ORCC    #$50
-        LBSR    effect_off
-        PULS    CC
-        BRA     refill_music
-refill_run
-        LBSR    tick
-        LBSR    fill
-        LDA     scr_done                ; script over and voices silent:
-        BEQ     refill_music            ; let the ring drain
-        LBSR    any_on
-        BNE     refill_music
-        LDA     #2
-        STA     _sound_state
-        ENDC
-refill_music
         LBSR    music_tick
         IFNE    PCJR_MUSIC
-        LBSR    pcjr_fx_tick            ; a PCjr effect (no DAC sound)
+        LBSR    pcjr_fx_tick            ; a PCjr effect
         ENDC
         PSHS    CC
         ORCC    #$50
@@ -483,580 +308,6 @@ refill_music
         PULS    CC
         PULS    Y,U,PC
 
-        IFNE    DAC_SOUND
-; ---- tick: run the script up to its next WAIT -------------------------------
-tick
-        LDA     scr_done
-        LBNE    tick_rts
-        LDA     wait_cnt
-        BEQ     tick_run
-        DECA
-        STA     wait_cnt
-        LBNE    tick_rts
-tick_run
-        LDA     MMU_SLOT5
-        IFDEF   XRAM_SAFE
-        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
-        ENDC
-        ANDA    #$3F
-        PSHS    A
-        LDA     MMU_SLOT6
-        IFDEF   XRAM_SAFE
-        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
-        ENDC
-        ANDA    #$3F
-        PSHS    A
-        LDY     cur_voice
-        LBSR    seek
-op_next
-        LDA     ,X+
-        BEQ     op_end
-        CMPA    #OP_PLAY
-        BEQ     op_play
-        CMPA    #OP_RATE
-        BEQ     op_rate
-        CMPA    #OP_VOL
-        BEQ     op_vol
-        CMPA    #OP_WAIT
-        LBEQ    op_wait
-        CMPA    #OP_STOP
-        BEQ     op_stop
-        CMPA    #OP_JUMP
-        BEQ     op_jump
-        CMPA    #OP_VOICE
-        BEQ     op_voice
-        CMPA    #OP_MIX
-        BEQ     op_mix
-op_end                                  ; END (or anything unknown)
-        LDA     #1
-        STA     scr_done
-        LDA     mix_mode                ; music: everything stops
-        BEQ     oe_fx
-        LBSR    all_off
-        BRA     op_done
-oe_fx   LDD     v_loop                  ; effect: a looping voice stops now
-        CMPD    #NO_LOOP
-        BEQ     op_done
-        CLR     v_on
-        BRA     op_done
-op_play
-        LDB     ,X+
-        PSHS    X
-        LDX     ,X
-        LBSR    bank_addr
-        STA     V_BLK,Y
-        STX     V_OFF,Y
-        PULS    X
-        LEAX    2,X
-        LDD     ,X++
-        STD     V_LEN,Y
-        LDD     ,X++
-        STD     V_LOOP,Y
-        CLR     V_POS,Y
-        CLR     V_POS+1,Y
-        CLR     V_FRAC,Y
-        LDA     #1
-        STA     V_ON,Y
-        LBRA    op_next
-op_rate
-        LDD     ,X++
-        STD     V_STEP,Y
-        LBRA    op_next
-op_vol
-        LDA     ,X+
-        STA     V_VOL,Y
-        LBRA    op_next
-op_stop
-        CLR     V_ON,Y
-        LBRA    op_next
-op_jump
-        LDD     ,X
-        STD     pc_off
-        LBSR    seek
-        LBRA    op_next
-op_voice
-        LDB     ,X+
-        LDA     #VSIZE
-        MUL
-        ADDD    #voices
-        TFR     D,Y
-        STY     cur_voice
-        LBRA    op_next
-op_mix
-        LDA     #1
-        STA     mix_mode
-        LBRA    op_next
-op_wait
-        LDA     ,X+
-        STA     wait_cnt
-op_done                                 ; pc_off = where X points, from the script start
-        TFR     X,D
-        SUBD    #WIN
-        PSHS    D
-        LDA     win_blk
-        SUBA    scr_blk
-        ASLA
-        ASLA
-        ASLA
-        ASLA
-        ASLA                            ; blocks * $2000, high byte
-        ADDA    ,S
-        STA     ,S
-        PULS    D
-        SUBD    scr_off
-        STD     pc_off
-        PULS    A
-        STA     MMU_SLOT6
-        PULS    A
-        STA     MMU_SLOT5
-tick_rts
-        RTS
-
-; seek: map the two blocks holding script offset pc_off into slots 5-6 and
-; point X at it.
-seek
-        LDD     scr_off
-        ADDD    pc_off
-        PSHS    CC                      ; carry: 8 blocks further on
-        PSHS    D
-        LSRA
-        LSRA
-        LSRA
-        LSRA
-        LSRA
-        ADDA    scr_blk
-        PULS    X
-        PULS    CC
-        BCC     sk1
-        ADDA    #8
-sk1     STA     win_blk
-        STA     MMU_SLOT5
-        INCA
-        STA     MMU_SLOT6
-        TFR     X,D
-        ANDA    #$1F
-        ADDD    #WIN
-        TFR     D,X
-        RTS
-
-; any_on: A = non-zero if any voice is playing (flags set).
-any_on
-        LDA     voices+V_ON
-        ORA     voices+VSIZE+V_ON
-        ORA     voices+2*VSIZE+V_ON
-        ORA     voices+3*VSIZE+V_ON
-        RTS
-
-; all_off: silence every voice.
-all_off
-        CLR     voices+V_ON
-        CLR     voices+VSIZE+V_ON
-        CLR     voices+2*VSIZE+V_ON
-        CLR     voices+3*VSIZE+V_ON
-        RTS
-
-; ---- fill: voice -> ring ----------------------------------------------------
-; Copies or synthesizes until the ring is nearly full, the frame's quota is
-; used or the voice stops. Puts slots 5 and 6 back as it found them.
-; Trashes D, X, Y, U.
-fill
-        LDA     MMU_SLOT5
-        IFDEF   XRAM_SAFE
-        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
-        ENDC
-        ANDA    #$3F
-        STA     saved5
-        LDA     MMU_SLOT6
-        IFDEF   XRAM_SAFE
-        ANDA    #$3F                    ; bits 6-7 read as junk past 512K
-        ENDC
-        ANDA    #$3F
-        STA     saved6
-        ; quota: what was free in the ring as the refill starts, at most
-        ; REFILL_MAX. Not more: the FIRQ frees a byte at a time while this
-        ; runs, and chasing it costs whole frames in 1-2 byte runs.
-        LDA     rd_s
-        SUBA    wr_s
-        DECA
-        CMPA    #REFILL_MAX
-        BLS     fq1
-        LDA     #REFILL_MAX
-fq1     STA     quota
-        LDA     mix_mode
-        LBNE    mix_fill
-fill_loop
-        LDA     quota
-        LBEQ    fill_done
-        LDA     v_on
-        BNE     fl_on
-        LDA     scr_done                ; voice stopped but the script runs:
-        LBNE    fill_done               ; fill the gap with silence
-        LBRA    fill_rest
-fl_on
-        ; n = min(room, quota, bytes to the end of the ring)
-        LDA     rd_s
-        SUBA    wr_s
-        DECA
-        LBEQ    fill_done
-        CMPA    quota
-        BLS     n1
-        LDA     quota
-n1      STA     run
-        LDB     wr_s
-        EORB    #$80                    ; ring index 0-255
-        STB     ring_i
-        NEGB                            ; 256 - index (0 means 256)
-        BEQ     n2
-        CMPB    run
-        BHS     n2
-        STB     run
-n2      LDB     ring_i
-        LDX     #ring
-        ABX
-        STX     run_ptr                 ; Y for this run
-        ; choose the path
-        LDD     v_step
-        CMPD    #UNIT
-        LBNE    synth
-        LDA     v_vol
-        CMPA    #FULL
-        LBNE    synth
-
-; -- copy path: rate 1.00, full volume --
-        LDD     v_len
-        SUBD    v_pos                   ; bytes left in the sample
-        BNE     c1
-        LBSR    sample_end
-        BRA     fill_loop
-c1      TSTA
-        BNE     c2
-        CMPB    run
-        BHS     c2
-        STB     run
-c2      ; window at the block holding v_off + v_pos
-        LDD     v_off
-        ADDD    v_pos
-        PSHS    CC                      ; carry = past 64K: 8 more blocks
-        PSHS    D
-        LSRA
-        LSRA
-        LSRA
-        LSRA
-        LSRA
-        ADDA    v_blk
-        PULS    X                       ; X = offset (unmasked)
-        PULS    CC
-        BCC     c3
-        ADDA    #8
-c3      STA     MMU_SLOT5
-        INCA
-        STA     MMU_SLOT6
-        TFR     X,D
-        ANDA    #$1F
-        ADDD    #WIN
-        TFR     D,X
-        LDY     run_ptr
-        LDB     run
-        CLRA
-        ADDD    run_ptr
-        STD     copy_end+2              ; patch CMPY #
-copy_loop
-        LDA     ,X+
-        STA     ,Y+
-copy_end
-        CMPY    #$0000
-        BNE     copy_loop
-        ; advance
-        LDB     run
-        CLRA
-        ADDD    v_pos
-        STD     v_pos
-        LBSR    ring_advance
-        LDD     v_pos
-        CMPD    v_len
-        LBNE    fill_loop
-        LBSR    sample_end
-        LBRA    fill_loop
-
-; -- synth path: any rate, any volume --
-synth
-        LDA     v_blk                   ; the sample's two blocks
-        STA     MMU_SLOT5
-        INCA
-        STA     MMU_SLOT6
-        LDD     v_off
-        ADDD    #WIN
-        STD     s_base
-        ADDD    v_len
-        STD     s_end+1                 ; patch CMPX #end
-        LDD     v_len
-        SUBD    v_loop
-        STD     s_looplen
-        LDD     v_step
-        STB     s_add+1                 ; patch ADDA #frac step
-        STA     s_int+1                 ; patch LDB #whole step
-        LDB     run
-        CLRA
-        ADDD    run_ptr
-        STD     s_yend+2                ; patch CMPY #
-        LDB     v_vol
-        CLRA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA                            ; vol * 64
-        ADDD    #_sound_voltab
-        TFR     D,U
-        LDD     s_base
-        ADDD    v_pos
-        TFR     D,X
-        LDY     run_ptr
-        LDA     v_frac
-s_loop
-        LDB     ,X
-        LSRB
-        LSRB
-        LDB     B,U
-        STB     ,Y+
-s_add   ADDA    #$00
-s_int   LDB     #$00
-        ADCB    #0
-        ABX
-s_end   CMPX    #$0000
-        BHS     s_wrap
-s_next
-s_yend  CMPY    #$0000
-        BNE     s_loop
-        BRA     s_done
-s_wrap
-        PSHS    A
-        LDD     v_loop
-        CMPD    #NO_LOOP
-        BEQ     s_stop
-        TFR     X,D
-        SUBD    s_looplen
-        TFR     D,X
-        PULS    A
-        BRA     s_next
-s_stop
-        PULS    A
-        CLR     v_on                    ; one-shot sample finished
-s_done
-        STA     v_frac
-        TFR     X,D
-        SUBD    s_base
-        STD     v_pos
-        TFR     Y,D
-        SUBD    run_ptr                 ; bytes made this run
-        STB     run
-        LBSR    ring_advance
-        LBRA    fill_loop
-
-
-; ---- mix_fill: four voices added together (music on the DAC) ---------------
-mix_fill
-        LDA     quota
-        LBEQ    fill_done
-        LBSR    any_on                  ; nothing playing: rests are filled
-        BNE     mf0                     ; with silence until the script ends,
-        LDA     scr_done                ; so note timing doesn't drift
-        LBNE    fill_done
-mf0
-        LDA     rd_s                    ; n = min(room, quota, ring end)
-        SUBA    wr_s
-        DECA
-        LBEQ    fill_done
-        CMPA    quota
-        BLS     mf1
-        LDA     quota
-mf1     STA     run
-        LDB     wr_s
-        EORB    #$80
-        STB     ring_i
-        NEGB
-        BEQ     mf2
-        CMPB    run
-        BHS     mf2
-        STB     run
-mf2     LDX     #mixbuf                 ; empty the mix
-        LDB     run
-mf_clr  CLR     ,X+
-        DECB
-        BNE     mf_clr
-        LDY     #voices
-mf_v    LDA     V_ON,Y
-        BEQ     mf_vn
-        PSHS    Y
-        BSR     mix_voice
-        PULS    Y
-mf_vn   LEAY    VSIZE,Y
-        CMPY    #voices+NVOICES*VSIZE
-        BNE     mf_v
-        LDX     #mixbuf                 ; clamp into the ring
-        LDB     ring_i
-        CLRA
-        LDU     #ring
-        LEAU    D,U
-        LDY     #_sound_clamptab+128
-        LDA     run
-        STA     mcount
-mf_k    LDB     ,X+
-        LDB     B,Y
-        STB     ,U+
-        DEC     mcount
-        BNE     mf_k
-        LBSR    ring_advance
-        LBRA    mix_fill
-
-; mix_voice: add `run` samples of voice Y into mixbuf. The voice's sample
-; lies in the two blocks from its start (slots 5-6). Patches its own
-; immediates like the synth loop.
-mix_voice
-        STY     mv_ptr
-        LDA     V_BLK,Y
-        STA     MMU_SLOT5
-        INCA
-        STA     MMU_SLOT6
-        LDD     V_OFF,Y
-        ADDD    #WIN
-        STD     s_base
-        ADDD    V_LEN,Y
-        STD     x_end+1
-        LDD     V_LEN,Y
-        SUBD    V_LOOP,Y
-        STD     s_looplen
-        LDD     V_STEP,Y
-        STB     x_add+1
-        STA     x_int+1
-        LDB     run
-        CLRA
-        ADDD    #mixbuf
-        STD     x_yend+2
-        LDB     V_VOL,Y
-        CLRA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA                            ; vol * 64
-        ADDD    #_sound_mixtab
-        TFR     D,U
-        LDD     s_base
-        ADDD    V_POS,Y
-        TFR     D,X
-        LDA     V_FRAC,Y
-        LDY     #mixbuf
-x_loop  LDB     ,X
-        LSRB
-        LSRB
-        LDB     B,U
-        ADDB    ,Y
-        STB     ,Y+
-x_add   ADDA    #$00
-x_int   LDB     #$00
-        ADCB    #0
-        ABX
-x_end   CMPX    #$0000
-        BHS     x_wrap
-x_next
-x_yend  CMPY    #$0000
-        BNE     x_loop
-        BRA     x_done
-x_wrap  PSHS    A
-        PSHS    Y
-        LDY     mv_ptr
-        LDD     V_LOOP,Y
-        CMPD    #NO_LOOP
-        BEQ     x_stop
-        TFR     X,D
-        SUBD    s_looplen
-        TFR     D,X
-        PULS    Y
-        PULS    A
-        BRA     x_next
-x_stop  CLR     V_ON,Y                  ; one-shot sample over
-        PULS    Y
-        PULS    A
-x_done  LDY     mv_ptr
-        STA     V_FRAC,Y
-        TFR     X,D
-        SUBD    s_base
-        STD     V_POS,Y
-        RTS
-
-fill_done
-        LDA     saved5
-        STA     MMU_SLOT5
-        LDA     saved6
-        STA     MMU_SLOT6
-        RTS
-
-; fill_rest: silence into the ring (a gap in a running script).
-fill_rest
-        LDA     rd_s
-        SUBA    wr_s
-        DECA
-        LBEQ    fill_done
-        CMPA    quota
-        BLS     fr1
-        LDA     quota
-fr1     STA     run
-        LDB     wr_s
-        EORB    #$80
-        NEGB
-        BEQ     fr2
-        CMPB    run
-        BHS     fr2
-        STB     run
-fr2     LDB     wr_s
-        EORB    #$80
-        CLRA
-        LDX     #ring
-        LEAX    D,X
-        LDA     #SILENCE
-        LDB     run
-fr3     STA     ,X+
-        DECB
-        BNE     fr3
-        BSR     ring_advance
-        LBRA    fill_loop
-
-; ring_advance: `run` bytes were written: move wr_s on, use up quota.
-ring_advance
-        LDA     wr_s
-        ADDA    run
-        STA     wr_s
-        LDA     quota
-        SUBA    run
-        STA     quota
-        RTS
-
-; sample_end: copy path reached the end: loop or stop the voice.
-sample_end
-        LDD     v_loop
-        CMPD    #NO_LOOP
-        BEQ     se_stop
-        STD     v_pos
-        RTS
-se_stop
-        CLR     v_on
-        RTS
-        ENDC
 
 ; ---- music_hw_start(bank_block, stream_hi, stream_lo) -----------------------
 ; Stack after PSHS Y,U: 0-3 Y,U, 4-5 return, 7 bank_block, 9 stream_hi,
@@ -1108,10 +359,7 @@ lp_ok   PULS    A
         CLR     m_wait
         LDA     #1
         STA     _sound_music_on
-        LDA     _sound_state            ; an effect has the speaker until it ends
-        BNE     mh_timer
         LBSR    mux_cart
-mh_timer
         LDA     _sound_music_dev
         CMPA    #DEV_SSC
         BNE     mh_out
@@ -1137,10 +385,7 @@ _pcjr_hw_start
         LDA     #1
         STA     m_pcjr
         STA     _sound_music_on
-        LDA     _sound_state            ; an effect has the speaker until it ends
-        BNE     pj_timer
         LBSR    mux_cart
-pj_timer
         TST     _pj_dev                 ; the AY: through the queue, fed by FIRQ
         BNE     pj_out                  ; (the GMC is written at once)
         LBSR    timer_start
@@ -1240,8 +485,6 @@ sid_unslot
 sid_saved       RMB     1
         ENDC
 mo_mux
-        LDA     _sound_state
-        BNE     mo_out
         LBSR    mux_dac
 mo_out  RTS
 
@@ -1430,10 +673,8 @@ _adlib_hw_start
         LDA     #1
         STA     m_adlib
         STA     _sound_music_on
-        LDA     _sound_state            ; an effect has the speaker until it ends
-        BNE     ah_out
         LBSR    mux_cart
-ah_out  ANDCC   #$AF
+        ANDCC   #$AF
         PULS    Y,U,PC
 
 ; adlib_native_start(block): the AdLib music in the game's own resource, in
@@ -1464,10 +705,8 @@ _adlib_native_start
         LDA     #1
         STA     m_adlib
         STA     _sound_music_on
-        LDA     _sound_state
-        BNE     an_ok
         LBSR    mux_cart
-an_ok   ANDCC   #$AF
+        ANDCC   #$AF
         LDB     #1
         PULS    Y,U,PC
 an_no   ANDCC   #$AF
@@ -1571,8 +810,6 @@ _sfx_call
         BNE     sc_out
         TSTB
         BEQ     sc_out
-        LDA     _sound_state
-        BNE     sc_out
         PSHS    B
         LBSR    mux_cart
         PULS    B
@@ -1671,8 +908,8 @@ pj_go   STX     pj_to
 
         IFNE    PCJR_MUSIC
 ; ---- pcjr_fx_start(bank_block, res_hi, res_lo) / pcjr_fx_stop ---------------
-; An effect as the DOS version's PCjr resource, for a CoCo without DAC
-; sound (sound.c has decided it may take the chip: pj_dev set). It plays
+; An effect as the DOS version's PCjr resource (sound.c has decided it may
+; take the chip: pj_dev set). It plays
 ; beside music on another device; music on the same chip was stopped.
 ; Stack as music_hw_start's.
 _pcjr_fx_start
@@ -1726,48 +963,11 @@ pt_rts  RTS
 _pcjr_fx_on     RMB     1               ; a PCjr effect is playing
         ENDC
 
-        IFNE    DAC_SOUND
-; Tables used only by this code and sound.c: in the engine they live in
-; the sound bank with the code (RAM, filled by sound.c), not in the
-; crowded always-mapped data.
-_sound_voltab   RMB     2048
-_sound_mixtab   RMB     2048
-_sound_clamptab RMB     256
-mixbuf          RMB     REFILL_MAX
-        ENDC
 ; the player's other state, also only used here and by sound.c
         IFEQ    SSC_AY
 q               RMB     QMASK+1         ; (no cartridge: never read)
         ENDC
 bank_blk        RMB     1
-scr_blk         RMB     1
-scr_off         RMB     2
-pc_off          RMB     2
-wait_cnt        RMB     1
-scr_done        RMB     1
-voices          RMB     NVOICES*VSIZE
-v_on            EQU     voices+V_ON
-v_blk           EQU     voices+V_BLK
-v_off           EQU     voices+V_OFF
-v_len           EQU     voices+V_LEN
-v_loop          EQU     voices+V_LOOP
-v_pos           EQU     voices+V_POS
-v_frac          EQU     voices+V_FRAC
-v_step          EQU     voices+V_STEP
-v_vol           EQU     voices+V_VOL
-cur_voice       RMB     2
-mix_mode        RMB     1
-win_blk         RMB     1
-mv_ptr          RMB     2
-mcount          RMB     1
-quota           RMB     1
-run             RMB     1
-ring_i          RMB     1
-run_ptr         RMB     2
-s_base          RMB     2
-s_looplen       RMB     2
-saved5          RMB     1
-saved6          RMB     1
 _sound_music_dev RMB    1
 m_flags         RMB     1
 m_wait          RMB     1
@@ -1785,14 +985,6 @@ m_mt32          RMB     1               ; ... its Roland MT-32 track
 
         SECTION bss
 ; read by the FIRQ handler (sound_firq.asm): always mapped
-_sound_state    RMB     1
-rd_s            RMB     1
-wr_s            RMB     1
-        IFNE    DAC_SOUND
-ring            RMB     256
-        ELSE
-ring            RMB     1               ; (only the DAC's effects use it)
-        ENDC
 q_rd            RMB     1
 q_wr            RMB     1
 ssc_ok          RMB     1
