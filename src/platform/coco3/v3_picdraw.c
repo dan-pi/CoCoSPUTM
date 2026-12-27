@@ -54,7 +54,10 @@ static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
 }
 
 /* Take off the pictures that no longer show, then draw those that do (verbs
- * share places, so all the clearing comes first). */
+ * share places, so all the clearing comes first). As in the original, one going
+ * off wipes its place, and what else was there stays away until its script
+ * puts it there again: Loom leaves the glowing notes' pictures on under the
+ * distaff's. */
 static void pv_draw(uint8_t shown)
 {
   struct picverb *v;
@@ -62,16 +65,20 @@ static void pv_draw(uint8_t shown)
   for (pass = 0; pass < 2; ++pass) {
     for (i = 0; i < PV_IDS; ++i) {
       v = &PV->v[i];
-      on = shown && (v->flags & PV_PRESENT) && v->state;
+      on = shown && (v->flags & PV_PRESENT) && v->state && !(v->flags & PV_GONE);
       if (pass ? !on : (on || !(v->flags & PV_DRAWN))) continue;
 #ifdef V3_FONTS
       /* Only what changed: the staff takes a second, and text put over a
        * picture (Loom's names of things) would go. */
       if (pass && (v->flags & (PV_DRAWN | PV_REDO)) == PV_DRAWN) continue;
-      for (b = pass ? i : 0; b < PV_IDS; ++b) {     /* and what it's over or under */
+      for (b = 0; !pass && b < PV_IDS; ++b) {
         struct picverb *o = &PV->v[b];
         if (o->x < v->x + v->w && v->x < o->x + o->w &&
-            o->y < v->y + (v->h >> 3) && v->y < o->y + (o->h >> 3)) o->flags |= PV_REDO;
+            o->y < v->y + (v->h >> 3) && v->y < o->y + (o->h >> 3)) {
+          if (shown && b != i && !(o->flags & PV_REDO)) {
+            o->flags = (uint8_t)((o->flags & ~PV_DRAWN) | PV_GONE);
+          }
+        }
       }
 #endif
       for (b = 0; b < 2; ++b) pv_blit(v, b, (uint8_t)!pass);

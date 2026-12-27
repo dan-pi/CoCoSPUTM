@@ -199,8 +199,10 @@ _fnt_draw
         ADDA    A_Y,U
         STA     YY,U
         TFR     X,Y                     ; the glyph's rows
-        LDB     _fnt_outlined
-        EORB    #1
+        LDB     _fnt_outlined           ; (any value but 0 is yes)
+        BEQ     fd_k0
+        LDB     #1
+fd_k0   EORB    #1
         LDA     KIND,U
         BITA    #$40
         BEQ     fd_k1

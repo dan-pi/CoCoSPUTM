@@ -83,7 +83,19 @@
  * had at $2A-$2E went to the wider screens */
 #define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
 #if defined(GAME_LOOM)
-#define BLK_SOUND_COUNT  5     /* $34: the AdLib effects' or PCjr player */
+/* Loom's $2F-$36:
+ *   $2F-$30  sounds; a long tune (only an MT-32's are over 16K) or one more
+ *            sound borrows from
+ *   $31-$34  the costumes' own 32K (costume_heap.c): the scene in the elders'
+ *            chamber shows 82K of room, script and costumes at once. All but
+ *            $34 can be lent to sounds
+ *   $35      the inventory heap (Loom has no inventory)
+ *   $36      the AdLib effects' or PCjr player, and the fonts past it */
+#define BLK_SOUND_COUNT  5
+#define SOUND_OWN_BLOCKS 2
+#define BLK_COSTUME_AREA (BLK_SOUND_AREA + SOUND_OWN_BLOCKS)
+#define COSTUME_AREA_PAGES 128
+#define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #elif defined(GAME_MONKEY)
 /* Monkey Island and the Passport sampler share one map of $2F-$34:
  *   $2F-$30  sounds (PCjr tracks only; the longest, 11.5K, takes both blocks,
@@ -121,8 +133,13 @@
 #define BLK_SOUND_COUNT  5     /* v2: the 6th block ($34) holds the PCjr     */
 #define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* player (DRV_PCJR.BIN, in slot 4) */
 #endif
+#ifdef GAME_LOOM
+#define BLK_SFX_DRV      0x36
+#define BLK_PCJR_DRV     0x36
+#else
 #define BLK_SFX_DRV      (BLK_SOUND_AREA + 5)  /* Loom, Indy 3: DRV_SFX.BIN, or */
-#if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
+#endif
+#if defined(GAME_INDY3) || defined(GAME_MONKEY)
 #define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* DRV_PCJR.BIN (no FM) */
 #endif
 #define V4_NUM_VARS      800   /* the game's; the first 256 are in vm_state */

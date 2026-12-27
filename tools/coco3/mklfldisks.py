@@ -54,15 +54,17 @@ def room_offsets(lec, rooms):
     return [found[r] for r in rooms]
 
 
-SOUND_ROOM = 5 * 0x2000 + 0x600          # Loom's: memmap.h, BLK_SOUND_COUNT and SOUND_SPILL
+SOUND_OWN = 2 * 0x2000                   # Loom's: memmap.h, SOUND_OWN_BLOCKS and
+SOUND_ROOM = 5 * 0x2000                  #  BLK_SOUND_COUNT
 
 
 def fit_loom_tunes(files, game_dir):
     """Loom's Overture (sound 56 of the Roland upgrade) is 50K, more than the
-    engine has for a tune: any tune like it is rewritten shorter in its place in
-    its file, with the same notes (rolandsound.compact)."""
+    engine has for a tune, and two more take room from the costumes: any tune
+    like them is rewritten shorter in its place in its file, with the same
+    notes (rolandsound.compact)."""
     for number, track in rolandsound.load_roland(str(game_dir)).items():
-        if len(track) + 6 <= SOUND_ROOM:
+        if len(track) + 6 <= SOUND_OWN:
             continue
         short = rolandsound.compact(track)
         if len(short) + 6 > SOUND_ROOM:

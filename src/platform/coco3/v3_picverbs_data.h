@@ -25,6 +25,8 @@
 #define PV_PRESENT 1
 #define PV_DRAWN   2
 #define PV_REDO    4                        /* drawn, but it has changed */
+#define PV_GONE    8                        /* on, but wiped with one over it that went off,
+                                             or under one put there later */
 #define PV_IN_B    0x8000u
 
 struct picverb {
