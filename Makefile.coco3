@@ -288,6 +288,12 @@ endif
 # updates are about half the game's 10 a second).  On by default for Loom and
 # Indy 3; Zak and MM run near enough to their own rate to do without it.
 WALK2 ?= $(if $(filter loom indy3,$(GAME)),1,0)
+# PASS=1 (with GAME=monkey): the Passport to Adventure sampler (SCUMM v4), whose
+# one DISK01.LEC is longer than a disk and runs on to the next (LFL_SPAN).
+PASS ?= 0
+ifeq ($(GAME)$(PASS),monkey1)
+GAMEDEF += -DGAME_PASS -DLFL_SPAN
+endif
 ifeq ($(WALK2),1)
 GAMEDEF += -DWALK2
 endif
@@ -570,7 +576,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 # effect and PCjr players.
 m5lfldisks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mklfldisks.py v3drivers
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory"; exit 1; }
-	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) \
+	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) $(if $(filter monkey1,$(GAME)$(PASS)),--span) \
 	    --engine $(M5E)/img/images.json --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(filter loom indy3,$(GAME)),--drv-sfx $(M5E)/DRV_SFX.BIN) $(if $(filter loom indy3 monkey,$(GAME)),--drv-pcjr $(M5E)/DRV_PCJR.BIN)
 

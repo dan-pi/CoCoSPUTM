@@ -114,12 +114,14 @@ uint8_t v3_lfl_object_mask(uint8_t block, uint16_t offset, uint16_t len,
   if (!lfl_word(block,offset,len,image_at,&image_size) || image_size<2 ||
       image_size>len-image_at) return 0;
   plane=image_at+image_size;
-  if (plane > len || (width >> 2) > len-plane) return 0;
 #ifdef SCUMM_V4
+  /* (with no mask there is only its size word: a wide object, last before
+   * little code, has less than a table's length after it) */
   if (!lfl_word(block,offset,len,plane,&n)) return 0;
   rel=0;                             /* (too small for a table: no mask) */
   if (n > (width >> 2) && !lfl_word(block,offset,len,plane+2+strip*2,&rel)) return 0;
 #else
+  if (plane > len || (width >> 2) > len-plane) return 0;
   if (!lfl_word(block,offset,len,plane+strip*2,&rel)) return 0;
 #endif
   if (!rel) { for(i=0;i<height;++i) mask[i]=0; return 1; }

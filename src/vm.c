@@ -2348,7 +2348,14 @@ static void handle_input(void)
   vm_write_var(VAR_MOUSE_X, input_cursor_x);
   vm_write_var(VAR_MOUSE_Y, y);
   vm_write_var(VAR_SCENE_CURSOR_X, input_cursor_x + (uint16_t)(camera_x - 20) * 8);
-  vm_write_var(VAR_SCENE_CURSOR_Y, y >= 16 && y < 144 ? (uint16_t)(y - 16) : (uint16_t)0xFFFF);
+#ifdef SCUMM_V4                  /* the room's band is what screen() set: the Passport */
+#define IN_SCENE (y >= v3_screen_top && y < v3_screen_bottom)   /* menu: 0-200 */
+#define SCENE_TOP v3_screen_top
+#else
+#define IN_SCENE (y >= 16 && y < 144)
+#define SCENE_TOP 16
+#endif
+  vm_write_var(VAR_SCENE_CURSOR_Y, IN_SCENE ? (uint16_t)(y - SCENE_TOP) : (uint16_t)0xFFFF);
 
   if (key) {
     input_key_pressed = 0;
@@ -2434,7 +2441,7 @@ static void handle_input(void)
         if (i) run_input_script(1, i, 0);
         else
 #endif
-        run_input_script(y >= 16 && y < 144 ? 2 : 1, 0, 0);
+        run_input_script(IN_SCENE ? 2 : 1, 0, 0);
       }
     }
   }

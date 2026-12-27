@@ -927,9 +927,17 @@ HSTATIC void chain_script_v3(void)
   uint16_t offset;
   read_word_vararg();
   if (script_is_room_object_script(active_script_slot)) {
+#ifdef SCUMM_V4
+    /* an object's code chains too (ScummVM's does; the Passport sampler's
+     * menu): the slot becomes a script's, its code the room's, not to be freed */
+    vm_state.proc_type[active_script_slot] = (uint8_t)(PROC_TYPE_GLOBAL |
+      (vm_state.proc_type[active_script_slot] &
+       (PROC_TYPE_FREEZE_RESISTANT | PROC_TYPE_RECURSIVE | PROC_TYPE_DIDEXEC)));
+#else
     fatal_error(ERR_CHAINING_ROOM_SCRIPT);
+#endif
   }
-  if (!(vm_state.proc_type[active_script_slot] & PROC_TYPE_LOCAL)) {
+  else if (!(vm_state.proc_type[active_script_slot] & PROC_TYPE_LOCAL)) {
     res_deactivate_slot(proc_res_slot[active_script_slot]);
   }
   if (script_id >= V3_FIRST_LOCAL_SCRIPT) {

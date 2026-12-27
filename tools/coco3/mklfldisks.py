@@ -2,7 +2,8 @@
 """Prototype data disks containing unchanged original v3 NN.LFL files.
 
 Monkey Island (--game M) has 000.LFL as file 0 and DISK01-04.LEC as files 1-4,
-one to a disk, also unchanged.
+one to a disk, also unchanged. The Passport to Adventure sampler (--span) has
+only DISK01.LEC, which is longer than a disk and runs on to the next.
 
 Writes data disks numbered from 2 and a separate 256-entry LFL directory;
 with --engine/--boot also the boot disk (the directory is its entry 0, then
@@ -24,11 +25,11 @@ NAME = re.compile(r'^(\d{2})\.lfl$', re.IGNORECASE)
 MONKEY = re.compile(r'^(?:(000)\.lfl|disk(0[1-4])\.lec)$', re.IGNORECASE)
 
 
-def build(files, game, tracks=80):
+def build(files, game, tracks=80, span=False):
     if game not in ('L', 'I', 'M') or tracks not in (40, 80):
         raise ValueError('game must be L, I or M; tracks must be 40 or 80')
-    if game == 'M' and sorted(files) != [0, 1, 2, 3, 4]:
-        raise ValueError('000.LFL and DISK01.LEC to DISK04.LEC are required')
+    if game == 'M' and sorted(files) != ([0, 1] if span else [0, 1, 2, 3, 4]):
+        raise ValueError('000.LFL and DISK01.LEC to DISK0%d.LEC are required' % (1 if span else 4))
     if not files or 0 not in files:
         raise ValueError('00.LFL is required')
     mkdsk.TRACKS = tracks
@@ -41,21 +42,25 @@ def build(files, game, tracks=80):
         if not 0 <= file_id <= 99 or not data or len(data) > 0xffffffff:
             raise ValueError('invalid LFL number or length')
         needed = (len(data) + 255) // 256
-        if needed > capacity - 1:
+        if needed > capacity - 1 and not span:
             raise ValueError(f'{file_id:02}.LFL cannot fit on one data disk')
-        if sector + needed > capacity:
-            if len(disks) >= 254:
-                raise ValueError('too many data disks')
-            current = mkdsk.Disk()
-            disks.append(current)
-            sector = 1
-        disk_num = len(disks) + 1
-        ENTRY.pack_into(directory, file_id * ENTRY.size, disk_num, sector, len(data))
+        # with span, a file too long for a disk starts where there is room and
+        # runs on from sector 1 of the next disks (v3_lfl_disk.c, LFL_SPAN)
+        entry = None
         for at in range(0, len(data), 256):
-            raw = sector + at // 256
-            track, side = divmod(raw // mkdsk.SECTORS, 2)
-            current.write_sector(track, side, raw % mkdsk.SECTORS + 1, data[at:at + 256])
-        sector += needed
+            if sector >= capacity or (at == 0 and needed <= capacity - 1
+                                      and sector + needed > capacity):
+                if len(disks) >= 254:
+                    raise ValueError('too many data disks')
+                current = mkdsk.Disk()
+                disks.append(current)
+                sector = 1
+            if entry is None:
+                entry = (len(disks) + 1, sector)
+            track, side = divmod(sector // mkdsk.SECTORS, 2)
+            current.write_sector(track, side, sector % mkdsk.SECTORS + 1, data[at:at + 256])
+            sector += 1
+        ENTRY.pack_into(directory, file_id * ENTRY.size, *entry, len(data))
     for i, disk in enumerate(disks, 2):
         label = b'SPUTM' + bytes((2, ord(game), i, len(disks) + 1))
         disk.write_sector(0, 0, 1, label)
@@ -113,6 +118,9 @@ def main():
     p.add_argument('out_dir', type=pathlib.Path)
     p.add_argument('--game', choices=('L', 'I', 'M'), required=True)
     p.add_argument('--tracks', type=int, choices=(40, 80), default=80)
+    p.add_argument('--span', action='store_true',
+                   help='Passport to Adventure: DISK01.LEC only, over two or more disks '
+                        '(the engine must be built with PASS=1)')
     p.add_argument('--engine', type=pathlib.Path, help='optional engine images.json')
     p.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
     p.add_argument('--drv-adlib', type=pathlib.Path, help='DRV_ADLIB.BIN (boot entry 1)')
@@ -132,7 +140,7 @@ def main():
                 p.error(f'duplicate LFL {n:02}')
             files[n] = path.read_bytes()
     try:
-        disks, directory = build(files, a.game, a.tracks)
+        disks, directory = build(files, a.game, a.tracks, a.span)
     except ValueError as exc:
         p.error(str(exc))
     a.out_dir.mkdir(parents=True, exist_ok=True)
