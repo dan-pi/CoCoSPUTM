@@ -519,6 +519,11 @@ __task void vm_mainloop(void)
     animate_actors();
     MAP_CS_MAIN_PRIV
     update_camera();
+#ifdef WALK2
+    if (camera_state & CAMERA_STATE_FOLLOW_ACTOR) {
+      update_camera();          /* keep up with the doubled walk */
+    }
+#endif
     UNMAP_CS
 
     if (use_sid_sounds) {
