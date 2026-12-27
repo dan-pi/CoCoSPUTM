@@ -955,7 +955,7 @@ void vm_set_current_room(uint8_t room_no)
 #endif
 }
 
-uint8_t vm_get_room_object_script_offset(uint8_t verb, uint8_t local_object_id, uint8_t is_inventory)
+verb_offset_t vm_get_room_object_script_offset(uint8_t verb, uint8_t local_object_id, uint8_t is_inventory)
 {
   SAVE_DS_AUTO_RESTORE
 
@@ -969,8 +969,20 @@ uint8_t vm_get_room_object_script_offset(uint8_t verb, uint8_t local_object_id, 
     map_ds_resource(obj_page[local_object_id]);
     ptr = NEAR_U8_PTR(RES_MAPPED + obj_offset[local_object_id]);
   }
-  ptr += 15;
-  
+#ifdef SCUMM_V3
+  /* v3 and v4 (ScummVM getVerbEntrypoint): from byte 17, a verb and its
+   * offset as a word */
+  verb_offset_t script_offset = 0;
+  ptr += 17;
+  while (*ptr != 0) {
+    if (*ptr == verb || *ptr == 0xff) {
+      script_offset = (verb_offset_t)(ptr[1] | ((uint16_t)ptr[2] << 8));
+      break;
+    }
+    ptr += 3;
+  }
+#else
+  ptr += 15;  
   uint8_t script_offset = 0;
 
   //debug_out("Searching for verb %x in object %d", verb, local_object_id);
@@ -983,6 +995,8 @@ uint8_t vm_get_room_object_script_offset(uint8_t verb, uint8_t local_object_id, 
     }
     ptr += 2;
   }
+
+#endif
 
   return script_offset;
 }
@@ -2757,7 +2771,7 @@ static void execute_sentence_stack(void)
   vm_write_var(VAR_CURRENT_NOUN1, noun1);
   vm_write_var(VAR_CURRENT_NOUN2, noun2);
   
-  uint8_t script_offset   = 0;
+  verb_offset_t script_offset = 0;
   uint8_t local_object_id = vm_get_local_object_id(noun1);
   uint8_t is_inventory;
 

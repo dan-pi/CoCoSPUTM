@@ -429,7 +429,13 @@ uint8_t vm_get_proc_state(uint8_t slot);
 uint8_t vm_get_active_proc_state_and_flags(void);
 void vm_change_ui_flags(uint8_t flags);
 void vm_set_current_room(uint8_t room_no);
-uint8_t vm_get_room_object_script_offset(uint8_t verb, uint8_t local_object_id, uint8_t is_inventory);
+/* where an object's script for a verb starts, from the object's start */
+#ifdef SCUMM_V3
+typedef uint16_t verb_offset_t;
+#else
+typedef uint8_t verb_offset_t;
+#endif
+verb_offset_t vm_get_room_object_script_offset(uint8_t verb, uint8_t local_object_id, uint8_t is_inventory);
 void vm_set_script_wait_timer(int32_t negative_ticks);
 void vm_cut_scene_begin(void);
 void vm_cut_scene_end(void);
