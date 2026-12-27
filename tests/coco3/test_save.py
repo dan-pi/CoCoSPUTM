@@ -32,7 +32,8 @@ STOP, STACK, SRC, DST = 0x0100, 0x05F0, 0xC000, 0xA000
 SIZE = 35 * 18 * 256
 INSERT = "Insert an RS-DOS save disk. Press a key"
 ERROR = "Save disk error. Press a key"
-NAMES = {"zak": "ZAK%02d.SAV", "mm": "MANIAC%02d.SAV"}
+NAMES = {"zak": "ZAK%02d.SAV", "mm": "MANIAC%02d.SAV",
+         "loom": "LOOM%02d.SAV", "indy3": "INDY%02d.SAV"}
 
 
 def user_disk(files):
