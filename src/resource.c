@@ -831,11 +831,22 @@ static res_page_t make_room(uint8_t id, uint8_t num_pages)
 /* There is no gap for costume `id`, though there may be room: take the
  * costumes on show out of use, load this one, and give those that had to make
  * way new places, the longest first, off the disk again. (Loom's elders: one
- * of 69 pages among six others.) An actor's res_slot is all that points to
- * its costume. */
+ * of 69 pages among six others.) One that stays where it was may leave no gap
+ * for another (healing Rusty: 64 pages between 43 and 48 free ones, for one
+ * of 62): then all are loaded again from an empty area. An actor's res_slot
+ * is all that points to its costume. */
+#ifdef GAME_LOOM
+#define PLACE(c, n) (again ? make_room(c, n) : allocate_costume(c, n))
+#else                                   /* (no room for the second try's code) */
+#define PLACE(c, n) make_room(c, n)
+#define left length
+#endif
 static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
 {
   uint8_t length[MAX_LOCAL_ACTORS], i, best, c;
+#ifdef GAME_LOOM
+  uint8_t left[MAX_LOCAL_ACTORS], again;
+#endif
   res_page_t at, page;
   for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
     length[i] = 0;
@@ -847,29 +858,59 @@ static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
       }
     }
   }
-  diskio_start_resource_loading(RES_TYPE_COSTUME, id);
-  at = make_room(id, num_pages);
-  diskio_continue_resource_loading_page(at);
-  res_activate_costume(at);
-  for (;;) {
-    best = 0xff;
-    for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
-      if (length[i] && (best == 0xff || length[i] > length[best])) best = i;
+#ifdef GAME_LOOM
+  for (again = 0; ; again = 1)
+#endif
+  {
+#ifdef GAME_LOOM
+    if (again) {
+      for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {        /* (any the heap got) */
+        if (length[i]) {
+          page = find_costume(actors.costume[local_actors.global_id[i]]);
+          if (page != COST_NONE) res_deactivate_costume(page);
+        }
+      }
+      cost_init();
     }
-    if (best == 0xff) {
-      return at;
+#endif
+    diskio_start_resource_loading(RES_TYPE_COSTUME, id);
+    at = PLACE(id, num_pages);
+#ifdef GAME_LOOM
+    if (at == COST_NONE) continue;
+#endif
+    diskio_continue_resource_loading_page(at);
+    res_activate_costume(at);
+#ifdef GAME_LOOM
+    memcpy(left, length, sizeof left);
+#endif
+    for (;;) {
+      best = 0xff;
+      for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
+        if (left[i] && (best == 0xff || left[i] > left[best])) best = i;
+      }
+      if (best == 0xff) {
+        return at;
+      }
+      c = actors.costume[local_actors.global_id[best]];
+      page = find_costume(c);
+      if (page == COST_NONE) {
+        diskio_start_resource_loading(RES_TYPE_COSTUME, c);
+        page = PLACE(c, left[best]);
+#ifdef GAME_LOOM
+        if (page == COST_NONE) break;
+#endif
+        diskio_continue_resource_loading_page(page);
+      }
+      left[best] = 0;
+      res_activate_costume(page);
+      local_actors.res_slot[best] = page;
     }
-    length[best] = 0;
-    c = actors.costume[local_actors.global_id[best]];
-    page = find_costume(c);
-    if (page == COST_NONE) {
-      page = make_room(c, (uint8_t)((diskio_start_resource_loading(RES_TYPE_COSTUME, c) + 255) >> 8));
-      diskio_continue_resource_loading_page(page);
-    }
-    res_activate_costume(page);
-    local_actors.res_slot[best] = page;
   }
 }
+
+#ifndef GAME_LOOM
+#undef left
+#endif
 
 /* where a costume is, in its area or the heap */
 static res_page_t find_costume(uint8_t id)
