@@ -93,8 +93,12 @@
 #if defined(GAME_LOOM)
 #define BLK_SOUND_COUNT  4     /* $33-$34 hold the picture verbs */
 #elif defined(GAME_MONKEY)
-#define BLK_SOUND_COUNT  4     /* (PCjr tracks only) $34: the PCjr player */
-#define BLK_V4_VARS      (BLK_SOUND_AREA + 4)  /* $33: variables 256-799 */
+/* (PCjr tracks only, the largest 11.5K: three blocks hold the music and an
+ * effect. $32-$33 are code bank 5, the saved games; $34: the PCjr player,
+ * with variables 256-799 past it) */
+#define BLK_SOUND_COUNT  3
+#define BLK_V4_VARS      (BLK_SOUND_AREA + 5)  /* $34: variables 256-799 */
+#define V4_VARS_AT       0x1800u               /* (DRV_PCJR.BIN ends below) */
 #elif defined(GAME_INDY3)
 #define BLK_SOUND_COUNT  5     /* $34: the AdLib effects' or PCjr player */
 #elif defined(SCUMM_V3)
