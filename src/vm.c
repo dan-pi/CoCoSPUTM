@@ -921,11 +921,15 @@ void vm_set_current_room(uint8_t room_no)
 #endif
   }
 
+  /* v3 draws once, from the main loop, as ScummVM does: the scripts may
+   * still move the camera (loadRoomWithEgo, setCameraAt), and a picture drawn
+   * here would be decoded only to be thrown away. */
+#ifndef SCUMM_V3
 #ifdef GAME_MM
   redraw_screen();
 #else
   need_fadein = 1;
-
+#endif
 #endif
   vm_update_bg();
   vm_print_sentence();
