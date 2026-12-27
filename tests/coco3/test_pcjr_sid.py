@@ -197,7 +197,7 @@ class SidTest(unittest.TestCase):
         total = gates = noise = 0
         for sid in sorted(sounds):
             ticks, ok, _loop = pcjrsound.play(sounds, sid)
-            if not ok or not ticks or len(sounds[sid]) > 0x2000:
+            if not ok or not ticks or len(sounds[sid]) > 0x4000:  # (two blocks are mapped)
                 continue
             h, model = Harness(sounds[sid]), Model()
             h.c.call("_pjt_begin", BLOCK, 0)
