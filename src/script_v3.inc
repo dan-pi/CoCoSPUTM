@@ -48,7 +48,7 @@ static uint16_t v4_high_var(uint16_t var, uint16_t value, uint8_t write)
   if (var >= V4_NUM_VARS) {
     return 0;
   }
-  at = (uint16_t *)(0x8000 + ((var - 256) << 1));
+  at = (uint16_t *)(V4_VARS_ADDR + ((var - 256) << 1));
   old = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F);
   MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
   if (write) {

@@ -21,7 +21,7 @@ uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent)
 }
 #define V3_LFL_SECTOR_OFFSET 0x0f00u
 extern uint8_t sound_music_on;
-#if defined(SCUMM_V3_FULLHEIGHT)
+#if defined(SCUMM_V3_FULLHEIGHT) && !defined(SCUMM_V4)    /* (v4: no resource cache) */
 uint16_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t count);
 #endif
 #define V3_LFL_DIRECTORY_OFFSET 0x1000u
@@ -74,7 +74,7 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
   if(!v3_lfl_disk_entry(disk,file,&value)) return 0;
   if(at>entry->length || (uint32_t)count>entry->length-at) return 0;
   if(!count) return 1;
-#if defined(SCUMM_V3_FULLHEIGHT)
+#if defined(SCUMM_V3_FULLHEIGHT) && !defined(SCUMM_V4)    /* (v4: no resource cache) */
   {
     uint16_t cached=diskio_lfl_cache_read(file,at,dst,count);
     at+=cached;dst+=cached;count-=cached;

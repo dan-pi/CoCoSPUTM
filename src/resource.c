@@ -28,6 +28,9 @@
 #include "sound_mod.h"
 #include "util.h"
 #include "vm.h"
+#ifdef GAME_MONKEY
+#include "costume_heap.h"
+#endif
 #include <stdint.h>
 #include <string.h>
 
@@ -74,6 +77,9 @@ static uint16_t find_resource(uint8_t type, uint8_t id, uint8_t hint);
 static uint16_t find_and_set_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t flags);
 static uint16_t find_and_clear_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t flags);
 static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages);
+#ifdef GAME_MONKEY
+static res_page_t allocate_costume(uint8_t id, uint8_t num_pages);
+#endif
 static uint16_t allocate(uint8_t type, uint8_t id, uint8_t num_pages, uint8_t start_page, uint8_t end_page);
 static uint16_t find_free_block_range(uint8_t num_pages, uint8_t strategy, uint8_t start_page, uint8_t end_page);
 static void free_resource(uint8_t slot);
@@ -101,6 +107,9 @@ void res_init(void)
 {
   memset(page_res_type, RES_TYPE_NONE, 256);
   memset(page_res_index, 0, 256);
+#ifdef GAME_MONKEY
+  cost_init();
+#endif
 }
 
 /** @} */ // res_init
@@ -137,7 +146,16 @@ void res_init(void)
   *
   * Code section: code_main
   */
+#ifdef GAME_MONKEY
 uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
+{
+  return (uint8_t)res_provide_page(type, id, hint);
+}
+
+res_page_t res_provide_page(uint8_t type, uint8_t id, uint8_t hint)
+#else
+uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
+#endif
 {
   SAVE_CS_AUTO_RESTORE
   
@@ -191,6 +209,14 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
     i++;
   }
   while(i != hint);
+#ifdef GAME_MONKEY
+  if (type == RES_TYPE_COSTUME) {
+    res_page_t at = cost_find(id);
+    if (at != COST_NONE) {
+      return at;
+    }
+  }
+#endif
 
   MAP_CS_DISKIO
   uint16_t chunk_size = diskio_start_resource_loading(type, id);
@@ -202,7 +228,13 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
  
   MAP_CS_MAIN_PRIV
   uint8_t num_pages = U8((chunk_size + 255) / 256);
+#ifdef GAME_MONKEY
+  res_page_t allocated_page = type == RES_TYPE_COSTUME
+                                ? allocate_costume(id, num_pages)
+                                : (res_page_t)allocate_optimized(type, id, num_pages);
+#else
   uint8_t allocated_page = allocate_optimized(type, id, num_pages);
+#endif
   MAP_CS_DISKIO
   diskio_continue_resource_loading_page(allocated_page);
 #ifdef GAME_MM
@@ -291,6 +323,9 @@ void res_deactivate_and_unlock_all(void)
     }
   }
   while (++i != 0);
+#ifdef GAME_MONKEY
+  cost_release_all();
+#endif
 #ifdef HEAP_DEBUG_OUT
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
@@ -329,6 +364,11 @@ void res_lock(uint8_t type, uint8_t id, uint8_t hint)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
   find_and_set_flags(type, id, hint, RES_LOCKED_MASK);
+#ifdef GAME_MONKEY
+  if ((type & RES_TYPE_MASK) == RES_TYPE_COSTUME) {
+    cost_lock(id, 1);
+  }
+#endif
 #ifdef HEAP_DEBUG_OUT
   //debug_out("Locking resource type %d id %d", type, id);
   print_heap();
@@ -352,6 +392,11 @@ void res_unlock(uint8_t type, uint8_t id, uint8_t hint)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
   uint16_t slot = find_and_clear_flags(type, id, hint, RES_LOCKED_MASK);
+#ifdef GAME_MONKEY
+  if ((type & RES_TYPE_MASK) == RES_TYPE_COSTUME) {
+    cost_lock(id, 0);
+  }
+#endif
 #ifdef HEAP_DEBUG_OUT
   //debug_out("Unlocking resource type %d id %d slot %d", type, id, slot);
   print_heap();
@@ -479,6 +524,9 @@ uint8_t res_get_locked_resources(uint16_t *locked_resources, uint8_t max_entries
     }
   }
   while (++slot != 0);
+#ifdef GAME_MONKEY
+  num_entries += cost_locked(locked_resources, max_entries - num_entries);
+#endif
 
   return num_entries;
 }
@@ -712,6 +760,41 @@ static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
 
   return (uint8_t)allocated_page;
 }
+
+#ifdef GAME_MONKEY
+/* A costume goes where nothing has to make way: its own area, then the heap;
+ * failing that, something does, in the area before the heap's, and locked
+ * costumes in the area last of all. So the heap only holds costumes the area
+ * can't, and the room no longer has to share with all of them. */
+static res_page_t allocate_costume(uint8_t id, uint8_t num_pages)
+{
+  res_page_t at = cost_alloc(id, num_pages, COST_FREE);
+  uint16_t slot;
+  if (at != COST_NONE) {
+    return at;
+  }
+  slot = find_free_block_range(num_pages, HEAP_STRATEGY_FREE_ONLY, 32, 0);
+  if (slot == 0xffff) {
+    at = cost_alloc(id, num_pages, COST_UNLOCKED);
+    if (at != COST_NONE) {
+      return at;
+    }
+    slot = allocate(RES_TYPE_COSTUME, id, num_pages, 32, 0);
+    if (slot == 0xffff) {
+      slot = allocate(RES_TYPE_COSTUME, id, num_pages, 0, 0);
+    }
+    if (slot == 0xffff) {
+      at = cost_alloc(id, num_pages, COST_LOCKED);
+      if (at == COST_NONE) {
+        fatal_error(ERR_OUT_OF_RESOURCE_MEMORY);
+      }
+      return at;
+    }
+    return slot;
+  }
+  return allocate(RES_TYPE_COSTUME, id, num_pages, 32, 0);
+}
+#endif
 
 /**
   * @brief Allocates memory for the specified resource
