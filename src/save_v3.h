@@ -43,7 +43,7 @@ void script_state_reset(void);
 uint8_t sound_coco_playing(void);
 
 #ifdef GAME_MONKEY
-void v4_save_menu(void);                /* script_v4_menu.c: F1 */
+uint8_t v4_save_menu(void);             /* script_v4_menu.c: F1; 0: not taken */
 #endif
 #endif
 

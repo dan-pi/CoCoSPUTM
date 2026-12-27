@@ -122,12 +122,13 @@ static void menu(void)
   }
 }
 
-void v4_save_menu(void)
+uint8_t v4_save_menu(void)
 {
-  if (!VAR_DIRECT(50)) {             /* VAR_MAINMENU_KEY: the game says no */
-    return;
+  if (!VAR_DIRECT(50)) {             /* VAR_MAINMENU_KEY 0: F1 is the */
+    return 0;                        /* scripts' (the Passport's help) */
   }
   input_key_pressed = 0;
   menu();
   gfx_clear_dialog();
+  return 1;
 }
