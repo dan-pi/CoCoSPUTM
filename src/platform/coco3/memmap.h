@@ -97,8 +97,8 @@
  *   $2F-$30  sounds (PCjr tracks only; the longest, 11.5K, takes both blocks,
  *            so an effect asked for while it plays is not heard)
  *   $31-$32  the costumes' own 16K (costume_heap.c)
- *   $33      code bank 5: saved games and their menu, and the sampler's
- *            picture verbs.  Banks are two blocks, so $34 is mapped at $4000
+ *   $33      code bank 5 (the sampler's: $36): saved games and their menu,
+ *            and the sampler's picture verbs.  Banks are two blocks, so $34 is mapped at $4000
  *            while it runs: its code and data must fit in 8K (the Makefile
  *            checks)
  *   $34      the PCjr player, with variables 256-799 past it */
@@ -109,12 +109,11 @@
 #define SOUND_TAIL       0x1000u
 #define BLK_COSTUME_AREA 0x31  /* 2 blocks */
 #ifdef GAME_PASS
-/* ...and in the sampler 8K more, $36: half of the inventory's 16K, which its
- * few objects (none over 500 bytes) don't need, while the scene with Loom's
- * elders has 70K of costumes on show at once */
-#define BLK_COSTUME_MORE 0x36
+/* The sampler has 24K there, $31-$33: a scene of its Loom shows 70K of
+ * costumes at once, and Bobbin's own is 65 pages. Its code bank 5 is in $36,
+ * half of the inventory's 16K, which its few objects (none over 500 bytes)
+ * don't need. (The Makefile's --bank5-block.) */
 #define COSTUME_AREA_PAGES 96
-#define COSTUME_MORE_SKIP ((BLK_COSTUME_MORE - BLK_COSTUME_AREA - 2) * 32u)
 #else
 #define COSTUME_AREA_PAGES 64
 #endif

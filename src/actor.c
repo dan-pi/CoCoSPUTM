@@ -105,6 +105,9 @@ static uint8_t actor_box_mask_v3(uint8_t actor_id, uint8_t box);
 static void calculate_step_v3(uint8_t local_id);
 static void do_step_v3(uint8_t actor_id, uint8_t local_id);
 /* Result of selecting a candidate leg in the shared walking scheduler. */
+/* the direction of the leg being walked, before correct_direction (v2's step
+ * counter, which v3 has no use for, so the saved games' layout stays) */
+#define RAW_WALK_DIR(local_id) local_actors.walk_diff[local_id]
 enum walk_leg_result { WALK_LEG_STOP, WALK_LEG_READY, WALK_LEG_RETRY, WALK_LEG_ADVANCE };
 static uint8_t choose_leg_v3(uint8_t local_id, uint8_t *advance_box);
 #endif
@@ -1787,6 +1790,7 @@ static void calculate_step_v3(uint8_t local_id)
   local_actors.walk_step_y[local_id] = dy < 0 ? -1 : 1;
   local_actors.walk_dir[local_id] = ay * 3 > ax ?
       (dy < 0 ? FACING_BACK : FACING_FRONT) : (dx < 0 ? FACING_LEFT : FACING_RIGHT);
+  RAW_WALK_DIR(local_id) = local_actors.walk_dir[local_id];
 }
 
 /* Actor_v3::actorWalkStep snaps each axis when within one step before
@@ -1890,7 +1894,13 @@ static void reset_animation(uint8_t local_id)
   */
 static void update_walk_direction(uint8_t local_id)
 {
+#ifdef SCUMM_V3
+  /* from the leg's own direction each time: a flip (class 18 or 19) of the
+   * last result would turn the actor back and forth on the spot */
+  local_actors.walk_dir[local_id] = correct_direction(local_id, RAW_WALK_DIR(local_id));
+#else
   local_actors.walk_dir[local_id] = correct_direction(local_id, local_actors.walk_dir[local_id]);
+#endif
 }
 
 static uint8_t correct_direction(uint8_t local_id, uint8_t dir)
