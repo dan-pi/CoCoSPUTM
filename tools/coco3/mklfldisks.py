@@ -48,7 +48,7 @@ def room_offsets(lec, rooms):
     return [found[r] for r in rooms]
 
 
-def build(files, game, tracks=80, cuts=()):
+def build(files, game, tracks=80, cuts=(), head=0):
     if game not in ('L', 'I', 'M') or tracks not in (40, 80):
         raise ValueError('game must be L, I or M; tracks must be 40 or 80')
     if game == 'M' and sorted(files) != ([0, 1] if cuts else [0, 1, 2, 3, 4]):
@@ -75,7 +75,16 @@ def build(files, game, tracks=80, cuts=()):
         else:
             parts = [data]
         entry = None
+        # The first `copied` sectors (the Passport sampler's menu rooms, whose
+        # global scripts its games run) go at the start of each further disk
+        # too, so that playing a game never asks for the first one (entry 5).
+        copied = (head + 255) // 256 if file_id == 1 and cuts else 0
+        if copied:
+            ENTRY.pack_into(directory, 5 * ENTRY.size, 2, copied, copied * 256)
         for number, part in enumerate(parts):
+            skip = copied if number else 0
+            if skip:
+                part = data[:copied * 256] + part
             count = (len(part) + 255) // 256
             if count > capacity - 1:
                 raise ValueError(f'part {number + 1} of file {file_id} does not fit a disk')
@@ -89,7 +98,7 @@ def build(files, game, tracks=80, cuts=()):
                 entry = (len(disks) + 1, sector)
             else:                       # entries 6 and 7: where a part takes over
                 ENTRY.pack_into(directory, (5 + number) * ENTRY.size,
-                                len(disks) + 1, sector, cuts[number - 1])
+                                len(disks) + 1, sector + skip, cuts[number - 1])
             for at in range(0, len(part), 256):
                 track, side = divmod(sector // mkdsk.SECTORS, 2)
                 current.write_sector(track, side, sector % mkdsk.SECTORS + 1, part[at:at + 256])
@@ -175,7 +184,9 @@ def main():
             files[n] = path.read_bytes()
     try:
         cuts = room_offsets(files[1], [int(r) for r in a.split_at.split(',')]) if a.split_at else ()
-        disks, directory = build(files, a.game, a.tracks, cuts)
+        # (rooms 1-3 are the sampler's menu: they end where room 20 starts)
+        head = room_offsets(files[1], [20])[0] if cuts else 0
+        disks, directory = build(files, a.game, a.tracks, cuts, head)
     except ValueError as exc:
         p.error(str(exc))
     a.out_dir.mkdir(parents=True, exist_ok=True)

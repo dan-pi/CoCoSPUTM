@@ -74,6 +74,7 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
 #ifdef LFL_SPAN
   v3_lfl_extent cut;
   uint8_t first_disk, i;
+  uint16_t copied;
 #endif
   if(!v3_lfl_disk_entry(disk,file,&value)) return 0;
   if(at>entry->length || (uint32_t)count>entry->length-at) return 0;
@@ -90,6 +91,8 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
   sector=entry->first_sector+(uint16_t)(at >> 8);
 #ifdef LFL_SPAN
   first_disk=value.disk;
+  copied=0;
+  if(file==1 && v3_lfl_disk_entry(disk,5,&cut)) copied=cut.first_sector;
 #endif
   pos=(uint16_t)at & 255;
   while(count) {
@@ -100,7 +103,8 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
 #ifdef LFL_SPAN
     /* File 1 is cut over several disks: entries 6 and 7 give the byte of it
      * from which each further disk takes over, from its sector 1 (the
-     * sector the cut falls in is on both disks). */
+     * sector the cut falls in is on both disks).  Each of those disks also
+     * starts with a copy of the file's first `copied` sectors. */
     value.disk=first_disk;
     for(i=6;i<8;++i) {
       uint16_t from=sector-value.first_sector;
@@ -109,6 +113,11 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
         value.disk=cut.disk;
         phys=cut.first_sector+(from-(uint16_t)(cut.length>>8));
       }
+    }
+    if((uint16_t)(sector-value.first_sector)<copied &&
+       gamedisk_current>first_disk && gamedisk_current<=gamedisk_count) {
+      value.disk=gamedisk_current;      /* the copy on the disk in the drive */
+      phys=1+(sector-value.first_sector);
     }
 #endif
     if(!disk->sector_valid || disk->sector_disk!=entry->disk ||
