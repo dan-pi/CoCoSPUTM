@@ -20,17 +20,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vm.h"
+#include "save_v3.h"
 
 #ifdef GAME_MONKEY
-#define STR_N 20                       /* strings alive at once */
 /* 1-21 are the original interpreter's own messages (pause, disks, the save
  * menu), which the port does not read: without them the game's strings fit */
 #define STR_FIRST 22
-#else
-#define STR_N 14                       /* strings alive at once */
 #endif
-typedef struct { uint8_t id, size; char *p; } str_t;
-static str_t str_tab[STR_N];
+#define STR_N   V3_STR_N
+#define str_t   v3_str_t
+#define str_tab v3_str_tab
+str_t str_tab[STR_N];
 static char  str_none[1];
 
 static str_t *str_find(uint8_t id)

@@ -48,7 +48,7 @@ static uint16_t v4_high_var(uint16_t var, uint16_t value, uint8_t write)
   if (var >= V4_NUM_VARS) {
     return 0;
   }
-  at = (uint16_t *)(0x8000 + ((var - 256) << 1));
+  at = (uint16_t *)(0x8000 + V4_VARS_AT + ((var - 256) << 1));
   old = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F);
   MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
   if (write) {
@@ -1266,7 +1266,7 @@ HSTATIC void old_room_effect_v3(void)
 }
 
 /* 0x2C: cursorCommand, and, with bit 7 (0xAC), expression. */
-static int8_t v3_cursor_state;
+int8_t v3_cursor_state;          /* (saved: script_v3_state.c) */
 static void expression_v3(void)
 {
   int16_t stack[8];
