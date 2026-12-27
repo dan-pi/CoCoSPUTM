@@ -121,7 +121,7 @@ static void column(void)
 }
 
 void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
-    uint8_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
+    int16_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
     const uint8_t *remap, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py)
 {
   uint16_t width = ((uint16_t)cel[0] << 8) | cel[1];
@@ -168,7 +168,7 @@ static uint8_t keep(uint8_t phase, uint8_t scale)
 }
 
 void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
-    uint8_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
+    int16_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
     const uint8_t *remap, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py)
 {
   uint16_t width = ((uint16_t)cel[0] << 8) | cel[1];
