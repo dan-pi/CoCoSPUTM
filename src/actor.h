@@ -23,6 +23,7 @@
 
 #include "vm.h"
 #include <stdint.h>
+#include "resource.h"
 
 #if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
 /* v3 and v4 have 13 actors (ids from 13 up are objects). Its rooms put more of them
@@ -77,7 +78,7 @@ typedef struct {
 #ifdef GAME_MM
   uint8_t       local_id[MAX_LOCAL_ACTORS];
 #endif
-  uint8_t       res_slot[MAX_LOCAL_ACTORS];                               // resource slot where actor's costume is loaded
+  res_page_t    res_slot[MAX_LOCAL_ACTORS];                               // resource slot where actor's costume is loaded
   uint8_t       bounding_box_x[MAX_LOCAL_ACTORS];                         // bounding box for actor collision detection (upper left x), in chars (8 pixels)
   uint8_t       bounding_box_y[MAX_LOCAL_ACTORS];                         // bounding box for actor collision detection (upper left y), in 2-pixel units
   uint8_t       bounding_box_width[MAX_LOCAL_ACTORS];                     // bounding box for actor collision detection (width), in chars (8 pixels)

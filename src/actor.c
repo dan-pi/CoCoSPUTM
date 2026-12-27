@@ -1359,8 +1359,8 @@ static void activate_costume(uint8_t actor_id)
 {
   uint8_t local_id = actors.local_id[actor_id];
   if (actors.costume[actor_id]) {
-    uint8_t res_slot = res_provide(RES_TYPE_COSTUME, actors.costume[actor_id], 0);
-    res_activate_slot(res_slot);
+    res_page_t res_slot = res_provide_page(RES_TYPE_COSTUME, actors.costume[actor_id], 0);
+    res_activate_costume(res_slot);
     local_actors.res_slot[local_id] = res_slot;
   }
 }
@@ -1369,7 +1369,7 @@ static void deactivate_costume(uint8_t actor_id)
 {
   uint8_t local_id = actors.local_id[actor_id];
   if (actors.costume[actor_id]) {
-    res_deactivate_slot(local_actors.res_slot[local_id]);
+    res_deactivate_costume(local_actors.res_slot[local_id]);
   }
 }
 

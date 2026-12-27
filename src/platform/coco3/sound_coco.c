@@ -73,7 +73,12 @@ static uint8_t sid_on;
 uint8_t sound_coco_wanted;               /* last id asked for (test scripts) */                /* read by the interrupt (engine_coco.c) */
 
 void diskio_motor_used(void);
+#ifdef SCUMM_V4                          /* (no resource cache) */
+#define DROP_CACHED(block) (void)(block)
+#else
 void diskio_cache_drop_block(uint8_t block);
+#define DROP_CACHED(block) diskio_cache_drop_block(block)
+#endif
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
 #if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
 uint8_t v3_native_roland(uint8_t block);
@@ -222,7 +227,7 @@ static uint8_t provide(uint8_t id)
     i = 0;                               /* (not reached: at most 6 blocks) */
   }
   for (i2 = 0; i2 < n; ++i2) {           /* the resource cache's pages there go */
-    diskio_cache_drop_block((uint8_t)(BLK_SOUND_AREA + at + i2));
+    DROP_CACHED((uint8_t)(BLK_SOUND_AREA + at + i2));
   }
   if (gamedisk_load(GAMEDISK_SOUND(id), (uint8_t)(BLK_SOUND_AREA + at), 0) != GAMEDISK_OK) {
     diskio_motor_used();
@@ -343,7 +348,7 @@ static uint8_t v3_play(uint8_t id)
       i = 0;
     }
     for (i2 = 0; i2 < n; ++i2) {
-      diskio_cache_drop_block((uint8_t)(BLK_SOUND_AREA + at + i2));
+      DROP_CACHED((uint8_t)(BLK_SOUND_AREA + at + i2));
     }
     len = diskio_native_sound(id, (uint8_t)(BLK_SOUND_AREA + at), n);
     diskio_motor_used();
@@ -388,6 +393,7 @@ static uint8_t v3_play(uint8_t id)
 #endif
 #endif
 
+#ifndef SCUMM_V4
 /* For the resource cache (diskio_coco.c), which uses the sound area's
  * blocks while sounds don't. */
 uint8_t sound_coco_block_playing(uint8_t block)
@@ -413,6 +419,7 @@ void sound_coco_release_block(uint8_t block)
     }
   }
 }
+#endif
 
 void sound_play(uint8_t sound_id)
 {

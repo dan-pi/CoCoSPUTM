@@ -93,8 +93,17 @@
 #if defined(GAME_LOOM)
 #define BLK_SOUND_COUNT  4     /* $33-$34 hold the picture verbs */
 #elif defined(GAME_MONKEY)
-#define BLK_SOUND_COUNT  4     /* (PCjr tracks only) $34: the PCjr player */
-#define BLK_V4_VARS      (BLK_SOUND_AREA + 4)  /* $33: variables 256-799 */
+/* Monkey Island: PCjr tracks only, the largest 2 blocks, so 3 leave one for a
+ * sound beside it; $32-$33 are the costumes' own (costume_heap.c) */
+#define BLK_SOUND_COUNT  3     /* $2F-$31 */
+#define BLK_COSTUME_AREA 0x32  /* 2 blocks, 16K */
+#define COSTUME_AREA_PAGES 64
+/* its pages follow on from the heap's, as map_ds_heap_page counts them */
+#define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
+/* variables 256-799, in the PCjr player's block past the player
+ * (the Makefile checks that it ends below them) */
+#define BLK_V4_VARS      (BLK_SOUND_AREA + 5)  /* $34 */
+#define V4_VARS_ADDR     0x9800u               /* (mapped in slot 4) */
 #elif defined(GAME_INDY3)
 #define BLK_SOUND_COUNT  5     /* $34: the AdLib effects' or PCjr player */
 #elif defined(SCUMM_V3)

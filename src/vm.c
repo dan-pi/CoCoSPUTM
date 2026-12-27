@@ -3393,7 +3393,7 @@ static void reset_game_state(void)
 #ifdef GAME_MONKEY
   var_idx = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F);
   MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
-  memset((void *)0x8000, 0, (V4_NUM_VARS - 256) * 2);
+  memset((void *)V4_VARS_ADDR, 0, (V4_NUM_VARS - 256) * 2);
   MAP_MMU(SLOT_DATA0) = var_idx;
 #endif
 
