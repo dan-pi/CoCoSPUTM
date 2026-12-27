@@ -41,6 +41,9 @@ void script_state_reset(void);
 
 /* sound_coco.c: the sound a saved game starts again (SOUND_NONE: none) */
 uint8_t sound_coco_playing(void);
+/* ...and starting it. (Not sound_play: sound.h, the player's own header, makes
+ * that name the player's.) */
+void sound_coco_resume(uint8_t id);
 
 #ifdef GAME_MONKEY
 uint8_t v4_save_menu(void);             /* script_v4_menu.c: F1; 0: not taken */

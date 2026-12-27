@@ -609,6 +609,11 @@ static void print_v3(uint8_t actor_id)
       break;
     }
     a = b = 0;
+#ifndef SCUMM_V4
+    if (sub == 7) continue;             /* (v3 says where the speech goes) */
+    if (sub == 6) a = (int16_t)resolve_next_param16();
+    else
+#endif
     if (sub == 1) a = resolve_next_param8();
     else if (sub < 4 || sub == 8) {
       a = (int16_t)resolve_next_param16();

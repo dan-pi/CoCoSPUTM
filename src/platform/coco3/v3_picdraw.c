@@ -32,8 +32,8 @@ static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
       v3_native_image(image + at, len, v->h, PV->scratch);
     }
     src = PV->scratch;
-    for (r = 0, row = (uint8_t)(v->y * 8 + SCREEN_YOFF);
-         r < v->h && row < SCREEN_HEIGHT + SCREEN_YOFF - (SCREEN_YOFF != 0); ++r, ++row) {
+    for (r = 0, row = (uint8_t)(v->y * 8);
+         r < v->h && row < SCREEN_HEIGHT; ++r, ++row) {
       MAP_MMU(SLOT_DATA0) = (uint8_t)(screen + (row >> 5));
 #if SPLIT_SCROLL
       out = (uint16_t *)(0x8000u + ((uint16_t)(row & 31) << 8) + col);   /* (below the picture) */
@@ -53,26 +53,12 @@ static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
   }
 }
 
-#ifdef GAME_LOOM
-uint8_t v3_staff_shown;            /* any picture verb is on the screen */
-extern uint8_t v3_speech_low;      /* script_v3_text.c */
-void v3_speech_draw(uint8_t on);
-#endif
-
 /* Take off the pictures that no longer show, then draw those that do (verbs
  * share places, so all the clearing comes first). */
 static void pv_draw(uint8_t shown)
 {
   struct picverb *v;
   uint8_t i, b, pass, on;
-#ifdef GAME_LOOM
-  v3_staff_shown = 0;
-  for (i = 0; shown && i < PV_IDS; ++i) {
-    if ((PV->v[i].flags & PV_PRESENT) && PV->v[i].state) v3_staff_shown = 1;
-  }
-  /* speech under the picture makes way before the staff is drawn there */
-  if (v3_staff_shown && v3_speech_low) v3_speech_draw(1);
-#endif
   for (pass = 0; pass < 2; ++pass) {
     for (i = 0; i < PV_IDS; ++i) {
       v = &PV->v[i];

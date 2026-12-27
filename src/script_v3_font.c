@@ -31,6 +31,8 @@
 
 /* v3_font.asm */
 extern uint8_t fnt_height;
+extern uint8_t fnt_outlined;              /* the charset's; or set after fnt_select */
+extern uint8_t fnt_shadow;                /* the outline only right and below */
 void    fnt_select(uint8_t charset);
 uint8_t fnt_width(uint8_t c);
 uint8_t fnt_draw(uint8_t screen_block, uint16_t x, uint8_t y, uint8_t c, uint8_t colour);
@@ -47,6 +49,12 @@ static uint8_t   kept_n;
 static uint8_t   box_n;                    /* boxes (drawBox) on show, below */
 static uint8_t   low_box;
 static uint8_t   low_y0, low_y1;           /* speech is below the picture there */
+/* how far a letter's foot (a q's) goes below what the font says its height is */
+#ifdef SCUMM_V4
+#define OVERHANG 2
+#else
+#define OVERHANG 0
+#endif
 static uint8_t   end_y;                    /* one past the last draw_text's */
 
 /* Text and boxes belong to the room they were put in. */
@@ -65,11 +73,27 @@ static void draw_text(uint8_t scr, const v3_slot_t *p, const char *s, uint8_t n,
   int16_t room, w, before, x;
   uint8_t i, from = 0, end, space, c, y = (uint8_t)p->y;
   fnt_select(p->center >> 4);
+#ifdef SCUMM_V4
   room = p->right - p->x - 1;
+#else
+  /* v3 has one kind of letter, and bits of the colour for its shadow ($80) or,
+   * in Loom, an outline ($40). Speech has one whatever its colour (but black,
+   * on Henry's diary). Its lines are broken in the text: a longer one than
+   * the screen is broken here. */
+  fnt_outlined = (color & 0xC0) || (p == v3_slot && (color & 15));
+#ifdef GAME_LOOM
+  fnt_shadow = (color & 0xC0) == 0x80;
+#else
+  fnt_shadow = 1;
+#endif
+  room = p->center & 1 ? 320 : p->right - p->x + 1;
+#endif
+#ifdef SCUMM_V4
   if (p->center & 1) {
     if (room > p->x) room = p->x;
     room <<= 1;
   }
+#endif
   if (room < 16) room = 320;
   while (from < n && y < SCREEN_HEIGHT) {
     w = before = 0;
@@ -99,15 +123,20 @@ static void draw_text(uint8_t scr, const v3_slot_t *p, const char *s, uint8_t n,
     }
     x = p->x;
     if (p->center & 1) x -= w >> 1;
-    if (x < 0) x = 0;
+    if (x < 1) x = 1;                      /* (room for the outline) */
     for (; from < end; ++from) {
       x += fnt_draw(scr, (uint16_t)x, y, (uint8_t)s[from], color);
     }
     from = i;
+#ifndef SCUMM_V4
+    if (p->height) y = (uint8_t)(y + p->height);
+    else
+#endif
     y = (uint8_t)(y + fnt_height);
   }
   end_y = y;
   if ((uint8_t)p->y < v3_text_y0) v3_text_y0 = (uint8_t)p->y;
+  y += OVERHANG;
   if (y > v3_text_y1) v3_text_y1 = y;
 }
 
@@ -133,18 +162,24 @@ void v3_text_draw(uint8_t scr)
     if (end_y > PICTURE_END) {
       low_y0 = (uint8_t)v3_slot[0].y;
       if (low_y0 < PICTURE_END) low_y0 = PICTURE_END;
-      low_y1 = end_y > SCREEN_HEIGHT ? SCREEN_HEIGHT : end_y;
+      low_y1 = end_y > SCREEN_HEIGHT - OVERHANG ? SCREEN_HEIGHT : (uint8_t)(end_y + OVERHANG);
     }
   }
 }
 
-/* Speech changes: what of it was below the picture goes, as nothing else
+static void wipe(uint16_t x, uint8_t y, uint16_t w, uint8_t h)
+{
+  video_fill_rect(BLK_SCREEN_A, x, y, w, h, 0);
+  video_fill_rect(BLK_SCREEN_B, x, y, w, h, 0);
+}
+
+/* Speech changes: what of it was outside the picture goes, as nothing else
  * redraws there. */
 void v3_text_wipe(void)
 {
+  if (v3_text_y0 < split_row0) wipe(0, 0, 320, split_row0);     /* above (Indy's) */
   if (low_y1) {
-    video_fill_rect(BLK_SCREEN_A, 0, low_y0, 320, low_y1 - low_y0, 0);
-    video_fill_rect(BLK_SCREEN_B, 0, low_y0, 320, low_y1 - low_y0, 0);
+    wipe(0, low_y0, 320, low_y1 - low_y0);
     low_y1 = 0;
   }
 }
@@ -171,8 +206,10 @@ void v3_text_put(const char *text)
   uint16_t at = 0;
   room_check();
   if (s->y >= PICTURE_END) {
+#ifdef HAS_PICVERBS
     /* over a verb's picture, perhaps, that is still to be drawn */
     v3_picdraw(PV_DRAW, 0, (ui_state & UI_FLAGS_ENABLE_VERBS) != 0, 0);
+#endif
     draw_text(BLK_SCREEN_A, s, text, n, s->color);
     draw_text(BLK_SCREEN_B, s, text, n, s->color);
     return;
@@ -197,7 +234,11 @@ void v3_text_put(const char *text)
 /* ---- verbs ---------------------------------------------------------------
  * In charset 1. A verb's place is a cell of 8 pixels (vm_state.verbs.x, y),
  * its letters narrower than that: the box it takes is what it is long. */
+#ifdef SCUMM_V4
 #define VERB_FONT 1
+#else
+#define VERB_FONT 0
+#endif
 #define VERBS     MAX_VERBS
 static struct { uint8_t x, y; uint16_t w, sum; uint8_t color; } verb[VERBS];   /* w 0: not there */
 
@@ -205,7 +246,9 @@ static struct { uint8_t x, y; uint16_t w, sum; uint8_t color; } verb[VERBS];   /
 void v3_verbs_forget(void)
 {
   memset(verb, 0, sizeof verb);
+#ifdef HAS_PICVERBS
   v3_picdraw(PV_FORGET, 0, 0, 0);
+#endif
 }
 
 static void line(uint8_t scr, uint16_t x, uint8_t y, const char *s, uint8_t color)
@@ -220,6 +263,9 @@ void v3_verb_text(uint8_t slot, const char *text, uint8_t x, uint8_t y, uint8_t 
   uint16_t w = 0, sum = 0, px = (uint16_t)x << 3;
   const char *s;
   fnt_select(VERB_FONT);
+#ifndef SCUMM_V4
+  fnt_outlined = 0;
+#endif
   for (s = text; s && *s; ++s) {
     w += fnt_width((uint8_t)*s);
     sum = (uint16_t)((sum << 3) + (sum >> 13) + (uint8_t)*s);
@@ -234,8 +280,7 @@ void v3_verb_text(uint8_t slot, const char *text, uint8_t x, uint8_t y, uint8_t 
   if (!center && verb[slot].w) {           /* what was there */
     uint16_t was = (uint16_t)verb[slot].x << 3;
     if (verb[slot].color & 0x80) was = was > verb[slot].w >> 1 ? was - (verb[slot].w >> 1) : 0u;
-    video_fill_rect(BLK_SCREEN_A, was, (uint16_t)verb[slot].y << 3, verb[slot].w, 8, 0);
-    video_fill_rect(BLK_SCREEN_B, was, (uint16_t)verb[slot].y << 3, verb[slot].w, 8, 0);
+    wipe(was, (uint8_t)(verb[slot].y << 3), verb[slot].w, 8);
   }
   verb[slot].x = x;
   verb[slot].y = y;
@@ -281,6 +326,7 @@ void v3_verb_print(uint8_t slot, uint8_t lit)
   }
 }
 
+#ifdef SCUMM_V4
 /* Overhead speech: over the actor's head (ScummVM CHARSET_1, for v4 and v5) */
 static void overhead(uint8_t actor_id)
 {
@@ -294,6 +340,7 @@ static void overhead(uint8_t actor_id)
   v3_slot[0].x = x;
   v3_slot[0].y = y;
 }
+#endif
 
 void v3_text_set(uint8_t slot, uint8_t op, int16_t a, int16_t b)
 {
@@ -303,13 +350,19 @@ void v3_text_set(uint8_t slot, uint8_t op, int16_t a, int16_t b)
   case TEXT_LASTS: s[2] = *s; break;
   case TEXT_SAID:                          /* speech has begun, by actor a */
     if (a == 0xff) message_color = s->color;
+#ifdef SCUMM_V4
     else if (s->center & 2) overhead((uint8_t)a);
+#endif
     break;
   case 0: s->x = a; s->y = b; s->center &= (uint8_t)~2; break;
   case 1: s->color = (uint8_t)a; break;
   case 2: s->right = a; break;
   case 4: s->center |= 1; break;
+#ifdef SCUMM_V4
   case 6: s->center &= (uint8_t)~1; break;
+#else
+  case 6: s->height = (uint8_t)a; break;   /* v3's */
+#endif
   case 7: s->center |= 2; break;
   }
 }
@@ -325,6 +378,9 @@ void v3_text_charset(uint8_t n)
 void v3_font_line(uint8_t scr, uint8_t x, uint8_t y, const char *s, uint8_t color)
 {
   fnt_select(VERB_FONT);
+#ifndef SCUMM_V4
+  fnt_outlined = 0;
+#endif
   line(scr, (uint16_t)x << 3, (uint8_t)(y << 3), s, color);
 }
 

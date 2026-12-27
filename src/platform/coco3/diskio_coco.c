@@ -400,26 +400,37 @@ void diskio_motor_used(void)
 #ifdef GAME_LOOM
 static const uint8_t seg_blk[] = {
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
-  BLK_SOUND_AREA + 3
+  BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4
 };
-static const uint8_t seg_first[] = { 0, 0, 0, 0 };
+static const uint8_t seg_first[] = { 0, 0, 0, 0, 0 };
 #define SEG_SOUND 0
 #define BASE_PAGES (BLK_SOUND_COUNT * 32)
 #elif defined(GAME_INDY3) || defined(GAME_MONKEY) /* (screen B's tail: v3_objcache.c; $34: a sound player) */
 static const uint8_t seg_blk[] = {
+#ifndef GAME_INDY3                        /* (there: code bank 5, memmap.h) */
   BLK_SCREEN_A + SCREEN_BLOCKS - 1,
+#endif
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2
 #ifndef GAME_MONKEY                       /* (there: code bank 5 from $32) */
   , BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4
 #endif
 };
-static const uint8_t seg_first[] = { 8, 0, 0, 0
+static const uint8_t seg_first[] = {
+#ifndef GAME_INDY3
+  8,
+#endif
+  0, 0, 0
 #ifndef GAME_MONKEY
   , 0, 0
 #endif
 };
+#ifdef GAME_INDY3
+#define SEG_SOUND 0
+#define BASE_PAGES (BLK_SOUND_COUNT * 32)
+#else
 #define SEG_SOUND 1
 #define BASE_PAGES (24 + BLK_SOUND_COUNT * 32)
+#endif
 #else
 static const uint8_t seg_blk[] = {
   BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_SCREEN_A + SCREEN_BLOCKS - 1,

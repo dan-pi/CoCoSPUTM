@@ -147,6 +147,7 @@ class Unit:
 
 
 
+BANK5_AT = 0x2000           # --bank5-at: past what else its block holds
 BANK5_BLOCK = 0x3D          # --bank5-block: v3 puts bank 5 in $28-$29 (heap blocks given up)
 
 
@@ -291,7 +292,7 @@ def build(units, out, layout):
           "section initgl_start", "section initgl", "section initgl_end",
           "section rodata", "section rwdata", "section bss,bss", "section program_end"]
     for b in banks:
-        ls.append(f"section code_b{b} load {layout['window']:04X}")
+        ls.append(f"section code_b{b} load {BANK5_AT if b == 5 else layout['window']:04X}")
     ls.append("entry program_start")
     with open(os.path.join(out, "engine.link"), "w") as f:
         f.write("\n".join(ls) + "\n")
@@ -314,8 +315,10 @@ def main():
     ap.add_argument("--low-code", nargs="*", default=[], help="fixed files whose code, but not constants, goes to slot 0")
     ap.add_argument("--bank-rodata", nargs="*", default=[], help="bank-private constants; never return/pass their pointers across banks")
     ap.add_argument("--bank5-block", default="0x3D", help="first MMU block of bank 5")
+    ap.add_argument("--bank5-at", default="0x2000", help="where bank 5 starts in the window")
     a = ap.parse_args()
-    global BANK5_BLOCK
+    global BANK5_BLOCK, BANK5_AT
+    BANK5_AT = int(a.bank5_at, 0)
     BANK5_BLOCK = int(a.bank5_block, 0)
     local = {os.path.basename(p) for p in a.local_ptr}
     low = {os.path.basename(p) for p in a.low}

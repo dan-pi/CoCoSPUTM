@@ -72,18 +72,41 @@ spaces.
 
 ### Loom, Indiana Jones and the Last Crusade (DOS EGA, SCUMM v3)
 
-The directory holds the game's `00.LFL` and its other `NN.LFL` files.
+The directory holds the game's `00.LFL` and its other `NN.LFL` files, with its
+fonts `98.LFL` (Indy 3) and `99.LFL`.
 
     make -f Makefile.coco3 m5lfldisks GAME=loom  BUILD=build/loom  V3_GAMEDIR=/path/to/loom
     make -f Makefile.coco3 m5lfldisks GAME=indy3 BUILD=build/indy3 V3_GAMEDIR=/path/to/indy3
 
-### The Secret of Monkey Island (DOS EGA floppy, SCUMM v4; unfinished)
+#### Indy 3 with Darasco's MT-32 music (optional)
 
-The directory holds `000.LFL` and `DISK01.LEC` to `DISK04.LEC`.
+Darasco's 2026 Amiga CD32 port of Indy 3
+(https://eab.abime.net/showthread.php?t=124090) has Roland MT-32 music that the
+1989 game never had. If you have the port, its music can go on your disks:
+
+    sudo apt install lhasa          # opens the .lha
+    tools/coco3/build_indy3.sh /path/to/indy3 /path/to/Indy_Last_crusade_CD32.lha
+
+That takes the 12 tracks out of the archive (`tools/coco3/mkindymt32.py`),
+adds them as `88.LFL` to a copy of your EGA game's files, and builds the disks
+in `build/indy3/m5/indy3`. Instead of the `.lha` you can give the
+`indy_cd32.iso` in it, or a directory with its `monkey2.000` and
+`monkey2.001`. Leave it out for the plain game. `BUILD=` and the options in
+section 4 can follow.
+
+The tracks play through a MIDI Maestro when one is found; other machines play
+the game's own AdLib or PCjr music from the same disks. The music is
+Darasco's: keep the disks to yourself.
+
+### The Secret of Monkey Island (DOS EGA floppy, SCUMM v4; not yet played through)
+
+The directory holds `000.LFL`, `DISK01.LEC` to `DISK04.LEC` and the fonts
+`901.LFL` to `904.LFL`. For MT-32 music add `DISK09.LEC` from LucasArts' Roland
+upgrade (`Monkeyup.exe`, a self-extracting zip: `unzip Monkeyup.exe`).
 
     make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
 
-Monkey Island builds and starts but cannot be played through.
+It has been played from the title to the start of Part One, in the emulator.
 
 ### Passport to Adventure (LucasArts' 1990 DOS sampler)
 
@@ -133,7 +156,10 @@ into the same directory keeps it, with your saved games.
 
 On the CoCo 3, or in an emulator, put the boot disk in drive 0 and type:
 
-    LOADM"SPUTM":EXEC
+    DOS
+
+(The loader is on the boot disk's track 34. Disk BASIC 1.0 has no `DOS`
+command; `LOADM"SPUTM":EXEC` starts the game there.)
 
 In MAME:
 
@@ -179,8 +205,10 @@ one. With `DISK_TRACKS=40` a 40-track drive reads it directly.
 In every game `@` switches between a joystick and a Tandy Color Mouse, both in
 the right port.
 
-On the Passport's selection screen F1 is the sampler's own help. In Loom,
-Indy 3, Monkey Island and Passport, music does not resume after a load.
+On the Passport's selection screen F1 is the sampler's own help.
+
+Loading a saved game starts its music again, from the beginning of the tune.
+Saves made by earlier builds still load.
 
 ## 4. Build options
 
@@ -219,6 +247,8 @@ Tests:
 | `cmoc: command not found` | CMOC is not on your `PATH` |
 | `check_lostb.py` reports a dropped load | CMOC was built without the patch |
 | `set V3_GAMEDIR ...` or `set GAMEDATA ...` | the game directory was not given |
+| `has neither 901.LFL to 904.LFL nor 99.LFL` | the game's font files are missing from the directory |
+| `no `lha` command` | `sudo apt install lhasa`, or give the `.iso` |
 | `... are required` or `00.LFL is required` | a game file is missing from the directory |
 | `No module named 'py65'` | `C64DISKS` needs `pip install py65` |
 | odd crashes after changing a flag | old objects: use a new `BUILD` directory, or clean |

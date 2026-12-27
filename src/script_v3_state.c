@@ -42,6 +42,14 @@
 
 #define MARK      0xB7
 #define MARK_ROOM 0xB8
+/* what is written now: v3_slot follows the rest (the sampler's always did;
+ * the others' games saved before that have none) */
+#ifdef GAME_PASS
+#define MARK_ROOM_NOW MARK_ROOM
+#else
+#define MARK_ROOM_NOW 0xB9
+static uint8_t slots_kept;
+#endif
 
 /* where a part is */
 #define HERE  0          /* this bank's, or always mapped */
@@ -172,9 +180,10 @@ static void room_state(void)
 #ifdef SCUMM_V4
   here(scales, sizeof scales);
 #endif
-#ifdef V3_FONTS
-  here(v3_slot, sizeof v3_slot);
+#ifndef GAME_PASS
+  if (slots_kept)
 #endif
+  here(v3_slot, sizeof v3_slot);
 }
 
 void v3_state_save(void)
@@ -191,8 +200,11 @@ void v3_state_save(void)
   loading = 0;
   part(HERE, &mark, 1);
   state();
-  mark = MARK_ROOM;
+  mark = MARK_ROOM_NOW;
   part(HERE, &mark, 1);
+#ifndef GAME_PASS
+  slots_kept = 1;
+#endif
   room_state();
 }
 
@@ -206,7 +218,12 @@ void v3_state_load(void)
     state();
     part(HERE, &mark, 1);
   }
+#ifdef GAME_PASS
   found_room = found && mark == MARK_ROOM;
+#else
+  found_room = found && (mark == MARK_ROOM || mark == MARK_ROOM_NOW);
+  slots_kept = mark == MARK_ROOM_NOW;
+#endif
   if (found_room) {
     room_state();
   }
@@ -234,7 +251,7 @@ void v3_state_fixup(void)
     }
     gfx_set_screen(v3_screen_top, v3_screen_bottom);
     if (sound != SOUND_NONE) {
-      sound_play(sound);
+      sound_coco_resume(sound);
     }
   }
   actor_state_fixup(found);

@@ -270,7 +270,11 @@ char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end)
 {
   uint8_t i;
   if (kind == 4) {
-    dest += sprintf(dest, "%d", value);
+    char format[3];                      /* (this bank's own data isn't there */
+    format[0] = '%';                     /*  for what is called in another) */
+    format[1] = 'd';
+    format[2] = 0;
+    dest += sprintf(dest, format, value);
   }
   else if (kind == 7) {
     /* a loaded string keeps its escapes (4 to 7 and a variable word): expand them */

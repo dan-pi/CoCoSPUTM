@@ -78,7 +78,7 @@ uint8_t v3_composite_restore(uint8_t composite_slot, uint8_t view_column,
   byte_x=(uint16_t)xoff+(uint16_t)view_column*4;
   if (composite_slot>=48 || view_column>=40 ||
       (screen_block!=0 && screen_block!=7) || byte_x+4>256 ||
-      (uint16_t)source_y+rows>200 || (uint16_t)screen_y+rows>200+SCREEN_YOFF) return 0;
+      (uint16_t)source_y+rows>200 || (uint16_t)screen_y+rows>200) return 0;
   if (!rows) return 1;
   save4=MAP_MMU(SLOT_DATA0) & 0x3F; save5=MAP_MMU(SLOT_DATA1) & 0x3F;
   /* in runs of rows that stay in one composite block and one screen block */

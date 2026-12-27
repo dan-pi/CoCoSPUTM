@@ -28,6 +28,7 @@
 #include <stdlib.h>
 
 void gfx_cursor_hide(void);
+void gfx_redraw_all(void);
 void irq_wait_vsync(void);
 extern uint8_t engine_error;
 extern uint8_t engine_stage;
@@ -135,6 +136,9 @@ void engine_prompt(const char *msg)
   input_key_pressed = 0;
   video_fill_rect(BLK_SCREEN_A, 0, 0, 320, 16, 0);
   video_fill_rect(BLK_SCREEN_B, 0, 0, 320, 16, 0);
+#ifdef SCUMM_V3
+  gfx_redraw_all();                    /* (the picture may lie under it) */
+#endif
 }
 
 static uint8_t ask_for_disk(uint8_t disk)

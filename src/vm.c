@@ -165,6 +165,12 @@ static uint8_t savegames_image_mounted;
 #define SAVE_BOXES_MARK 0xB5
 #define SAVE_REMAP_SIZE 0x100   /* gfx_get_remap: actor_remap[16][16] */
 #define SAVE_NAMES_MARK 0xB6
+#ifndef SCUMM_V3                        /* (v3's is in script_v3_state.c's part) */
+/* then the sound that was playing, to start again (none in older saves) */
+#define SAVE_SOUND_MARK 0xB7
+uint8_t sound_coco_playing(void);       /* sound_coco.c */
+void    sound_coco_resume(uint8_t id);
+#endif
 
 static new_name_t *find_name(uint16_t id)
 {
@@ -1851,6 +1857,11 @@ uint8_t vm_save_game(uint8_t slot)
       memcpy(message_buffer, (uint8_t *)new_names + at, 16);
       diskio_write((uint8_t __huge *)message_buffer, 16);   /* (the disk code */
     }                                                 /* can't see the bank) */
+#ifndef SCUMM_V3
+    hdr[0] = SAVE_SOUND_MARK;
+    hdr[1] = sound_coco_playing();
+    diskio_write((uint8_t __huge *)hdr, 2);
+#endif
   }
 #ifdef SCUMM_V3
   v3_state_save();
@@ -1984,6 +1995,9 @@ uint8_t vm_load_game(uint8_t slot)
   }
 #ifdef SCUMM_V3
   v3_state_load();
+#else
+  uint8_t playing[2];
+  diskio_read(playing, 2);
 #endif
 
   diskio_close_for_reading();
@@ -2058,6 +2072,9 @@ uint8_t vm_load_game(uint8_t slot)
   v3_state_fixup();             /* (last: the locks were in message_buffer) */
 #else
   res_free_heap(heap_slot);
+  if (playing[0] == SAVE_SOUND_MARK && playing[1] != 0xff) {
+    sound_coco_resume(playing[1]);
+  }
 #endif
 
   UNMAP_CS
@@ -2423,6 +2440,9 @@ static void run_input_script(uint8_t area, uint16_t val, uint8_t mode)
  * engine would supply: one step per 125 ticks of 236 Hz (Player_V2), about
  * 32 jiffies. It runs whether or not this machine can play the tune, as
  * scripts wait on it (Indy 3's opening). */
+extern uint8_t  sound_v3_card;          /* (sound.c) */
+extern uint8_t  sound_music_on;         /* (sound_firq.asm) */
+extern uint16_t sound_marks;
 static void update_timers_v3(uint8_t delta)
 {
   uint8_t i;
@@ -2438,7 +2458,20 @@ static void update_timers_v3(uint8_t delta)
 #endif
   {
     static uint16_t music_jiffies;
-    for (music_jiffies += delta; music_jiffies >= 32; music_jiffies -= 32) {
+#ifdef GAME_MONKEY
+    /* Monkey Island times its title to the tune: on an MT-32 the markers in
+     * its track (ScummVM's MidiParser_RO), about one in 20 jiffies there; the
+     * AdLib's counts are the same */
+    uint8_t step = sound_v3_card >= 3 ? 20 : 32;
+    if (sound_v3_card == 4 && sound_music_on) {
+      vm_write_var(VAR_MUSIC_TIMER, sound_marks);
+      music_jiffies = 0;
+      return;
+    }
+#else
+#define step 32
+#endif
+    for (music_jiffies += delta; music_jiffies >= step; music_jiffies -= step) {
       vm_write_var(VAR_MUSIC_TIMER, VAR_DIRECT(VAR_MUSIC_TIMER) + 1);
     }
   }
@@ -3122,10 +3155,6 @@ static void add_string_to_sentence(const char *str, uint8_t prepend_space)
   add_string_to_sentence_priv(str, prepend_space);
 }
 
-#ifdef GAME_LOOM
-void v3_speech_draw(uint8_t on);       /* script_v3_text.c */
-#endif
-
 static void update_verb_interface(void)
 {
 #ifdef V3_FONTS
@@ -3184,9 +3213,6 @@ static void update_verb_interface(void)
 #endif   /* V3_FONTS */
 #ifdef HAS_PICVERBS
   v3_picdraw(PV_DRAW, 0, (ui_state & UI_FLAGS_ENABLE_VERBS) != 0, 0);
-#ifdef GAME_LOOM
-  v3_speech_draw(1);    /* speech moves as the staff comes and goes */
-#endif
 #endif
 }
 
@@ -3333,6 +3359,7 @@ static void update_inventory_interface()
 #ifndef SCUMM_V4
 static void update_inventory_highlighting(void)
 {
+#ifndef V3_FONTS                       /* (the inventory is verbs there) */
   if (!(ui_state & UI_FLAGS_ENABLE_INVENTORY)) {
     return;
   }
@@ -3357,6 +3384,7 @@ static void update_inventory_highlighting(void)
     UNMAP_CS
     prev_inventory_highlighted = cur_inventory;
   }
+#endif
 }
 
 /**

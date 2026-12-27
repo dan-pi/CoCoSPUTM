@@ -35,8 +35,8 @@ void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color)
     else if (!x && x2 == 319 && y <= 150) {
       low_box = 0;
     }
-    video_fill_rect(BLK_SCREEN_A, x, y + SCREEN_YOFF, x2 - x + 1, y2 - y + 1, color);
-    video_fill_rect(BLK_SCREEN_B, x, y + SCREEN_YOFF, x2 - x + 1, y2 - y + 1, color);
+    video_fill_rect(BLK_SCREEN_A, x, y, x2 - x + 1, y2 - y + 1, color);
+    video_fill_rect(BLK_SCREEN_B, x, y, x2 - x + 1, y2 - y + 1, color);
     return;
   }
   for (b = boxes + box_n; b-- > boxes; ) {       /* merge: a box the new one covers is gone, */
@@ -63,7 +63,7 @@ static void boxes_draw(uint8_t scr)
 {
   box_t *b;
   for (b = boxes; b < boxes + box_n; ++b) {
-    video_fill_rect(scr, b->x, (uint16_t)b->y + SCREEN_YOFF, b->w, b->h, b->c);
+    video_fill_rect(scr, b->x, (uint16_t)b->y, b->w, b->h, b->c);
   }
 }
 

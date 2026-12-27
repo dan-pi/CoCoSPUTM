@@ -575,7 +575,13 @@ static inline void vm_write_var(uint8_t var, uint16_t value)
 #ifdef SCUMM_V3
 /* Text on the picture (script_v3_text.c, bank 1). A print string slot keeps
  * its position, right edge, colour and centring from print to print. */
-typedef struct { int16_t x, y, right; uint8_t color, center; } v3_slot_t;
+typedef struct {
+  int16_t x, y, right;
+  uint8_t color, center;
+#ifndef SCUMM_V4
+  uint8_t height;                 /* of a line, if not the font's */
+#endif
+} v3_slot_t;
 #define V3_KEEP_LEN 24
 #ifdef V3_FONTS                    /* script_v3_font.c */
 extern v3_slot_t v3_slot[4];

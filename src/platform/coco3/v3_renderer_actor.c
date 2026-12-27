@@ -10,7 +10,7 @@ uint8_t v3_renderer_actor(v3_fullheight_renderer *r, uint16_t canvas,
 {
   if (!r->ready || !width || !height ||
       (screen_block!=0 && screen_block!=7) ||
-      (uint16_t)screen_top+viewport_rows>200+SCREEN_YOFF ||
+      (uint16_t)screen_top+viewport_rows>200 ||
       (uint32_t)canvas+(uint16_t)width*height>0x4000UL) return 0;
   if (masking && !v3_actor_mask(canvas,width,height,sx,sy)) return 0;
   actor_put_fullheight(canvas,width,height,sx,sy,screen_block,

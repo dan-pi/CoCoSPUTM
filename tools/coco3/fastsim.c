@@ -7,8 +7,9 @@
  * runs hundreds of times faster than the Python one, so a whole game can be
  * played through. tests/coco3/test_fastsim.py compares the two.
  *
- * Not here (use coco3sim.py): RAM past 512K, the FM, MIDI, GMC and SID
- * devices and the sound logs, and the 6309.
+ * A MIDI Maestro (6850 at $FF6E) can be fitted: fs_midi. Not here (use
+ * coco3sim.py): RAM past 512K, the FM, GMC and SID devices and the other
+ * sound logs, and the 6309.
  *
  * One machine, in `m`: fastsim.py reads and writes it, and copies it whole
  * for a snapshot, so its struct there must match.
@@ -47,6 +48,9 @@ static int base_[768];
 static u32 wlo = 1, whi = 0;
 static u32 wlog[4096][3];
 static int wn;
+static int midi_on;
+static u32 midi_log[65536]; /* frame << 8 | byte, the last 65,536 */
+static u32 midi_n;
 /* hook[address]: 1 stops there (outside the code banks), else the block that must be at $2000.
  * base_[page * 256 + opcode]: cycles, 0 for no such opcode (coco3sim.py's table) */
 M *fs_machine(void) { return &m; }
@@ -60,6 +64,13 @@ void fs_watch(u32 lo, u32 hi) {
   wn = 0;
 }
 int fs_watched(void) { return wn; }
+/* fit (1) or remove a MIDI Maestro, its log emptied */
+void fs_midi(int on) {
+  midi_on = on;
+  midi_n = 0;
+}
+u32 fs_midi_count(void) { return midi_n; }
+u32 *fs_midi_log(void) { return midi_log; }
 u32 *fs_writes(void) { return (u32 *)wlog; }
 static const u8 boot[8] = {0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f};
 static inline u32 ph(u16 a) {
@@ -98,6 +109,8 @@ static u8 rio(u16 a) {
   }
   if (a == 0xFF20 || a == 0xFF22)
     return 0xFF;
+  if (a == 0xFF6E && midi_on)
+    return 0x02; /* (never busy) */
   if (a == 0xFF7D)
     return 0xFF;
   if (a == 0xFF7E)
@@ -116,6 +129,10 @@ static void wio(u16 a, u8 v) {
   case 0xFF95:
     m.tv = ((m.io[0x94] & 15) << 8) | m.io[0x95];
     m.tc = m.tv;
+    break;
+  case 0xFF6F:
+    if (midi_on)
+      midi_log[midi_n++ & 65535] = (u32)m.frame << 8 | v;
     break;
   case 0xFF7E: m.ssc_until = m.cyc + 470; break;
   default:

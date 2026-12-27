@@ -254,7 +254,16 @@ mt_lp   LDD     m_rem                   ; rem <= 0: an event is due
         TFR     B,A
         ANDA    #$F0
         CMPA    #$A0
+        IFDEF   SCUMM_V4
+        BNE     mt_ev
+        INC     _sound_marks_AT+1       ; a marker: the scripts' music timer
+        BNE     mt_lp
+        INC     _sound_marks_AT
+        BRA     mt_lp
+mt_ev
+        ELSE
         BEQ     mt_lp                   ; a marker
+        ENDC
         TSTB
         BMI     mt_st
         LEAX    -1,X                    ; a data byte: the last status again
