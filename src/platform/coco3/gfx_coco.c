@@ -680,7 +680,11 @@ void gfx_clear_sentence(void)
 
 void gfx_clear_verbs(void)
 {
+#ifdef SCUMM_V4
+  clear_rows(18, 7);        /* the sentence (a verb) to the inventory's end */
+#else
   clear_rows(19, 3);
+#endif
   if (ov_n) {                           /* verbs in the play area go too */
     ov_n = 0;
     comp_changed = 1;
