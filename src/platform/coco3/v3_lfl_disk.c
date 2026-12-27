@@ -84,6 +84,11 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
   /* No wrap in first sector plus the final requested sector. */
   if((uint32_t)entry->first_sector+((at+count-1) >> 8)>0xffffUL) return 0;
   sector=entry->first_sector+(uint16_t)(at >> 8);
+#ifdef LFL_SPAN
+  /* a file longer than a disk runs on from sector 1 of the next one */
+  value.disk=entry->disk;
+  while(sector>=DISK_TRACKS*2*18) { sector-=DISK_TRACKS*2*18-1; ++value.disk; }
+#endif
   pos=(uint16_t)at & 255;
   while(count) {
     uint16_t n=256-pos;
@@ -120,6 +125,9 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
     }
 #endif
     dst+=n; count-=n; pos=0; ++sector;
+#ifdef LFL_SPAN
+    if(sector==DISK_TRACKS*2*18) { sector=1; ++value.disk; }
+#endif
   }
   return 1;
 }
