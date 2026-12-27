@@ -5,7 +5,11 @@
 #define SAVE_V3_H
 
 #define SAVE_V3_MAGIC   {'M', '6', '5', 'M', 'C', 'M', 'P'}
+#ifdef GAME_LOOM
+#define SAVE_V3_VERSION 6              /* (12 characters: actor.h) */
+#else
 #define SAVE_V3_VERSION 5        /* (5: 256 bytes of actor remap, not 768) */
+#endif
 #define SAVE_NAME_LEN   16
 
 #ifdef SCUMM_V3

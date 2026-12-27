@@ -25,7 +25,8 @@
 uint16_t input_cursor_x;
 uint8_t  input_cursor_y;
 uint8_t  input_button_pressed;
-uint8_t  input_click;            /* pressed since the game last looked */
+uint8_t  input_click;            /* presses the game hasn't seen yet (2: both
+                                    of a double click's between two updates) */
 uint8_t  input_key_pressed;
 uint8_t  input_override_key;
 uint8_t  input_cursor_enabled;
@@ -283,7 +284,7 @@ void input_update(void)
     if (!was_down) {
       click_hold = CLICK_HOLD;
       /* kept until the game takes it: a game cycle can outlast the hold */
-      if (input_cursor_enabled && CLICKS_ON) input_click = 1;
+      if (input_cursor_enabled && CLICKS_ON && input_click < 2) ++input_click;
     }
     was_down = 1;
   }

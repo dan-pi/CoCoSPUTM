@@ -1,6 +1,12 @@
 /* Classic costume scaling adapted from ScummVM's costume.cpp and
  * base-costume.cpp. See COPYRIGHT.SCUMMVM. GPL-3.0-or-later.
  * Fixed code: canvas access temporarily borrows the two code-bank slots. */
+#ifdef GAME_LOOM
+extern unsigned char canvas_first;      /* (gfx.h) */
+#define ACT_BLOCK canvas_first
+#else
+#define ACT_BLOCK BLK_ACTOR_WORK
+#endif
 #include "actor_scale.h"
 #include "gime.h"
 #include "memmap.h"
@@ -121,7 +127,7 @@ static void column(void)
 }
 
 void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
-    uint8_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
+    int16_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
     const uint8_t *remap, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py)
 {
   uint16_t width = ((uint16_t)cel[0] << 8) | cel[1];
@@ -138,8 +144,8 @@ void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
   asc_scale = sy - 1;           /* (255 keeps every row) */
   saved1 = GIME_MMU(1) & 0x3F;
   saved2 = GIME_MMU(2) & 0x3F;
-  GIME_MMU(1) = BLK_ACTOR_WORK;
-  GIME_MMU(2) = BLK_ACTOR_WORK + 1;
+  GIME_MMU(1) = ACT_BLOCK;
+  GIME_MMU(2) = ACT_BLOCK + 1;
   top = (uint8_t *)(0x2000u + canvas + dx * canvas_h);
   do {
     uint8_t take = actor_scale_table[px] <= (uint8_t)(sx - 1);
@@ -168,7 +174,7 @@ static uint8_t keep(uint8_t phase, uint8_t scale)
 }
 
 void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
-    uint8_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
+    int16_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
     const uint8_t *remap, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py)
 {
   uint16_t width = ((uint16_t)cel[0] << 8) | cel[1];
@@ -183,8 +189,8 @@ void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
   for (i = 0; i < 16; ++i) palette[i] = remap[i];
   saved1 = GIME_MMU(1) & 0x3F;
   saved2 = GIME_MMU(2) & 0x3F;
-  GIME_MMU(1) = BLK_ACTOR_WORK;
-  GIME_MMU(2) = BLK_ACTOR_WORK + 1;
+  GIME_MMU(1) = ACT_BLOCK;
+  GIME_MMU(2) = ACT_BLOCK + 1;
   for (col = 0; col < width; ++col) {
     uint8_t phase_y = py;
     uint8_t take_x = keep(px, sx);

@@ -346,7 +346,14 @@ void v3_text_set(uint8_t slot, uint8_t op, int16_t a, int16_t b)
 {
   v3_slot_t *s = v3_slot + slot;
   switch (op) {
+#ifdef SCUMM_V4
   case TEXT_BEGIN: *s = s[2]; break;
+#else
+  case TEXT_BEGIN:                         /* (v3: place, height and colour last) */
+    s->center = s[2].center;
+    s->right = s[2].right;
+    break;
+#endif
   case TEXT_LASTS: s[2] = *s; break;
   case TEXT_SAID:                          /* speech has begun, by actor a */
     if (a == 0xff) message_color = s->color;

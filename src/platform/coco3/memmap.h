@@ -73,6 +73,12 @@
 #define BLK_OBJECT_CACHE 0x2A  /* 3 blocks: composite, 20,480                */
 #define BLK_ACTOR_WORK   0x2D  /* 2 blocks: actor canvases (16K), nothing    */
                                /*   else                                     */
+/* Loom: one canvas of up to 6.5K more, past the full-height room mask (48
+ * strips of 200 bytes from $2A): its swan is a head of 6.5K and a neck of
+ * 12K, a byte a pixel */
+#define BLK_SPARE_CANVAS   0x2B
+#define SPARE_CANVAS_AT    0x0600u
+#define SPARE_CANVAS_BYTES 0x1A00u
 #define BLK_MODULES      0x18  /* 10 blocks: five 16K code banks; bank 4    */
                                /*   ($20-$21) is the sound player            */
 #define BLK_SOUND_CODE   0x20
@@ -83,7 +89,21 @@
  * had at $2A-$2E went to the wider screens */
 #define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
 #if defined(GAME_LOOM)
-#define BLK_SOUND_COUNT  5     /* $34: the AdLib effects' or PCjr player */
+/* Loom's $2F-$36:
+ *   $2F-$34  shared by sounds, from the bottom (all but $34), and the
+ *            costumes' own area, from the top (costume_heap.c): the scene in
+ *            the elders' chamber shows 82K of room, script and costumes at
+ *            once, and a draft cast in the pasture (whose room is 43K) two
+ *            costumes of 17K each. Whatever isn't in use makes way
+ *   $35      the costumes' too: healing Rusty in the graveyard shows three
+ *            of 16K each. (The inventory heap in the other games: Loom's
+ *            scripts never pick anything up)
+ *   $36      the AdLib effects' or PCjr player, and the fonts past it */
+#define BLK_SOUND_COUNT  5
+#define SOUND_OWN_BLOCKS 2             /* (where sounds go first) */
+#define BLK_COSTUME_AREA BLK_SOUND_AREA
+#define COSTUME_AREA_PAGES 224
+#define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #elif defined(GAME_MONKEY)
 /* Monkey Island and the Passport sampler share one map of $2F-$34:
  *   $2F-$30  sounds (PCjr tracks only; the longest, 11.5K, takes both blocks,
@@ -121,8 +141,13 @@
 #define BLK_SOUND_COUNT  5     /* v2: the 6th block ($34) holds the PCjr     */
 #define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* player (DRV_PCJR.BIN, in slot 4) */
 #endif
+#ifdef GAME_LOOM
+#define BLK_SFX_DRV      0x36
+#define BLK_PCJR_DRV     0x36
+#else
 #define BLK_SFX_DRV      (BLK_SOUND_AREA + 5)  /* Loom, Indy 3: DRV_SFX.BIN, or */
-#if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
+#endif
+#if defined(GAME_INDY3) || defined(GAME_MONKEY)
 #define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* DRV_PCJR.BIN (no FM) */
 #endif
 #define V4_NUM_VARS      800   /* the game's; the first 256 are in vm_state */

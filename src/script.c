@@ -1884,25 +1884,12 @@ HSTATIC void savegame_operation(void)
 static uint16_t actor_or_object_pos(uint8_t want_y)
 {
   uint16_t id;
-  uint8_t x, y;
 #ifdef GAME_INDY3
   id = resolve_next_param8();
 #else
   id = resolve_next_param16();
 #endif
-  if (id < NUM_ACTORS) {
-    return (uint16_t)(want_y ? actors.v3[id].y : actors.v3[id].x);
-  }
-#ifdef SCUMM_V4
-  {                                     /* exact in the room; else coarse */
-    int16_t wx, wy;
-    if (vm_get_object_walk_v3(id, &wx, &wy, &x)) return (uint16_t)(want_y ? wy : wx);
-  }
-#endif
-  if (!vm_get_object_position(id, &x, &y)) {
-    return 0xFFFF;
-  }
-  return want_y ? (uint16_t)(y << 1) : (uint16_t)((uint16_t)x << 3);
+  return vm_position_v3(id, want_y);
 }
 #endif
 
@@ -2279,7 +2266,7 @@ HSTATIC void do_sentence(void)
 #endif
     //debug_scr("  sentence_verb: %d = STOP", sentence_verb);
     sentence_stack.num_entries = 0;
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
     script_stop((uint8_t)VAR_DIRECT8(VAR_SENTENCE_SCRIPT));
 #else
     script_stop(SCRIPT_ID_SENTENCE);

@@ -28,7 +28,7 @@
 #include "sound_mod.h"
 #include "util.h"
 #include "vm.h"
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
 #include "costume_heap.h"
 #include "actor.h"
 #endif
@@ -78,7 +78,7 @@ static uint16_t find_resource(uint8_t type, uint8_t id, uint8_t hint);
 static uint16_t find_and_set_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t flags);
 static uint16_t find_and_clear_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t flags);
 static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages);
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
 static res_page_t allocate_costume(uint8_t id, uint8_t num_pages);
 static res_page_t repack_costumes(uint8_t id, uint8_t num_pages);
 static res_page_t find_costume(uint8_t id);
@@ -110,7 +110,7 @@ void res_init(void)
 {
   memset(page_res_type, RES_TYPE_NONE, 256);
   memset(page_res_index, 0, 256);
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
   cost_init();
 #endif
 }
@@ -149,7 +149,7 @@ void res_init(void)
   *
   * Code section: code_main
   */
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
 uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
 {
   return (uint8_t)res_provide_page(type, id, hint);
@@ -212,7 +212,7 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
     i++;
   }
   while(i != hint);
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
   if (type == RES_TYPE_COSTUME) {
     res_page_t at = cost_find(id);
     if (at != COST_NONE) {
@@ -231,7 +231,7 @@ uint8_t res_provide(uint8_t type, uint8_t id, uint8_t hint)
  
   MAP_CS_MAIN_PRIV
   uint8_t num_pages = U8((chunk_size + 255) / 256);
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
   res_page_t allocated_page = type == RES_TYPE_COSTUME
                                 ? allocate_costume(id, num_pages)
                                 : (res_page_t)allocate_optimized(type, id, num_pages);
@@ -329,7 +329,7 @@ void res_deactivate_and_unlock_all(void)
     }
   }
   while (++i != 0);
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
   cost_release_all();
 #endif
 #ifdef HEAP_DEBUG_OUT
@@ -370,7 +370,7 @@ void res_lock(uint8_t type, uint8_t id, uint8_t hint)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
   find_and_set_flags(type, id, hint, RES_LOCKED_MASK);
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
   if ((type & RES_TYPE_MASK) == RES_TYPE_COSTUME) {
     cost_lock(id, 1);
   }
@@ -398,7 +398,7 @@ void res_unlock(uint8_t type, uint8_t id, uint8_t hint)
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
   uint16_t slot = find_and_clear_flags(type, id, hint, RES_LOCKED_MASK);
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
   if ((type & RES_TYPE_MASK) == RES_TYPE_COSTUME) {
     cost_lock(id, 0);
   }
@@ -530,7 +530,7 @@ uint8_t res_get_locked_resources(uint16_t *locked_resources, uint8_t max_entries
     }
   }
   while (++slot != 0);
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
   num_entries += cost_locked(locked_resources, max_entries - num_entries);
 #endif
 
@@ -723,27 +723,8 @@ uint16_t find_and_clear_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t fl
   *
   * Code section: code_main_private
   */
-#ifdef GAME_MONKEY
-/* The lowest run of num_pages past the first 32 (or, `top`, the highest)
- * that is free or holds only what nothing uses or locks: its first page, or
- * 0. */
-static uint8_t end_run(uint8_t num_pages, uint8_t top)
-{
-  uint8_t i = top ? 255 : 32, run = 0, t;
-  do {
-    t = page_res_type[i];
-    if (t == RES_TYPE_NONE || !(t & (RES_ACTIVE_MASK | RES_LOCKED_MASK))) {
-      if (++run == num_pages) {
-        return top ? i : (uint8_t)(i + 1 - num_pages);
-      }
-    }
-    else {
-      run = 0;
-    }
-    i = top ? (uint8_t)(i - 1) : (uint8_t)(i + 1);
-  } while (i != (uint8_t)(top ? 31 : 0));
-  return 0;
-}
+#ifdef COSTUME_AREA
+uint8_t end_run(uint8_t num_pages, uint8_t top);   /* costume_heap.c */
 #endif
 
 static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
@@ -762,7 +743,7 @@ static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
     // 32 pages to avoid fragmentation
     start_page = 32;
     end_page = 0; // =256
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
     /* The room at the bottom and long scripts at the top, whatever unused is
      * there, so what is between them stays in one piece for costumes: the
      * scene with Loom's elders needs 273 pages of the 320 there are, one of
@@ -803,7 +784,7 @@ static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
   return (uint8_t)allocated_page;
 }
 
-#ifdef GAME_MONKEY
+#ifdef COSTUME_AREA
 /* A costume goes in its own area, where one that nothing uses makes way
  * before the heap is touched: small ones all over the heap would leave no gap
  * for a long one. Then in the heap; locked costumes in the area make way last
@@ -831,14 +812,41 @@ static res_page_t allocate_costume(uint8_t id, uint8_t num_pages)
   return COST_NONE;
 }
 
+/* A place for costume `id`, whatever it takes that isn't in use. */
+static res_page_t make_room(uint8_t id, uint8_t num_pages)
+{
+  res_page_t at = allocate_costume(id, num_pages);
+#ifdef GAME_LOOM
+  if (at == COST_NONE) {                  /* (a sound in the way gives up) */
+    sound_stop_music();
+    at = allocate_costume(id, num_pages);
+  }
+#endif
+  if (at == COST_NONE) {
+    fatal_error(ERR_OUT_OF_RESOURCE_MEMORY);
+  }
+  return at;
+}
+
 /* There is no gap for costume `id`, though there may be room: take the
  * costumes on show out of use, load this one, and give those that had to make
  * way new places, the longest first, off the disk again. (Loom's elders: one
- * of 69 pages among six others.) An actor's res_slot is all that points to
- * its costume. */
+ * of 69 pages among six others.) One that stays where it was may leave no gap
+ * for another (healing Rusty: 64 pages between 43 and 48 free ones, for one
+ * of 62): then all are loaded again from an empty area. An actor's res_slot
+ * is all that points to its costume. */
+#ifdef GAME_LOOM
+#define PLACE(c, n) (again ? make_room(c, n) : allocate_costume(c, n))
+#else                                   /* (no room for the second try's code) */
+#define PLACE(c, n) make_room(c, n)
+#define left length
+#endif
 static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
 {
   uint8_t length[MAX_LOCAL_ACTORS], i, best, c;
+#ifdef GAME_LOOM
+  uint8_t left[MAX_LOCAL_ACTORS], again;
+#endif
   res_page_t at, page;
   for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
     length[i] = 0;
@@ -850,35 +858,59 @@ static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
       }
     }
   }
-  diskio_start_resource_loading(RES_TYPE_COSTUME, id);
-  at = allocate_costume(id, num_pages);
-  if (at == COST_NONE) {
-    fatal_error(ERR_OUT_OF_RESOURCE_MEMORY);
-  }
-  diskio_continue_resource_loading_page(at);
-  res_activate_costume(at);
-  for (;;) {
-    best = 0xff;
-    for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
-      if (length[i] && (best == 0xff || length[i] > length[best])) best = i;
-    }
-    if (best == 0xff) {
-      return at;
-    }
-    length[best] = 0;
-    c = actors.costume[local_actors.global_id[best]];
-    page = find_costume(c);
-    if (page == COST_NONE) {
-      page = allocate_costume(c, (uint8_t)((diskio_start_resource_loading(RES_TYPE_COSTUME, c) + 255) >> 8));
-      if (page == COST_NONE) {
-        fatal_error(ERR_OUT_OF_RESOURCE_MEMORY);
+#ifdef GAME_LOOM
+  for (again = 0; ; again = 1)
+#endif
+  {
+#ifdef GAME_LOOM
+    if (again) {
+      for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {        /* (any the heap got) */
+        if (length[i]) {
+          page = find_costume(actors.costume[local_actors.global_id[i]]);
+          if (page != COST_NONE) res_deactivate_costume(page);
+        }
       }
-      diskio_continue_resource_loading_page(page);
+      cost_init();
     }
-    res_activate_costume(page);
-    local_actors.res_slot[best] = page;
+#endif
+    diskio_start_resource_loading(RES_TYPE_COSTUME, id);
+    at = PLACE(id, num_pages);
+#ifdef GAME_LOOM
+    if (at == COST_NONE) continue;
+#endif
+    diskio_continue_resource_loading_page(at);
+    res_activate_costume(at);
+#ifdef GAME_LOOM
+    memcpy(left, length, sizeof left);
+#endif
+    for (;;) {
+      best = 0xff;
+      for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
+        if (left[i] && (best == 0xff || left[i] > left[best])) best = i;
+      }
+      if (best == 0xff) {
+        return at;
+      }
+      c = actors.costume[local_actors.global_id[best]];
+      page = find_costume(c);
+      if (page == COST_NONE) {
+        diskio_start_resource_loading(RES_TYPE_COSTUME, c);
+        page = PLACE(c, left[best]);
+#ifdef GAME_LOOM
+        if (page == COST_NONE) break;
+#endif
+        diskio_continue_resource_loading_page(page);
+      }
+      left[best] = 0;
+      res_activate_costume(page);
+      local_actors.res_slot[best] = page;
+    }
   }
 }
+
+#ifndef GAME_LOOM
+#undef left
+#endif
 
 /* where a costume is, in its area or the heap */
 static res_page_t find_costume(uint8_t id)
