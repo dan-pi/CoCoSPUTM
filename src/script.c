@@ -1550,6 +1550,14 @@ static void do_animation(void)
 {
   uint8_t actor_id = resolve_next_param8();
   uint8_t animation_id = resolve_next_param8();
+#ifndef GAME_MM
+  // ScummVM bug #1339: on Mars (pseudo-room 182) script 82's "I can't
+  // breathe" turns the kid as well, which makes it very hard to walk back.
+  if (animation_id == 246 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 182 &&
+      current_script_is(82)) {
+    return;
+  }
+#endif
   // Some V2 scripts use script IDs as actor IDs; ScummVM ignores them.
   if (actor_id >= NUM_ACTORS) {
     return;
@@ -2666,6 +2674,17 @@ HSTATIC void jump_if_not_equal(void)
   varref_t var_idx = read_varref();
   uint16_t value = resolve_next_param16();
   int16_t offset = read_word();
+#ifdef GAME_MONKEY
+  /* ScummVM: script 120 (the map) doesn't refuse in Meathook's house (room
+   * 37: a fatal error follows, local script 207 not found) or on the Hook
+   * Isle shore (48), as it does in room 29 */
+  if (value == 29 && var_idx == VAR_SELECTED_ROOM && current_script_is(120)) {
+    uint8_t room = VAR_DIRECT8(VAR_SELECTED_ROOM);
+    if (room == 37 || room == 48) {
+      value = room;
+    }
+  }
+#endif
   if (READ_VAR(var_idx) != value) {
     pc += offset;
   }
