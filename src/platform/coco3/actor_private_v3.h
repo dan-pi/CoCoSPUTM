@@ -19,4 +19,7 @@ extern struct costume_cel *cel_data[CEL_LEVELS];
 extern walk_v3_t walk_v3[MAX_LOCAL_ACTORS];
 extern uint8_t cached_order[MAX_LOCAL_ACTORS], cached_count;
 extern int16_t cached_y[MAX_LOCAL_ACTORS];
+void actor_state_copy(uint8_t *to, const uint8_t *from, uint8_t n);
+void actor_state_fixup(uint8_t kept);
+uint8_t *actor_state_at(uint8_t which);
 #endif
