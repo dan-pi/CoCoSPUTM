@@ -102,6 +102,14 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
      * from which each further disk takes over, from its sector 1 (the
      * sector the cut falls in is on both disks). */
     value.disk=first_disk;
+    /* The menu's rooms, which every game uses, are on all the disks (from
+     * sector 1; after 000.LFL on the first): entry 5 says up to which byte,
+     * and they are read from whichever disk is in. */
+    if(file==1 && disk->sector_disk>first_disk && v3_lfl_disk_entry(disk,5,&cut) &&
+       ((uint32_t)(sector-value.first_sector)<<8)+pos<cut.length) {
+      value.disk=disk->sector_disk;
+      phys=cut.first_sector+(sector-value.first_sector);
+    }
     for(i=6;i<8;++i) {
       uint16_t from=sector-value.first_sector;
       if(file==1 && v3_lfl_disk_entry(disk,i,&cut) &&
