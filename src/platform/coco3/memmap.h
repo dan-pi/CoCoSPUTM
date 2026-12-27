@@ -152,6 +152,8 @@
 #define BLK_V3_CODE      0x3C  /* bank 6: navigation/auxiliaries; no cache in $3C-$3D */
 #define BLK_V3_OBJECTS   0x3E  /* (v3 builds) the object table (objects_v3.c), */
 #endif                         /*   out of the resource cache (no xSID there) */
+#define BLK_FONTS        0x3E  /* V3_FONTS: the game's fonts, past the object     */
+#define FONTS_AT         4000  /*   table's 4,000 bytes (v3_font.asm)            */
 #define BLK_ENGINE_DATA  0x3F  /* slot 7                                     */
 
 /* One-block code modules: only the M2 mapping test (m2/m2_map_test.c) still

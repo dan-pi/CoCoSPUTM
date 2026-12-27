@@ -577,7 +577,28 @@ static inline void vm_write_var(uint8_t var, uint16_t value)
  * its position, right edge, colour and centring from print to print. */
 typedef struct { int16_t x, y, right; uint8_t color, center; } v3_slot_t;
 #define V3_KEEP_LEN 24
+#ifdef V3_FONTS                    /* script_v3_font.c */
+extern v3_slot_t v3_slot[4];
+/* center: 1 centred, 2 overhead, and the charset in its high half. 2 and 3
+ * are what the next print to 0 and 1 starts from: a print with no text sets
+ * them, one with text changes its own only (ScummVM saveDefault). */
+#define V3_TEXT_MAX 220
+void v3_text_put(const char *text);
+void v3_text_wipe(void);
+/* print's settings: a sub-op with its operands, or one of these */
+enum { TEXT_BEGIN = 16, TEXT_LASTS, TEXT_SAID };
+void v3_text_set(uint8_t slot, uint8_t op, int16_t a, int16_t b);
+void v3_text_charset(uint8_t n);
+void v3_verb_print(uint8_t slot, uint8_t lit);
+uint8_t v3_verb_at(uint16_t px, uint8_t py);
+void v3_verbs_forget(void);
+void v3_font_line(uint8_t scr, uint8_t x, uint8_t y, const char *s, uint8_t color);
+extern uint8_t v3_text_y0, v3_text_y1;
+void gfx_clear_overlays(void);
+void gfx_cursor_hide(void);
+#else
 extern v3_slot_t v3_slot[2];
+#endif
 char *v3_text_slot(void);
 extern uint8_t   v3_screen_top, v3_screen_bottom;
 void v3_text_draw(uint8_t screen_block);

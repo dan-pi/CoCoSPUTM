@@ -293,7 +293,8 @@ PASS_SPLIT ?= 36,46
 BANK5_BLOCK = $(if $(filter 1,$(PASS)),0x36,0x33)
 PASS_SHARED ?= 20
 ifeq ($(GAME)$(PASS),monkey1)
-GAMEDEF += -DGAME_PASS -DLFL_SPAN -DHAS_PICVERBS
+GAMEDEF += -DGAME_PASS -DLFL_SPAN -DHAS_PICVERBS -DV3_FONTS
+FONTS = 1
 LOADER_DEFS = -DLFL_SPAN
 endif
 ifeq ($(WALK2),1)
@@ -452,6 +453,20 @@ E_BANK6 = $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_
 ifeq ($(GAME)$(PASS),monkey1)
 E_BANK5 += $(PLAT)/v3_picverbs.c $(PLAT)/v3_picdraw.c
 endif
+# the game's own fonts (its 901, 902 and 904.LFL), in the object table's block
+ifeq ($(FONTS),1)
+E_BANK6 += $(LOGIC)/script_v3_font.c
+E_COMPA6 += $(PLAT)/v3_font.asm
+# (which leaves bank 6 no room for these)
+FONTS_OUT = $(PLAT)/costume_heap.c $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_native_strip.c \
+            $(LOGIC)/v4_room_block.c $(PLAT)/v3_renderer_room_slot.c
+E_BANK6 := $(filter-out $(FONTS_OUT),$(E_BANK6))
+E_BANK4 += $(PLAT)/costume_heap.c $(PLAT)/heap_coco.c
+E_BANK5 += $(LOGIC)/ui_strings.c $(PLAT)/v3_native_strip.c
+E_BANK0 += $(LOGIC)/v4_room_block.c
+E_BANK3 += $(PLAT)/v3_renderer_room_slot.c
+FONT_IMG = $(M5E)/FONTS.BIN
+endif
 E_COMPA0 = $(PLAT)/mask_zero.asm
 E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/obj_mask.asm
 endif
@@ -533,7 +548,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/savefs.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_state.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s $(M5E)/s/costume_heap.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
+	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_state.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s $(M5E)/s/costume_heap.s) $(if $(FONTS),$(M5E)/s/script_v3_font.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
 	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW)) \
 	    --bank-rodata $(M5E)/s/savefs.s $(M5E)/s/savewrite.s $(if $(E_V3),$(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_state.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s $(if $(filter monkey,$(GAME)),$(M5E)/s/script_v4_menu.s))
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
@@ -555,8 +570,13 @@ endif
 M5L_OBJS = $(M5)/loader/loader_main.o $(M5)/loader/loader_go.o \
            $(M5)/loader/gamedisk.o $(M5)/loader/fdc_asm.o
 
-$(M5E)/img/images.json: $(M5E)/engine.bin $(TOOLS)/engineimg.py
-	$(PYTHON) $(TOOLS)/engineimg.py $(M5E)/engine.bin $(M5E)/engine.map $(M5E)/img
+$(M5E)/img/images.json: $(M5E)/engine.bin $(TOOLS)/engineimg.py $(FONT_IMG)
+	$(PYTHON) $(TOOLS)/engineimg.py $(M5E)/engine.bin $(M5E)/engine.map $(M5E)/img $(if $(FONT_IMG),fonts=$(FONT_IMG)@0x3E)
+
+# (only the characters the sampler prints: the rest wouldn't fit. FONTS_AT in memmap.h, FNT_AT in v3_font.asm)
+$(M5E)/FONTS.BIN: $(TOOLS)/mkcharset.py $(M5E)/engine.bin
+	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory (it has the fonts)"; exit 1; }
+	$(PYTHON) $(TOOLS)/mkcharset.py "$(V3_GAMEDIR)" $@ --at 4000 --first 1:1-126 --first 2:15-127 --first 4:32-126
 
 $(M5)/SPUTM.BIN: $(M5L_OBJS)
 	$(CMOC) --coco -i --intdir=$(M5)/loader --org=4000 --limit=5E00 -o $@ $^

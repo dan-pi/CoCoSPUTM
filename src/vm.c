@@ -3056,6 +3056,7 @@ static void update_sentence_line(void)
 
 static void update_sentence_highlighting(void)
 {
+#ifndef V3_FONTS                       /* (the sentence is a verb there) */
   if (!(ui_state & UI_FLAGS_ENABLE_CURSOR)) {
     return;
   }
@@ -3076,6 +3077,7 @@ static void update_sentence_highlighting(void)
       prev_sentence_highlighted = 0;
     }
   }
+#endif
 }
 
 static void add_string_to_sentence(const char *str, uint8_t prepend_space)
@@ -3091,6 +3093,19 @@ void v3_speech_draw(uint8_t on);       /* script_v3_text.c */
 
 static void update_verb_interface(void)
 {
+#ifdef V3_FONTS
+  /* each verb by itself, where it changed (script_v3_font.c) */
+  if (ui_state & UI_FLAGS_ENABLE_VERBS) {
+    uint8_t i;
+    UNMAP_DS
+    gfx_clear_overlays();
+    for (i = 1; i < MAX_VERBS; ++i) v3_verb_print(i, 0);
+    prev_verb_highlighted = 0xff;
+  }
+  else {
+    gfx_clear_verbs();
+  }
+#else
   gfx_clear_verbs();
   if (ui_state & UI_FLAGS_ENABLE_VERBS) {
     //debug_out("Updating verbs");
@@ -3131,6 +3146,7 @@ static void update_verb_interface(void)
     }
     prev_verb_highlighted = 0xff;
   }
+#endif   /* V3_FONTS */
 #ifdef HAS_PICVERBS
   v3_picdraw(PV_DRAW, 0, (ui_state & UI_FLAGS_ENABLE_VERBS) != 0, 0);
 #ifdef GAME_LOOM
@@ -3166,6 +3182,11 @@ static void update_verb_highlighting(void)
 
   if (cur_verb != prev_verb_highlighted) {
     MAP_CS_GFX
+#ifdef V3_FONTS
+    UNMAP_DS
+    if (prev_verb_highlighted != 0xff) v3_verb_print(prev_verb_highlighted, 0);
+    if (cur_verb != 0xff) v3_verb_print(cur_verb, 1);
+#else
     if (prev_verb_highlighted != 0xff) {
 #ifdef SCUMM_V3
       gfx_change_interface_text_style(verb_left_v3(prev_verb_highlighted),
@@ -3191,6 +3212,7 @@ static void update_verb_highlighting(void)
                                       TEXT_STYLE_HIGHLIGHTED);
 #endif
     }
+#endif   /* V3_FONTS */
     prev_verb_highlighted = cur_verb;
   }
 
@@ -3743,6 +3765,12 @@ static uint8_t get_hovered_verb_slot(void)
 #ifdef SCUMM_V3
   uint8_t col = INPUT_CURSOR_X2 >> 2;
   uint8_t i;
+#ifdef V3_FONTS
+  if (row < 2 || row >= 18) {
+    i = v3_verb_at(input_cursor_x, input_cursor_y);
+    return i != 0xff && vm_state.verbs.state[i] == 1 ? i : 0xff;
+  }
+#endif
   for (i = 1; i < MAX_VERBS; ++i) {
     if (vm_state.verbs.id[i] != 0xff && vm_state.verbs.state[i] == 1) {
       uint8_t x = verb_left_v3(i);
