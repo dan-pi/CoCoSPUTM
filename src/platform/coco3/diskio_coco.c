@@ -272,8 +272,9 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
 uint8_t v3_native_priority(uint8_t block)
 {
   uint8_t saved=MAP_MMU(SLOT_DATA0) SAVE_MASK, r;
-  MAP_MMU(SLOT_DATA0)=block;
-  r=((uint8_t *)0x8000)[6];            /* (after size u32 and 'WA') */
+  MAP_MMU(SLOT_DATA0)=block & 0x3F;
+  r=((uint8_t *)0x8000)[(block & 0x80 ? SOUND_TAIL : 0u) + 6]; /* (after size u32 and 'WA'; */
+                                       /*  bit 7: an effect past a long tune) */
   MAP_MMU(SLOT_DATA0)=saved;
   return r;
 }

@@ -339,6 +339,19 @@ static uint8_t v3_play(uint8_t id)
      * music keeps its blocks, and an effect still has room beside it). */
     for (n = BLK_SOUND_COUNT; (at = place(n)) == 0xFF; ) {
       if (!--n) {
+#ifdef GAME_MONKEY
+        /* A long tune holds both blocks: the effect goes in the end of the
+         * second, past it.  (The player plays one sound, so a higher priority
+         * takes over, as with a third block.) */
+        blk = BLK_SOUND_AREA + 1;
+        if (diskio_native_sound(id, blk, 0) >= 8) {
+          diskio_motor_used();
+          if (pcjr_effect(id, blk, v3_native_priority(blk | 0x80), 0, SOUND_TAIL)) {
+            effect_id = id;
+            fx_res = (uint8_t)(0x80 | id);
+          }
+        }
+#endif
         return 1;
       }
     }

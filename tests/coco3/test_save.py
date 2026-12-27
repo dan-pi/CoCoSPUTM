@@ -18,6 +18,7 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 """
 
+import glob
 import os
 import random
 import sys
@@ -33,7 +34,7 @@ SIZE = 35 * 18 * 256
 INSERT = "Insert an RS-DOS save disk. Press a key"
 ERROR = "Save disk error. Press a key"
 NAMES = {"zak": "ZAK%02d.SAV", "mm": "MANIAC%02d.SAV",
-         "loom": "LOOM%02d.SAV", "indy3": "INDY%02d.SAV"}
+         "loom": "LOOM%02d.SAV", "indy3": "INDY%02d.SAV", "monkey": "MONKEY%02d.SAV"}
 
 
 def user_disk(files):
@@ -485,6 +486,8 @@ def main():
         sys.exit(1 if getattr(check, "failed", False) else 0)
     rng = random.Random(1)
     game = os.environ.get("GAME", "mm")
+    if game == "monkey" and glob.glob(os.path.join(os.environ.get("SPUTM_BUILD", ""), "m5", game, "lfl-disk-*.dsk")):
+        NAMES[game] = "PASSPT%02d.SAV"            # the Passport sampler
     name = lambda slot: NAMES[game] % slot
     data = lambda n=3000: bytes(rng.randrange(256) for _ in range(n))
     theirs = {"HELLO.BAS": data(700), "BIG.BIN": data(20000), "A.TXT": data(1), "FULL.DAT": data(2304)}
