@@ -313,7 +313,7 @@ endif
 # (the PCjr player is never in the program: an overlay, loaded for its chip)
 E_PJA   =
 ifeq ($(GAME),monkey)
-LWASM_DEFS += --define=PJ_OVL=1
+LWASM_DEFS += --define=PJ_OVL=1 --define=SCUMM_V4=1
 endif
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 # an overlay in the AdLib effect player's block: one of the two is loaded
@@ -598,7 +598,7 @@ OVL = $(M5E)/ovl
 v3drivers: $(V3_DRVS)
 $(OVL)/syms.inc: $(M5E)/engine.bin
 	@mkdir -p $(OVL)
-	sed -n 's/^Symbol: \(_sfx_shared\|fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
+	sed -n 's/^Symbol: \(_sfx_shared\|fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\|_opl_mpi\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
 $(OVL)/%.o: $(PLAT)/%.asm $(OVL)/syms.inc
 	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
 $(OVL)/ovl.ld:

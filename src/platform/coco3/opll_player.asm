@@ -65,6 +65,7 @@ R_KEY           EQU     $B0             ; key on, block, F-number high
 KEYBIT          EQU     $20
 RHY_REG         EQU     $BD
 RHY_OFF         EQU     $BD20
+        INCLUDE "syms.inc"              ; (_opl_mpi_AT: the engine's)
         ELSE
         IFDEF   DRV_OVERLAY
         INCLUDE "syms.inc"              ; (the engine's, from its map: an overlay)
@@ -81,9 +82,6 @@ RHY_OFF         EQU     $0E20
 adlib_notes     IMPORT
 
         IFDEF   SFX_OVL
-        IFDEF   OPL_DRV
-        INCLUDE "syms.inc"
-        ENDC
 sfx_sh          EQU     _sfx_shared_AT  ; +0 voices (bits), +2 top, +3 dirty
 ; owned: Z clear if voice Y is an effect's; all registers kept
 owned   PSHS    D,X
@@ -230,6 +228,13 @@ ab_nr   CLR     ad_run
 ; fm_write: OPL register A = value B (3.3 us after the register, 23 us after
 ; the value); trashes A
 fm_write
+        PSHS    A                       ; the register
+        LDA     $FF7F
+        PSHS    A                       ; the slot select
+        LDA     _opl_mpi_AT
+        BEQ     fw_reg
+        STA     $FF7F                   ; (a MEGAmini: its virtual slot)
+fw_reg  LDA     1,S
         STA     OPL_ADDR
         NOP
         NOP
@@ -241,7 +246,12 @@ fm_write
         LDA     #20
 fw_wait DECA
         BNE     fw_wait
-        RTS
+        TST     _opl_mpi_AT
+        BEQ     fw_out
+        LDA     ,S
+        STA     $FF7F
+fw_out  PULS    A
+        PULS    A,PC
 
 ; opl_op: A = an operator's offset, Y -> its chr, ksl/tl, ar/dr, sl/rr, wave
 opl_op  STA     op_o

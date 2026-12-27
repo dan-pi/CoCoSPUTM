@@ -312,7 +312,7 @@ Four music configurations are described below. The listed order is the target po
 Target hardware-selection requirements (validate slot safety and priority on hardware):
 - Preserve and restore the Multi-Pak Interface (MPI) slot register ($FF7F) around non-disk slot probes, skipping the active FDC/CoCoSDC slot.
 - Check for xSID first; if absent, check for GMC (SN76489), then SSC (AY-3-8913), and finally SuperSprite FM+.
-- v3 games (native mode): MT-32 on a MIDI Maestro first (Loom), then an OPL2/OPL3 on the Multi-Pak (`$FF50`/`$FF51`, AdLib timer test; ports and `$FF7F` gating assumed, never run on the card), then the SuperSprite FM+ (YM2413).
+- v3 games (native mode): MT-32 on a MIDI Maestro first (Loom), then an OPL2/OPL3 on the Multi-Pak (`$FF50`/`$FF51`, AdLib timer test; never run on a card). A MEGAmini's built-in YMF262 is looked for in its "virtual slot" 5 (`$FF7F` low nibble `0100`), selected around each write, with its audio sent to the cartridge port (`$FF42`, virtual slot 16); taken from its manual, not tried on one, and skipped if the floppy controller is in slot 1, then the SuperSprite FM+ (YM2413).
 - If no supported music hardware is present, run with sound effects only (or silent if disabled).
 - Sound effects use the selected PSG/SID hardware where supported, falling back to the existing Amiga-derived 6-bit internal DAC routines.
 

@@ -226,7 +226,12 @@ static void opl_put(uint8_t reg, uint8_t value)
   }
 }
 
-static uint8_t opl_detect(void)
+/* 0, or what $FF7F must hold while the chip is written: the MEGAmini has
+ * its YMF262 in a "virtual slot" 5 (/SCS nibble 0100). The overlays' write
+ * routines select it and put $FF7F back (opll_player.asm, ovl_sfx.asm). */
+uint8_t opl_mpi;
+
+static uint8_t opl_probe(void)
 {
   uint8_t s1, s2, d, r;
   opl_put(4, 0x60);
@@ -248,6 +253,35 @@ static uint8_t opl_detect(void)
     opl_put(r, 0);
   }
   return 1;
+}
+
+/* As it stands (a card in a slot), then as a MEGAmini's, whose audio is also
+ * sent back to the cartridge port ($FF42 in virtual slot 16). Not tried on
+ * one. Skipped with the floppy in slot 1: an MPI without virtual slots would
+ * read 0100 as slot 1. */
+static uint8_t opl_detect(void)
+{
+  uint8_t saved, found;
+  opl_mpi = 0;
+  if (opl_probe()) {
+    return 1;
+  }
+  saved = *(volatile uint8_t *)0xFF7F;
+  if (!(saved & 3)) {
+    return 0;
+  }
+  opl_mpi = (uint8_t)((saved & 0xF0) | 0x04);
+  *(volatile uint8_t *)0xFF7F = opl_mpi;
+  found = opl_probe();
+  if (found) {
+    *(volatile uint8_t *)0xFF7F = (uint8_t)((saved & 0xF0) | 0x0F);
+    *(volatile uint8_t *)0xFF42 = 0x04;
+  }
+  else {
+    opl_mpi = 0;
+  }
+  *(volatile uint8_t *)0xFF7F = saved;
+  return found;
 }
 #endif
 
