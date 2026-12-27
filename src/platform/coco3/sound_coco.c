@@ -191,6 +191,12 @@ static uint8_t provide(uint8_t id)
 {
   gamedisk_entry_t e;
   uint8_t i, i2, n, at;
+#if !DAC_SOUND && PCJR_MUSIC
+  /* nothing to play it on (no FM+, SSC or GMC): leave it on the disk */
+  if (sound_music_device == MUSIC_NONE && !pj_ok) {
+    return 0;
+  }
+#endif
   for (i = 0; i < LOADED_MAX; ++i) {
     if (l_id[i] == id) {
       return (uint8_t)(BLK_SOUND_AREA + l_blk[i]);
