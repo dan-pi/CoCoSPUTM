@@ -130,6 +130,13 @@ LucasArts' 1990 sampler (SCUMM v4) is the Monkey Island engine with `PASS=1`, bu
 
 It takes `000.LFL` and `DISK01.LEC`, unchanged, and the fonts below, and writes three 80-track double-sided disks, `lfl-disk-1.dsk` to `lfl-disk-3.dsk` in `build/pass/m5/monkey`: there is no separate boot disk. The `.LEC` is longer than a 720K disk, so it is cut where each game's rooms begin, one game to a disk (`PASS_SPLIT`): disk 1 is Indiana Jones, disk 2 Loom, disk 3 Monkey Island. Every disk also has the loader and engine, `000.LFL` and the menu's rooms (below `PASS_SHARED`), so **any of the three boots**: put it in drive 0 and type `DOS`. The menu comes up, and the game asks for another disk only when the one you pick is on it ("Insert disk 2 and press a key"), or takes it from a second drive that already holds it. In the headless emulator the loader starts the engine from each disk, and all three demos have been played from the menu to their endings, the credits and the menu again; a game saved, restarted and loaded comes back the same. It hasn't been run on MAME or hardware. Changing rooms takes 5 to 20 seconds of black screen before any time the disk needs. The build needs the sampler's fonts (`901.LFL`, `902.LFL` and `904.LFL`) too.
 
+**Its sound.** The sampler's own AdLib music and effects play on a SuperSprite FM+ or an OPL, and its PCjr sound on the Speech/Sound or Games Master Cartridge. It never had MT-32 music, but each of its 17 tunes is also in one of the full games, so the build can take the Roland versions from those: 12 from Loom, 4 from Indy 3 (Darasco's CD32 port) and one from Monkey Island. Give it all three games' Roland files:
+
+    make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/pass V3_GAMEDIR=/path/to/passport \
+        ROLAND_LOOM=/path/to/loom ROLAND_MONKEY=/path/to/monkey ROLAND_INDY3=/path/to/Indy_Last_crusade_CD32.lha
+
+They are only read; [BUILD.md](BUILD.md) says which files each must have. With an FM+ beside the MIDI Maestro, the music is the MT-32's and the effects the AdLib's. In the fast emulator every tune sends the MIDI bytes it should and the three demos play to their ends this way; it hasn't been heard on a real MT-32.
+
 #### Text
 
 Loom, Indy 3, Monkey Island and the Passport sampler all run in 320x200 with their own fonts (`99.LFL` and `98.LFL`, or `901.LFL` to `904.LFL`): letters of their own widths, speech straight over the picture with no box behind it, each letter outlined or shadowed in black as the game asks, and the picture put back when the speech goes. `tools/coco3/mkcharset.py` packs the fonts; `src/script_v3_font.c` and `v3_font.asm` draw them. The build needs the font files, which come with the game.
