@@ -887,17 +887,6 @@ HSTATIC void set_class_v3(void)
 #endif
     }
   }
-#ifdef SCUMM_V4
-  /* the VM's copy of "untouchable", which findObject and the cursor read */
-  if (obj < V3_NUM_OBJECTS) {
-    if (v3_obj_byte(obj, 2) & 0x80) {
-      vm_state.global_game_objects[obj] |= OBJ_CLASS_UNTOUCHABLE;
-    }
-    else {
-      vm_state.global_game_objects[obj] &= (uint8_t)~OBJ_CLASS_UNTOUCHABLE;
-    }
-  }
-#endif
   opcode = save_op;
   param_mask = save_mask;
 }
