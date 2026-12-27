@@ -1787,7 +1787,11 @@ void gfx_reset_actor_palette(uint8_t palette_idx)
   uint8_t i, changed = 0;
   palette_idx &= 15;
   for (i = 0; i < 16; ++i) {
+#ifdef SCUMM_V4
+    uint8_t colour = 0xFF;            /* not set: the costume's own (actor.c) */
+#else
     uint8_t colour = i == 1 ? 0 : i;
+#endif
     if (actor_remap[palette_idx][i] != colour) {
       actor_remap[palette_idx][i] = colour;
       changed = 1;
