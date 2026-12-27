@@ -1,78 +1,38 @@
-; SPUTM-CoCo - sound: effects on the 6-bit DAC (one voice run by a script)
-; and music on a cartridge: the Speech/Sound Cartridge's AY-3-8913, or the
-; SuperSprite FM+'s YM2413
+; SPUTM-CoCo - sound: music and PCjr effects on a cartridge: the
+; Speech/Sound Cartridge's AY-3-8913, the SuperSprite FM+'s YM2413 and the
+; others below. (The CoCo's own DAC plays nothing.)
 ;
-; Output: the GIME timer raises FIRQ at the sample rate (5,966 Hz). While an
-; effect plays, the FIRQ handler writes the next byte of a 256-byte ring
-; buffer to the DAC at $FF20, or silence when the ring is empty. While music
-; plays, it also feeds the cartridge: one byte from a 128-byte queue at a
-; time, once the cartridge has reported ready ($FF7E bit 7) for SSC_SETTLE
-; interrupts in a row, so the CPU never waits on it. It never touches the
-; MMU. The timer runs only while an effect plays or a byte is waiting. The SuperSprite's YM2413 needs
-; no queue: the 60 Hz tick writes it directly ($FF76 register, $FF77 value)
-; with the short pauses the chip needs after each write.
+; The 60 Hz IRQ calls sound_refill, which runs the music stream for this tick
+; (tools/coco3/aymusic.py describes it) and a PCjr effect. The Speech/Sound
+; Cartridge's bytes go through a queue: the GIME timer raises FIRQ, and the
+; handler (sound_firq.asm) feeds the cartridge one byte at a time, once it has
+; reported ready ($FF7E bit 7) for SSC_SETTLE interrupts in a row, so the CPU
+; never waits on it. The timer runs only while a byte is waiting. The
+; SuperSprite's YM2413 needs no queue: the 60 Hz tick writes it directly
+; ($FF76 register, $FF77 value) with the short pauses the chip needs after
+; each write.
 ;
-; The CoCo's sound switch passes one source to the speaker: the DAC while an
-; effect plays, the cartridge otherwise when music is on (sound_mux, which
-; the joystick routine restores after a read).
-;
-; The 60 Hz IRQ calls sound_refill, which
-;   1. runs the sound's script for this tick (tools/coco3/gamesound.py
-;      describes the commands): PLAY a sample, set RATE and VOL, WAIT,
-;      STOP, JUMP, END;
-;   2. fills the ring from the voice. A voice at rate 1.00 and full volume
-;      is copied straight from the sample; anything else goes through the
-;      synth loop, which steps through the sample in 8.8 fixed point and
-;      looks each byte up in a volume table;
-;   3. runs the music stream for this tick (tools/coco3/aymusic.py describes
-;      it), queueing AY register writes for the cartridge.
-;
-; Samples are reached through slots 5 and 6 ($A000-$DFFF), borrowed for
-; the length of the refill and put back afterwards. The copy path maps the
-; two blocks around its current position; the synth path maps the two
-; blocks from the sample's start, so synth samples must lie within them
-; (the converter places them so). Scripts never straddle a block.
-;
-; Ring indexes are kept XORed with $80: as signed 8-bit offsets from the
-; middle of the ring they address ring+0..ring+255 with B,X indexing, and
-; INC still wraps 255 -> 0. ring + (index XOR $80) is the byte's address.
-;
-; Bytes in the bank are ready for the DAC: 6-bit value in bits 7-2,
-; bit 1 (RS-232 out) set.
-;
-; The synth loop patches its own immediate operands (step, end pointers)
-; before each run.
+; The CoCo's sound switch passes one source to the speaker: the cartridge
+; while music or an effect plays, else the DAC, which holds still and so is
+; silent (sound_mux, which the joystick routine restores after a read).
 ;
 ; C interface (see sound.h):
-;   void sound_hw_start(uint8_t bank_block, uint8_t script_hi, uint16_t script_lo);
-;   void sound_hw_stop(void);
 ;   void sound_refill(void);         from the 60 Hz interrupt
 ;   void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);
 ;   void music_hw_stop(void);
-;   extern uint8_t sound_state;      0 idle, 1 playing, 2 draining the ring
 ;   extern uint8_t sound_music_on;   1 while a music stream runs
 ;   extern uint8_t sound_music_dev;  where music goes: 1 Speech/Sound
 ;                                    Cartridge, 2 SuperSprite FM+ (only
 ;                                    when built with SUPERSPRITE_VM=1), 3 xSID
 ;                                    (XSID=1: a SID at XSID_BASE); set by
 ;                                    sound.c before music_hw_start)
-;   extern uint8_t sound_mux;        0 DAC to the speaker, 1 cartridge
-;   extern uint8_t sound_voltab[];   32 x 64 volume table, filled by sound.c
-;   extern int8_t sound_mixtab[];    32 x 64: one voice's signed share of a mix
-;   extern uint8_t sound_clamptab[]; 256: mix sum (offset 128) -> DAC byte
-;
-; Music on the DAC (for CoCos with no music cartridge) is a script that
-; starts with MIX: four voices, each stepped through its own sample, are
-; added together in a buffer, then clamped into the ring. That takes most
-; of the CPU while it plays. Scripts may straddle blocks: each tick maps the
-; two blocks holding the next command into slots 5-6.
+;   extern uint8_t sound_mux;        0 DAC (silent) to the speaker, 1 cartridge
 ;
 ; This program is free software: you can redistribute it and/or modify
 ; it under the terms of the GNU General Public License as published by
 ; the Free Software Foundation, either version 3 of the License, or
 ; (at your option) any later version.
 
-DAC             EQU     $FF20
 PIA0_CA         EQU     $FF01
 PIA0_CB         EQU     $FF03
 PIA1_CB         EQU     $FF23
@@ -92,53 +52,19 @@ GIME_INIT1      EQU     $FF91
 GIME_FIRQENR    EQU     $FF93
 GIME_TIMER_HI   EQU     $FF94
 GIME_TIMER_LO   EQU     $FF95
-MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
 VEC_FIRQ        EQU     $FEF4
-WIN             EQU     $A000           ; slots 5-6 while refilling
-SILENCE         EQU     $82
 TIMER_COUNT     EQU     598             ; 3,579,545 Hz / ~600 = 5,966 Hz
 FIRQ_TIMER      EQU     $20
-REFILL_MAX      EQU     160             ; bytes per refill (one frame needs ~100)
-NO_LOOP         EQU     $FFFF
-UNIT            EQU     $0100
-FULL            EQU     31
 QMASK           EQU     $3F             ; cartridge queue: 64 bytes
 MUS_WIN         EQU     $C000           ; slot 6 while reading music
 MUS_END         EQU     $FF
 MUS_WAIT        EQU     $80
 
-OP_END          EQU     0
-OP_PLAY         EQU     1
-OP_RATE         EQU     2
-OP_VOL          EQU     3
-OP_WAIT         EQU     4
-OP_STOP         EQU     5
-OP_JUMP         EQU     6
-OP_VOICE        EQU     7
-OP_MIX          EQU     8
-
-; one voice (four of them; voice 0 is the effect voice)
-V_ON            EQU     0
-V_BLK           EQU     1
-V_OFF           EQU     2
-V_LEN           EQU     4
-V_LOOP          EQU     6
-V_POS           EQU     8
-V_FRAC          EQU     10
-V_STEP          EQU     11
-V_VOL           EQU     13
-VSIZE           EQU     14
-NVOICES         EQU     4
-
         SECTION code
 
-_sound_hw_stop          EXPORT
 _sound_refill           EXPORT
         IMPORT  _sound_firq             ; sound_firq.asm (always mapped)
-rd_s                    EXPORT
-wr_s                    EXPORT
-ring                    EXPORT
 q_rd                    EXPORT
         IFNE    SSC_AY
         IMPORT  q
@@ -151,7 +77,6 @@ timer_on                EXPORT
         IMPORT  q_head                  ; sound_firq.asm: the MIDI queue
         IMPORT  q_tail
         ENDC
-_sound_state            EXPORT
 _music_hw_start         EXPORT
 _music_hw_stop          EXPORT
         IFNDEF  PCJR_MUSIC
@@ -248,7 +173,7 @@ ts_out  LDA     PIA1_CB                 ; sound output on (CB2 high)
         STA     PIA1_CB
         RTS
 
-; timer_maybe_stop: FIRQs run only while an effect plays or bytes wait for
+; timer_maybe_stop: FIRQs run only while bytes wait for
 ; the cartridge (or the MT-32): start them if bytes wait, stop them if not.
 ; (The FIRQ handler stops itself when it sends the last one.) Interrupts
 ; masked.
@@ -257,8 +182,6 @@ timer_maybe_stop
         LDA     split_phase
         BNE     tm_out
         ENDC
-        LDA     _sound_state
-        BNE     tm_out
         LDA     q_rd
         CMPA    q_wr
         LBNE    timer_start
@@ -365,25 +288,6 @@ bank_addr
         LEAS    2,S
         RTS
 
-; ---- sound_hw_stop ----------------------------------------------------------
-_sound_hw_stop
-        PSHS    CC
-        ORCC    #$50
-        BSR     effect_off
-        LBSR    timer_maybe_stop
-        PULS    CC,PC
-
-; effect_off: DAC to silence, effect idle, speaker back to the cartridge if
-; music runs. Interrupts masked.
-effect_off
-        LDA     #SILENCE
-        STA     DAC
-        CLR     _sound_state
-        LDA     _sound_music_on
-        BEQ     eo_out
-        LBSR    mux_cart
-eo_out  RTS
-
 ; ---- sound_refill: from the 60 Hz IRQ ---------------------------------------
 _sound_refill
         PSHS    Y,U
@@ -394,10 +298,9 @@ _sound_refill
         LBSR    split_arm
 rf_armed
         ENDC
-refill_music
         LBSR    music_tick
         IFNE    PCJR_MUSIC
-        LBSR    pcjr_fx_tick            ; a PCjr effect (no DAC sound)
+        LBSR    pcjr_fx_tick            ; a PCjr effect
         ENDC
         PSHS    CC
         ORCC    #$50
@@ -456,10 +359,7 @@ lp_ok   PULS    A
         CLR     m_wait
         LDA     #1
         STA     _sound_music_on
-        LDA     _sound_state            ; an effect has the speaker until it ends
-        BNE     mh_timer
         LBSR    mux_cart
-mh_timer
         LDA     _sound_music_dev
         CMPA    #DEV_SSC
         BNE     mh_out
@@ -485,10 +385,7 @@ _pcjr_hw_start
         LDA     #1
         STA     m_pcjr
         STA     _sound_music_on
-        LDA     _sound_state            ; an effect has the speaker until it ends
-        BNE     pj_timer
         LBSR    mux_cart
-pj_timer
         TST     _pj_dev                 ; the AY: through the queue, fed by FIRQ
         BNE     pj_out                  ; (the GMC is written at once)
         LBSR    timer_start
@@ -588,8 +485,6 @@ sid_unslot
 sid_saved       RMB     1
         ENDC
 mo_mux
-        LDA     _sound_state
-        BNE     mo_out
         LBSR    mux_dac
 mo_out  RTS
 
@@ -778,10 +673,8 @@ _adlib_hw_start
         LDA     #1
         STA     m_adlib
         STA     _sound_music_on
-        LDA     _sound_state            ; an effect has the speaker until it ends
-        BNE     ah_out
         LBSR    mux_cart
-ah_out  ANDCC   #$AF
+        ANDCC   #$AF
         PULS    Y,U,PC
 
 ; adlib_native_start(block): the AdLib music in the game's own resource, in
@@ -812,10 +705,8 @@ _adlib_native_start
         LDA     #1
         STA     m_adlib
         STA     _sound_music_on
-        LDA     _sound_state
-        BNE     an_ok
         LBSR    mux_cart
-an_ok   ANDCC   #$AF
+        ANDCC   #$AF
         LDB     #1
         PULS    Y,U,PC
 an_no   ANDCC   #$AF
@@ -919,8 +810,6 @@ _sfx_call
         BNE     sc_out
         TSTB
         BEQ     sc_out
-        LDA     _sound_state
-        BNE     sc_out
         PSHS    B
         LBSR    mux_cart
         PULS    B
@@ -1019,8 +908,8 @@ pj_go   STX     pj_to
 
         IFNE    PCJR_MUSIC
 ; ---- pcjr_fx_start(bank_block, res_hi, res_lo) / pcjr_fx_stop ---------------
-; An effect as the DOS version's PCjr resource, for a CoCo without DAC
-; sound (sound.c has decided it may take the chip: pj_dev set). It plays
+; An effect as the DOS version's PCjr resource (sound.c has decided it may
+; take the chip: pj_dev set). It plays
 ; beside music on another device; music on the same chip was stopped.
 ; Stack as music_hw_start's.
 _pcjr_fx_start
@@ -1079,34 +968,6 @@ _pcjr_fx_on     RMB     1               ; a PCjr effect is playing
 q               RMB     QMASK+1         ; (no cartridge: never read)
         ENDC
 bank_blk        RMB     1
-scr_blk         RMB     1
-scr_off         RMB     2
-pc_off          RMB     2
-wait_cnt        RMB     1
-scr_done        RMB     1
-voices          RMB     NVOICES*VSIZE
-v_on            EQU     voices+V_ON
-v_blk           EQU     voices+V_BLK
-v_off           EQU     voices+V_OFF
-v_len           EQU     voices+V_LEN
-v_loop          EQU     voices+V_LOOP
-v_pos           EQU     voices+V_POS
-v_frac          EQU     voices+V_FRAC
-v_step          EQU     voices+V_STEP
-v_vol           EQU     voices+V_VOL
-cur_voice       RMB     2
-mix_mode        RMB     1
-win_blk         RMB     1
-mv_ptr          RMB     2
-mcount          RMB     1
-quota           RMB     1
-run             RMB     1
-ring_i          RMB     1
-run_ptr         RMB     2
-s_base          RMB     2
-s_looplen       RMB     2
-saved5          RMB     1
-saved6          RMB     1
 _sound_music_dev RMB    1
 m_flags         RMB     1
 m_wait          RMB     1
@@ -1124,10 +985,6 @@ m_mt32          RMB     1               ; ... its Roland MT-32 track
 
         SECTION bss
 ; read by the FIRQ handler (sound_firq.asm): always mapped
-_sound_state    RMB     1
-rd_s            RMB     1
-wr_s            RMB     1
-ring            RMB     1               ; (only the DAC's effects use it)
 q_rd            RMB     1
 q_wr            RMB     1
 ssc_ok          RMB     1

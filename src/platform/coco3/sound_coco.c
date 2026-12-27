@@ -10,8 +10,8 @@
  * A sound whose disk isn't the one in the drive is skipped rather than
  * asking for a disk swap in the middle of play.
  *
- * Effects play on the 6-bit DAC; music plays on a SuperSprite FM+ when
- * sound_init found one (sound.c) and is silent otherwise. The player
+ * Music and effects play on the cartridge sound_init found (sound.c), and
+ * the game is silent without one. The player
  * itself (sound.c, sound_asm.asm) lives in this bank (bank 4) with this
  * file; only its FIRQ handler (sound_firq.asm) and the bytes it reads are
  * in always-mapped memory. The 60 Hz interrupt calls sound_coco_tick.
@@ -45,7 +45,6 @@ static uint8_t l_n[LOADED_MAX];          /* blocks */
 static uint8_t l_next;                   /* where the next one goes */
 static uint8_t effect_id = SOUND_NONE;   /* engine ids playing */
 static uint8_t music_id = SOUND_NONE;
-static uint8_t effect_looped;            /* the effect playing loops forever */
 #ifdef SCUMM_V3
 static uint8_t music_v3;                 /* music_id is a v3 version (cached as $80 | id) */
 #define MUSIC_CACHED() (music_v3 ? (uint8_t)(0x80 | music_id) : music_id)
@@ -99,7 +98,7 @@ void sound_coco_init(void)
   for (i = 0; i < LOADED_MAX; ++i) {
     l_id[i] = SOUND_NONE;
   }
-  snd_init(BLK_SOUND_AREA);              /* finds the FM+, builds the tables */
+  snd_init(BLK_SOUND_AREA);              /* finds the sound hardware */
 #if XSID
   if (sound_music_device == MUSIC_SID && psid_driver() && gamedisk_entries > GAMEDISK_C64_SOUNDS) {
     gamedisk_entry_t e;
@@ -145,7 +144,7 @@ static uint8_t protected(uint8_t i)
     return 1;
   }
 #endif
-  return (l_id[i] == effect_id && sound_state) || (l_id[i] == MUSIC_CACHED() && sound_music_on);
+  return l_id[i] == MUSIC_CACHED() && sound_music_on;
 }
 
 /* A free run of n blocks at or after `from`, pushing out what's there
@@ -456,7 +455,6 @@ void sound_play(uint8_t sound_id)
   snd_play(0);
   if (sound_current_id == 0) {
     effect_id = sound_id;                /* it started */
-    effect_looped = sound_is_looped(0);
   }
   else {
     sound_current_id = was_effect;       /* a more important one plays on */
@@ -479,13 +477,9 @@ void sound_stop(uint8_t sound_id)
     sfx_call(SFX_STOP, sound_id, 0);
   }
 #endif
-  if (sound_id == effect_id && sound_state) {
-    sound_hw_stop();
-    effect_id = SOUND_NONE;
-  }
 #if PCJR_MUSIC
   if (sound_id == effect_id && pcjr_fx_on) {
-    pcjr_fx_stop();                      /* a PCjr effect (no DAC sound) */
+    pcjr_fx_stop();                      /* a PCjr effect */
     effect_id = SOUND_NONE;
   }
 #endif
@@ -512,9 +506,6 @@ void sound_stop_music(void)
   music_id = SOUND_NONE;
 }
 
-/* A looping effect counts as finished for scripts that wait on it: it
- * plays until stopped, and a script waiting for it would wait forever
- * (Maniac Mansion's intro starts one, sound 56, then waits). */
 uint8_t sound_coco_asked;                /* last id a script asked about (tests) */
 
 uint8_t sound_is_playing(uint8_t sound_id)
@@ -536,8 +527,7 @@ uint8_t sound_is_playing(uint8_t sound_id)
     return 1;                            /* a PCjr effect, still playing */
   }
 #endif
-  return (sound_id == effect_id && sound_state && !effect_looped) ||
-         (sound_id == music_id && sound_music_on);
+  return sound_id == music_id && sound_music_on;
 }
 
 void sound_reset(void)
@@ -545,7 +535,6 @@ void sound_reset(void)
   if (sid_on) {
     psid_stop_all();
   }
-  sound_hw_stop();
   music_hw_stop();
 #if PCJR_MUSIC
   pcjr_fx_stop();
@@ -556,7 +545,7 @@ void sound_reset(void)
 void sound_mute_sounds(uint8_t enable_mute)
 {
   if (enable_mute) {
-    sound_reset();                       /* (pause: the DAC has no mute) */
+    sound_reset();                       /* (pause: stop everything) */
   }
 }
 
