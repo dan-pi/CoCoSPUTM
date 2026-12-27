@@ -54,10 +54,20 @@ uint8_t v3_lfl_strip_begin(v3_lfl_strip_job *j, uint8_t block, uint16_t offset,
   if (n>capacity) n=capacity;
   if (!lfl_read(block,offset,len,j->image_at,scratch,n)) return 0;
   j->loaded=n; j->mask_at=0; plane=base+size;
+#ifdef SCUMM_V4
+  /* v4's mask starts with its size, then the table: offsets from the size
+   * word.  One too small for a table is a room with nothing masked. */
+  if (plane <= len-2 && lfl_word(block,offset,len,plane,&next) &&
+      next > (w >> 2) && next <= len-plane) {
+    if (!lfl_word(block,offset,len,plane+2+strip*2,&rel)) return 0;
+    if (rel && rel < next) j->mask_at=plane+rel;
+  }
+#else
   if (plane <= len-2 && strip < (len-plane)/2) {
     if (!lfl_word(block,offset,len,plane+strip*2,&rel)) return 0;
     if (rel && rel < len-plane) j->mask_at=plane+rel;
   }
+#endif
   if (!v3_native_image_begin(&j->image_job,scratch,n,(uint8_t)h,image)) return 0;
   j->state=1;
   return 1;
@@ -105,7 +115,13 @@ uint8_t v3_lfl_object_mask(uint8_t block, uint16_t offset, uint16_t len,
       image_size>len-image_at) return 0;
   plane=image_at+image_size;
   if (plane > len || (width >> 2) > len-plane) return 0;
+#ifdef SCUMM_V4
+  if (!lfl_word(block,offset,len,plane,&n)) return 0;
+  rel=0;                             /* (too small for a table: no mask) */
+  if (n > (width >> 2) && !lfl_word(block,offset,len,plane+2+strip*2,&rel)) return 0;
+#else
   if (!lfl_word(block,offset,len,plane+strip*2,&rel)) return 0;
+#endif
   if (!rel) { for(i=0;i<height;++i) mask[i]=0; return 1; }
   if (rel < (width >> 2) || rel >= len-plane) return 0;
   n=len-plane-rel;

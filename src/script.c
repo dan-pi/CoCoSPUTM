@@ -468,8 +468,9 @@ uint16_t v4_room_block(char t0, char t1, int16_t id)
   SAVE_DS_AUTO_RESTORE
   uint16_t size;
   const uint8_t *room = V4_AT((uint16_t)0);
-  size = (uint16_t)(room[0] | ((uint16_t)room[1] << 8));
-  V4_FIND_BLOCK_BODY(size)
+  size = (uint16_t)(room[1] | ((uint16_t)room[0] << 8));
+  /* (the blocks follow the header and the two object tables) */
+  V4_FIND_BLOCK_BODY(size, (uint16_t)(29 + (uint16_t)room[20] * 4))
 }
 #endif
 
