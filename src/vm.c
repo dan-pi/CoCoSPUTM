@@ -655,7 +655,9 @@ __task void vm_mainloop(void)
 
     update_sentence_highlighting();
     update_verb_highlighting();
+#ifndef SCUMM_V4
     update_inventory_highlighting();
+#endif
 
 #ifndef GAME_MM
     //dengland Here we are going to try to emulate the A500's terrible time at drawing objects, playing music and 
@@ -3040,7 +3042,26 @@ static void update_verb_interface(void)
 #ifdef SCUMM_V3
         if (vm_state.verbs.state[i] && vm_state.verbs.name[i]) {
           uint8_t color = vm_state.verbs.state[i] == 2 ? vm_state.verbs.dimcolor[i] : vm_state.verbs.color[i];
+#ifdef SCUMM_V4
+          /* object names ($FF 6 variable) are read now */
+          char text[80];
+          const char *s = vm_state.verbs.name[i];
+          char *d = text;
+          while (*s && d < text + 40) {
+            if ((uint8_t)*s == 0xff && s[1] == 6) {
+              d = vm_append_object_name(vm_read_var((uint8_t)s[2]), d);
+              s += 3;
+            }
+            else {
+              *d++ = *s++;
+            }
+          }
+          *d = 0;
+          vm_state.verbs.len[i] = (uint8_t)(d - text);
+          gfx_print_interface_text(verb_left_v3(i), vm_state.verbs.y[i], text, 0x80 | color);
+#else
           gfx_print_interface_text(verb_left_v3(i), vm_state.verbs.y[i], vm_state.verbs.name[i], 0x80 | color);
+#endif
         }
 #else
         if (vm_state.verbs.state[i] != 1) {
@@ -3192,6 +3213,7 @@ static void update_inventory_interface()
 #endif
 }
 
+#ifndef SCUMM_V4
 static void update_inventory_highlighting(void)
 {
   if (!(ui_state & UI_FLAGS_ENABLE_INVENTORY)) {
@@ -3278,6 +3300,8 @@ static uint8_t inventory_ui_pos_to_y(uint8_t pos)
   // top slots are at 22, bottom slots are at 23
   return 22 + (pos >> 1);
 }
+
+#endif
 
 static void inventory_scroll_up(void)
 {
