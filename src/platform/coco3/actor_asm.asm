@@ -90,7 +90,9 @@ _pose_copy              EXPORT
         IMPORT  _fastcopy
         ENDC
 _actor_cel              EXPORT
+        IFNDEF  SCUMM_V3_FH_LIVE
 _actor_mask             EXPORT
+        ENDC
 _actor_put              EXPORT
         IFDEF   SCUMM_V3_FH_PROTOTYPE
 _actor_put_fullheight   EXPORT
@@ -443,6 +445,7 @@ ac_out  LBSR    map_restore_all
         PULS    CC
         PULS    Y,U,PC
 
+        IFNDEF  SCUMM_V3_FH_LIVE        ; (v3 masks with v3_actor_mask)
 ; ---- actor_mask(canvas_off, w, h, sx, sy) ------------------------------------
 ; Stack: 0 CC, 1-4 Y,U, 5-6 return, 7-8 canvas_off, 10 w, 12 h, 13-14 sx,
 ; 15-16 sy.
@@ -581,6 +584,7 @@ ms_next INC     ms_col
         DEC     ms_n
         BNE     ms_c
 ms_out  RTS
+        ENDC
 
 bit_tab FCB     $80,$40,$20,$10,$08,$04,$02,$01
 
