@@ -403,7 +403,7 @@ ifneq ($(filter loom indy3 monkey,$(GAME)),)
 # 0: the VM and the object table it works on
 E_BANK0 = $(LOGIC)/vm.c $(LOGIC)/new_names.c $(PLAT)/objects_v3.c $(PLAT)/engine_bank.c $(PLAT)/util_coco.c $(PLAT)/video_coco.c \
           $(PLAT)/v3_actor_mask.c $(PLAT)/v3_strip_window.c $(PLAT)/v3_window_job.c \
-          $(PLAT)/v3_renderer_room_slot.c $(LOGIC)/script_v3_fx.c \
+          $(LOGIC)/script_v3_fx.c \
           $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_stats.c)
 # 1: the script interpreter
 E_BANK1 = $(LOGIC)/script_v3_data.c $(LOGIC)/script.c $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_show.c)
@@ -423,7 +423,7 @@ E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/v3_renderer_restore.c $(P
 # 6: walking, disks, heap, room loading
 E_BANK6 = $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_lfl_index.c) $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c \
           $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c \
-          $(PLAT)/v3_native_strip.c $(if $(filter loom,$(GAME)),$(PLAT)/v3_picdraw.c)
+          $(PLAT)/v3_native_strip.c $(PLAT)/v3_renderer_room_slot.c $(if $(filter loom,$(GAME)),$(PLAT)/v3_picdraw.c)
 E_COMPA0 = $(PLAT)/mask_zero.asm
 E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/obj_mask.asm
 endif
