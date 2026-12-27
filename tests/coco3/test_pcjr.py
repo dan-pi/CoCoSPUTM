@@ -92,6 +92,30 @@ def expected(regs):
 
 
 class PcjrPlayerTest(unittest.TestCase):
+    def gmc(self, sounds, ids):
+        """Playing on the GMC leaves the player's four channels as playing on
+        the AY does, tick by tick (its output touches nothing of theirs)."""
+        for sid in ids:
+            cocos = []
+            for dev in (0, 1):
+                coco = Coco(sounds[sid], 0)
+                coco.m.gmc_slot = 1
+                coco.m.write_byte(coco.sym["_pj_dev"], dev)
+                coco.m.write_byte(coco.sym["_gmc_slot"], 1)
+                coco.call("_pjt_begin", BLOCK, 0)
+                cocos.append(coco)
+            base = cocos[0].sym["chans"]
+            for t in range(TICKS):
+                state, on = [], 0
+                for coco in cocos:
+                    on = coco.call("_pjt_tick") & 0xFF
+                    coco.writes()
+                    state.append(bytes(coco.m.read_byte(base + k) for k in range(4 * 50)))
+                self.assertEqual(state[0], state[1], f"sound {sid} on the GMC: tick {t}")
+                if not on:
+                    break
+            self.assertTrue(cocos[1].m.gmc_log)
+
     def test_sounds(self):
         dosdir = os.environ.get("SPUTM_DOS_MM")
         if not dosdir:
@@ -115,6 +139,7 @@ class PcjrPlayerTest(unittest.TestCase):
                         self.assertEqual(coco.writes(), w, f"sound {sid} (at {offset:#x}): tick {t}")
                         if t + 1 < len(ticks):
                             self.assertTrue(on, f"sound {sid}: over early, tick {t}")
+        self.gmc(sounds, ids)
         print(f"  {len(ids)} sounds match, at most {worst} cycles a tick "
               f"({worst * 100 / 29830:.0f}% of a frame)")
 

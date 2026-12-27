@@ -76,7 +76,7 @@ uint8_t sound_coco_wanted;               /* last id asked for (test scripts) */ 
 void diskio_motor_used(void);
 void diskio_cache_drop_block(uint8_t block);
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
-#if defined(GAME_LOOM) || defined(GAME_INDY3)
+#if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
 uint8_t v3_native_roland(uint8_t block);
 uint8_t v3_native_priority(uint8_t block);
 #endif
@@ -134,13 +134,13 @@ void sound_coco_tick(void)
 #endif
 }
 
-#if defined(GAME_LOOM) || defined(GAME_INDY3)
+#if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
 static uint8_t fx_res;                   /* the PCjr effect playing: its l_id */
 #endif
 
 static uint8_t protected(uint8_t i)
 {
-#if defined(GAME_LOOM) || defined(GAME_INDY3)
+#if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
   if (pcjr_fx_on && l_id[i] == fx_res) {
     return 1;
   }
@@ -249,7 +249,7 @@ static void v3_driver(void)
     return;
   }
   v3_drv = 2;
-#if !defined(GAME_LOOM) && !defined(GAME_INDY3)
+#if !defined(GAME_LOOM) && !defined(GAME_INDY3) && !defined(GAME_MONKEY)
   sound_midi = 0;                       /* (only Loom and Indy 3 have MT-32 music) */
 #endif
   if (sound_midi) {
@@ -281,7 +281,7 @@ static void v3_driver(void)
  * MT-32 plays Loom's Roland sounds (size u16, 2 bytes, C8 00, the track,
  * which the player takes from the 00 before it); an FM+ the AdLib block
  * (the driver converts it as it starts, adlib_native). */
-#if defined(GAME_LOOM) || defined(GAME_INDY3)
+#if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
 /* A sound with no music version is an effect: its PCjr resource (the block
  * the LFL starts with), played by pcjr_player.asm on the GMC or SSC. Loom
  * plays its PCjr sounds only with neither an MT-32 nor an AdLib (its scripts
@@ -354,6 +354,10 @@ static uint8_t v3_play(uint8_t id)
     l_n[i] = n;
     blk = (uint8_t)(BLK_SOUND_AREA + at);
   }
+#ifdef GAME_MONKEY
+  return v3_fx(id, blk, 0);             /* (the PCjr track is all that is loaded) */
+}
+#else
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
   if (sound_midi) {
     if (!v3_native_roland(blk)) {
@@ -376,6 +380,7 @@ static uint8_t v3_play(uint8_t id)
   sound_music_id = id;
   return 1;
 }
+#endif
 #endif
 
 /* For the resource cache (diskio_coco.c), which uses the sound area's
@@ -489,8 +494,8 @@ void sound_stop_music(void)
   if (sid_on) {
     psid_stop_music();
   }
-#ifdef GAME_LOOM
-  if (pcjr_fx_on) {                      /* (Loom's PCjr music is a PCjr effect) */
+#if defined(GAME_LOOM) || defined(GAME_MONKEY)
+  if (pcjr_fx_on) {                      /* (their PCjr music is a PCjr effect) */
     pcjr_fx_stop();
     effect_id = SOUND_NONE;
   }

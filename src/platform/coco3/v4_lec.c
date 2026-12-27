@@ -24,7 +24,8 @@ static void block_move(uint8_t block, uint16_t at, uint8_t *near_data, uint16_t 
   MAP_MMU(SLOT_DATA0) = saved;
 }
 
-static uint16_t out_start;          /* where the load goes, from the heap's start */
+static uint16_t out_start;          /* where the load goes, from the start of */
+static uint8_t out_block;           /*  this block */
 
 static void heap_put(uint16_t to, uint8_t *src, uint16_t n)
 {
@@ -32,7 +33,7 @@ static void heap_put(uint16_t to, uint8_t *src, uint16_t n)
   while (n) {
     uint16_t k = 0x2000u - (dest & 0x1fff);
     if (k > n) k = n;
-    block_move(BLK_HEAP_FIRST + (uint8_t)(dest >> 13), dest & 0x1fff, src, k, 1);
+    block_move(out_block + (uint8_t)(dest >> 13), dest & 0x1fff, src, k, 1);
     dest += k; src += k; n -= k;
   }
 }
@@ -51,6 +52,16 @@ uint16_t v4_lec_find(uint8_t kind, uint8_t id) { return v4_find(kind, id); }
 uint8_t v4_lec_load(uint16_t start)
 {
   if ((uint32_t)start + v4_found.length > 0x10000UL) return 0;
+  out_block = BLK_HEAP_FIRST;
   out_start = start;
   return v4_copy();
+}
+
+uint16_t v4_lec_sound(uint8_t id, uint8_t block, uint16_t limit)
+{
+  if (!v4_find_pcjr(id, limit)) return 0;
+  out_block = block;
+  out_start = 0;
+  if (!v4_copy()) return 0;
+  return v4_found.length;
 }
