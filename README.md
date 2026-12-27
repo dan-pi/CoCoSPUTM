@@ -83,7 +83,7 @@ Loom, Indy 3 and Monkey Island share one layout, in the block above `E_C` in `Ma
 | 1 | the script interpreter |
 | 2 | actors, resources, inventory |
 | 3 | graphics and object drawing |
-| 4 | sound background repair, text, loading, v3 saves, Loom's picture verbs |
+| 4 | sound, background repair, text, loading, v3 saves, Loom's picture verbs |
 | 6 | walking, disks, heap, room loading |
 
 A file that only some games have goes at the end of its bank. Keep it that way: move a file for all three, not for one.
