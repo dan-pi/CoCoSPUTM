@@ -113,7 +113,11 @@
  *            and the sampler's picture verbs.  Banks are two blocks, so $34 is mapped at $4000
  *            while it runs: its code and data must fit in 8K (the Makefile
  *            checks)
- *   $34      the PCjr player, with variables 256-799 past it */
+ *   $34      the AdLib effects' or the PCjr player, with variables 256-799
+ *            past it
+ *   $2B      from $0600, past the full-height room mask: the music driver
+ *            (AdLib, OPL or MT-32), and at its end an AdLib effect as loaded
+ *            (sfx_ovl.c copies it: the longest is 141 bytes) */
 #define BLK_SOUND_COUNT  2
 /* Both tracks over 8K (11,565 in the game, 8,200 in the sampler) end below
  * this in the second block, so an effect can be loaded past them there: every
@@ -132,7 +136,9 @@
 /* its pages follow on from the heap's, as map_ds_heap_page counts them */
 #define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #define BLK_V4_VARS      (BLK_SOUND_AREA + 5)  /* $34: variables 256-799 */
-#define V4_VARS_AT       0x1800u               /* (DRV_PCJR.BIN ends below) */
+#define V4_VARS_AT       0x1800u               /* (DRV_PCJR.BIN, DRV_SFX.BIN end below) */
+#define SFX_LOAD_AT      0x1E00u               /* in BLK_MUSIC_DRV */
+#define SFX_LOAD_MAX     0x0200u
 #elif defined(GAME_INDY3)
 #define BLK_SOUND_COUNT  5     /* $34: the AdLib effects' or PCjr player */
 #elif defined(SCUMM_V3)
@@ -145,7 +151,7 @@
 #define BLK_SFX_DRV      0x36
 #define BLK_PCJR_DRV     0x36
 #else
-#define BLK_SFX_DRV      (BLK_SOUND_AREA + 5)  /* Loom, Indy 3: DRV_SFX.BIN, or */
+#define BLK_SFX_DRV      (BLK_SOUND_AREA + 5)  /* DRV_SFX.BIN, or */
 #endif
 #if defined(GAME_INDY3) || defined(GAME_MONKEY)
 #define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* DRV_PCJR.BIN (no FM) */
@@ -171,12 +177,11 @@
 #endif                         /*   out of the resource cache (no xSID there) */
 /* V3_FONTS, the game's fonts (the Makefile's FONT_BLOCK and FONT_AT, given to
  * v3_font.asm). Monkey Island and the sampler: $3E, past the object table's
- * 4,000 bytes to its end; so the MT-32's driver is in $34, past the PCjr
- * player (MT32_DRV_AT). Loom and Indy 3: $34, past the AdLib effects' or the
+ * 4,000 bytes to its end; so their music driver is in $2B. Loom and Indy 3: $34, past the AdLib effects' or the
  * PCjr player, as their music drivers are in $3E from $1000 on. */
 #ifdef GAME_MONKEY
-#define BLK_MUSIC_DRV    BLK_PCJR_DRV
-#define MUSIC_DRV_AT     0x1480u
+#define BLK_MUSIC_DRV    0x2B
+#define MUSIC_DRV_AT     0x0600u
 #else
 #define BLK_MUSIC_DRV    0x3E
 #define MUSIC_DRV_AT     0x1000u

@@ -59,14 +59,31 @@ uint16_t v4_lec_load(uint16_t page)
   return v4_found.length;
 }
 
-uint16_t v4_lec_sound(uint8_t id, uint8_t block, uint16_t limit)
+/* `max`: see diskio_native_sound */
+uint16_t v4_lec_sound(uint8_t id, uint8_t block, uint8_t max)
 {
+  uint16_t limit = (uint16_t)max << 13;
+  uint8_t kind;
+  char tag = 'A';
   out_start = 0;
-  if (!limit) {                          /* past a long tune (SOUND_TAIL) */
-    out_start = SOUND_TAIL;
-    limit = 0x2000u - SOUND_TAIL;
+  if (max & V4_ADLIB) {
+    if (!v4_find_track(id, tag, 0x7fff)) return 0;
+    if (max == V4_ADLIB) {
+      if (!V4_READ(v4_found.file, v4_found.at + 8, &kind, 1)) return 0;
+      if (kind == 0x80) return v4_found.length | V4_ADLIB_MUSIC;
+      if (v4_found.length > SFX_LOAD_MAX) return 0;
+      block = BLK_MUSIC_DRV;
+      out_start = SFX_LOAD_AT;
+    }
   }
-  if (!v4_find_pcjr(id, limit)) return 0;
+  else {
+    if (!limit) {                        /* past a long tune (SOUND_TAIL) */
+      out_start = SOUND_TAIL;
+      limit = 0x2000u - SOUND_TAIL;
+    }
+    tag = 'W';
+    if (!v4_find_track(id, tag, limit)) return 0;
+  }
   out_block = block;
   if (!v4_copy()) return 0;
   return v4_found.length;

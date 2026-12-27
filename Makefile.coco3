@@ -275,7 +275,7 @@ GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_LOOM -DHAS_PICVERBS -DV3_PARTIAL
 else ifeq ($(GAME),indy3)
 GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_INDY3 -DV3_PARTIAL
 else ifeq ($(GAME),monkey)
-GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY -DV3_PARTIAL -DPJ_OVL
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY -DV3_PARTIAL
 else
 GAMEDEF = -DGAME_ZAK
 endif
@@ -294,6 +294,15 @@ BANK5_BLOCK = $(if $(filter monkey,$(GAME)),$(if $(filter 1,$(PASS)),0x36,0x33),
 # (Loom and Indy 3: the 6K past the picture in a screen's last block, memmap.h)
 BANK5_AT = $(if $(filter loom indy3,$(GAME)),0x2800,0x2000)
 PASS_SHARED ?= 20
+# Its MT-32 music is the full games' Roland tracks (tools/coco3/passroland.py):
+# give all three, or none and it has no MT-32 music.
+#   ROLAND_LOOM    a folder with Loom's 00.LFL and 82.LFL to 85.LFL
+#   ROLAND_MONKEY  one with Monkey Island's 000.LFL and DISK09.LEC
+#   ROLAND_INDY3   Darasco's CD32 port of Indy 3, or an 88.LFL made from it
+ROLAND_LOOM ?=
+ROLAND_MONKEY ?=
+ROLAND_INDY3 ?=
+PASS_ROLAND = $(if $(ROLAND_LOOM)$(ROLAND_MONKEY)$(ROLAND_INDY3),--roland "$(ROLAND_LOOM)" "$(ROLAND_MONKEY)" "$(ROLAND_INDY3)")
 # Monkey Island's fourth font, the upside-down one, is at the end of bank 5's
 # block (v3_font.asm)
 ifeq ($(GAME)$(PASS),monkey0)
@@ -310,7 +319,7 @@ GAMEDEF += -DV3_FONTS
 FONTS = 1
 # The MT-32: the scripts of Loom and Monkey Island count the markers in its
 # tracks; Indy 3's tracks need iMUSE's set-up (mt32_player.asm)
-LWASM_DEFS += $(if $(filter loom monkey,$(GAME)),--define=MT32_MARKS=1,--define=MT32_IMUSE=1)
+LWASM_DEFS += $(if $(filter loom monkey,$(GAME)),--define=MT32_MARKS=1,--define=MT32_IMUSE=1) $(if $(filter monkey1,$(GAME)$(PASS)),--define=MT32_PASS=1)
 # where they are (memmap.h)
 FONT_BLOCK = $(if $(filter monkey,$(GAME)),0x3E,$(if $(filter loom,$(GAME)),0x36,0x34))
 FONT_AT = $(if $(filter monkey,$(GAME)),4000,5520)
@@ -343,15 +352,15 @@ E_V3F   =
 E_V3_SCALE = $(PLAT)/actor_scale.c
 # (as overlays, one loaded for the hardware found: DRV_ADLIB.BIN, DRV_MT32.BIN)
 V3_DRVS = $(M5E)/DRV_ADLIB.BIN $(M5E)/DRV_MT32.BIN $(M5E)/DRV_OPL.BIN
-# Loom and Indy 3: the AdLib sound effects too (sfx_ovl.c)
-ifneq ($(filter loom indy3,$(GAME)),)
+# the AdLib sound effects too (sfx_ovl.c)
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
 V3_DRVS += $(M5E)/DRV_SFX.BIN
 LWASM_DEFS += --define=SFX_OVL=1
 endif
 # (the PCjr player is never in the program: an overlay, loaded for its chip)
 E_PJA   =
 ifeq ($(GAME),monkey)
-LWASM_DEFS += --define=PJ_OVL=1 --define=SCUMM_V4=1
+LWASM_DEFS += --define=SCUMM_V4=1
 endif
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 # an overlay in the AdLib effect player's block: one of the two is loaded
@@ -426,7 +435,7 @@ E_FIXA += $(PLAT)/v3_shared.asm
 endif
 ifeq ($(PERF_STATS),1)
 endif
-ifneq ($(filter loom indy3,$(GAME)),)
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
 GAMEDEF += -DSFX_OVL=1
 endif
 ifneq ($(filter indy3 monkey,$(GAME)),)   # decoded object strips are kept (v3_objcache.h)
@@ -641,13 +650,12 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 # The music is the game's own sound resources; Loom's Roland upgrade rooms
 # (82-85.LFL) and Indy 3's MT-32 tracks (tools/coco3/mkindymt32.py: 88.LFL, the
 # EGA files unchanged) are just more LFL files in V3_GAMEDIR. The boot
-# disk carries the three music drivers, and for Loom and Indy 3 the AdLib
-# effect and PCjr players.
+# disk carries the three music drivers and the AdLib effect and PCjr players.
 m5lfldisks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mklfldisks.py v3drivers
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory"; exit 1; }
-	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) $(if $(filter monkey1,$(GAME)$(PASS)),--split-at $(PASS_SPLIT) --shared-below $(PASS_SHARED)) \
+	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) $(if $(filter monkey1,$(GAME)$(PASS)),--split-at $(PASS_SPLIT) --shared-below $(PASS_SHARED) $(PASS_ROLAND)) \
 	    --engine $(M5E)/img/images.json --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
-	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(filter loom indy3,$(GAME)),--drv-sfx $(M5E)/DRV_SFX.BIN) $(if $(filter loom indy3 monkey,$(GAME)),--drv-pcjr $(M5E)/DRV_PCJR.BIN)
+	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(filter loom indy3 monkey,$(GAME)),--drv-sfx $(M5E)/DRV_SFX.BIN) $(if $(filter loom indy3 monkey,$(GAME)),--drv-pcjr $(M5E)/DRV_PCJR.BIN)
 
 # ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------
 SIDT = $(BUILD)/sidtest
@@ -688,11 +696,12 @@ $(OVL)/syms.inc: $(M5E)/engine.bin
 	sed -n 's/^Symbol: \(_sfx_shared\|_sound_marks\|fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\|_opl_mpi\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
 $(OVL)/%.o: $(PLAT)/%.asm $(OVL)/syms.inc
 	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
-$(OVL)/ovl.ld:
+$(OVL)/ovl.ld: Makefile.coco3
 	@mkdir -p $(OVL)
-	printf 'section code load $(if $(filter monkey,$(GAME)),9480,9000)\nsection bss\n' > $@
+	printf 'section code load $(if $(filter monkey,$(GAME)),8600,9000)\nsection rodata\nsection rwdata\nsection bss\n' > $@
 $(M5E)/DRV_ADLIB.BIN: $(OVL)/ovl_adlib.o $(OVL)/opll_player.o $(OVL)/opll_notes.o $(OVL)/ovl.ld
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
+	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1E00,0x2000))
 $(OVL)/ovl8000.ld:
 	@mkdir -p $(OVL)
 	printf 'section code load 8000\nsection bss\n' > $@
@@ -707,21 +716,23 @@ $(M5E)/DRV_OPL.BIN: $(OVL)/ovl_opl.o $(OVL)/opl_player.o $(OVL)/opl_notes.o $(OV
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
 $(OVL)/sfx_ovl.o: $(PLAT)/sfx_ovl.c
 	@mkdir -p $(OVL)
-	$(CMOC) --coco -c -Werror -I$(PLAT)/include -o $@ $<
-$(OVL)/sfx.ld:
+	$(CMOC) --coco -c -Werror $(if $(filter monkey,$(GAME)),-DSFX_V4_AT=0x1E00) -I$(PLAT)/include -o $@ $<
+$(OVL)/sfx.ld: Makefile.coco3
 	@mkdir -p $(OVL)
 	printf 'section start load 8000\nsection code\nsection rodata\nsection rwdata\nsection bss\n' > $@
 $(M5E)/DRV_SFX.BIN: $(OVL)/ovl_sfx.o $(OVL)/sfx_ovl.o $(OVL)/sfx.ld
 	lwlink --format=raw --script=$(OVL)/sfx.ld --map=$@.map -o $@ $(filter %.o,$^) -L$(CMOC_LIB) -lcmoc-crt-ecb
-	$(call DRV_ENDS,$(FONT_AT))
+	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(FONT_AT)))
 $(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
 	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
-	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1480,$(FONT_AT)))
-$(M5E)/DRV_MT32.BIN: $(OVL)/ovl_mt32.o $(OVL)/mt32_player.o $(OVL)/ovl.ld
-	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
-ifeq ($(GAME),monkey)
-	$(call DRV_ENDS,0x1800)
-endif
+	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(FONT_AT)))
+# (with the look for the other chips)
+$(OVL)/probe_ovl.o: $(PLAT)/probe_ovl.c $(PLAT)/sound_probe.h $(PLAT)/sound_found.h
+	@mkdir -p $(OVL)
+	$(CMOC) --coco -c -Werror -Wno-uncalled-static -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_SLOT=$(SSC_SLOT) -I$(PLAT)/include -I$(PLAT) -o $@ $<
+$(M5E)/DRV_MT32.BIN: $(OVL)/ovl_mt32.o $(OVL)/mt32_player.o $(OVL)/probe_ovl.o $(OVL)/ovl.ld
+	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^) -L$(CMOC_LIB) -lcmoc-crt-ecb
+	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1E00,0x2000))
 
 # mt32demo: the Roland MT-32 demo disks' player (tools/coco3/rolandsound.py --disk)
 mt32demo: $(PJD)/MTPLAY.BIN
@@ -818,6 +829,7 @@ test: m0 m2 m4 $(M9)/SPUTM.BIN
 	$(PYTHON) tests/coco3/test_fastsim.py
 	$(PYTHON) tests/coco3/test_dos_boot.py
 	$(PYTHON) tests/coco3/test_mt32_asm.py
+	$(PYTHON) tests/coco3/test_passroland.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m0.py
 	$(PYTHON) tests/coco3/test_gameconv.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m2.py
