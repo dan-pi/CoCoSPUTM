@@ -54,7 +54,7 @@ The Makefile finds CMOC's libraries next to the `cmoc` it runs
 | Package | Needed for |
 |---|---|
 | `py65` | a build with `C64DISKS` (C64 characters and SID music) |
-| `MC6809`, `Pillow` | the tests and the headless emulator |
+| `MC6809`, `Pillow` | the tests and the headless emulators |
 
     pip install py65 MC6809 Pillow
 
@@ -139,6 +139,12 @@ In MAME:
     mame coco3 -ramsize 512K -ext fdc -ext:fdc:wd17xx:0 525qd -flop1 /path/to/boot.dsk
 
 The engine asks when it wants another disk, including the save disk.
+
+To see a build run without MAME, or script a play-through:
+
+    GAME=monkey SPUTM_BUILD=build/pass python3 tools/coco3/fastsim.py build/pass/m5/monkey/lfl-disk-*.dsk --run 4800 --png menu.png
+
+See "Fast emulator" in [README.md](README.md).
 
 ### Saving
 

@@ -182,13 +182,28 @@ python3 -m unittest discover -s tests/coco3 -p 'test*optimizer.py'
 python3 -m unittest discover -s tests/coco3 -p test_engine_map.py
 ```
 
+### Fast emulator
+
+`tools/coco3/fastsim.py` plays a built game on the PC, with no CoCo, ROMs or MAME. It is the headless harness (`simengine.py`, `coco3sim.py`) with its 6809 and GIME rewritten in C (`fastsim.c`): over 2,400 frames of the Passport's opening it leaves the same RAM and the same cycle count, and takes 0.2 s where the Python one takes 41 s. So a whole game can be played through by a script, again after every change; the Passport's demos were debugged that way.
+
+    GAME=monkey SPUTM_BUILD=build/pass python3 tools/coco3/fastsim.py build/pass/m5/monkey/lfl-disk-*.dsk \
+        --run 4800 --click 40,27 --every 500 --run 9000 --sheet indy.png
+
+That starts the sampler, clicks on Indiana Jones and saves a contact sheet with a picture every 500 frames, each with its frame and room number. `SPUTM_BUILD` is the build's `BUILD`, `GAME` its game. The steps (`--run`, `--click`, `--cursor`, `--key`, `--png`, `--every`, `--sheet`, `--save`, `--load`) are done in the order given; `--help` explains them. `--save` keeps the whole machine, code included, so `--load` it into the same build only.
+
+It needs a C compiler (`cc`, or `$CC`; it builds `build/fastsim/fastsim.so` by itself, on Linux or WSL) and `pip install MC6809 Pillow`. From Python, `fastsim.FastEngine` has the same steps as methods, reads and writes the engine's variables by name (`byte`, `put`), stops at any function (`hook`) and tells which code writes to a piece of RAM (`watch`, `writes`).
+
+What it isn't: a CoCo. Disks take no time, so rooms load sooner than they would; it has 512K, a 6809 and a silent Speech/Sound Cartridge, and none of the other sound cartridges (`coco3sim.py` has those). Check the result in MAME or on hardware.
+
+`python3 tests/coco3/test_fastsim.py` runs every 6809 instruction with random operands in both and compares them. It needs no build and no game. It found two mistakes in the MC6809 package that `coco3sim.py` uses (`SEX` of a negative number, and `S` in `PSHU`/`PULU`); the C one is right in both.
+
 `make -f Makefile.coco3 test` uses the headless CPU emulator. Use separate `BUILD` directories or clean when changing flags. See [C64 SID driver notes](tools/coco3/C64_SID_DRIVER.md) and [BUILD_PLAN.md](BUILD_PLAN.md) for remaining compile, audio and gameplay checks.
 
 ### Layout
 
 - `src/platform/coco3/` - CoCo 3 platform layer (GIME, MMU, vsync timer, video) and the module link script
 - `src/platform/coco3/m0/`, `m2/`, `m3/`, `m4/`, `m9/` - milestone test programs
-- `tools/coco3/` - disk image builder, map-to-symbols converter, headless CoCo 3 test harness
+- `tools/coco3/` - disk image builder, map-to-symbols converter, headless CoCo 3 test harness (`fastsim.py`: the fast one, in C)
 - `tests/coco3/` - automated checks run by `make -f Makefile.coco3 test`
 
 ## Origin and credits

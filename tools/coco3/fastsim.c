@@ -1,0 +1,725 @@
+/* SPUTM-CoCo - the headless CoCo 3 harness's fast core (used by fastsim.py)
+ *
+ * The same machine as coco3sim.py's Machine and Sim: a 6809 with the
+ * datasheet's cycle counts, 512K behind the GIME's MMU, its timer, vertical
+ * border interrupt and palette, the PIAs' keyboard and joysticks, and a
+ * Speech/Sound Cartridge that is busy for a while after each byte. In C it
+ * runs hundreds of times faster than the Python one, so a whole game can be
+ * played through. tests/coco3/test_fastsim.py compares the two.
+ *
+ * Not here (use coco3sim.py): RAM past 512K, the FM, MIDI, GMC and SID
+ * devices and the sound logs, and the 6309.
+ *
+ * One machine, in `m`: fastsim.py reads and writes it, and copies it whole
+ * for a snapshot, so its struct there must match.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+#include <stdint.h>
+#include <string.h>
+typedef uint8_t u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef int64_t i64;
+#define CPF (1789773 / 60) /* cycles a frame */
+typedef struct {
+  u8 ram[512 * 1024];
+  u8 mmu[8];
+  u8 io[256];
+  i64 cyc, next_vsync, ssc_until;
+  i64 frame;
+  int tv, tc, slow;
+  u16 pc, x, y, u, s;
+  u8 a, b, dp, cc;
+  u8 init0, irqm, irqp, firqm, firqp, fast;
+  u8 pal[16];
+  u8 keys[8];
+  u8 buttons;
+  u8 an[4]; /* rx ry lx ly */
+  int bad;
+} M;
+static M m;
+static u8 hook[65536];
+static int base_[768];
+static u32 wlo = 1, whi = 0;
+static u32 wlog[4096][3];
+static int wn;
+/* hook[address]: 1 stops there (outside the code banks), else the block that must be at $2000.
+ * base_[page * 256 + opcode]: cycles, 0 for no such opcode (coco3sim.py's table) */
+M *fs_machine(void) { return &m; }
+u8 *fs_hooks(void) { return hook; }
+int *fs_cycles(void) { return base_; }
+int fs_size(void) { return sizeof m; }
+/* note every write to RAM lo..hi-1: (pc and code bank << 16, address, value) */
+void fs_watch(u32 lo, u32 hi) {
+  wlo = lo;
+  whi = hi;
+  wn = 0;
+}
+int fs_watched(void) { return wn; }
+u32 *fs_writes(void) { return (u32 *)wlog; }
+static const u8 boot[8] = {0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f};
+static inline u32 ph(u16 a) {
+  if ((a >> 8) == 0xFE && (m.init0 & 8))
+    return 0x7E000 + (a & 0x1FFF);
+  int s = a >> 13;
+  u8 b = (m.init0 & 0x40) ? m.mmu[s] : boot[s];
+  return (b & 0x3f) * 0x2000u + (a & 0x1fff);
+}
+static u8 rio(u16 a) {
+  u8 v;
+  if (a >= 0xFFF0)
+    return m.ram[0x7E000 + (a & 0x1fff)];
+  if (a == 0xFF92) {
+    v = m.irqp & m.irqm;
+    m.irqp = 0;
+    return v;
+  }
+  if (a == 0xFF93) {
+    v = m.firqp & m.firqm;
+    m.firqp = 0;
+    return v;
+  }
+  if (a >= 0xFF90 && a <= 0xFF9F)
+    return 0xFF;
+  if (a >= 0xFFA0 && a <= 0xFFA7)
+    return m.mmu[a - 0xFFA0] | 0xC0;
+  if (a == 0xFF00) {
+    u8 st = m.io[2], r = 0x7f;
+    for (int c = 0; c < 8; c++)
+      if (!(st >> c & 1))
+        r &= ~m.keys[c];
+    r &= ~m.buttons & 0x7f;
+    int ax = ((m.io[3] & 8) ? 2 : 0) + ((m.io[1] & 8) ? 1 : 0);
+    return r | (m.an[ax] > (m.io[0x20] >> 2) ? 0x80 : 0);
+  }
+  if (a == 0xFF20 || a == 0xFF22)
+    return 0xFF;
+  if (a == 0xFF7D)
+    return 0xFF;
+  if (a == 0xFF7E)
+    return m.cyc < m.ssc_until ? 0x7F : 0xFF;
+  return m.io[a & 0xff];
+}
+static inline u8 rd(u16 a) { return a >= 0xFF00 ? rio(a) : m.ram[ph(a)]; }
+static void wio(u16 a, u8 v) {
+  m.io[a & 0xff] = v;
+  switch (a) {
+  case 0xFF90: m.init0 = v; break;
+  case 0xFF91: m.fast = (v & 0x20) != 0; break;
+  case 0xFF92: m.irqm = v; break;
+  case 0xFF93: m.firqm = v; break;
+  case 0xFF94:
+  case 0xFF95:
+    m.tv = ((m.io[0x94] & 15) << 8) | m.io[0x95];
+    m.tc = m.tv;
+    break;
+  case 0xFF7E: m.ssc_until = m.cyc + 470; break;
+  default:
+    if (a >= 0xFFA0 && a <= 0xFFA7)
+      m.mmu[a - 0xFFA0] = v & 0x3f;
+    else if (a >= 0xFFB0 && a <= 0xFFBF)
+      m.pal[a - 0xFFB0] = v & 0x3f;
+  }
+}
+static inline void wr(u16 a, u8 v) {
+  if (a >= 0xFF00) {
+    wio(a, v);
+    return;
+  }
+  u32 p = ph(a);
+  if (p >= wlo && p < whi && wn < 4096) {
+    wlog[wn][0] = m.pc | (m.mmu[1] << 16);
+    wlog[wn][1] = p;
+    wlog[wn][2] = v;
+    wn++;
+  }
+  m.ram[p] = v;
+}
+static inline u16 rw(u16 a) {
+  u8 h = rd(a);
+  return h << 8 | rd(a + 1);
+}
+static inline void ww(u16 a, u16 v) {
+  wr(a, v >> 8);
+  wr(a + 1, v);
+}
+#define C 1
+#define V 2
+#define Z 4
+#define N 8
+#define I 16
+#define H 32
+#define F 64
+#define E 128
+#define SF(mask, val) (m.cc = (m.cc & ~(mask)) | (val))
+static inline u8 nz8(u8 v) { return (v & 0x80 ? N : 0) | (v ? 0 : Z); }
+static inline u8 nz16(u16 v) { return (v & 0x8000 ? N : 0) | (v ? 0 : Z); }
+static u8 add8(u8 a, u8 b, int c) {
+  int r = a + b + c;
+  u8 q = r;
+  SF(H | N | Z | V | C, nz8(q) | (((a ^ b ^ q) & 0x10) ? H : 0) |
+                            (((a ^ q) & (b ^ q) & 0x80) ? V : 0) | (r > 255 ? C : 0));
+  return q;
+}
+static u8 sub8(u8 a, u8 b, int c) {
+  int r = a - b - c;
+  u8 q = r;
+  SF(N | Z | V | C, nz8(q) | (((a ^ b) & (a ^ q) & 0x80) ? V : 0) | (r < 0 ? C : 0));
+  return q;
+}
+static u16 add16(u16 a, u16 b) {
+  u32 r = a + b;
+  u16 q = r;
+  SF(N | Z | V | C, nz16(q) | (((a ^ q) & (b ^ q) & 0x8000) ? V : 0) | (r > 65535 ? C : 0));
+  return q;
+}
+static u16 sub16(u16 a, u16 b) {
+  int r = a - b;
+  u16 q = r;
+  SF(N | Z | V | C, nz16(q) | (((a ^ b) & (a ^ q) & 0x8000) ? V : 0) | (r < 0 ? C : 0));
+  return q;
+}
+static inline u8 lg(u8 v) {
+  SF(N | Z | V, nz8(v));
+  return v;
+}
+static inline u16 lg16(u16 v) {
+  SF(N | Z | V, nz16(v));
+  return v;
+}
+static inline u8 im(void) { return rd(m.pc++); }
+static inline u16 im16(void) {
+  u16 v = rw(m.pc);
+  m.pc += 2;
+  return v;
+}
+#define D ((u16)(m.a << 8 | m.b))
+static inline void sd(u16 v) {
+  m.a = v >> 8;
+  m.b = v;
+}
+static int ex;
+static u16 idx(void) {
+  u8 p = im();
+  u16 *r[4] = {&m.x, &m.y, &m.u, &m.s};
+  u16 *R = r[p >> 5 & 3];
+  u16 a = 0;
+  if (!(p & 0x80)) {
+    ex += 1;
+    int o = p & 31;
+    if (o & 16)
+      o -= 32;
+    return *R + o;
+  }
+  int in = p & 16;
+  switch (p & 15) {
+  case 0:
+    a = *R;
+    *R += 1;
+    ex += in ? 0 : 2;
+    break;
+  case 1:
+    a = *R;
+    *R += 2;
+    ex += in ? 6 : 3;
+    break;
+  case 2:
+    *R -= 1;
+    a = *R;
+    ex += in ? 0 : 2;
+    break;
+  case 3:
+    *R -= 2;
+    a = *R;
+    ex += in ? 6 : 3;
+    break;
+  case 4:
+    a = *R;
+    ex += in ? 3 : 0;
+    break;
+  case 5:
+    a = *R + (int8_t)m.b;
+    ex += in ? 4 : 1;
+    break;
+  case 6:
+    a = *R + (int8_t)m.a;
+    ex += in ? 4 : 1;
+    break;
+  case 8: {
+    int8_t o = im();
+    a = *R + o;
+    ex += in ? 4 : 1;
+    break;
+  }
+  case 9: {
+    u16 o = im16();
+    a = *R + o;
+    ex += in ? 7 : 4;
+    break;
+  }
+  case 11:
+    a = *R + D;
+    ex += in ? 7 : 4;
+    break;
+  case 12: {
+    int8_t o = im();
+    a = m.pc + o;
+    ex += in ? 4 : 1;
+    break;
+  }
+  case 13: {
+    u16 o = im16();
+    a = m.pc + o;
+    ex += in ? 8 : 5;
+    break;
+  }
+  case 15:
+    a = im16();
+    ex += 5;
+    break;
+  default: m.bad = 1;
+  }
+  if (in)
+    a = rw(a);
+  return a;
+}
+static u16 ea(int mode) {
+  if (mode == 1) {
+    return m.dp << 8 | im();
+  }
+  if (mode == 2)
+    return idx();
+  return im16();
+}
+static void psh(u16 *s, u16 o, u8 p) {
+  if (p & 0x80) {
+    *s -= 2;
+    ww(*s, m.pc);
+  }
+  if (p & 0x40) {
+    *s -= 2;
+    ww(*s, o);
+  }
+  if (p & 0x20) {
+    *s -= 2;
+    ww(*s, m.y);
+  }
+  if (p & 0x10) {
+    *s -= 2;
+    ww(*s, m.x);
+  }
+  if (p & 8)
+    wr(--*s, m.dp);
+  if (p & 4)
+    wr(--*s, m.b);
+  if (p & 2)
+    wr(--*s, m.a);
+  if (p & 1)
+    wr(--*s, m.cc);
+}
+static void pul(u16 *s, u16 *o, u8 p) {
+  if (p & 1)
+    m.cc = rd((*s)++);
+  if (p & 2)
+    m.a = rd((*s)++);
+  if (p & 4)
+    m.b = rd((*s)++);
+  if (p & 8)
+    m.dp = rd((*s)++);
+  if (p & 0x10) {
+    m.x = rw(*s);
+    *s += 2;
+  }
+  if (p & 0x20) {
+    m.y = rw(*s);
+    *s += 2;
+  }
+  if (p & 0x40) {
+    *o = rw(*s);
+    *s += 2;
+  }
+  if (p & 0x80) {
+    m.pc = rw(*s);
+    *s += 2;
+  }
+}
+static u16 gr(int r) {
+  switch (r) {
+  case 0: return D;
+  case 1: return m.x;
+  case 2: return m.y;
+  case 3: return m.u;
+  case 4: return m.s;
+  case 5: return m.pc;
+  case 8: return 0xff00 | m.a;
+  case 9: return 0xff00 | m.b;
+  case 10: return 0xff00 | m.cc;
+  case 11: return 0xff00 | m.dp;
+  }
+  return 0xffff;
+}
+static void srg(int r, u16 v) {
+  switch (r) {
+  case 0: sd(v); break;
+  case 1: m.x = v; break;
+  case 2: m.y = v; break;
+  case 3: m.u = v; break;
+  case 4: m.s = v; break;
+  case 5: m.pc = v; break;
+  case 8: m.a = v; break;
+  case 9: m.b = v; break;
+  case 10: m.cc = v; break;
+  case 11: m.dp = v; break;
+  }
+}
+static int cond(int c) {
+  u8 f = m.cc;
+  int n = !!(f & N), v = !!(f & V), z = !!(f & Z), k = f & C;
+  int r;
+  switch (c >> 1) {
+  case 0: r = 1; break;
+  case 1: r = !(k || z); break;
+  case 2: r = !k; break;
+  case 3: r = !z; break;
+  case 4: r = !v; break;
+  case 5: r = !n; break;
+  case 6: r = n == v; break;
+  default: r = !z && n == v;
+  }
+  return (c & 1) ? !r : r;
+}
+static u8 rmw(int o, u8 v) {
+  u8 r, c = m.cc & C;
+  switch (o) {
+  case 0:
+    r = -v;
+    SF(N | Z | V | C, nz8(r) | (v == 0x80 ? V : 0) | (v ? C : 0));
+    return r;
+  case 3:
+    r = ~v;
+    SF(N | Z | V | C, nz8(r) | C);
+    return r;
+  case 4:
+    r = v >> 1;
+    SF(N | Z | C, nz8(r) | (v & 1));
+    return r;
+  case 6:
+    r = v >> 1 | c << 7;
+    SF(N | Z | C, nz8(r) | (v & 1));
+    return r;
+  case 7:
+    r = v >> 1 | (v & 0x80);
+    SF(N | Z | C, nz8(r) | (v & 1));
+    return r;
+  case 8:
+    r = v << 1;
+    SF(N | Z | V | C, nz8(r) | ((v ^ r) & 0x80 ? V : 0) | (v >> 7));
+    return r;
+  case 9:
+    r = v << 1 | c;
+    SF(N | Z | V | C, nz8(r) | ((v ^ r) & 0x80 ? V : 0) | (v >> 7));
+    return r;
+  case 10:
+    r = v - 1;
+    SF(N | Z | V, nz8(r) | (v == 0x80 ? V : 0));
+    return r;
+  case 12:
+    r = v + 1;
+    SF(N | Z | V, nz8(r) | (v == 0x7f ? V : 0));
+    return r;
+  case 13: SF(N | Z | V, nz8(v)); return v;
+  case 15: SF(N | Z | V | C, Z); return 0;
+  }
+  m.bad = 2;
+  return v;
+}
+static void timer(int c) {
+  if (!m.tv)
+    return;
+  int t = 0;
+  if (m.fast)
+    t = c * 2;
+  else {
+    m.slow += c;
+    t = m.slow / 114;
+    m.slow %= 114;
+  }
+  while (t > 0) {
+    if (t < m.tc) {
+      m.tc -= t;
+      break;
+    }
+    t -= m.tc;
+    m.tc = m.tv + 1;
+    m.firqp |= 0x20;
+    m.irqp |= 0x20;
+  }
+}
+static void step(void) {
+  u16 pc0 = m.pc;
+  u8 op = im();
+  int pg = 0;
+  ex = 0;
+  if (op == 0x10 || op == 0x11) {
+    int pp = op == 0x10 ? 1 : 2;
+    if (base_[pp * 256 + rd(m.pc)] == 0) {
+      step();
+      m.cyc += 1;
+      timer(1);
+      return;
+    }
+    pg = pp;
+    op = im();
+  }
+  int b = base_[pg * 256 + op];
+  if (!b) {
+    m.bad = 0x1000 | pg << 8 | op;
+    m.pc = pc0;
+    return;
+  }
+  int hi = op >> 4, lo = op & 15;
+  if (pg == 1 && hi == 2) {
+    u16 o = im16();
+    if (cond(lo)) {
+      m.pc += o;
+      ex += 1;
+    }
+  } else if (hi == 0 || hi == 6 || hi == 7) {
+    u16 a = ea(hi == 0 ? 1 : hi == 6 ? 2 : 3);
+    if (lo == 14)
+      m.pc = a;
+    else {
+      u8 v = lo == 15 ? 0 : rd(a);
+      u8 r = rmw(lo, v);
+      if (lo != 13)
+        wr(a, r);
+    }
+  } else if (hi == 4)
+    m.a = rmw(lo, m.a);
+  else if (hi == 5)
+    m.b = rmw(lo, m.b);
+  else if (hi == 2) {
+    int8_t o = im();
+    if (cond(lo))
+      m.pc += o;
+  } else if (hi == 1)
+    switch (lo) {
+    case 2: break;
+    case 3: m.bad = 3; break;
+    case 6: {
+      u16 o = im16();
+      m.pc += o;
+      break;
+    }
+    case 7: {
+      u16 o = im16();
+      m.s -= 2;
+      ww(m.s, m.pc);
+      m.pc += o;
+      break;
+    }
+    case 9: {
+      int c = 0;
+      if ((m.a & 15) > 9 || m.cc & H)
+        c |= 6;
+      if ((m.a >> 4) > 9 || m.cc & C || ((m.a >> 4) > 8 && (m.a & 15) > 9))
+        c |= 0x60;
+      int r = m.a + c;
+      m.a = r;
+      SF(N | Z, nz8(m.a)); /* (V is undefined: left, as MC6809 does) */
+      if (r > 255)
+        m.cc |= C;
+      break;
+    }
+    case 10: m.cc |= im(); break;
+    case 12: m.cc &= im(); break;
+    case 13:
+      m.a = m.b & 0x80 ? 0xff : 0;
+      SF(N | Z, nz16(D));
+      break;
+    case 14: {
+      u8 p = im();
+      u16 x = gr(p >> 4), y = gr(p & 15);
+      srg(p >> 4, y);
+      srg(p & 15, x);
+      break;
+    }
+    case 15: {
+      u8 p = im();
+      srg(p & 15, gr(p >> 4));
+      break;
+    }
+    default: m.bad = 4;
+    }
+  else if (hi == 3)
+    switch (lo) {
+    case 0:
+      m.x = idx();
+      SF(Z, m.x ? 0 : Z);
+      break;
+    case 1:
+      m.y = idx();
+      SF(Z, m.y ? 0 : Z);
+      break;
+    case 2: m.s = idx(); break;
+    case 3: m.u = idx(); break;
+    case 4:
+    case 5:
+    case 6:
+    case 7: {
+      u8 p = im();
+      for (int i = 0; i < 8; i++)
+        if (p >> i & 1)
+          ex += i > 3 ? 2 : 1;
+      if (lo == 4)
+        psh(&m.s, m.u, p);
+      else if (lo == 5)
+        pul(&m.s, &m.u, p);
+      else if (lo == 6)
+        psh(&m.u, m.s, p);
+      else
+        pul(&m.u, &m.s, p);
+      break;
+    }
+    case 9:
+      m.pc = rw(m.s);
+      m.s += 2;
+      break;
+    case 10: m.x += m.b; break;
+    case 11: {
+      pul(&m.s, &m.u, 1);
+      if (m.cc & E) {
+        pul(&m.s, &m.u, 0xfe);
+        b = 15;
+      } else
+        pul(&m.s, &m.u, 0x80);
+      break;
+    }
+    case 13: {
+      u16 r = m.a * m.b;
+      sd(r);
+      SF(Z | C, (r ? 0 : Z) | (r & 0x80 ? C : 0));
+      break;
+    }
+    default: m.bad = 5;
+    }
+  else {
+    int mode = hi & 3, B = hi & 4;
+    u8 *R = B ? &m.b : &m.a;
+    int wide = lo == 3 || lo >= 12;
+    u16 a = 0, w = 0;
+    u8 v = 0;
+    if (mode == 0) {
+      if (lo == 13 && !B) {
+        int8_t o = im();
+        m.s -= 2;
+        ww(m.s, m.pc);
+        m.pc += o;
+        goto done;
+      }
+      if (wide)
+        w = im16();
+      else
+        v = im();
+    } else {
+      a = ea(mode);
+      if (lo == 7 || lo == 13 || lo == 15) {
+      } else if (wide)
+        w = rw(a);
+      else
+        v = rd(a);
+    }
+    switch (lo) {
+    case 0: *R = sub8(*R, v, 0); break;
+    case 1: sub8(*R, v, 0); break;
+    case 2: *R = sub8(*R, v, m.cc & C); break;
+    case 3:
+      if (pg == 1)
+        sub16(D, w);
+      else if (pg == 2)
+        sub16(m.u, w);
+      else if (B)
+        sd(add16(D, w));
+      else
+        sd(sub16(D, w));
+      break;
+    case 4: *R = lg(*R & v); break;
+    case 5: lg(*R & v); break;
+    case 6: *R = lg(v); break;
+    case 7: wr(a, lg(*R)); break;
+    case 8: *R = lg(*R ^ v); break;
+    case 9: *R = add8(*R, v, m.cc & C); break;
+    case 10: *R = lg(*R | v); break;
+    case 11: *R = add8(*R, v, 0); break;
+    case 12:
+      if (B)
+        sd(lg16(w));
+      else if (pg == 1)
+        sub16(m.y, w);
+      else if (pg == 2)
+        sub16(m.s, w);
+      else
+        sub16(m.x, w);
+      break;
+    case 13:
+      if (B)
+        ww(a, lg16(D));
+      else {
+        m.s -= 2;
+        ww(m.s, m.pc);
+        m.pc = a;
+      }
+      break;
+    case 14: {
+      u16 *q = B ? (pg == 1 ? &m.s : &m.u) : (pg == 1 ? &m.y : &m.x);
+      *q = lg16(w);
+      break;
+    }
+    case 15: {
+      u16 *q = B ? (pg == 1 ? &m.s : &m.u) : (pg == 1 ? &m.y : &m.x);
+      ww(a, lg16(*q));
+      break;
+    }
+    }
+  }
+done:
+  m.cyc += b + ex;
+  timer(b + ex);
+}
+/* one instruction, for the test */
+void fs_step(void) { step(); }
+/* Run to the end of the frame (1), a hook (2) or an opcode that isn't there (3).
+ * `skip`: not the hook at the pc */
+int fs_run(int skip) {
+  while (m.cyc < m.next_vsync) {
+    if (!skip && hook[m.pc] && (m.pc >= 0x6000 || m.pc < 0x2000 || hook[m.pc] == (m.mmu[1] & 0x7f)))
+      return 2;
+    skip = 0;
+    step();
+    if (m.bad)
+      return 3;
+    if ((m.firqp & m.firqm) && (m.init0 & 0x10) && !(m.cc & F)) {
+      m.cc &= ~E;
+      m.s -= 2;
+      ww(m.s, m.pc);
+      wr(--m.s, m.cc);
+      m.cc |= F | I;
+      m.pc = rw(0xFFF6);
+      m.cyc += 10;
+    } else if ((m.irqp & m.irqm & 8) && (m.init0 & 0x20) && !(m.cc & I)) {
+      m.cc |= E;
+      psh(&m.s, m.u, 0xff);
+      m.cc |= I;
+      m.pc = rw(0xFFF8);
+      m.cyc += 19;
+    }
+  }
+  m.next_vsync += CPF;
+  m.frame++;
+  m.irqp |= 8;
+  return 1;
+}
