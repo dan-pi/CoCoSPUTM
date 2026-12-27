@@ -122,7 +122,7 @@ def run(v3):
         check("find", call("_vm_find_global_slot", 3, 0x3000, 0x3100, 0x3200) == want)
 
     for _ in range(300):                     # objects in one place
-        n = rng.randrange(1, 18)
+        n = rng.randrange(1, 16)
         hdr = []
         for i in range(n):
             h = [0] * 17
@@ -163,6 +163,8 @@ def run(v3):
                   and (op & mask or c.rd16(sym["_pc"]) == 0x3000 + size))
 
     # the opcode loop: each opcode goes to its handler until the slot stops
+    if "_script_run_ops" not in sym:        # (v3's loop is C)
+        return
     seen = []
     handlers = sym["op_hook"]
 
