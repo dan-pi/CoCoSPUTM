@@ -133,7 +133,7 @@ Add these to the `make` command.
 | Option | Default | Effect |
 |---|---|---|
 | `DISK_TRACKS=40` | 80 | 40-track disks |
-| `WALK2=0` or `1` | 1 for Loom and Indy 3 | two walking steps per update |
+| `WALK2=0` or `1` | 1 for Loom, Indy 3 and Monkey | two walking steps per update |
 | `SUPERSPRITE_VM=0` | 1 | leave out SuperSprite FM+ music |
 | `SSC=0` | 1 | do not use a Speech/Sound Cartridge |
 | `GMC=0` | 1 | do not use a Games Master Cartridge |

@@ -280,9 +280,9 @@ else
 GAMEDEF = -DGAME_ZAK
 endif
 # WALK2=1: actors cover two walking steps an update (for playability when
-# updates are about half the game's 10 a second).  On by default for Loom and
-# Indy 3; Zak and MM run near enough to their own rate to do without it.
-WALK2 ?= $(if $(filter loom indy3,$(GAME)),1,0)
+# updates are about half the game's 10 a second).  On by default for Loom,
+# Indy 3 and Monkey Island (and so the Passport sampler); Zak and MM run near enough to their own rate to do without it.
+WALK2 ?= $(if $(filter loom indy3 monkey,$(GAME)),1,0)
 # PASS=1 (with GAME=monkey): the Passport to Adventure sampler (SCUMM v4), whose
 # one DISK01.LEC is longer than a disk: it is cut where each game's rooms begin,
 # one game to a disk (Indy with the menu; Loom; Monkey), each disk bootable
