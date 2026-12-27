@@ -49,12 +49,13 @@ uint8_t v4_lec_index(void) { return v4_index_load(); }
 
 uint16_t v4_lec_find(uint8_t kind, uint8_t id) { return v4_find(kind, id); }
 
-uint8_t v4_lec_load(uint16_t start)
+uint16_t v4_lec_load(uint16_t start)
 {
   if ((uint32_t)start + v4_found.length > 0x10000UL) return 0;
   out_block = BLK_HEAP_FIRST;
   out_start = start;
-  return v4_copy();
+  if (!v4_copy()) return 0;
+  return v4_found.length;
 }
 
 uint16_t v4_lec_sound(uint8_t id, uint8_t block, uint16_t limit)

@@ -212,22 +212,37 @@ nm_next LDD     CEL,U
         RTS
         ENDC
 
+; the costume header's fields: v4's starts with a 6-byte block header and
+; has 16 colours where v3 has one
+        IFDEF   SCUMM_V4
+CH_ANIMS        EQU     6
+CH_FORMAT       EQU     7
+CH_CMDS         EQU     24
+CH_LEVELS       EQU     26
+        ELSE
+CH_ANIMS        EQU     4
+CH_FORMAT       EQU     5
+CH_CMDS         EQU     7
+CH_LEVELS       EQU     9
+        ENDC
+CH_OFFSETS      EQU     CH_LEVELS+32    ; the animations' offsets
+
 ; convert the costume; B = 0 if its header is wrong (then nothing is written)
 cn_costume
         LDD     LENGTH,U
-        CMPD    #41
+        CMPD    #CH_OFFSETS
         LBLO    cn_bad
         LDD     #0
         LBSR    cn_le
         CMPD    LENGTH,U
         LBNE    cn_bad
-        LDD     #5
+        LDD     #CH_FORMAT
         LBSR    cn_map
         LDA     ,X
         ANDA    #$7E                    ; $58 or $59, with or without bit 7
         CMPA    #$58
         LBNE    cn_bad
-        LDD     #4
+        LDD     #CH_ANIMS
         LBSR    cn_map
         LDA     ,X                      ; animations - 1
         INCA
@@ -251,10 +266,10 @@ cn_clear
         LEAY    -1,Y
         BNE     cn_clear
 
-        LDD     #7                      ; the animation commands' offset
+        LDD     #CH_CMDS                ; the animation commands' offset
         LBSR    cn_mark
 
-        LDY     #41                     ; animation offsets and their masks
+        LDY     #CH_OFFSETS             ; animation offsets and their masks
 cn_anim TFR     Y,D
         LBSR    cn_mark
         LBSR    cn_le
@@ -270,7 +285,7 @@ cn_anim2
 
         LDD     LENGTH,U
         STD     FIRST,U
-        LDY     #9                      ; the 16 level table offsets
+        LDY     #CH_LEVELS              ; the 16 level table offsets
         LDD     #$FFFF
         STD     CEL,U                   ; the lowest of them
 cn_tab  TFR     Y,D
@@ -280,7 +295,7 @@ cn_tab  TFR     Y,D
         BHS     cn_tab2
         STD     CEL,U
 cn_tab2 LEAY    2,Y
-        CMPY    #41
+        CMPY    #CH_OFFSETS
         BLO     cn_tab
 
         LDY     CEL,U                   ; every table, up to the first cel
