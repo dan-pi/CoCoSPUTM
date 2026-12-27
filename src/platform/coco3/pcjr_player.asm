@@ -36,7 +36,11 @@
 MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
 WIN             EQU     $A000
+        IFDEF   SCUMM_V4
+HDR             EQU     6               ; size u32 + 'WA': priority, restartable
+        ELSE
 HDR             EQU     4               ; size u16 + 2: priority, restartable
+        ENDC
 PLAYER_HZ       EQU     236
 TICK_HZ         EQU     60
 
