@@ -21,7 +21,7 @@
 
 #include "vm.h"
 #include "new_names.h"
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
 #include "v3_picverbs.h"
 #endif
 #include "actor.h"
@@ -140,7 +140,7 @@ uint8_t use_sid_sounds;
 
 #ifdef SCUMM_V3
 #include "save_v3.h"                    /* the v3 saves carry the game's name (version 1) */
-#ifdef GAME_LOOM                        /* (the picture verbs' second block moved) */
+#ifdef HAS_PICVERBS                        /* (the picture verbs' second block moved) */
 #define MM_SAVE_VERSION (SAVE_V3_VERSION + 1)
 #else
 #define MM_SAVE_VERSION SAVE_V3_VERSION
@@ -320,7 +320,7 @@ void vm_init(void)
 #endif
   vm_state.message_speed = 6;
   prev_verb_highlighted = 0xff;
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
   v3_picverb(PV_RESET, 0, 0, 0);
 #endif
   prev_inventory_highlighted = 0xff;
@@ -660,7 +660,9 @@ __task void vm_mainloop(void)
 
     update_sentence_highlighting();
     update_verb_highlighting();
+#ifndef SCUMM_V4
     update_inventory_highlighting();
+#endif
 
 #ifndef GAME_MM
     //dengland Here we are going to try to emulate the A500's terrible time at drawing objects, playing music and 
@@ -1632,7 +1634,7 @@ static uint8_t verb_find_save(uint8_t verb_id, uint8_t saveid)
 void vm_verb_save_restore(uint8_t sub, uint8_t a, uint8_t b, uint8_t c)
 {
   uint8_t slot, live;
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
   v3_picverb(PV_SAVERESTORE, sub, (uint16_t)(a | ((uint16_t)b << 8)), c);
 #endif
   for (;; ++a) {
@@ -1773,7 +1775,7 @@ uint8_t vm_save_game(uint8_t slot)
 
   // write palettes
   diskio_write((uint8_t __huge *)pal_ptr, SAVE_REMAP_SIZE);
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
   v3_picverb(PV_SAVE, 0, 0, 0);
 #endif
 
@@ -1901,7 +1903,7 @@ uint8_t vm_load_game(uint8_t slot)
 
   // read palettes
   diskio_read(pal_ptr, SAVE_REMAP_SIZE);
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
   v3_picverb(PV_LOAD, 0, 0, 0);
 #endif
 #ifdef SCUMM_V3
@@ -2491,7 +2493,7 @@ static void handle_input(void)
         run_input_script(1, vm_state.verbs.id[i], 0);
       }
       else {
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
         i = v3_picdraw(PV_AT, 0, INPUT_CURSOR_X2 >> 2, input_cursor_y >> 3);
         if (i) run_input_script(1, i, 0);
         else
@@ -3076,7 +3078,26 @@ static void update_verb_interface(void)
 #ifdef SCUMM_V3
         if (vm_state.verbs.state[i] && vm_state.verbs.name[i]) {
           uint8_t color = vm_state.verbs.state[i] == 2 ? vm_state.verbs.dimcolor[i] : vm_state.verbs.color[i];
+#ifdef SCUMM_V4
+          /* object names ($FF 6 variable) are read now */
+          char text[80];
+          const char *s = vm_state.verbs.name[i];
+          char *d = text;
+          while (*s && d < text + 40) {
+            if ((uint8_t)*s == 0xff && s[1] == 6) {
+              d = vm_append_object_name(vm_read_var((uint8_t)s[2]), d);
+              s += 3;
+            }
+            else {
+              *d++ = *s++;
+            }
+          }
+          *d = 0;
+          vm_state.verbs.len[i] = (uint8_t)(d - text);
+          gfx_print_interface_text(verb_left_v3(i), vm_state.verbs.y[i], text, 0x80 | color);
+#else
           gfx_print_interface_text(verb_left_v3(i), vm_state.verbs.y[i], vm_state.verbs.name[i], 0x80 | color);
+#endif
         }
 #else
         if (vm_state.verbs.state[i] != 1) {
@@ -3088,9 +3109,11 @@ static void update_verb_interface(void)
     }
     prev_verb_highlighted = 0xff;
   }
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
   v3_picdraw(PV_DRAW, 0, (ui_state & UI_FLAGS_ENABLE_VERBS) != 0, 0);
+#ifdef GAME_LOOM
   v3_speech_draw(1);    /* speech moves as the staff comes and goes */
+#endif
 #endif
 }
 
@@ -3228,6 +3251,7 @@ static void update_inventory_interface()
 #endif
 }
 
+#ifndef SCUMM_V4
 static void update_inventory_highlighting(void)
 {
   if (!(ui_state & UI_FLAGS_ENABLE_INVENTORY)) {
@@ -3315,6 +3339,8 @@ static uint8_t inventory_ui_pos_to_y(uint8_t pos)
   return 22 + (pos >> 1);
 }
 
+#endif
+
 static void inventory_scroll_up(void)
 {
   if (inv_ui_entries.prev_id != 0xff) {
@@ -3392,7 +3418,7 @@ static void show_helpscreen(void)
 
 static void reset_game_state(void)
 {
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
   v3_picverb(PV_RESET, 0, 0, 0);
 #endif
   for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {

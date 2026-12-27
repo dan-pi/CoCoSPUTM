@@ -19,6 +19,7 @@
  *
  */
 
+#pragma once
 #include <stdint.h>
 
 enum res_type_t {
@@ -49,6 +50,22 @@ void res_load_sound(uint8_t id, uint8_t __huge *dest);
 #endif
 void res_deactivate_and_unlock_all(void);
 uint8_t __huge *res_get_huge_ptr(uint8_t slot);
+
+/* Where a loaded resource is, for map_ds_resource. Monkey Island's costumes
+ * may be past the heap's 256 pages, in their own area (costume_heap.c), so
+ * theirs is 16 bits: only these calls give or take such a page. res_provide
+ * of a costume loads it, and its result means nothing. */
+#ifdef GAME_MONKEY
+typedef uint16_t res_page_t;
+res_page_t res_provide_page(uint8_t type, uint8_t id, uint8_t hint);
+void res_activate_costume(res_page_t page);
+void res_deactivate_costume(res_page_t page);
+#else
+typedef uint8_t res_page_t;
+#define res_provide_page        res_provide
+#define res_activate_costume    res_activate_slot
+#define res_deactivate_costume  res_deactivate_slot
+#endif
 void res_reset(void);
 void res_lock(uint8_t type, uint8_t id, uint8_t hint);
 void res_unlock(uint8_t type, uint8_t id, uint8_t hint);

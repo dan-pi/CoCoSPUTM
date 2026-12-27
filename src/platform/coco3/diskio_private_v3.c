@@ -3,12 +3,14 @@
 #include "memmap.h"
 uint16_t pending_entry;
 uint8_t  motor_ticks;
+#ifndef SCUMM_V4                    /* (the resource cache) */
 uint8_t  x_checked;
 uint16_t c_entry[CACHE_SLOTS];      /* directory entry + 1, 0 = free */
 uint16_t c_page[CACHE_SLOTS];
 uint8_t  c_pages[CACHE_SLOTS];
 uint8_t  c_next_slot;
 uint16_t c_head;                    /* next free page of the ring */
+#endif
 
 #include "v3_lfl_disk.h"
 #include "v3_lfl_locate.h"

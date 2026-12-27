@@ -12,7 +12,7 @@
 void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 extern v3_lfl_disk native_lfl_disk;
 
-#define V4_TABLES_AT 0x1100u        /* to $1ec3 of block $38 */
+#define V4_TABLES_AT 0x1100u        /* to $1c53 of block $38 */
 
 /* `n` bytes to or from `at` in a block (not across its end) */
 static void block_move(uint8_t block, uint16_t at, uint8_t *near_data, uint16_t n, uint8_t out)
@@ -49,11 +49,12 @@ uint8_t v4_lec_index(void) { return v4_index_load(); }
 
 uint16_t v4_lec_find(uint8_t kind, uint8_t id) { return v4_find(kind, id); }
 
-uint16_t v4_lec_load(uint16_t start)
+/* `page`: in the heap, or past it in the costumes' area */
+uint16_t v4_lec_load(uint16_t page)
 {
-  if ((uint32_t)start + v4_found.length > 0x10000UL) return 0;
-  out_block = BLK_HEAP_FIRST;
-  out_start = start;
+  out_block = (uint8_t)(BLK_HEAP_FIRST + (page >> 5));
+  out_start = (page & 31) << 8;
+  if (page < 256 && (uint32_t)page * 256 + v4_found.length > 0x10000UL) return 0;
   if (!v4_copy()) return 0;
   return v4_found.length;
 }

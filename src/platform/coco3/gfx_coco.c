@@ -37,7 +37,7 @@
  */
 
 #include "gfx.h"
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
 #include "v3_picverbs.h"
 #endif
 #include <string.h>
@@ -680,7 +680,11 @@ void gfx_clear_sentence(void)
 
 void gfx_clear_verbs(void)
 {
+#ifdef SCUMM_V4
+  clear_rows(18, 7);        /* the sentence (a verb) to the inventory's end */
+#else
   clear_rows(19, 3);
+#endif
   if (ov_n) {                           /* verbs in the play area go too */
     ov_n = 0;
     comp_changed = 1;
@@ -1566,7 +1570,7 @@ static uint8_t actor_kept(uint8_t b, uint8_t i)
          shown_y[b][i] == act_y[i] && shown_w[b][i] == ACT_PIXELS(i) && shown_h[b][i] == act_h[i];
 }
 
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
 static uint8_t pic_on;           /* picture verbs are on rows 18-23 */
 uint8_t gfx_picture_screen(uint8_t b, uint8_t show)
 {
