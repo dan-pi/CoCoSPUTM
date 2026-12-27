@@ -279,10 +279,6 @@ extern uint16_t perf_ops;
 void (*opcode_jump_table[128])(void);
 #endif
 uint8_t break_script = 0;
-static uint8_t backup_opcode;
-static uint8_t backup_param_mask;
-static uint8_t *backup_pc;
-static uint8_t backup_break_script;
 
 /* Live call frames are invalidated on stop/reuse/load. Unlike a wrapping
  * generation counter, this also handles arbitrarily repeated same-slot starts. */
@@ -2117,6 +2113,23 @@ static void jump_if_or_if_not_locked(void)
 
 HSTATIC void set_box(void)
 {
+#ifdef SCUMM_V4
+  /* matrixOps (ScummVM o5_matrixOps): a sub-op, then its parameters. Flags
+   * are set; box scales are not implemented yet; 4 (make the box matrix)
+   * has nothing to do here. */
+  uint8_t save_op = opcode, save_mask = param_mask;
+  uint8_t sub = read_byte();
+  opcode = sub;
+  param_mask = 0x80;
+  if ((uint8_t)((sub & 0x1F) - 1) < 3) {
+    uint8_t box = resolve_next_param8();
+    uint8_t value = resolve_next_param8();
+    if ((sub & 0x1F) == 1) walkbox_set_classes_v3(box, value);
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+  return;
+#else
   uint8_t box_id = resolve_next_param8();
   uint8_t class  = read_byte();
   //debug_out("set-box %d to %d", box_id, class);
@@ -2124,6 +2137,7 @@ HSTATIC void set_box(void)
   walkbox_set_classes_v3(box_id, class);
 #else
   walk_box_classes[box_id] = class;
+#endif
 #endif
 }
 
