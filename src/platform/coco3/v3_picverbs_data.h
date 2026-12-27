@@ -32,9 +32,11 @@
 #define PV_IDS     64
 #define PV_FIRST   0x0800u                  /* in each block */
 #define PV_END     0x2000u
-#define PV_SCRATCH 128                      /* one strip, 32 rows */
+#define PV_SCRATCH 160                      /* one strip, 40 rows */
+#define PV_BIG     768                      /* the largest object's picture is 760 */
 #define PV_PRESENT 1
 #define PV_DRAWN   2
+#define PV_REDO    4                        /* drawn, but it has changed */
 #define PV_IN_B    0x8000u
 
 struct picverb {

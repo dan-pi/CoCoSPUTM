@@ -9,7 +9,9 @@
 #include <stdint.h>
 
 #define PV_RESET  0   /* forget them all */
-#define PV_IMAGE  1   /* id, a = object, b = column | row << 8; 1 if taken */
+#define PV_IMAGE  1   /* id, a = object, b = column | row << 8, or PV_KEEP for a
+                       * verb that has a picture; 1 if taken */
+#define PV_KEEP   0xFFFFu
 #define PV_STATE  2   /* id, a = 0 off, 1 on, 2 dim */
 #define PV_POS    3   /* id, a = column, b = row */
 #define PV_DELETE 4   /* id */
@@ -18,6 +20,8 @@
 #define PV_AT     7   /* a = column, b = row; the verb id there, or 0 */
 #define PV_SAVE   8   /* write them to the saved game being written */
 #define PV_LOAD   9   /* read them from the saved game being read */
+
+#define PV_FORGET 10  /* the rows they are on were wiped */
 
 uint8_t v3_picverb(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b);
 /* PV_DRAW and PV_AT (v3_picdraw.c). */

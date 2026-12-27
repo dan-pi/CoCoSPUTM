@@ -53,16 +53,16 @@ static uint8_t pv_image(struct picverb *v, uint16_t obj)
   room_read(image, h, 2);
   size = (uint16_t)(h[0] | ((uint16_t)h[1] << 8));
   if (size > v->cap) {                      /* (a room run again reuses it) */
-    for (k = 0; k < 2 && size > PV_END - PV->used[k]; ++k) {
+    v->cap = v->cap ? (uint16_t)PV_BIG : size;        /* (one that changes: once more is enough) */
+    for (k = 0; k < 2 && v->cap > PV_END - PV->used[k]; ++k) {
     }
     if (k == 2) fatal_error(ERR_OUT_OF_HEAP_MEMORY);
     v->data = k ? (PV->used[1] | PV_IN_B) : PV->used[0];
-    v->cap = size;
-    PV->used[k] += size;
+    PV->used[k] += v->cap;
   }
   MAP_MMU(SLOT_DATA1) = (v->data & PV_IN_B) ? BLK_PV_B : BLK_PV_A;
   room_read(image, (uint8_t *)(0xA000u + (v->data & 0x1FFF)), size);
-  v->flags |= PV_PRESENT;
+  v->flags |= PV_PRESENT | PV_REDO;
   return 1;
 }
 
@@ -120,11 +120,13 @@ uint8_t v3_picverb(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
     pv_reset();
     break;
   case PV_IMAGE:
-    if (id < PV_IDS && pv_image(v, a)) {
-      v->x = (uint8_t)b;
-      v->y = (uint8_t)(b >> 8);
-      v->state = 0;
-      v->saveid = 0;
+    if (id < PV_IDS && (b != PV_KEEP || (v->flags & PV_PRESENT)) && pv_image(v, a)) {
+      if (b != PV_KEEP) {
+        v->x = (uint8_t)b;
+        v->y = (uint8_t)(b >> 8);
+        v->state = 0;
+        v->saveid = 0;
+      }
       result = 1;
     }
     break;

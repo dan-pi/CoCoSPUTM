@@ -462,7 +462,8 @@ FONTS_OUT = $(PLAT)/costume_heap.c $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(P
             $(LOGIC)/v4_room_block.c $(PLAT)/v3_renderer_room_slot.c
 E_BANK6 := $(filter-out $(FONTS_OUT),$(E_BANK6))
 E_BANK4 += $(PLAT)/costume_heap.c $(PLAT)/heap_coco.c
-E_BANK5 += $(LOGIC)/ui_strings.c $(PLAT)/v3_native_strip.c
+E_BANK5 += $(LOGIC)/ui_strings.c
+E_FIXC += $(PLAT)/v3_native_strip.c
 E_BANK0 += $(LOGIC)/v4_room_block.c
 E_BANK3 += $(PLAT)/v3_renderer_room_slot.c
 FONT_IMG = $(M5E)/FONTS.BIN

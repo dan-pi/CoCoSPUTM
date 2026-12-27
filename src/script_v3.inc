@@ -339,9 +339,9 @@ HSTATIC void verb_ops_v3(void)
       x = resolve_next_param16();           /* distaff): it leaves the text   */
 #ifdef HAS_PICVERBS
       {                                     /* verbs' slots                   */
-        uint16_t at = slot == 0xff ? (uint16_t)0
+        uint16_t at = slot == 0xff ? PV_KEEP
                       : (uint16_t)(((uint16_t)vm_state.verbs.y[slot] << 8) | vm_state.verbs.x[slot]);
-        if (slot != 0xff && v3_picverb(PV_IMAGE, verb_id, x, at)) {
+        if (v3_picverb(PV_IMAGE, verb_id, x, at) && slot != 0xff) {
           vm_verb_delete(slot);
           slot = 0xff;
         }

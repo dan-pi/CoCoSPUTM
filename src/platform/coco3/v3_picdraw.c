@@ -78,8 +78,18 @@ static void pv_draw(uint8_t shown)
       v = &PV->v[i];
       on = shown && (v->flags & PV_PRESENT) && v->state;
       if (pass ? !on : (on || !(v->flags & PV_DRAWN))) continue;
+#ifdef V3_FONTS
+      /* Only what changed: the staff takes a second, and text put over a
+       * picture (Loom's names of things) would go. */
+      if (pass && (v->flags & (PV_DRAWN | PV_REDO)) == PV_DRAWN) continue;
+      for (b = pass ? i : 0; b < PV_IDS; ++b) {     /* and what it's over or under */
+        struct picverb *o = &PV->v[b];
+        if (o->x < v->x + v->w && v->x < o->x + o->w &&
+            o->y < v->y + (v->h >> 3) && v->y < o->y + (o->h >> 3)) o->flags |= PV_REDO;
+      }
+#endif
       for (b = 0; b < 2; ++b) pv_blit(v, b, (uint8_t)!pass);
-      v->flags = pass ? (v->flags | PV_DRAWN) : (v->flags & ~PV_DRAWN);
+      v->flags = (uint8_t)((v->flags & ~(PV_DRAWN | PV_REDO)) | (pass ? PV_DRAWN : 0));
     }
   }
 }
@@ -104,6 +114,11 @@ uint8_t v3_picdraw(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
 
   MAP_MMU(SLOT_DATA2) = BLK_PV_A;
   if (cmd == PV_DRAW) pv_draw((uint8_t)a);
+#ifdef V3_FONTS
+  else if (cmd == PV_FORGET) {
+    for (id = 0; id < PV_IDS; ++id) PV->v[id].flags &= ~PV_DRAWN;
+  }
+#endif
   else result = pv_at((uint8_t)a, (uint8_t)b);
   MAP_MMU(SLOT_DATA0) = s0;
   MAP_MMU(SLOT_DATA1) = s1;
