@@ -55,6 +55,11 @@ uint8_t  input_analog_y;
 
 /* The CoCo 3 keyboard matrix, [row][column], translated to the codes
  * MEGASPUTM's engine expects (see input.h). */
+#ifdef GAME_PASS
+#define K_SLASH '/'                /* the CoCo's keys (CTRL is the sampler's help) */
+#else
+#define K_SLASH K_IGNORE
+#endif
 #ifdef SCUMM_V3
 /* Loom and Indy 3: the digit keys are digits (Indy 3's fights, the names of
  * saved games), the CoCo's F1 and F2 are the game's save and restart keys
@@ -65,7 +70,7 @@ static const uint8_t key_map[7][8] = {
   /* row 2 */ { 'p', 'q', 'r', 's', 't', 'u', 'v', 'w' },
   /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
   /* row 4 */ { '0', '1', '2', '3', '4', '5', '6', '7' },
-  /* row 5 */ { '8', '9', K_IGNORE, '>', '<', '<', '.', K_IGNORE },  /* ; (+) faster, , - slower */
+  /* row 5 */ { '8', '9', K_IGNORE, '>', '<', '<', '.', K_SLASH },  /* ; (+) faster, , - slower */
   /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, 0x1f, KEY_SAVE, KEY_RESTART, K_IGNORE }
 };
 #else

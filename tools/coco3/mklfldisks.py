@@ -223,6 +223,51 @@ def build_passport(files, game, tracks, cuts, shared, engine, boot_files, extras
     return disks, bytes(directory)
 
 
+# the engine's own messages (engine_bank.c, savewrite.c, script_v4_menu.c,
+# ui_strings.c), none longer than the English. The keys stay: y, S, L and R,
+# and the disk's number goes where the 0 is.
+GERMAN = {
+    'Insert disk 0 and press a key': 'Bitte: Disk 0 einlegen, Taste',
+    'Insert an RS-DOS save disk': 'Bitte RS-DOS-Speicherdisk',
+    'Save disk error': 'Fehler auf Disk',
+    'Save disk full': 'Disk ist voll',
+    'Save disk directory full': 'Verzeichnis ist voll',
+    'Save disk write-protected': 'Disk hat Schreibschutz',
+    '. Press a key': '. Dann Taste',
+    'Load which (1-9)?  Saved: ': 'Welches (1-9)?  Belegt:   ',
+    'Save as (1-9)?     Used: ': 'Speichern (1-9)? Belegt: ',
+    'S:save  L:load  R:restart  other:back': 'S:sichern L:laden R:neu sonst:weiter',
+    "Can't save just now. Press a key.": 'Geht gerade nicht. Taste.',
+    'Write over that game? (y/n)': 'Ersetzen? (y = ja)',
+    'Saving...': 'Sichern..',
+    'Saved. Press a key.': 'Fertig. Taste.',
+    'No game there. Press a key.': 'Da ist keins. Taste.',
+    'Loading...': 'Lade...',
+    'Restart from the beginning? (y/n)': 'Von vorn anfangen? (y = ja)',
+    'Game paused, press SPACE to continue.': 'Pause.  Weiter mit der Leertaste.',
+    'Please Insert Disk %d.  Press RETURN': 'Bitte Disk %d einlegen, dann ENTER',
+    'Are you sure you want to restart? (y/n)': 'Wirklich neu starten? (y = ja)',
+}
+
+
+def german_engine(engine):
+    """The engine's images with its messages in German."""
+    images, left = [], set(GERMAN)
+    for image in engine['images']:
+        data = pathlib.Path(image['file']).read_bytes()
+        for old, new in GERMAN.items():
+            if len(new) > len(old):
+                raise ValueError(f'{new!r} is longer than {old!r}')
+            was = old.encode() + b'\0'
+            if was in data:
+                data = data.replace(was, new.ljust(len(old)).encode() + b'\0')
+                left.discard(old)
+        images.append({**image, 'data': data})
+    if left:
+        raise ValueError(f'the engine has no {sorted(left)}')
+    return {**engine, 'images': images}
+
+
 def build_boot(directory, game, disk_count, engine, boot_files, extras=(), number=1,
                copies=0, tunes=0):
     """Build a loader-compatible boot disk with directory as entry 0.
@@ -250,7 +295,7 @@ def build_boot(directory, game, disk_count, engine, boot_files, extras=(), numbe
     mkgamedisks.reserve_raw_tracks(disk, raw_start)
     count = 1 + len(extras) + len(images)
     dir_sectors = (count * mkgamedisks.ENTRY.size + 255) // 256
-    chunks = [directory] + list(extras) + [pathlib.Path(img['file']).read_bytes() for img in images]
+    chunks = [directory] + list(extras) + [img.get('data') or pathlib.Path(img['file']).read_bytes() for img in images]
     encoded = bytearray(dir_sectors * 256)
     sector = 1 + dir_sectors
     for i, data in enumerate(chunks):
@@ -287,6 +332,9 @@ def main():
     p.add_argument('--roland', nargs=3, metavar=('LOOM', 'MONKEY', 'INDY3'),
                    help='with --split-at: the full games\' Roland files, for MT-32 music '
                         '(passroland.py)')
+    p.add_argument('--german', type=pathlib.Path, metavar='DIR',
+                   help='with --split-at: the German edition (passgerman.py): the last disk '
+                        'in German too')
     p.add_argument('--engine', type=pathlib.Path, help='optional engine images.json')
     p.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
     p.add_argument('--drv-adlib', type=pathlib.Path, help='DRV_ADLIB.BIN (boot entry 1)')
@@ -356,6 +404,15 @@ def main():
             shared = room_offsets(files[1], [a.shared_below])[0]
             disks, directory = build_passport(files, a.game, a.tracks, cuts, shared,
                                               engine, boot_files, extras, len(tunes))
+            if a.german:
+                names = {q.name.upper(): q for q in a.german.iterdir()}
+                other = {0: names['000.LFL'].read_bytes(), 1: names['DISK01.LEC'].read_bytes()}
+                if other[0] != files[0] or len(other[1]) != len(files[1]) \
+                        or [*cuts, shared] != room_offsets(
+                            other[1], [*map(int, a.split_at.split(',')), a.shared_below]):
+                    raise ValueError('--german is not of this edition (V3_GAMEDIR is its english)')
+                german = build_passport(other, a.game, a.tracks, cuts, shared,
+                                        german_engine(engine), boot_files, extras, len(tunes))[0][-1]
         except (KeyError, ValueError) as exc:
             p.error(str(exc))
         # an earlier build's boot and data disks would pass for part of the set
@@ -363,6 +420,11 @@ def main():
             stale.unlink(missing_ok=True)
         for n, disk in enumerate(disks, 1):
             (a.out_dir / f'lfl-disk-{n}.dsk').write_bytes(disk.image())
+        name = a.out_dir / f'lfl-disk-{len(disks)}-german.dsk'
+        name.unlink(missing_ok=True)
+        if a.german:
+            name.write_bytes(german.image())
+            print(f'{name}: German, in place of disk {len(disks)}')
         print(f'{len(files)} intact files on {len(disks)} disks, each bootable')
     else:
         if a.engine:
