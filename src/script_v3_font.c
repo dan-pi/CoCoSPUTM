@@ -27,6 +27,7 @@
 #include "platform.h"
 #include "memmap.h"
 #include "room.h"
+#include "v3_picverbs.h"
 
 /* v3_font.asm */
 extern uint8_t fnt_height;
@@ -170,6 +171,8 @@ void v3_text_put(const char *text)
   uint16_t at = 0;
   room_check();
   if (s->y >= PICTURE_END) {
+    /* over a verb's picture, perhaps, that is still to be drawn */
+    v3_picdraw(PV_DRAW, 0, (ui_state & UI_FLAGS_ENABLE_VERBS) != 0, 0);
     draw_text(BLK_SCREEN_A, s, text, n, s->color);
     draw_text(BLK_SCREEN_B, s, text, n, s->color);
     return;
@@ -202,6 +205,7 @@ static struct { uint8_t x, y; uint16_t w, sum; uint8_t color; } verb[VERBS];   /
 void v3_verbs_forget(void)
 {
   memset(verb, 0, sizeof verb);
+  v3_picdraw(PV_FORGET, 0, 0, 0);
 }
 
 static void line(uint8_t scr, uint16_t x, uint8_t y, const char *s, uint8_t color)
