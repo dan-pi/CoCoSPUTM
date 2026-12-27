@@ -49,6 +49,9 @@ void *inv_malloc(uint16_t n)
   uint8_t saved[MAP_DS_SAVE_SIZE];
   uint16_t at = 0;
   void *got = 0;
+#ifdef GAME_LOOM
+  if (n) return 0;          /* (costumes are there: memmap.h) */
+#endif
   n = (n + 1) & ~1u;
   map_save_ds(saved);
   map_ds_near();

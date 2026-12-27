@@ -29,7 +29,11 @@
 /* v3 and v4 have 13 actors (ids from 13 up are objects). Its rooms put more of them
  * on screen than v2's 4: Loom's intro has ten at once. */
 #define NUM_ACTORS         13
+#if defined(GAME_LOOM)
+#define MAX_LOCAL_ACTORS   12    /* (all of them: the cathedral has 11) */
+#else
 #define MAX_LOCAL_ACTORS   10
+#endif
 #else
 #ifdef GAME_MM
 #define NUM_ACTORS         25
