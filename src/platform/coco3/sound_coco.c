@@ -88,6 +88,9 @@ void diskio_cache_drop_block(uint8_t block);
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
 #ifdef SCUMM_V4
 #include "v4_lec.h"
+#ifdef GAME_PASS
+#include "vm.h"
+#endif
 #include "map.h"
 #endif
 #if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
@@ -118,7 +121,13 @@ static uint8_t sfx_state;                /* 1: loaded, 2: one may be playing */
 #define PASS_NOTES 9
 #define NOTE_BYTES 72
 #define NOTES_AT   0x1000u
-static const char pass_tunes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 23, 25, 58, 69, 114, 116, -126 };
+static const char pass_tunes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 23, 25, 58, 69, 114, 116, -126,
+                                   -125, -124, -123 };
+/* The last three (131-133) are extra: its Monkey Island rooms are silent, but
+ * the full game has music in the same places, so with an MT-32 they get it
+ * (sound_handle_play_triggers): the SCUMM Bar, the voodoo lady's, the street
+ * with the store. */
+#define PASS_EXTRA 131
 #endif
 #endif
 
@@ -729,7 +738,11 @@ void sound_stop(uint8_t sound_id)
     effect_id = SOUND_NONE;
   }
 #endif
-  if (sound_id == music_id && sound_music_on) {
+  if ((sound_id == music_id
+#ifdef GAME_PASS
+       || (sound_id == 0xFE && music_id >= PASS_EXTRA)
+#endif
+      ) && sound_music_on) {
     music_hw_stop();
     music_id = SOUND_NONE;
   }
@@ -825,5 +838,29 @@ uint8_t sound_is_music_id(uint8_t sound_id)
   return sound_id == music_id;
 }
 
+#ifdef GAME_PASS
+/* (once a game cycle; it stops as the room is left, before the next is read
+ * from the disk: vm.c calls sound_stop with $FE) */
+void sound_handle_play_triggers(void)
+{
+  uint8_t i = 0, room = VAR_DIRECT8(4);  /* VAR_ROOM_NO */
+  if (!sound_midi || sound_music_on) {
+    return;
+  }
+  if (room == 52) {
+    i = PASS_EXTRA;
+  }
+  else if (room == 53) {
+    i = PASS_EXTRA + 1;
+  }
+  else if (room == 56) {
+    i = PASS_EXTRA + 2;
+  }
+  if (i) {
+    roland_play(i);
+  }
+}
+#else
 void sound_handle_play_triggers(void) {}
+#endif
 void sound_stop_finished_slots(void) {}
