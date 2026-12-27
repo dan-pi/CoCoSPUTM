@@ -17,6 +17,7 @@
 #include <string.h>
 #include "costume_heap.h"
 #include "memmap.h"
+#include "util.h"
 
 static uint8_t owner[COSTUME_AREA_PAGES];  /* the costume in a page, 0 free */
 static uint8_t use[COSTUME_AREA_PAGES];    /* RES_ACTIVE_MASK, RES_LOCKED_MASK */
@@ -122,7 +123,7 @@ uint8_t cost_locked(uint16_t *list, uint8_t max)
   for (p = 0; p < COSTUME_AREA_PAGES; ++p) {
     if ((use[p] & RES_LOCKED_MASK) && owner[p] != last && n < max) {
       last = owner[p];
-      *list++ = (uint16_t)(((uint16_t)last << 8) | RES_TYPE_COSTUME);
+      *list++ = make16(last, RES_TYPE_COSTUME);   /* (as resource.c does) */
       ++n;
     }
   }
