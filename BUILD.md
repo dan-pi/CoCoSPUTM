@@ -87,7 +87,7 @@ Monkey Island builds and starts but cannot be played through.
 
 ### Passport to Adventure (LucasArts' 1990 DOS sampler; unfinished)
 
-The directory holds the sampler's `000.LFL` and `DISK01.LEC`.
+The directory holds the sampler's `000.LFL` and `DISK01.LEC`, and its fonts `901.LFL`, `902.LFL` and `904.LFL`.
 
     make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/pass V3_GAMEDIR=/path/to/passport
 

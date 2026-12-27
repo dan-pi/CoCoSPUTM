@@ -125,11 +125,16 @@ def build(bin_path, map_path):
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) < 4:
         print(__doc__)
         return 1
     images, entry = build(sys.argv[1], sys.argv[2])
     out = sys.argv[3]
+    for extra in sys.argv[4:]:          # NAME=FILE@BLOCK: data for a block of its own
+        name, _, rest = extra.partition("=")
+        path, _, block = rest.rpartition("@")
+        with open(path, "rb") as f:
+            images.append((name, int(block, 0), f.read()))
     os.makedirs(out, exist_ok=True)
     table = []
     for name, block, payload in images:

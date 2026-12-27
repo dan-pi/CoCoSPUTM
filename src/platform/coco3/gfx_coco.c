@@ -154,6 +154,9 @@ static uint8_t  dirty[4 * DIRTY_MAX];
 static uint8_t  dirty_base[2];         /* first entry each screen still needs */
 static uint8_t  dirty_count;
 
+#ifdef V3_FONTS
+static uint8_t txt_new[2];             /* a screen has yet to get the text */
+#endif
 #ifdef SCUMM_V3
 /* The rows of the picture that speech has been drawn over, from its top
  * (band_r1 0: none). */
@@ -358,6 +361,9 @@ static void clear_rows(uint8_t first, uint8_t count)
   uint16_t y0 = (uint16_t)TROW(first) * 8;
   uint16_t y1 = (uint16_t)TROW(first + count - 1) * 8 + 8;
   gfx_cursor_hide();
+#ifdef V3_FONTS
+  if (first >= 18 || first + count > 18) v3_verbs_forget();
+#endif
 #ifdef SCUMM_V3_FH_LIVE
   /* a tall picture (Indy 3's notes, 0..200) reaches under the panel: leave
    * it, and copy it again to take away any text on it */
@@ -443,6 +449,11 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
   /* rows the picture no longer covers would keep its last contents */
   blank_left(fh_top, top < was_end ? top : was_end);
   blank_left(bottom > fh_top ? bottom : fh_top, was_end);
+#ifdef V3_FONTS
+  v3_verbs_forget();
+  vm_update_verbs();
+  txt_new[0] = txt_new[1] = 1;
+#endif
   fh_top = top;
   fh_rows = (uint8_t)(bottom - top);
 #if SPLIT_SCROLL
@@ -458,7 +469,9 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
 
 #ifdef SCUMM_V3
 static uint8_t fx_in, fx_out, fx_new;  /* oldRoomEffect: what the scripts set (it stays, as in ScummVM), and the one latched at the room change */
+#ifndef V3_FONTS
 extern uint8_t d_row;                  /* script_v3_text.c */
+#endif
 #ifndef GAME_INDY3
 static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
 #endif
@@ -485,6 +498,10 @@ void gfx_overlay_dirty(uint8_t what, uint8_t on)
     v3_speech_draw(on);     /* (under the picture, if there is room) */
     if (v3_speech_low) on = 0;          /* none over the picture */
   }
+#endif
+#ifdef V3_FONTS
+  if (what == 1) v3_text_wipe();
+  txt_new[0] = txt_new[1] = 1;
 #endif
   v3_ov_active = on ? (v3_ov_active | what) : (v3_ov_active & ~what);
   /* Speech is drawn on top at each update: only the rows of the picture
@@ -513,7 +530,11 @@ static char    ov_text[OV_MAX][OV_LEN + 1];
 
 static void overlay_draw(uint8_t scr, uint8_t i)
 {
+#ifdef V3_FONTS
+  v3_font_line(scr, ov_x[i], ov_y[i], ov_text[i], ov_col[i]);
+#else
   text_draw(scr, ov_x[i], TROW(ov_y[i]), ov_text[i], ov_col[i], 0);
+#endif
 }
 
 static void overlay_put(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t colour)
@@ -644,6 +665,7 @@ void gfx_print_interface_text(uint8_t x, uint8_t y, const char *name, TEXT_COLOU
   put_text(x, y, name, n, TEXT_COLOUR);
 }
 
+#ifndef V3_FONTS                       /* (else: v3_verb_print) */
 void gfx_change_interface_text_style(uint8_t x, uint8_t y, uint8_t size, TEXT_COLOUR_PARAM)
 {
   uint8_t i, ky, first = TEXT_COLS, end = 0;
@@ -672,6 +694,7 @@ void gfx_change_interface_text_style(uint8_t x, uint8_t y, uint8_t size, TEXT_CO
   }
   if (end) redraw_cells(first, y, (uint8_t)(end - first));
 }
+#endif
 
 void gfx_clear_sentence(void)
 {
@@ -690,6 +713,17 @@ void gfx_clear_verbs(void)
     comp_changed = 1;
   }
 }
+
+#ifdef V3_FONTS
+/* the verbs in the picture (each is put again if it is still there) */
+void gfx_clear_overlays(void)
+{
+  if (ov_n) {
+    ov_n = 0;
+    comp_changed = 1;
+  }
+}
+#endif
 
 void gfx_clear_inventory(void)
 {
@@ -1705,6 +1739,17 @@ void gfx_update_main_screen(void)
     overlay_draw(scr, i);
   }
 #ifdef SCUMM_V3
+#ifdef V3_FONTS
+  /* The text again, if this screen hasn't this text yet or something was
+   * drawn where it is (it can go over itself: the letters are opaque). */
+  s0 = v3_text_y0 > fh_top ? (uint8_t)(v3_text_y0 - fh_top) : 0;
+  r0 = v3_text_y1 > fh_top ? (uint8_t)(v3_text_y1 - fh_top) : 0;
+  if (dm_over || txt_new[b] || (r0 > s0 && damaged(0, VIEW_STRIPS, s0, (uint8_t)(r0 - s0)))) {
+    v3_text_draw(scr);
+    txt_new[b] = 0;
+    if (v3_ov_active & 1) band_add(v3_text_y0, v3_text_y1);
+  }
+#else
   v3_text_draw(scr);
   if ((v3_ov_active & 1)      /* (d_row: one past the speech's last row) */
 #ifdef GAME_INDY3
@@ -1713,6 +1758,7 @@ void gfx_update_main_screen(void)
       ) {
     band_add((uint8_t)v3_slot[0].y & 0xF8, (uint8_t)(d_row << 3));
   }
+#endif
 #endif
   if (fade_pending) {                   /* the iris opens on the new picture */
     fade_pending = 0;

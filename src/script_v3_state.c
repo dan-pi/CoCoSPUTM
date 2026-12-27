@@ -172,6 +172,9 @@ static void room_state(void)
 #ifdef SCUMM_V4
   here(scales, sizeof scales);
 #endif
+#ifdef V3_FONTS
+  here(v3_slot, sizeof v3_slot);
+#endif
 }
 
 void v3_state_save(void)

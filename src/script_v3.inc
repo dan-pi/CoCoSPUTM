@@ -392,11 +392,15 @@ HSTATIC void verb_ops_v3(void)
        * three rows high: the font's own arrows instead, on the first row and
        * the middle one, clear of the third column of verbs */
       if ((name[0] == 1 || name[0] == 9) && slot != 0xff) {
+#ifdef V3_FONTS                      /* (its own: the head of each arrow) */
+        name[1] = name[0] == 1 ? 2 : 4;
+#else
         name[1] = name[0] == 1 ? 0x1d : 0x1f;
+#endif
         name[0] = (char)(name[1] - 1);
         name[2] = 0;
         vm_state.verbs.x[slot] = 20;
-        if (name[0] == 0x1e) {
+        if (name[1] == 4 || name[1] == 0x1f) {
           ++vm_state.verbs.y[slot];
         }
       }
@@ -442,9 +446,11 @@ HSTATIC void verb_ops_v3(void)
         vm_state.verbs.y[slot] = (uint8_t)(y >> 3);
 #ifdef SCUMM_V4
         /* (in the 8 pixel font "Walk to" would run into the third column) */
+#ifndef V3_FONTS
         if (x == 100) {              /* (not the distaff's 96) */
           vm_state.verbs.x[slot] = 14;
         }
+#endif
 #endif
       }
 #ifdef HAS_PICVERBS
@@ -564,6 +570,66 @@ extern uint8_t v3_cutscene_depth;
  * name (5), an actor's name (6), a string (7) or nothing (8); the words
  * after 4 to 7 are variable numbers. The text is placed by script_v3_text.c. */
 
+#ifdef V3_FONTS
+/* The slot's settings are kept by v3_text_set (script_v3_font.c): this bank
+ * is full. */
+static void print_v3(uint8_t actor_id)
+{
+  uint8_t save_op = opcode, save_mask = param_mask, sub, c;
+  uint8_t slot = actor_id == 254;
+  int16_t a, b;
+  char stays[V3_TEXT_MAX];
+  char *dest, *end;
+  char last = 0;
+
+  v3_text_set(slot, TEXT_BEGIN, 0, 0);
+  while ((sub = read_byte()) != 0xFF) {
+    opcode = sub;
+    param_mask = 0x80;
+    sub &= 0x0F;
+    if (sub == 15) {
+      dest = message_dest();
+      end = message_buffer + sizeof(message_buffer) - 8;
+      if (slot) {
+        dest = stays;
+        end = dest + V3_TEXT_MAX - 8;
+      }
+      while ((c = read_byte()) != 0) {
+        if (c == 0xFF) {
+          c = read_byte();
+          if (c >= 4) {
+            if (c != 8) dest = v3_text_escape(c, v3_read_var(read_word()), dest, end);
+            continue;
+          }
+        }
+        if (dest < end) *dest++ = (char)c;
+        last = (char)c;
+      }
+      *dest = 0;
+      break;
+    }
+    a = b = 0;
+    if (sub == 1) a = resolve_next_param8();
+    else if (sub < 4 || sub == 8) {
+      a = (int16_t)resolve_next_param16();
+      if (sub != 2) b = (int16_t)resolve_next_param16();
+    }
+    v3_text_set(slot, sub, a, b);
+  }
+  opcode = save_op;
+  param_mask = save_mask;
+  if (sub == 0xFF) {
+    v3_text_set(slot, TEXT_LASTS, 0, 0);
+  }
+  else if (slot) {                      /* text that stays */
+    v3_text_put(stays);
+  }
+  else if (actor_id < 252 || actor_id == 0xff) {   /* (252 and 253: the message box, debug line) */
+    say_line_finish(actor_id, last);
+    v3_text_set(0, TEXT_SAID, actor_id, 0);
+  }
+}
+#else
 static void print_v3(uint8_t actor_id)
 {
   uint8_t save_op = opcode, save_mask = param_mask, sub, c;
@@ -637,6 +703,7 @@ static void print_v3(uint8_t actor_id)
     if (actor_id == 0xff) message_color = sl->color;
   }
 }
+#endif
 
 HSTATIC void print_op_v3(void)
 {
@@ -1393,6 +1460,12 @@ HSTATIC void cursor_or_expression_v3(void)
     (void)resolve_next_param8();
     break;
   case 12: case 13:                       /* set cursor, set charset */
+#ifdef V3_FONTS
+    if ((sub & 0x1F) == 13) {
+      v3_text_charset(resolve_next_param8());
+      break;
+    }
+#endif
     (void)resolve_next_param8();
     break;
   case 3: v3_userput = 1; break;          /* input on, off, soft on, soft off */
