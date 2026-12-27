@@ -983,6 +983,18 @@ HSTATIC void if_state_v3(void)
   int16_t offset = (int16_t)read_word();
   uint8_t st = (uint8_t)(v3_obj_byte(obj, V3_OBJ_OWNER_STATE) >> 4);
   uint8_t eq;
+#ifdef GAME_INDY3
+  /* ScummVM (bug #5709): leaving Castle Brunwald (room 25), object 363
+   * compares 367's state with 1 where 0 earns the 25 IQ points: they went
+   * to the player who was caught, not to the one who slipped away */
+  if (obj == 367 && (opcode & 0x7f) == 0x0f &&
+      VAR_DIRECT8(VAR_SELECTED_ROOM) == 25 &&
+      script_is_room_object_script(active_script_slot) &&
+      vm_state.proc_script_or_object_id[active_script_slot] == (363 & 0xff) &&
+      vm_state.proc_object_id_msb[active_script_slot] == (363 >> 8)) {
+    b = 0;
+  }
+#endif
   eq = (uint8_t)(st == b);
   if ((opcode & 0x7f) == 0x2f || (opcode & 0x7f) == 0x6f) {
     eq = (uint8_t)!eq;
