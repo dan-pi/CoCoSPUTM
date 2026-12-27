@@ -128,6 +128,10 @@ uint8_t  screen_update_needed;
 #define SLOW_REDRAW 15                  /* jiffies */
 static uint8_t objects_waiting;         /* a script has drawn one */
 static uint8_t objects_rest;            /* jiffies until they are drawn again */
+/* The room's objects from the first drawn to the last. A room starts with
+ * the highest at the back; one that a script draws comes to the front, as it
+ * painted over the others (the plateau's bridge over the twisted steps). */
+static uint8_t object_order[MAX_OBJECTS];
 #endif
 
 // sentence queue
@@ -1560,6 +1564,12 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
   /* Queue one composite redraw: removing the old position/replacement is
    * necessary even if the new object lies entirely outside the viewport. */
 #ifdef V3_PARTIAL
+  {
+    uint8_t n = 0;
+    while (object_order[n] != local_id) ++n;
+    for (; n + 1 < num_objects; ++n) object_order[n] = object_order[n + 1];
+    object_order[n] = local_id;
+  }
   objects_waiting = 1;
 #else
   vm_update_bg();
@@ -2355,6 +2365,9 @@ static void read_objects(void)
     ++image_offset;
     obj_offset[i] = cur_obj_offset;
     obj_page[i] = cur_obj_page;
+#ifdef V3_PARTIAL
+    object_order[i] = (uint8_t)(num_objects - 1 - i);
+#endif
 
     // read object metadata from header
     map_ds_resource(cur_obj_page);
@@ -2406,8 +2419,15 @@ static void redraw_screen(void)
 #ifdef V3_PARTIAL
   do
 #endif
+#ifdef V3_PARTIAL
+  for (uint8_t n = 0; n < num_objects; ++n)
+  {
+    if (!n) mapped = 0xff;
+    uint8_t i = object_order[n];
+#else
   for (int8_t i = (mapped = 0xff, num_objects - 1); i >= 0; --i)
   {
+#endif
     // OBJ_STATE is used to determine visibility of object in this room
     if (!(vm_state.global_game_objects[obj_id[i]] & OBJ_STATE)) {
       continue;
@@ -2508,7 +2528,7 @@ static void handle_input(void)
   vm_write_var(VAR_MOUSE_X, input_cursor_x);
   vm_write_var(VAR_MOUSE_Y, y);
   vm_write_var(VAR_SCENE_CURSOR_X, input_cursor_x + (uint16_t)(camera_x - 20) * 8);
-#ifdef SCUMM_V4                  /* the room's band is what screen() set: the Passport */
+#ifdef SCUMM_V3                  /* the room's band is what screen() set: 0-144 in Loom */
 #define IN_SCENE (y >= v3_screen_top && y < v3_screen_bottom)   /* menu: 0-200 */
 #define SCENE_TOP v3_screen_top
 #else
@@ -3606,8 +3626,13 @@ static void reset_game_state(void)
   }
 
   vm_state.inv_num_objects   = 0;
+#ifdef SCUMM_V3
+  vm_state.flashlight_width  = 7;         /* (ScummVM resetScumm) */
+  vm_state.flashlight_height = 7;
+#else
   vm_state.flashlight_width  = 6;
   vm_state.flashlight_height = 4;
+#endif
 
   active_script_slot         = 0xff;
   camera_x                   = 20;

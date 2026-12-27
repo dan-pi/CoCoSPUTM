@@ -7,7 +7,7 @@
  * here is numbered from COSTUME_PAGE_FIRST, so map_ds_resource maps it like
  * a heap page.
  *
- * Loom's is 48K, shared with the sounds (memmap.h).
+ * Loom's is 56K, 48K of it shared with the sounds (memmap.h).
  *
  * The two tables are in this file's bank: nothing outside reads them.
  *
@@ -32,7 +32,7 @@ uint8_t sound_coco_block_playing(uint8_t block);
 void sound_coco_release_block(uint8_t block);
 void diskio_cache_drop_block(uint8_t block);
 #define LENDABLE BLK_SOUND_COUNT        /* its first blocks */
-static uint8_t playing[LENDABLE + 1];   /* is a sound playing there */
+static uint8_t playing[COSTUME_AREA_PAGES >> 5];  /* is a sound there? */
 #define IS_LENT(p) playing[(p) >> 5]
 
 /* `n` blocks from `first` for a sound: 0 if a costume being shown is there */

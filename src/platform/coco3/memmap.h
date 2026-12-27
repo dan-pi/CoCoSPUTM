@@ -89,12 +89,14 @@
  *            the elders' chamber shows 82K of room, script and costumes at
  *            once, and a draft cast in the pasture (whose room is 43K) two
  *            costumes of 17K each. Whatever isn't in use makes way
- *   $35      the inventory heap (Loom has no inventory)
+ *   $35      the costumes' too: healing Rusty in the graveyard shows three
+ *            of 16K each. (The inventory heap in the other games: Loom's
+ *            scripts never pick anything up)
  *   $36      the AdLib effects' or PCjr player, and the fonts past it */
 #define BLK_SOUND_COUNT  5
 #define SOUND_OWN_BLOCKS 2             /* (where sounds go first) */
 #define BLK_COSTUME_AREA BLK_SOUND_AREA
-#define COSTUME_AREA_PAGES 192
+#define COSTUME_AREA_PAGES 224
 #define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #elif defined(GAME_MONKEY)
 /* Monkey Island and the Passport sampler share one map of $2F-$34:
