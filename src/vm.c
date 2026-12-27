@@ -133,6 +133,9 @@ static uint8_t objects_rest;            /* jiffies until they are drawn again */
  * painted over the others (the plateau's bridge over the twisted steps). */
 static uint8_t object_order[MAX_OBJECTS];
 uint8_t gfx_crop_cels;                  /* gfx.h (here: every bank sees it) */
+#ifdef GAME_LOOM
+uint16_t gfx_cel_page;
+#endif
 #endif
 
 // sentence queue

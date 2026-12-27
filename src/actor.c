@@ -1119,8 +1119,17 @@ void actor_draw(uint8_t local_id)
 
       uint16_t cel_offs = cel_ptrs_for_cur_level[cmd];
 
+#ifdef FAR_CELS
+      /* Chaos's costume is 34K and the data window shows 24K at most: each
+       * cel is mapped by itself, by its page in the costume */
+      struct costume_cel *cur_cel_data;
+      cel_data[level] = (struct costume_cel *)cel_offs;
+      map_ds_resource(local_actors.res_slot[local_id] + (uint8_t)(cel_offs >> 8));
+      cur_cel_data = (struct costume_cel *)(RES_MAPPED + (uint8_t)cel_offs);
+#else
       struct costume_cel *cur_cel_data = (struct costume_cel*)(RES_MAPPED + cel_offs);
       cel_data[level] = cur_cel_data;
+#endif
 
       // calculate scene x position in pixels for this actor cel image
       int16_t cel_x    = pos_x;
@@ -1176,6 +1185,9 @@ void actor_draw(uint8_t local_id)
       // adjust actor global cel offsets (for offsetting subsequent cels)
       dx += cur_cel_data->move_x;
       dy -= cur_cel_data->move_y;
+#ifdef FAR_CELS
+      map_ds_resource(local_actors.res_slot[local_id]);
+#endif
     }
   }
 
@@ -1250,6 +1262,14 @@ void actor_draw(uint8_t local_id)
       uint8_t y = U8(level_pos_y[level] - min_y);
 #ifdef C64_ACTORS
       x >>= c64_half;                   /* (canvas columns) */
+#endif
+#ifdef FAR_CELS
+      {
+        uint16_t offs = (uint16_t)cel_data[level];
+        gfx_cel_page = local_actors.res_slot[local_id] + (uint8_t)(offs >> 8);
+        map_ds_resource(gfx_cel_page);
+        cel_data[level] = (struct costume_cel *)(RES_MAPPED + (uint8_t)offs);
+      }
 #endif
 #ifdef V3_PARTIAL
 #define CEL_X (level_pos_x[level] - min_x)

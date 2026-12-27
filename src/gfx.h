@@ -31,6 +31,10 @@ typedef int8_t gfx_actor_y_t;
 #ifdef SCUMM_V3
 #ifdef V3_PARTIAL
 typedef int16_t cel_x_t;                /* (a cropped actor's cels may start left of it) */
+#ifdef GAME_LOOM
+#define FAR_CELS                        /* costumes longer than the data window */
+extern uint16_t gfx_cel_page;           /* where the cel being given starts */
+#endif
 extern uint8_t gfx_crop_cels;           /* 1: this actor's cels must be cropped */
 #else
 typedef uint8_t cel_x_t;
