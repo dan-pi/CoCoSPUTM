@@ -38,7 +38,7 @@ def main():
     cpu = sim.cpu
     fastsim.set_cycles(core, cpu.opcode_dict)
     ct.memset(ct.byref(m), 0, ct.sizeof(m))
-    m.mmu[:] = slow.mmu
+    m.mmu[:], m.io[:], m.an[:] = slow.mmu, list(slow.io), [32] * 4
     m.b, m.pc, m.ram[0x38 * 0x2000 + CODE] = 0x85, CODE, 0x1D
     core.fs_step()
     sex = (m.a, m.b, m.cc & 0x0C) == (0xFF, 0x85, 0x08)
