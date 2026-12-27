@@ -366,6 +366,18 @@ HSTATIC void verb_ops_v3(void)
           if (ch >= 4) {
             if (ch != 8) {
               uint16_t ref = read_word();
+#ifdef SCUMM_V4
+              /* an object's name in a global variable is kept as $FF 6 and
+               * the variable, and read as the verb is drawn, as ScummVM
+               * does (the inventory script names its verbs first and fills
+               * the variables after) */
+              if (ch == 6 && ref && ref < 256 && d < end) {
+                *d++ = (char)0xff;
+                *d++ = 6;
+                *d++ = (char)ref;
+              }
+              else
+#endif
               d = v3_text_escape(ch, v3_read_var(ref), d, end);
             }
             continue;
@@ -375,6 +387,20 @@ HSTATIC void verb_ops_v3(void)
         if (d < end) *d++ = (char)ch;
       }
       *d = 0;
+#ifdef SCUMM_V4
+      /* the inventory's arrows are glyphs 1-10 of the game's verb font,
+       * three rows high: the font's own arrows instead, on the first row and
+       * the middle one, clear of the third column of verbs */
+      if ((name[0] == 1 || name[0] == 9) && slot != 0xff) {
+        name[1] = name[0] == 1 ? 0x1d : 0x1f;
+        name[0] = (char)(name[1] - 1);
+        name[2] = 0;
+        vm_state.verbs.x[slot] = 20;
+        if (name[0] == 0x1e) {
+          ++vm_state.verbs.y[slot];
+        }
+      }
+#endif
 #endif
       if (slot != 0xff) {
         vm_verb_new(slot, verb_id, vm_state.verbs.x[slot], vm_state.verbs.y[slot], name);
@@ -414,6 +440,12 @@ HSTATIC void verb_ops_v3(void)
       if (slot != 0xff) {
         vm_state.verbs.x[slot] = (uint8_t)(x >> 3);
         vm_state.verbs.y[slot] = (uint8_t)(y >> 3);
+#ifdef SCUMM_V4
+        /* (in the 8 pixel font "Walk to" would run into the third column) */
+        if (vm_state.verbs.x[slot] == 100 / 8) {
+          vm_state.verbs.x[slot] = 14;
+        }
+#endif
       }
 #ifdef GAME_LOOM
       else v3_picverb(PV_POS, verb_id, x >> 3, y >> 3);
@@ -1112,16 +1144,20 @@ HSTATIC void is_actor_in_box_v3(void)
 }
 
 /* getInventoryCount (0x31) and findInventory (0x3D): over the inventory
- * list, the objects an owner has. */
+ * list, the objects an owner has. (inv_get_global_object_id leaves the data
+ * window unmapped: the script being run is put back.) */
 HSTATIC void get_inventory_count_v3(void)
 {
   varref_t ref = read_varref();
   uint8_t owner = resolve_next_param8();
   uint8_t i, n = 0;
-  for (i = 0; i < MAX_INVENTORY; ++i) {
-    if (vm_state.inv_objects[i] &&
-        (v3_obj_byte(inv_get_global_object_id(i), V3_OBJ_OWNER_STATE) & 0x0F) == owner) {
-      ++n;
+  {
+    SAVE_DS_AUTO_RESTORE
+    for (i = 0; i < MAX_INVENTORY; ++i) {
+      if (vm_state.inv_objects[i] &&
+          (v3_obj_byte(inv_get_global_object_id(i), V3_OBJ_OWNER_STATE) & 0x0F) == owner) {
+        ++n;
+      }
     }
   }
   WRITE_VAR(ref, n);
@@ -1134,11 +1170,14 @@ HSTATIC void find_inventory_v3(void)
   uint8_t idx = resolve_next_param8();
   uint8_t i, n = 1;
   uint16_t found = 0;
-  for (i = 0; i < MAX_INVENTORY && !found; ++i) {
-    if (vm_state.inv_objects[i]) {
-      uint16_t o = inv_get_global_object_id(i);
-      if ((v3_obj_byte(o, V3_OBJ_OWNER_STATE) & 0x0F) == owner && n++ == idx) {
-        found = o;
+  {
+    SAVE_DS_AUTO_RESTORE
+    for (i = 0; i < MAX_INVENTORY && !found; ++i) {
+      if (vm_state.inv_objects[i]) {
+        uint16_t o = inv_get_global_object_id(i);
+        if ((v3_obj_byte(o, V3_OBJ_OWNER_STATE) & 0x0F) == owner && n++ == idx) {
+          found = o;
+        }
       }
     }
   }
@@ -1154,12 +1193,15 @@ HSTATIC void get_verb_entrypoint_v3(void)
   uint16_t verb = resolve_next_param16();
   uint8_t id = vm_get_local_object_id(obj), inv = 0;
   verb_offset_t off = 0;
-  if (id == 0xff) {
-    id = inv_get_position_by_id(obj);
-    inv = 1;
-  }
-  if (id != 0xff && verb < 0x100) {
-    off = vm_get_room_object_script_offset((uint8_t)verb, id, inv);
+  {
+    SAVE_DS_AUTO_RESTORE         /* (the inventory lookup unmaps the script) */
+    if (id == 0xff) {
+      id = inv_get_position_by_id(obj);
+      inv = 1;
+    }
+    if (id != 0xff && verb < 0x100) {
+      off = vm_get_room_object_script_offset((uint8_t)verb, id, inv);
+    }
   }
   WRITE_VAR(ref, off);
 }
@@ -1359,6 +1401,11 @@ HSTATIC void cursor_or_expression_v3(void)
     vm_change_ui_flags(v3_cursor_state > 0 ? (uint8_t)(UI_FLAGS_APPLY_CURSOR | UI_FLAGS_ENABLE_CURSOR)
                                            : (uint8_t)UI_FLAGS_APPLY_CURSOR);
   }
+#ifdef SCUMM_V4
+  /* (ScummVM, v4 up: the hover script waits for VAR_CURSORSTATE) */
+  v3_write_var(52, (uint16_t)(int16_t)v3_cursor_state);
+  v3_write_var(53, (uint16_t)(int16_t)v3_userput);
+#endif
   opcode = save_op;
   param_mask = save_mask;
 }
