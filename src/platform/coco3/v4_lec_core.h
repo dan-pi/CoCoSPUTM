@@ -76,13 +76,19 @@ static uint8_t v4_index_load(void)
       if (count > max) return 0;
       first = (uint16_t)(V4_ROOMS + (uint16_t)kind * (V4_IDS * 4));
       if (kind == V4_ROOM) first = 0;
-      for (k = 0; k < count; ++k) {
-        if (!V4_READ(0, at + 8 + (uint32_t)k * 5, b, 5)) return 0;
-        if (kind == V4_ROOM) {
-          V4_TAB_PUT(k, b, 1);                     /* the room's disk */
-        } else {
-          if (b[4]) b[0] = 0;                      /* (past 16M: none) */
-          V4_TAB_PUT((uint16_t)(first + k * 4), b, 4);
+      /* 12 entries a read: each call has its own cost, whatever its size */
+      for (k = 0; k < count; k = (uint16_t)(k + n)) {
+        uint8_t *e = b;
+        n = (uint16_t)(count - k);
+        if (n > V4_CHUNK / 5) n = V4_CHUNK / 5;
+        if (!V4_READ(0, at + 8 + (uint32_t)k * 5, b, (uint16_t)(n * 5))) return 0;
+        for (i = 0; i < (uint8_t)n; ++i, e += 5) {
+          if (kind == V4_ROOM) {
+            V4_TAB_PUT((uint16_t)(k + i), e, 1);   /* the room's disk */
+          } else {
+            if (e[4]) e[0] = 0;                    /* (past 16M: none) */
+            V4_TAB_PUT((uint16_t)(first + (k + i) * 4), e, 4);
+          }
         }
       }
       for (i = 0; i < 4; ++i) b[i] = 0;
@@ -101,13 +107,18 @@ static uint8_t v4_index_load(void)
 /* The offset of `room`'s "RO" in its disk's file (0: none); *disk is set. */
 static uint32_t v4_room_start(uint8_t room, uint8_t *disk)
 {
-  uint8_t b[6], count, i;
+  uint8_t buf[V4_CHUNK], count, i, k, n;
   if (room >= V4_ROOMS) return 0;
   V4_TAB_GET(room, disk, 1);
   if (!*disk || !V4_READ(*disk, 12, &count, 1)) return 0;
-  for (i = 0; i < count; ++i) {
-    if (!V4_READ(*disk, 13 + (uint32_t)i * 5, b, 5)) return 0;
-    if (b[0] == room) return v4_long(b + 1) + 8;
+  for (i = 0; i < count; i = (uint8_t)(i + n)) {
+    const uint8_t *e = buf;
+    n = (uint8_t)(count - i);
+    if (n > V4_CHUNK / 5) n = V4_CHUNK / 5;
+    if (!V4_READ(*disk, 13 + (uint32_t)i * 5, buf, (uint16_t)(n * 5))) return 0;
+    for (k = 0; k < n; ++k, e += 5) {
+      if (e[0] == room) return v4_long(e + 1) + 8;
+    }
   }
   return 0;
 }
