@@ -20,7 +20,7 @@
  */
 
 #include "script.h"
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
 #include "v3_picverbs.h"
 #endif
 #include "actor.h"

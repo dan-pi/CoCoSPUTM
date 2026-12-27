@@ -99,7 +99,7 @@ class V4LecTest(unittest.TestCase):
                                    "-I" + os.path.join(ROOT, "src", "platform", "coco3"), src, "-o", so])
             lib = ctypes.CDLL(so)
             data = [open(names["000.lfl"], "rb").read()]
-            data += [bytes(b ^ 0x69 for b in open(names[f"disk{d:02d}.lec"], "rb").read()) for d in range(1, 5)]
+            data += [bytes(b ^ 0x69 for b in open(names[f"disk{d:02d}.lec"], "rb").read()) for d in range(1, 5) if f"disk{d:02d}.lec" in names]
             for i, d in enumerate(data):
                 lib.give(i, d, len(d))
             self.assertEqual(lib.load(), 1)

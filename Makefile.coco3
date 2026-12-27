@@ -271,7 +271,7 @@ LOGIC   = src
 ifeq ($(GAME),mm)
 GAMEDEF = -DGAME_MM
 else ifeq ($(GAME),loom)
-GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_LOOM
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_LOOM -DHAS_PICVERBS
 else ifeq ($(GAME),indy3)
 GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_INDY3 -DV3_PARTIAL
 else ifeq ($(GAME),monkey)
@@ -291,7 +291,7 @@ PASS ?= 0
 PASS_SPLIT ?= 36,46
 PASS_SHARED ?= 20
 ifeq ($(GAME)$(PASS),monkey1)
-GAMEDEF += -DGAME_PASS -DLFL_SPAN
+GAMEDEF += -DGAME_PASS -DLFL_SPAN -DHAS_PICVERBS
 LOADER_DEFS = -DLFL_SPAN
 endif
 ifeq ($(WALK2),1)
@@ -444,6 +444,10 @@ E_BANK5 = $(if $(filter monkey,$(GAME)),$(LOGIC)/script_v3_state.c $(LOGIC)/scri
 E_BANK6 = $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_lfl_index.c) $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c \
           $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c $(if $(filter monkey,$(GAME)),$(PLAT)/costume_heap.c) \
           $(PLAT)/v3_native_strip.c $(PLAT)/v3_renderer_room_slot.c $(if $(filter loom,$(GAME)),$(PLAT)/v3_picdraw.c)
+# (the sampler's Loom demo has the distaff: its picture verbs go in bank 5 too)
+ifeq ($(GAME)$(PASS),monkey1)
+E_BANK5 += $(PLAT)/v3_picverbs.c $(PLAT)/v3_picdraw.c
+endif
 E_COMPA0 = $(PLAT)/mask_zero.asm
 E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/obj_mask.asm
 endif
