@@ -85,6 +85,15 @@ The directory holds `000.LFL` and `DISK01.LEC` to `DISK04.LEC`.
 
 Monkey Island builds and starts but cannot be played through.
 
+### Passport to Adventure (LucasArts' 1990 DOS sampler; unfinished)
+
+The directory holds the sampler's `000.LFL` and `DISK01.LEC`.
+
+    make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/pass V3_GAMEDIR=/path/to/passport
+
+It makes three disks: 1 is Indiana Jones, 2 Loom, 3 Monkey Island, and any
+of them boots. None of the three demos can be played through yet.
+
 ### Zak McKracken, Maniac Mansion (Amiga disks, SCUMM v2)
 
 First convert your English Amiga disks, once per game:
@@ -116,6 +125,10 @@ Optional, from other releases of the same game that you own:
 The images are 80-track, double-sided. For 40-track drives add
 `DISK_TRACKS=40`.
 
+Loom, Indy 3 and Monkey builds (Passport too) also write a blank save disk
+beside them: `LOOMSAVE.DSK`, `INDYSAVE.DSK` or `MONKSAVE.DSK`. A later build
+into the same directory keeps it, with your saved games.
+
 On the CoCo 3, or in an emulator, put the boot disk in drive 0 and type:
 
     LOADM"SPUTM":EXEC
@@ -124,7 +137,18 @@ In MAME:
 
     mame coco3 -ramsize 512K -ext fdc -ext:fdc:wd17xx:0 525qd -flop1 /path/to/boot.dsk
 
-The engine asks when it wants another disk.
+The engine asks when it wants another disk, including the save disk.
+
+### Saving
+
+| Game | Keys |
+|---|---|
+| Zak, Maniac Mansion | 5 opens the save screen |
+| Loom, Indy 3 | F1 opens the save screen, F2 restarts |
+| Monkey Island | F1: then S save, L load, R restart; slots 1-9 |
+
+On the Passport's selection screen F1 is the sampler's own help. In Loom,
+Indy 3, Monkey Island and Passport, music does not resume after a load.
 
 ## 4. Build options
 
