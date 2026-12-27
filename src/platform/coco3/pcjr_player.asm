@@ -799,8 +799,15 @@ gm_cl   CLR     ,X
 out_gmc LBSR    gmc_sel
         LDU     #chans
         CLR     gv
-og_lp   LDD     C_FREQ,U                ; divider = (freq >> 6) * 286 / 256
-        LBSR    shr6
+og_lp   LDB     gv                      ; the pitch changed since it was sent?
+        LSLB
+        LDX     #gshadow
+        ABX
+        LDD     C_FREQ,U
+        CMPD    ,X
+        BEQ     og_vol                  ; (no: no scaling to do)
+        STD     ,X
+        LBSR    shr6                    ; divider = (freq >> 6) * 286 / 256
         STD     tmp
         LDA     tmp+1                   ; lo * 286 = lo * 256 + lo * 30
         LDB     #30
@@ -819,14 +826,6 @@ og_lp   LDD     C_FREQ,U                ; divider = (freq >> 6) * 286 / 256
         BLS     og_dok
         LDD     #1023
 og_dok  STD     tmp
-        LDB     gv                      ; changed?
-        LSLB
-        LDX     #gshadow
-        LDD     B,X
-        CMPD    tmp
-        BEQ     og_vol
-        LDD     tmp
-        STD     B,X
         LDA     gv                      ; 1 vv 0 dddd, then 00 dddddd
         LDB     #$20
         MUL
@@ -850,8 +849,9 @@ og_dok  STD     tmp
         ANDA    #$3F
         BSR     gmc_w
 og_vol  LBSR    att_raw                 ; A = attenuation 0-15
-        LDX     tmp                     ; (divider 0: off)
-        BNE     og_von
+        LDX     C_FREQ,U                ; (below 64 the divider is 0: off)
+        CMPX    #64
+        BHS     og_von
         LDA     #15
 og_von  BSR     og_att
         LEAU    CSIZE,U
@@ -1072,7 +1072,7 @@ _gmc_slot       RMB     1               ; the GMC's Multi-Pak slot (0-3)
 sv_sel          RMB     1
 gv              RMB     1
 tmp2w           RMB     2
-gshadow         RMB     8               ; dividers 0-2 (words), noise control
+gshadow         RMB     8               ; pitches sent 0-2 (words), noise control
 gatt            RMB     4               ; attenuations 0-3
 counter         RMB     1
 

@@ -235,6 +235,32 @@ static uint16_t v4_find(uint8_t kind, uint8_t id)
   return v4_found.length;
 }
 
+/* The "WA" (PC speaker and PCjr) track of sound `id`, which may sit inside a
+ * nested "SO": the length to copy, 0 if there is none or it is over `limit`.
+ * It is copied from its third byte, which gives it the 4-byte header of Loom
+ * and Indy 3's sounds. */
+static uint16_t v4_find_pcjr(uint8_t id, uint16_t limit)
+{
+  uint8_t h[6];
+  uint32_t at, end, size;
+  if (!v4_find(V4_SOUND, id)) return 0;
+  at = v4_found.at + 6;
+  end = v4_found.at + v4_found.length;
+  while (at + 6 <= end) {
+    size = v4_header(v4_found.file, at, h, 0, 0);
+    if (!size || size > end - at) return 0;
+    if (h[4] == 'W' && h[5] == 'A') {
+      if (size < 20 || size - 2 > limit) return 0;
+      v4_found.at = at + 2;
+      v4_found.length = (uint16_t)(size - 2);
+      return v4_found.length;
+    }
+    if (h[4] == 'S' && h[5] == 'O') size = 6;   /* (into it) */
+    at += size;
+  }
+  return 0;
+}
+
 /* `n` bytes of the found file from `at` to the output at `to` */
 static uint8_t v4_piece(uint32_t at, uint16_t to, uint16_t n)
 {

@@ -92,8 +92,8 @@
 #define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
 #if defined(GAME_LOOM)
 #define BLK_SOUND_COUNT  4     /* $33-$34 hold the picture verbs */
-#elif defined(GAME_INDY3)
-#define BLK_SOUND_COUNT  5     /* $34: the AdLib effects' player */
+#elif defined(GAME_INDY3) || defined(GAME_MONKEY)
+#define BLK_SOUND_COUNT  5     /* $34: the AdLib effects' or PCjr player */
 #elif defined(SCUMM_V3)
 #define BLK_SOUND_COUNT  6     /*   (sound_coco.c); the largest is 38K       */
 #else
@@ -101,7 +101,7 @@
 #define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* player (DRV_PCJR.BIN, in slot 4) */
 #endif
 #define BLK_SFX_DRV      (BLK_SOUND_AREA + 5)  /* Loom, Indy 3: DRV_SFX.BIN, or */
-#if defined(GAME_LOOM) || defined(GAME_INDY3)
+#if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
 #define BLK_PCJR_DRV     (BLK_SOUND_AREA + 5)  /* DRV_PCJR.BIN (no FM) */
 #endif
 /* v3: a sound may run past the sound area into the first SOUND_SPILL bytes
