@@ -21,6 +21,9 @@
 #include "save_v3.h"
 #include "actor.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "error.h"
 
 #define IQ_SLOT 13
 #define IQ_STRING 7
@@ -179,6 +182,85 @@ void vm_save_vars_strings(uint8_t save, uint8_t a, uint8_t b)
     }
     hdr[8 + SAVE_NAME_LEN - 1] = 0;
     v3_str_name(n, (const char *)hdr + 8);
+  }
+}
+
+static void free_strings(void)
+{
+  v3_str_t *s;
+  for (s = v3_str_tab; s < v3_str_tab + V3_STR_N; ++s) {
+    free(s->p);
+    s->p = 0;
+  }
+}
+
+void v3_names_reset(void)
+{
+  v3_userput = 0;
+  inventory_pos = 0;
+  sentence_stack.num_entries = 0;
+  free_strings();
+}
+
+/* A block of the small heap (low memory: the disk code sees it) */
+static char *take(uint16_t n)
+{
+  char *p = (char *)malloc(n);
+  if (!p) {
+    fatal_error(ERR_OUT_OF_HEAP_MEMORY);
+  }
+  return p;
+}
+
+static void block(uint8_t loading, void *p, uint16_t n)
+{
+  if (loading) {
+    diskio_read((uint8_t *)p, n);
+  }
+  else {
+    diskio_write((uint8_t __huge *)p, n);
+  }
+}
+
+/* A saved game's strings (ScummVM's rtString) and verbs' names (rtVerb),
+ * each a length byte (0: none) and what it holds. Loading, the verbs' names
+ * in vm_state are the saved game's pointers: only whether one is 0 counts.
+ * The strings and names there were are freed first (reset_game_state freed
+ * the names). */
+void v3_names_io(uint8_t loading)
+{
+  v3_str_t *s;
+  uint8_t i, n;
+  uint16_t len;
+
+  block(loading, &sentence_stack, sizeof sentence_stack);
+  block(loading, &v3_userput, 1);
+  block(loading, &ui_state, 1);
+  block(loading, &inventory_pos, 1);
+  if (loading) {
+    free_strings();
+  }
+  for (s = v3_str_tab; s < v3_str_tab + V3_STR_N; ++s) {
+    n = s->p ? (uint8_t)1 : (uint8_t)0;
+    block(loading, &n, 1);
+    if (n) {
+      block(loading, s, 2);              /* id and size */
+      len = (uint16_t)s->size + 3;
+      if (loading) {
+        s->p = take(len);
+      }
+      block(loading, s->p, len);
+    }
+  }
+  for (i = 0; i < MAX_VERBS; ++i) {
+    if (vm_state.verbs.name[i]) {
+      n = loading ? (uint8_t)0 : (uint8_t)(strlen(vm_state.verbs.name[i]) + 1);
+      block(loading, &n, 1);
+      if (loading) {
+        vm_state.verbs.name[i] = take(n);
+      }
+      block(loading, vm_state.verbs.name[i], n);
+    }
   }
 }
 
