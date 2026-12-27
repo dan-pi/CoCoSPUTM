@@ -5,6 +5,12 @@
 #include "map.h"
 #include "v3_picverbs_data.h"
 
+/* a word as the game's data has it, low byte first */
+static uint16_t le(const uint8_t *p)
+{
+  return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+}
+
 /* Put verb `v`'s picture (or black, if clear) on screen b. */
 static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
 {
@@ -20,14 +26,14 @@ static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
   uint16_t at, len, size, *out;
 
   MAP_MMU(SLOT_DATA1) = (v->data & PV_IN_B) ? BLK_PV_B : BLK_PV_A;
-  size = (uint16_t)(image[0] | ((uint16_t)image[1] << 8));
+  size = le(image);
   for (s = 0; s < v->w; ++s) {
     col = (uint8_t)(v->x * 4 + s * 4);
     if (col >= SCREEN_WIDTH / 2) break;
     if (!clear) {
-      at = (uint16_t)(image[2 + 2 * s] | ((uint16_t)image[3 + 2 * s] << 8));
+      at = le(image + 2 + 2 * s);
       len = (uint16_t)((s + 1 < v->w
-             ? (uint16_t)(image[4 + 2 * s] | ((uint16_t)image[5 + 2 * s] << 8))
+             ? le(image + 4 + 2 * s)
              : size) - at);
       v3_native_image(image + at, len, v->h, PV->scratch);
     }
@@ -60,22 +66,20 @@ static void pv_blit(const struct picverb *v, uint8_t b, uint8_t clear)
  * distaff's. */
 static void pv_draw(uint8_t shown)
 {
-  struct picverb *v;
-  uint8_t i, b, pass, on;
+  struct picverb *v, *end = PV->v + PV_IDS;
+  uint8_t b, pass, on;
   for (pass = 0; pass < 2; ++pass) {
-    for (i = 0; i < PV_IDS; ++i) {
-      v = &PV->v[i];
+    for (v = PV->v; v != end; ++v) {
       on = shown && (v->flags & PV_PRESENT) && v->state && !(v->flags & PV_GONE);
       if (pass ? !on : (on || !(v->flags & PV_DRAWN))) continue;
 #ifdef V3_FONTS
       /* Only what changed: the staff takes a second, and text put over a
        * picture (Loom's names of things) would go. */
       if (pass && (v->flags & (PV_DRAWN | PV_REDO)) == PV_DRAWN) continue;
-      for (b = 0; !pass && b < PV_IDS; ++b) {
-        struct picverb *o = &PV->v[b];
+      if (!pass) for (struct picverb *o = PV->v; o != end; ++o) {
         if (o->x < v->x + v->w && v->x < o->x + o->w &&
             o->y < v->y + (v->h >> 3) && v->y < o->y + (o->h >> 3)) {
-          if (shown && b != i && !(o->flags & PV_REDO)) {
+          if (shown && o != v && !(o->flags & PV_REDO)) {
             o->flags = (uint8_t)((o->flags & ~PV_DRAWN) | PV_GONE);
           }
         }
@@ -102,9 +106,10 @@ static uint8_t pv_at(uint8_t col, uint8_t row)
 
 uint8_t v3_picdraw(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
 {
-  uint8_t s0 = MAP_MMU(SLOT_DATA0) & 0x3F, s1 = MAP_MMU(SLOT_DATA1) & 0x3F, s2 = MAP_MMU(SLOT_DATA2) & 0x3F;
+  uint8_t saved[MAP_DS_SAVE_SIZE];
   uint8_t result = 0;
 
+  map_save_ds(saved);
   MAP_MMU(SLOT_DATA2) = BLK_PV_A;
   if (cmd == PV_DRAW) pv_draw((uint8_t)a);
 #ifdef V3_FONTS
@@ -113,8 +118,6 @@ uint8_t v3_picdraw(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
   }
 #endif
   else result = pv_at((uint8_t)a, (uint8_t)b);
-  MAP_MMU(SLOT_DATA0) = s0;
-  MAP_MMU(SLOT_DATA1) = s1;
-  MAP_MMU(SLOT_DATA2) = s2;
+  map_restore_ds(saved);
   return result;
 }
