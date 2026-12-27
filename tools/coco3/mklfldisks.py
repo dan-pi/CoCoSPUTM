@@ -48,7 +48,7 @@ def room_offsets(lec, rooms):
     return [found[r] for r in rooms]
 
 
-def build(files, game, tracks=80, cuts=()):
+def build(files, game, tracks=80, cuts=(), shared=0):
     if game not in ('L', 'I', 'M') or tracks not in (40, 80):
         raise ValueError('game must be L, I or M; tracks must be 40 or 80')
     if game == 'M' and sorted(files) != ([0, 1] if cuts else [0, 1, 2, 3, 4]):
@@ -70,6 +70,8 @@ def build(files, game, tracks=80, cuts=()):
             # cut falls in goes on both (v3_lfl_disk.c, LFL_SPAN)
             edges = [0, *cuts, len(data)]
             parts = [data[a // 256 * 256:b] for a, b in zip(edges, edges[1:])]
+            # the first `shared` bytes (the menu) go on every disk
+            common = data[:(shared + 255) // 256 * 256]
         elif needed > capacity - 1:
             raise ValueError(f'{file_id:02}.LFL cannot fit on one data disk')
         else:
@@ -85,6 +87,15 @@ def build(files, game, tracks=80, cuts=()):
                 current = mkdsk.Disk()
                 disks.append(current)
                 sector = 1
+                if number and shared:
+                    if count + (len(common) + 255) // 256 > capacity - 1:
+                        raise ValueError(f'part {number + 1} of file {file_id} does not fit a disk')
+                    for at in range(0, len(common), 256):
+                        track, side = divmod(sector // mkdsk.SECTORS, 2)
+                        current.write_sector(track, side, sector % mkdsk.SECTORS + 1,
+                                             common[at:at + 256])
+                        sector += 1
+                    ENTRY.pack_into(directory, 5 * ENTRY.size, 2, 1, shared)
             if entry is None:
                 entry = (len(disks) + 1, sector)
             else:                       # entries 6 and 7: where a part takes over
@@ -155,6 +166,8 @@ def main():
     p.add_argument('--split-at', metavar='ROOMS',
                    help='Passport to Adventure: DISK01.LEC only, a new data disk from each '
                         'of these rooms, e.g. 36,46 (the engine must be built with PASS=1)')
+    p.add_argument('--shared-below', type=int, metavar='ROOM',
+                   help='with --split-at: what comes before ROOM goes on every data disk')
     p.add_argument('--engine', type=pathlib.Path, help='optional engine images.json')
     p.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
     p.add_argument('--drv-adlib', type=pathlib.Path, help='DRV_ADLIB.BIN (boot entry 1)')
@@ -175,7 +188,8 @@ def main():
             files[n] = path.read_bytes()
     try:
         cuts = room_offsets(files[1], [int(r) for r in a.split_at.split(',')]) if a.split_at else ()
-        disks, directory = build(files, a.game, a.tracks, cuts)
+        shared = room_offsets(files[1], [a.shared_below])[0] if cuts and a.shared_below else 0
+        disks, directory = build(files, a.game, a.tracks, cuts, shared)
     except ValueError as exc:
         p.error(str(exc))
     a.out_dir.mkdir(parents=True, exist_ok=True)

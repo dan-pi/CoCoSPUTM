@@ -126,7 +126,7 @@ LucasArts' 1990 sampler (SCUMM v4) is the Monkey Island engine with `PASS=1`, bu
 
     make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/pass V3_GAMEDIR=/path/to/passport
 
-It takes `000.LFL` and `DISK01.LEC`, unchanged. The `.LEC` is longer than a 720K disk, so it is cut where each game's rooms begin, one game to a data disk (`PASS_SPLIT`): a boot disk, then Indy with the menu, Loom and Monkey Island. In the headless emulator the menu comes up and each of the three demos starts from it; none has been played through, and it hasn't been run on MAME or hardware. The sampler's charsets (`901`, `902` and `904.LFL`) aren't used.
+It takes `000.LFL` and `DISK01.LEC`, unchanged. The `.LEC` is longer than a 720K disk, so it is cut where each game's rooms begin, one game to a data disk (`PASS_SPLIT`): a boot disk, then Indy with the menu, Loom and Monkey Island. The menu's rooms (below `PASS_SHARED`), which all three games use, are on each. In the headless emulator the menu comes up and each of the three demos starts from it; none has been played through, and it hasn't been run on MAME or hardware. The sampler's charsets (`901`, `902` and `904.LFL`) aren't used.
 
 Loom runs in the GIME's 225-line mode: speech in three text rows above the picture (lines 0-23), the picture at lines 24-167 (hardware scrolled), the distaff below at 168-223. Speech there is drawn once, and the picture isn't redrawn for it. The extra rows use all of each screen's memory, so the picture-verb images live in two blocks of the sound area, which leaves Loom 16K less resource cache on a 512K machine. The display starts one line before each screen's memory, so the 225th line is a blank one at the top and the picture starts on line 25.
 
