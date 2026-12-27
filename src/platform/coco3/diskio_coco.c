@@ -369,6 +369,9 @@ void diskio_motor_used(void)
   motor_ticks = 0;
 }
 
+/* (Monkey Island has none: nothing of a v4 game was ever put in it, and its
+ * sound area and the blocks past it are shared out in memmap.h) */
+#ifndef SCUMM_V4
 /* ---- resource cache ----------------------------------------------------
  * MEGASPUTM keeps the whole game in the MEGA65's attic RAM, so a resource
  * dropped from the 64K heap comes back without a disk read. Here a copy of
@@ -821,10 +824,15 @@ void diskio_lfl_cache_prefetch(uint8_t file)
 }
 #endif
 
-void diskio_continue_resource_loading_page(uint8_t page)
+#else
+uint8_t diskio_copy_cc;
+uint8_t x_blocks;                  /* (pose_cache.c; nothing looks for RAM) */
+#endif
+
+void diskio_continue_resource_loading_page(res_page_t page)
 {
 #ifdef SCUMM_V4
-  uint16_t len = v4_lec_load((uint16_t)page*256);
+  uint16_t len = v4_lec_load(page);
   uint8_t blk = (uint8_t)(BLK_HEAP_FIRST+(page >> 5));
   uint16_t off = (uint16_t)(page & 31)*256;
   uint8_t saved, costume;

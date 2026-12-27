@@ -283,6 +283,20 @@ char *v3_text_slot(void)
 void v3_text_keep(void)
 {
   kept[kept_at] = v3_slot[1];
+  /* Under the picture (the sampler's "BARNETT COLLEGE" lines) nothing is
+   * redrawn: draw on both screens, once; a drawBox takes it away. */
+  if (v3_slot[1].y >= 144) {
+    uint8_t scr = BLK_SCREEN_A;
+    for (;;) {
+      set_text(&kept[kept_at], kept[kept_at].color, kept[kept_at].x);
+      d_end = 25 + SCREEN_YOFF / 8;
+      draw_lines(scr, kept_text[kept_at], (uint8_t)strlen(kept_text[kept_at]));
+      if (scr == BLK_SCREEN_B) break;
+      scr = BLK_SCREEN_B;
+    }
+    --kept_n;                   /* (nothing to draw again) */
+    return;
+  }
   gfx_overlay_dirty(2, 1);
 }
 

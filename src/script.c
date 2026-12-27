@@ -20,7 +20,7 @@
  */
 
 #include "script.h"
-#ifdef GAME_LOOM
+#ifdef HAS_PICVERBS
 #include "v3_picverbs.h"
 #endif
 #include "actor.h"
@@ -1025,6 +1025,14 @@ static void say_line_finish(uint8_t actor_id, char last_char)
 {
   if (actor_id == 0xff || actors.room[actor_id] == VAR_DIRECT8(VAR_SELECTED_ROOM)) {
     vm_say_line(actor_id);
+#ifdef SCUMM_V3
+    /* print(255, " ") only shuts everybody up (vm_say_line queues nothing):
+     * a message marked as going would never end, and Indy's demo waits for
+     * it */
+    if (actor_id == 0xff && message_buffer[0] == ' ' && !message_buffer[1]) {
+      return;
+    }
+#endif
     vm_write_var(VAR_MESSAGE_GOING, last_char != 0x02);
   }
 }
@@ -1717,6 +1725,15 @@ static void jump_or_restart(void)
   }
 }
 
+#ifdef SCUMM_V4
+/* ScummVM runInventoryScript: the game draws its inventory (as verbs) with
+ * the script variable 34 names */
+static void inventory_script_v4(uint16_t arg)
+{
+  script_start_args_v3((uint8_t)VAR_DIRECT8(34), arg, 0, 0);
+}
+#endif
+
 /**
   * @brief Opcode 0x1A: Assign variable
   *
@@ -1944,6 +1961,9 @@ static void come_out_door(void)
   actor_stop_and_turn(actor_id, dir);
   vm_set_camera_to(actors.x[actor_id]);
   vm_set_camera_follow_actor(actor_id);
+#ifdef SCUMM_V4
+  inventory_script_v4(0);        /* (ScummVM setCameraFollows) */
+#endif
   vm_revert_sentence();
 
   /* The two trailing V2 coordinates are signed; any negative value skips the walk. */
@@ -1984,15 +2004,6 @@ HSTATIC void jump_if_or_if_not_equal_zero(void)
     }
   }
 }
-
-#ifdef SCUMM_V4
-/* ScummVM runInventoryScript: the game draws its inventory (as verbs) with
- * the script variable 34 names */
-static void inventory_script_v4(uint16_t arg)
-{
-  script_start_args_v3((uint8_t)VAR_DIRECT8(34), arg, 0, 0);
-}
-#endif
 
 HSTATIC void set_owner_of(void)
 {
@@ -2844,6 +2855,9 @@ HSTATIC void camera_follows_actor(void)
   //debug_msg("Camera follows actor");
   uint8_t actor_id = resolve_next_param8();
   vm_set_camera_follow_actor(actor_id);
+#ifdef SCUMM_V4
+  inventory_script_v4(0);
+#endif
 }
 
 HSTATIC void new_name_of(void)

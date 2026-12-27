@@ -13,7 +13,12 @@
  * Screen A's holds the table, a decoding buffer and images; screen B's
  * more images. The table's block is mapped at $c000, an image's at $a000,
  * the screen's at $8000. */
-#if SCREEN_YOFF
+#ifdef GAME_PASS
+/* screen A's tail, and the workspace's end (screen B's is v3_objcache.c's) */
+#define BLK_PV_A   (BLK_SCREEN_A + SCREEN_BLOCKS - 1)
+#define BLK_PV_B   V3_FH_WORKSPACE
+#define PV_B_FIRST 0x1400u
+#elif SCREEN_YOFF
 #define BLK_PV_A   (BLK_SOUND_AREA + 4)     /* (the screens use all their rows) */
 /* ($34 is the sound effect or PCjr overlay.) B is the end of the renderer's
  * workspace block ($37), past its scratch, image and mask buffers. */

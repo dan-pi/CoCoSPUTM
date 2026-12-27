@@ -39,7 +39,9 @@
 #define V4_ROOMS 100
 #define V4_IDS 200                  /* scripts, sounds, costumes */
 #define V4_OBJECTS 1000
-#define V4_TABLES (V4_ROOMS + 3 * V4_IDS * 4)   /* disks, then room, u24 */
+/* disks, then room, u24; then where each room is in one .LEC (its "FO") */
+#define V4_FO (V4_ROOMS + 3 * V4_IDS * 4)
+#define V4_TABLES (V4_FO + V4_ROOMS * 4)
 #define V4_SCRIPT 0
 #define V4_SOUND 1
 #define V4_COSTUME 2
@@ -61,6 +63,8 @@ static struct {
   uint16_t length;                  /* as copied */
 } v4_found;
 
+static uint8_t v4_fo_file;          /* whose "FO" is in the tables (0: none) */
+
 static uint32_t v4_long(const uint8_t *p)
 {
   return (uint32_t)(p[0] | ((uint16_t)p[1] << 8)) |
@@ -71,6 +75,7 @@ static uint8_t v4_index_load(void)
 {
   uint8_t b[V4_CHUNK], seen = 0, i;
   uint32_t at = 0;
+  v4_fo_file = 0;
   for (;;) {
     uint32_t size;
     uint16_t count, k, max, first, n;
@@ -124,23 +129,37 @@ static uint8_t v4_index_load(void)
   return (uint8_t)(seen == 31);
 }
 
-/* The offset of `room`'s "RO" in its disk's file (0: none); *disk is set. */
+/* The offset of `room`'s "RO" in its disk's file (0: none); *disk is set.
+ * The file's "FO" is kept: it is at its start, and reading it for every
+ * resource asks for that disk again when the file runs over several (the
+ * Passport sampler). */
 static uint32_t v4_room_start(uint8_t room, uint8_t *disk)
 {
   uint8_t buf[V4_CHUNK], count, i, k, n;
+  uint32_t at;
   if (room >= V4_ROOMS) return 0;
   V4_TAB_GET(room, disk, 1);
-  if (!*disk || !V4_READ(*disk, 12, &count, 1)) return 0;
-  for (i = 0; i < count; i = (uint8_t)(i + n)) {
-    const uint8_t *e = buf;
-    n = (uint8_t)(count - i);
-    if (n > V4_CHUNK / 5) n = V4_CHUNK / 5;
-    if (!V4_READ(*disk, 13 + (uint32_t)i * 5, buf, (uint16_t)(n * 5))) return 0;
-    for (k = 0; k < n; ++k, e += 5) {
-      if (e[0] == room) return v4_long(e + 1) + 8;
+  if (!*disk) return 0;
+  if (*disk != v4_fo_file) {
+    v4_fo_file = 0;
+    if (!V4_READ(*disk, 12, &count, 1)) return 0;
+    for (i = 0; i < 4; ++i) buf[i] = 0;
+    for (i = 0; i < V4_ROOMS; ++i) V4_TAB_PUT((uint16_t)(V4_FO + (uint16_t)i * 4), buf, 4);
+    for (i = 0; i < count; i = (uint8_t)(i + n)) {
+      const uint8_t *e = buf;
+      n = (uint8_t)(count - i);
+      if (n > V4_CHUNK / 5) n = V4_CHUNK / 5;
+      if (!V4_READ(*disk, 13 + (uint32_t)i * 5, buf, (uint16_t)(n * 5))) return 0;
+      for (k = 0; k < n; ++k, e += 5) {
+        if (e[0] < V4_ROOMS) V4_TAB_PUT((uint16_t)(V4_FO + (uint16_t)e[0] * 4), (uint8_t *)e + 1, 4);
+      }
     }
+    v4_fo_file = *disk;
   }
-  return 0;
+  V4_TAB_GET((uint16_t)(V4_FO + (uint16_t)room * 4), buf, 4);
+  at = v4_long(buf);
+  if (!at) return 0;
+  return at + 8;
 }
 
 /* The block header at `at`: its size, 0 unless its letters are t0 t1 (or
