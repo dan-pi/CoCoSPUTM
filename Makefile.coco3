@@ -416,22 +416,24 @@ E_BANK0 = $(LOGIC)/vm.c $(LOGIC)/new_names.c $(PLAT)/objects_v3.c $(PLAT)/engine
           $(LOGIC)/script_v3_fx.c \
           $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_stats.c)
 # 1: the script interpreter
-E_BANK1 = $(LOGIC)/script_v3_data.c $(LOGIC)/script.c $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_show.c)
+E_BANK1 = $(LOGIC)/script_v3_data.c $(LOGIC)/script.c $(LOGIC)/script_v3_state.c $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_show.c)
 # 2: actors and resources
 E_BANK2 = $(LOGIC)/actor.c $(PLAT)/actor_private_v3.c $(PLAT)/actor_level_v3.c $(LOGIC)/resource.c \
-          $(PLAT)/gamedisk.c $(PLAT)/v3_window_cache.c $(LOGIC)/inventory.c \
+          $(PLAT)/gamedisk.c $(PLAT)/v3_window_cache.c $(if $(filter indy3,$(GAME)),,$(LOGIC)/inventory.c) \
           $(if $(filter indy3 monkey,$(GAME)),$(LOGIC)/res_index.c)
 # 3: graphics and object drawing
 E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/v3_fullheight_renderer.c \
-          $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c
+          $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c \
+          $(if $(filter monkey,$(GAME)),$(LOGIC)/script_v3_obj.c)
 # 4: sound, background repair, text, loading
 E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/v3_renderer_restore.c $(PLAT)/v3_strip_composite.c \
           $(PLAT)/actor_scale_layout.c $(LOGIC)/script_v3_text.c $(PLAT)/v3_live_state.c \
           $(PLAT)/v3_object_strip.c $(if $(filter monkey,$(GAME)),,$(LOGIC)/script_v3_obj.c) $(PLAT)/v3_lfl_disk.c \
+          $(if $(filter indy3,$(GAME)),$(LOGIC)/inventory.c) \
           $(if $(filter monkey,$(GAME)),$(PLAT)/v4_lec.c,$(PLAT)/v3_lfl_index_load.c $(LOGIC)/script_v3_save.c) \
           $(if $(filter indy3 monkey,$(GAME)),$(PLAT)/v3_objcache.c) $(if $(filter loom,$(GAME)),$(PLAT)/v3_picverbs.c)
 # 6: walking, disks, heap, room loading
-E_BANK6 = $(if $(filter monkey,$(GAME)),$(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_obj.c,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_lfl_index.c) $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c \
+E_BANK6 = $(if $(filter monkey,$(GAME)),$(LOGIC)/script_v3_save.c,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_lfl_index.c) $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c \
           $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c \
           $(PLAT)/v3_native_strip.c $(PLAT)/v3_renderer_room_slot.c $(if $(filter loom,$(GAME)),$(PLAT)/v3_picdraw.c)
 E_COMPA0 = $(PLAT)/mask_zero.asm
@@ -514,8 +516,8 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
-	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s)
+	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_state.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
+	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_state.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
 	cd $(M5E)/l && $(LWLINK) --format=decb --output=../engine.bin --script=engine.link \

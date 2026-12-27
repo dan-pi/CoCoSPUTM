@@ -1242,7 +1242,7 @@ HSTATIC void old_room_effect_v3(void)
 }
 
 /* 0x2C: cursorCommand, and, with bit 7 (0xAC), expression. */
-static int8_t v3_cursor_state;
+int8_t v3_cursor_state;          /* (saved: script_v3_state.c) */
 static void expression_v3(void)
 {
   int16_t stack[8];
