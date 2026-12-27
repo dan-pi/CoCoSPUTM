@@ -63,7 +63,7 @@ static void run(void)
   entry = ((uint16_t)gamedisk_label(17) << 8) | gamedisk_label(18);
   first = gamedisk_entries - n;
   for (i = 0; i < n; ++i) {
-    /* the label is overwritten by nothing here: all images are on disk 1 */
+    /* the label is overwritten by nothing here: all images are on the disk booted from */
     first_lo = gamedisk_label((uint8_t)(19 + i));
     if (gamedisk_load(first + i, first_lo, 0) != GAMEDISK_OK) {
       stop("ENGINE LOAD FAILED", 5);

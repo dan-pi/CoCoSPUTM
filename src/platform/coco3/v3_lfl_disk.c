@@ -17,7 +17,11 @@ uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent)
   extent->length=((uint32_t)entry[3]<<24)|((uint32_t)entry[4]<<16)|
                  ((uint32_t)entry[5]<<8)|entry[6];
   if (!extent->disk) return extent->first_sector==0 && extent->length==0;
+#ifdef LFL_SPAN                  /* (Passport: disk 1 holds files too) */
+  return extent->first_sector!=0 && extent->length!=0;
+#else
   return extent->disk>=2 && extent->first_sector!=0 && extent->length!=0;
+#endif
 }
 #define V3_LFL_SECTOR_OFFSET 0x0f00u
 extern uint8_t sound_music_on;
@@ -99,17 +103,17 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
     phys=sector;
 #ifdef LFL_SPAN
     /* File 1 is cut over several disks: entries 6 and 7 give the byte of it
-     * from which each further disk takes over, from its sector 1 (the
+     * from which each further disk takes over, from the given sector (the
      * sector the cut falls in is on both disks). */
     value.disk=first_disk;
-    /* The menu's rooms, which every game uses, are on all the disks (from
-     * sector 1; after 000.LFL on the first): entry 5 says up to which byte,
-     * and they are read from whichever disk is in. */
-    if(file==1 && disk->sector_disk>first_disk && v3_lfl_disk_entry(disk,5,&cut) &&
-       ((uint32_t)(sector-value.first_sector)<<8)+pos<cut.length) {
-      value.disk=disk->sector_disk;
-      phys=cut.first_sector+(sector-value.first_sector);
-    }
+    /* 000.LFL and the menu's rooms, which every game uses, are on all the
+     * disks at the same sectors (entry 5: up to which byte of file 1), and
+     * are read from whichever disk is in (the last one read, if that is the
+     * save disk). */
+    if(!file || (file==1 && v3_lfl_disk_entry(disk,5,&cut) &&
+                 ((uint32_t)(sector-value.first_sector)<<8)+pos<cut.length))
+      value.disk=(uint8_t)(gamedisk_current-1)<gamedisk_count ?
+                 gamedisk_current : disk->sector_disk;
     for(i=6;i<8;++i) {
       uint16_t from=sector-value.first_sector;
       if(file==1 && v3_lfl_disk_entry(disk,i,&cut) &&

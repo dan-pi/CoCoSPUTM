@@ -62,7 +62,8 @@ extern uint16_t gamedisk_entries;      /* directory entries */
  * in (return 1 to check again). */
 extern uint8_t (*gamedisk_swap_hook)(uint8_t disk);
 
-/* Read the boot disk's label and directory; the directory stays in
+/* Read the boot disk's label and directory (Passport: whichever disk of the
+ * set is in the drive, each being a boot disk); the directory stays in
  * directory_block (which the disk code also uses to read labels). */
 uint8_t gamedisk_open(uint8_t directory_block);
 
