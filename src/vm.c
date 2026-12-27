@@ -844,6 +844,9 @@ void vm_set_current_room(uint8_t room_no)
     return;
   }
   room_reload = 0;
+#ifdef V3_FONTS
+  v3_text_room = 255;     /* (the same room again, by way of room 0, is a new one) */
+#endif
 
   // save DS
   SAVE_DS_AUTO_RESTORE

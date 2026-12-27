@@ -43,7 +43,7 @@ extern uint8_t split_row0, split_rows;     /* sound_firq.asm: the picture */
 static v3_slot_t kept[KEEP_MAX];
 static uint8_t   kept_len[KEEP_MAX];
 static char      kept_text[KEEP_CHARS];
-static uint8_t   kept_n, kept_room;
+static uint8_t   kept_n;
 static uint8_t   box_n;                    /* boxes (drawBox) on show, below */
 static uint8_t   low_box;
 static uint8_t   low_y0, low_y1;           /* speech is below the picture there */
@@ -52,8 +52,8 @@ static uint8_t   end_y;                    /* one past the last draw_text's */
 /* Text and boxes belong to the room they were put in. */
 static void room_check(void)
 {
-  if (kept_room != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
-    kept_room = VAR_DIRECT8(VAR_SELECTED_ROOM);
+  if (v3_text_room != VAR_DIRECT8(VAR_SELECTED_ROOM)) {
+    v3_text_room = VAR_DIRECT8(VAR_SELECTED_ROOM);
     kept_n = box_n = low_box = 0;
   }
 }

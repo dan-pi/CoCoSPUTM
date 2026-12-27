@@ -50,6 +50,7 @@ uint8_t  input_analog_y;
 #define K_CLEAR  0x85
 #define K_IGNORE 0x86
 #define K_ALT    0x87             /* RGB / composite palette */
+#define K_POINTER 0x88            /* @: joystick / Color Mouse */
 
 /* The CoCo 3 keyboard matrix, [row][column], translated to the codes
  * MEGASPUTM's engine expects (see input.h). */
@@ -58,7 +59,7 @@ uint8_t  input_analog_y;
  * saved games), the CoCo's F1 and F2 are the game's save and restart keys
  * and CTRL is help. */
 static const uint8_t key_map[7][8] = {
-  /* row 0 */ { K_IGNORE, 'a', 'b', 'c', 'd', 'e', 'f', 'g' },
+  /* row 0 */ { K_POINTER, 'a', 'b', 'c', 'd', 'e', 'f', 'g' },
   /* row 1 */ { 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o' },
   /* row 2 */ { 'p', 'q', 'r', 's', 't', 'u', 'v', 'w' },
   /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
@@ -68,7 +69,7 @@ static const uint8_t key_map[7][8] = {
 };
 #else
 static const uint8_t key_map[7][8] = {
-  /* row 0 */ { K_IGNORE, 'a', 'b', 'c', 'd', 'e', 'f', 'g' },
+  /* row 0 */ { K_POINTER, 'a', 'b', 'c', 'd', 'e', 'f', 'g' },
   /* row 1 */ { 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o' },
   /* row 2 */ { 'p', 'q', 'r', 's', 't', 'u', 'v', 'w' },
   /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
@@ -79,7 +80,7 @@ static const uint8_t key_map[7][8] = {
 #endif
 
 #define ARROW_SPEED     2   /* pixels per frame, as the MEGA65 joystick port */
-#define JOY_DEADZONE    6   /* analog units around the centre (32) */
+#define JOY_DEADZONE    6   /* analog units around the centre */
 
 static uint8_t prev_rows[8];      /* last frame's pressed rows per column */
 static uint8_t prev_buttons;
@@ -90,6 +91,11 @@ static uint8_t click_hold;    /* a key was down at the last scan */
 static uint8_t axis_turn;
 static uint8_t last_mouse_x = 0xFF;
 static uint8_t last_mouse_y = 0xFF;
+/* The joystick's rest position: what each axis reads first. Few sticks rest
+ * at 32, and one that doesn't would creep; with nothing plugged in it is
+ * whatever the port floats at. (@ twice measures it again.) */
+#define NO_CENTRE 0xFF
+static uint8_t centre_x, centre_y;
 
 void input_init(void)
 {
@@ -101,6 +107,7 @@ void input_init(void)
   input_override_key = 0x1b;
   input_cursor_enabled = 1;
   input_device = INPUT_DEVICE_JOYSTICK;
+  centre_x = centre_y = NO_CENTRE;
   for (i = 0; i < 8; ++i) {
     prev_rows[i] = 0;
   }
@@ -180,6 +187,12 @@ void input_update(void)
           platform_toggle_composite();   /* (the game doesn't see it) */
         }
       }
+      else if (code == K_POINTER) {
+        if (fresh & row_mask) {
+          input_device ^= INPUT_DEVICE_JOYSTICK ^ INPUT_DEVICE_MOUSE;
+          centre_x = centre_y = last_mouse_x = last_mouse_y = NO_CENTRE;
+        }
+      }
       else {
         if (code == 0x0d) {
           enter_down = 1;                /* a click as well as a key */
@@ -224,9 +237,11 @@ void input_update(void)
     axis_turn ^= 1;
     if (axis_turn) {
       input_analog_x = input_read_axis(0);
+      if (centre_x == NO_CENTRE) centre_x = input_analog_x;
     }
     else {
       input_analog_y = input_read_axis(1);
+      if (centre_y == NO_CENTRE) centre_y = input_analog_y;
     }
     if (input_device == INPUT_DEVICE_MOUSE) {
       /* Absolute: follow the mouse only when it moves, so arrows still work. */
@@ -240,19 +255,13 @@ void input_update(void)
     else {
       /* Speed = deflection / 4. Done on unsigned values with shifts: CMOC
        * calls a slow signed-division routine for `int / 4`. */
-      uint8_t ax = input_analog_x;
-      uint8_t ay = input_analog_y;
-      if (ax > 32 + JOY_DEADZONE) {
-        x += (ax - 32) >> 2;
+      if (centre_x != NO_CENTRE) {
+        if (input_analog_x > centre_x + JOY_DEADZONE) x += (uint8_t)(input_analog_x - centre_x) >> 2;
+        else if (centre_x > input_analog_x + JOY_DEADZONE) x -= (uint8_t)(centre_x - input_analog_x) >> 2;
       }
-      else if (ax < 32 - JOY_DEADZONE) {
-        x -= (32 - ax) >> 2;
-      }
-      if (ay > 32 + JOY_DEADZONE) {
-        y += (ay - 32) >> 2;
-      }
-      else if (ay < 32 - JOY_DEADZONE) {
-        y -= (32 - ay) >> 2;
+      if (centre_y != NO_CENTRE) {
+        if (input_analog_y > centre_y + JOY_DEADZONE) y += (uint8_t)(input_analog_y - centre_y) >> 2;
+        else if (centre_y > input_analog_y + JOY_DEADZONE) y -= (uint8_t)(centre_y - input_analog_y) >> 2;
       }
     }
   }

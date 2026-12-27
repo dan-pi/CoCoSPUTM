@@ -2168,7 +2168,7 @@ void gfx_helpscreen(void)
   help_line(y++, 15, "U J I O K L Inventory");
   help_line(y++, 15, "Arrows      Move cursor");
   help_line(y++, 15, "CLEAR       Click (left button)");
-  help_line(y++, 15, "Joystick or mouse: right port");
+  help_line(y++, 15, "Joystick, mouse (@): right port");
   ++y;
   help_line(y++, 14, "Press a key");
   input_key_pressed = 0;
