@@ -12,7 +12,7 @@
 void fastcopy(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
 extern v3_lfl_disk native_lfl_disk;
 
-#define V4_TABLES_AT 0x1100u        /* to $1ec3 of block $38 */
+#define V4_TABLES_AT 0x1100u        /* to $1c53 of block $38 */
 
 /* `n` bytes to or from `at` in a block (not across its end) */
 static void block_move(uint8_t block, uint16_t at, uint8_t *near_data, uint16_t n, uint8_t out)
