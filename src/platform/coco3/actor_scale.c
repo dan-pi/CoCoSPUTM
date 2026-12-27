@@ -40,6 +40,128 @@ const uint8_t actor_scale_table[256] = {   /* (not static: the asm) */
 	0x1E, 0x9E, 0x5E, 0xDE, 0x3E, 0xBE, 0x7E, 0xFE
 };
 
+#ifdef _CMOC_VERSION_
+/* The same as the C below (which is what it does, a pixel at a time: with
+ * three pirates walking on Monkey Island's dock that was two thirds of the
+ * time). A cel is stored down its columns, as the canvas is, so a column is
+ * its runs of one colour, each a loop of rows to keep or skip. */
+const uint8_t *asc_src;
+uint8_t *asc_dst, *asc_lim;       /* where the column's next pixel goes; its end */
+uint16_t asc_run;                 /* what's left of the run (it can go on in the next column) */
+uint8_t asc_palette[16];          /* 0 for the transparent one */
+uint8_t asc_pixel, asc_rows, asc_n, asc_phase, asc_scale, asc_draw;
+
+static void column(void)
+{
+  asm {
+        pshs    y,u
+        ldx     asc_src
+        ldu     asc_dst
+@next   ldd     asc_run
+        bne     @have
+        ldy     #_asc_palette
+        ldb     ,x+
+        tfr     b,a
+        lsra
+        lsra
+        lsra
+        lsra
+        lda     a,y
+        sta     asc_pixel
+        clra
+        andb    #15
+        bne     @got
+        ldb     ,x+
+        bne     @got
+        inca                    ; 0: 256
+@got    std     asc_run
+@have   tsta
+        bne     @all
+        cmpb    asc_rows
+        bls     @some
+@all    ldb     asc_rows
+@some   stb     asc_n
+        ldd     asc_run
+        subb    asc_n
+        sbca    #0
+        std     asc_run
+        lda     asc_rows
+        suba    asc_n
+        sta     asc_rows
+        tst     asc_draw
+        beq     @done
+        ldy     #_actor_scale_table+128 ; (B indexes it as -128..127)
+        ldb     asc_phase
+        lda     asc_pixel
+        beq     @clear
+@pixel  lda     b,y
+        cmpa    asc_scale
+        bhi     @skip
+        cmpu    asc_lim
+        bhs     @skip
+        lda     asc_pixel
+        sta     ,u+
+@skip   incb
+        dec     asc_n
+        bne     @pixel
+        bra     @phase
+@clear  lda     b,y
+        cmpa    asc_scale
+        bhi     @over
+        leau    1,u
+@over   incb
+        dec     asc_n
+        bne     @clear
+@phase  stb     asc_phase
+@done   tst     asc_rows
+        lbne    @next
+        stx     asc_src
+        puls    u,y
+  }
+}
+
+void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
+    uint8_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
+    const uint8_t *remap, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py)
+{
+  uint16_t width = ((uint16_t)cel[0] << 8) | cel[1];
+  uint16_t dx;
+  uint8_t *top;
+  uint8_t height = cel[3], i, saved1, saved2;
+  if (!width || !height || cel[2] || !sx || !sy) return;
+  dx = x;
+  if (mirror) dx += actor_scale_count(px, -1, width, sx) - 1;
+  for (i = 0; i < 16; ++i) asc_palette[i] = remap[i] | 0x10;  /* (in the caller's bank) */
+  asc_palette[0] = 0;
+  asc_src = cel + 12;
+  asc_run = 0;
+  asc_scale = sy - 1;           /* (255 keeps every row) */
+  saved1 = GIME_MMU(1) & 0x3F;
+  saved2 = GIME_MMU(2) & 0x3F;
+  GIME_MMU(1) = BLK_ACTOR_WORK;
+  GIME_MMU(2) = BLK_ACTOR_WORK + 1;
+  top = (uint8_t *)(0x2000u + canvas + dx * canvas_h);
+  do {
+    uint8_t take = actor_scale_table[px] <= (uint8_t)(sx - 1);
+    asc_draw = take && dx < canvas_w && y < canvas_h && (uint16_t)top < 0x6000u;
+    asc_dst = top + y;
+    asc_lim = top + canvas_h;
+    if ((uint16_t)asc_lim > 0x6000u) asc_lim = (uint8_t *)0x6000u;
+    asc_phase = py ^ 0x80;
+    asc_rows = height;
+    column();
+    if (mirror) {
+      --px;
+      if (take) { --dx; top -= canvas_h; }
+    } else {
+      ++px;
+      if (take) { ++dx; top += canvas_h; }
+    }
+  } while (--width);
+  GIME_MMU(1) = saved1;
+  GIME_MMU(2) = saved2;
+}
+#else
 static uint8_t keep(uint8_t phase, uint8_t scale)
 {
   return scale == 255 || actor_scale_table[phase] < scale;
@@ -94,4 +216,4 @@ void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
   GIME_MMU(1) = saved1;
   GIME_MMU(2) = saved2;
 }
-
+#endif
