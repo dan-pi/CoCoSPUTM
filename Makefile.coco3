@@ -383,7 +383,7 @@ endif
 # Use the low-memory space recovered from the old renderer for native loading.
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 E_COMPA2 += $(PLAT)/res_normalize.asm
-E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(PLAT)/v3_lfl_locate.c
+E_FIXC += $(PLAT)/v3_room_normalize.c $(PLAT)/v3_lfl_banked.c $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_locate.c)
 E_NATIVE_LOW = $(M5E)/s/v3_room_normalize.s $(M5E)/s/v3_lfl_banked.s
 E_NATIVE_LOW_ASM = $(PLAT)/map_coco.asm
 E_FIXA += $(PLAT)/v3_shared.asm
@@ -418,11 +418,11 @@ E_BANK3 = $(PLAT)/gfx_coco.c $(PLAT)/cursor.c $(PLAT)/v3_fullheight_renderer.c \
 E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/v3_renderer_restore.c $(PLAT)/v3_strip_composite.c \
           $(PLAT)/actor_scale_layout.c $(LOGIC)/script_v3_text.c $(PLAT)/v3_live_state.c \
           $(PLAT)/v3_object_strip.c $(LOGIC)/script_v3_obj.c $(PLAT)/v3_lfl_disk.c \
-          $(PLAT)/v3_lfl_index_load.c $(LOGIC)/script_v3_save.c \
+          $(if $(filter monkey,$(GAME)),$(PLAT)/v4_lec.c,$(PLAT)/v3_lfl_index_load.c) $(LOGIC)/script_v3_save.c \
           $(if $(filter indy3 monkey,$(GAME)),$(PLAT)/v3_objcache.c) $(if $(filter loom,$(GAME)),$(PLAT)/v3_picverbs.c)
 # 6: walking, disks, heap, room loading
-E_BANK6 = $(PLAT)/v3_lfl_index_sink.c $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c \
-          $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c $(PLAT)/v3_lfl_index.c \
+E_BANK6 = $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_lfl_index.c) $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c \
+          $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c \
           $(PLAT)/v3_native_strip.c $(if $(filter loom,$(GAME)),$(PLAT)/v3_picdraw.c)
 E_COMPA0 = $(PLAT)/mask_zero.asm
 E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/obj_mask.asm
@@ -504,7 +504,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s) $(if $(filter loom,$(GAME)),$(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
+	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
 	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW) --bank-rodata $(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s)
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
@@ -560,7 +560,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 # effect and PCjr players.
 m5lfldisks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mklfldisks.py v3drivers
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory"; exit 1; }
-	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,L) --tracks $(DISK_TRACKS) \
+	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) \
 	    --engine $(M5E)/img/images.json --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(filter loom indy3,$(GAME)),--drv-sfx $(M5E)/DRV_SFX.BIN --drv-pcjr $(M5E)/DRV_PCJR.BIN)
 

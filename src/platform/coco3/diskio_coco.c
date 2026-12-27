@@ -59,6 +59,9 @@ uint8_t v2_normalize(uint8_t block,uint16_t offset,uint16_t length,
 uint8_t v3_normalize(uint8_t block,uint16_t offset,uint16_t length,
                      uint8_t kind);
 #include "objects_v3.h"
+#ifdef SCUMM_V4
+#include "v4_lec.h"
+#endif
 
 /* A saved memory register is written back: past 512K its bits 6-7 read as
  * junk. */
@@ -103,6 +106,10 @@ static uint8_t native_index_fresh;
  * The script VM still keeps a v2-style owner/state mirror for drawing. */
 static uint8_t native_load_index(void)
 {
+#ifdef SCUMM_V4
+  uint16_t i;
+  if (!v4_lec_index()) return 0;
+#else
   uint8_t scratch[64];
   uint16_t objects, tables, i;
   if (!v3_lfl_index_load(&native_lfl_disk, v3_lfl_disk_read, v3_lfl_disk_length,
@@ -110,6 +117,7 @@ static uint8_t native_load_index(void)
                          V3_NUM_OBJECTS, 0x800, &objects, &tables)) return 0;
   if (objects != V3_NUM_OBJECTS) return 0;
   native_tables_size=tables;
+#endif
   for(i=0;i<NUM_GAME_OBJECTS;++i) {
     uint8_t owner_state=v3_obj_byte(i,V3_OBJ_OWNER_STATE);
     uint8_t value=owner_state & 0x0f;
@@ -165,6 +173,9 @@ void diskio_load_game_objects(void)
 }
 
 #ifdef SCUMM_V3
+#ifdef SCUMM_V4
+static uint16_t v4_pending;      /* the length of what v4_lec_find found */
+#else
 /* A resource of `kind` in the original LFL files: its length (it is native_pending
  * now), 0 if there is none. */
 static uint16_t native_find(uint8_t kind, uint8_t id)
@@ -213,10 +224,15 @@ extern uint8_t sound_fm_here;        /* (sound.h) */
 extern uint8_t sound_midi;           /* (sound.h) */
 #endif
 
+#endif
 /* Sound `id` into the sound area's `max` blocks from `block`; its length, 0 if
  * there is no such sound or it does not fit. */
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
 {
+#ifdef SCUMM_V4
+  (void)id; (void)block; (void)max;
+  return 0;                     /* (no Monkey Island sound yet) */
+#else
   uint16_t len, limit=(uint16_t)max<<13;
   if (block + max == BLK_SOUND_AREA + BLK_SOUND_COUNT) limit+=SOUND_SPILL;
 #ifdef GAME_INDY3
@@ -263,6 +279,7 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
 #endif
   if (!native_copy(block,0)) return 0;
   return native_pending.length;
+#endif
 }
 
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
@@ -297,7 +314,18 @@ uint8_t v3_native_priority(uint8_t block)
 
 uint16_t diskio_start_resource_loading(uint8_t type, uint8_t id)
 {
-#ifdef SCUMM_V3
+#ifdef SCUMM_V4
+  uint8_t kind;
+  switch(type) {
+    case RES_TYPE_ROOM: kind=V4_LEC_ROOM; break;
+    case RES_TYPE_COSTUME: kind=V4_LEC_COSTUME; break;
+    case RES_TYPE_SCRIPT: kind=V4_LEC_SCRIPT; break;
+    default: return 0;
+  }
+  v4_pending=v4_lec_find(kind,id);
+  if (!v4_pending) fatal_error(ERR_RESOURCE_NOT_FOUND);
+  return v4_pending;
+#elif defined(SCUMM_V3)
   uint8_t kind;
   uint16_t len;
   switch(type) {
@@ -801,7 +829,13 @@ void diskio_lfl_cache_prefetch(uint8_t file)
 
 void diskio_continue_resource_loading_page(uint8_t page)
 {
-#ifdef SCUMM_V3
+#ifdef SCUMM_V4
+  if (!v4_lec_load((uint16_t)page*256)) {
+    fatal_error(ERR_READ_TRACK_FAILED);
+    return;
+  }
+  motor_ticks=0;
+#elif defined(SCUMM_V3)
   if ((uint32_t)page*256 + native_pending.length > 0x10000UL ||
       !native_copy(BLK_HEAP_FIRST,(uint16_t)page*256)) {
     fatal_error(ERR_READ_TRACK_FAILED);
