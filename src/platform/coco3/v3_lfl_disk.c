@@ -2,7 +2,11 @@
 #include "gamedisk.h"
 #include "map.h"
 #include "memmap.h"
+#ifdef SCUMM_V4
+void fastcopy(void *dst, const void *src, uint16_t n);       /* comp_rows.asm */
+#else
 void fastcopy_inv(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
+#endif
 #ifndef V3_LFL_SCRATCH_READ
 #define V3_LFL_SCRATCH_READ(at) (((const uint8_t *)0x8000)[at])
 #endif
@@ -31,7 +35,11 @@ uint8_t v3_lfl_disk_open(v3_lfl_disk *disk)
   if (gamedisk_load(0,BLK_DISK_DIR,V3_LFL_DIRECTORY_OFFSET) != GAMEDISK_OK) return 0;
   disk->directory_block=BLK_DISK_DIR;
   disk->directory_offset=V3_LFL_DIRECTORY_OFFSET;
+#ifdef SCUMM_V4
+  disk->count=8;                /* (the tables follow: v4_lec.c) */
+#else
   disk->count=256;
+#endif
   disk->sector_valid=0;
   return 1;
 }
@@ -98,8 +106,19 @@ uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
       disk->sector_valid=1;
     }
     saved=MAP_MMU(SLOT_DATA0) & 0x3F;MAP_MMU(SLOT_DATA0)=BLK_DISK_SCRATCH;
+#ifdef SCUMM_V4
+    fastcopy(dst,(const uint8_t *)0x8000+((sector-disk->sector_number)<<8)+pos,n);
+#else
     fastcopy_inv(dst,(const uint8_t *)0x8000+((sector-disk->sector_number)<<8)+pos,n);
+#endif
     MAP_MMU(SLOT_DATA0)=saved;
+#ifdef SCUMM_V4
+    if (file) {                                  /* a .LEC: XOR $69 */
+      uint8_t *p=dst;
+      uint16_t i;
+      for(i=n;i;--i,++p) *p = *p ^ 0x69;   /* (CMOC 0.1.102 miscompiles *p++ ^=) */
+    }
+#endif
     dst+=n; count-=n; pos=0; ++sector;
   }
   return 1;
