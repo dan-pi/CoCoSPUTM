@@ -1890,6 +1890,9 @@ extern uint8_t  ac_x[CEL_MAX], ac_y[CEL_MAX], ac_mir[CEL_MAX];
 static uint8_t  ak_n;                  /* actors kept from last frame */
 
 static uint8_t  ac_n, ac_drawn;        /* cels held, cels already drawn */
+#ifdef FAR_CELS
+static uint16_t ac_page[CEL_MAX];
+#endif
 static uint16_t ac_h1, ac_h2;
 #ifdef SCUMM_V3
 static uint8_t ac_scaled;
@@ -1959,6 +1962,9 @@ static void cels_draw(uint8_t i, uint8_t from)
     canvas_clear(act_canvas[i], (uint16_t)act_w[i] * act_h[i]);
   }
   for (k = from; k < ac_n; ++k) {
+#ifdef FAR_CELS
+    map_ds_resource(ac_page[k]);
+#endif
     actor_cel(act_canvas[i], act_h[i], ac_x[k], ac_y[k], (const uint8_t *)ac_ptr[k], ac_mir[k],
               actor_remap[act_pal[i]]);
   }
@@ -1978,8 +1984,14 @@ void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data
   ac_x[ac_n] = xpos;
   ac_y[ac_n] = ypos;
   ac_mir[ac_n] = mirror;
+#ifdef FAR_CELS
+  ac_page[ac_n] = gfx_cel_page;
+#endif
   ++ac_n;
   v = (uint16_t)c ^ ((uint16_t)xpos << 8 | ypos) ^ ((uint16_t)c[0] << 8 | c[1]) ^ ((uint16_t)c[2] << 4) ^ mirror;
+#ifdef FAR_CELS
+  v += gfx_cel_page * 257u;
+#endif
   ac_h1 = (uint16_t)((ac_h1 << 3 | ac_h1 >> 13) ^ v);
   ac_h2 = (uint16_t)(ac_h2 + v + (ac_h2 >> 7));
 }
@@ -1999,6 +2011,9 @@ void gfx_draw_actor_cel_scaled(cel_x_t x, uint8_t y, struct costume_cel *cel,
   }
   i = (uint8_t)(act_n - 1);
   cels_draw(i, ac_drawn);
+#ifdef FAR_CELS
+  map_ds_resource(gfx_cel_page);
+#endif
   actor_scaled_cel(act_canvas[i], act_h[i], act_w[i], x, y, (const uint8_t *)cel,
                    mirror, actor_remap[act_pal[i]], sx, sy, px, py);
   /* The scaled slow path paints immediately. Do not clear this canvas
