@@ -1985,6 +1985,15 @@ HSTATIC void jump_if_or_if_not_equal_zero(void)
   }
 }
 
+#ifdef SCUMM_V4
+/* ScummVM runInventoryScript: the game draws its inventory (as verbs) with
+ * the script variable 34 names */
+static void inventory_script_v4(uint16_t arg)
+{
+  script_start_args_v3((uint8_t)VAR_DIRECT8(34), arg, 0, 0);
+}
+#endif
+
 HSTATIC void set_owner_of(void)
 {
   uint16_t obj_id   = resolve_next_param16();
@@ -2014,6 +2023,9 @@ HSTATIC void set_owner_of(void)
     v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
         (uint8_t)((v3_obj_byte(obj_id, V3_OBJ_OWNER_STATE) & 0xf0) | (owner_id & 0x0f)));
   }
+#endif
+#ifdef SCUMM_V4
+  inventory_script_v4(0);
 #endif
 }
 
@@ -2263,7 +2275,11 @@ HSTATIC void do_sentence(void)
 #endif
     //debug_scr("  sentence_verb: %d = STOP", sentence_verb);
     sentence_stack.num_entries = 0;
+#ifdef SCUMM_V4
+    script_stop((uint8_t)VAR_DIRECT8(VAR_SENTENCE_SCRIPT));
+#else
     script_stop(SCRIPT_ID_SENTENCE);
+#endif
     return;
   }
 
@@ -2815,6 +2831,9 @@ pickup_finished:
     v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
                     (uint8_t)((1 << 4) | (VAR_DIRECT8(VAR_SELECTED_ACTOR) & 0x0f)));
     v3_obj_put_class(obj_id, 24, 1);
+#ifdef SCUMM_V4
+    inventory_script_v4(1);
+#endif
   }
 #endif
   return;
@@ -2836,6 +2855,9 @@ HSTATIC void new_name_of(void)
 
   vm_set_object_name(obj_id, new_name);
   vm_update_inventory();
+#ifdef SCUMM_V4
+  inventory_script_v4(0);
+#endif
 }
 
 HSTATIC void actor_moving(void)
@@ -2972,13 +2994,13 @@ HSTATIC void closest_actor(void)
   uint8_t cur_actor        = VAR_DIRECT8(VAR_ACTOR_RANGE_MAX);
   uint8_t min_actor        = VAR_DIRECT8(VAR_ACTOR_RANGE_MIN);
   uint8_t closest_actor    = 0xff;
-  uint8_t closest_distance = 0xff;
+  proximity_t closest_distance = 0xff;
 
   uint8_t room_id = vm_get_actor_or_object_room(actor_or_object_id);
   if (room_id != 0xff) {
     for (;;) {
       if (cur_actor < NUM_ACTORS && actors.room[cur_actor] == room_id) {
-        uint8_t distance = vm_calc_proximity(actor_or_object_id, cur_actor);
+        proximity_t distance = vm_calc_proximity(actor_or_object_id, cur_actor);
         if (distance < closest_distance) {
           closest_distance = distance;
           closest_actor    = cur_actor;
