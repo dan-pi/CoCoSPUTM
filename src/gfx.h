@@ -58,6 +58,9 @@ void gfx_wait_vsync(void);
 void gfx_reset_palettes(void);
 void gfx_get_palette(uint8_t palette, uint8_t col_idx, uint8_t *r, uint8_t *g, uint8_t *b);
 void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uint8_t b);
+#ifdef SCUMM_V4
+void gfx_reset_actor_palette(uint8_t palette_idx);
+#endif
 void gfx_clear_bg_image(void);
 void gfx_decode_bg_image(uint8_t __huge *src, uint16_t width);
 void gfx_decode_masking_buffer(uint16_t bg_masking_offset, uint16_t width);
