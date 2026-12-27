@@ -22,6 +22,7 @@ import re
 import struct
 import mkdsk
 import mkgamedisks
+import passroland
 import rolandsound
 import v4data
 
@@ -102,6 +103,16 @@ def roland_notice(game, game_dir):
                if (f'disk{n:02}.lec' if game == 'M' else f'{n:02}.lfl') not in names]
     if not missing:
         return 'MT-32 music: yes'
+    return notice(what, how)
+
+
+PASS_ROLAND = ("the full games' Roland files: Loom's 82.LFL to 85.LFL, Monkey\n"
+               "  Island's DISK09.LEC and Darasco's CD32 port of Indy 3")
+PASS_HOW = ("give make the folders they are in, ROLAND_LOOM=, ROLAND_MONKEY= and\n"
+            "  ROLAND_INDY3=")
+
+
+def notice(what, how):
     line = '*' * 72
     return (f'{line}\nNO MT-32 MUSIC on these disks.\n  Missing: {what}\n  To add it, {how},\n'
             f'  and build again (BUILD.md, "Roland MT-32 music").\n'
@@ -160,7 +171,8 @@ def build(files, game, tracks=80):
     return disks, bytes(directory)
 
 
-def build_passport(files, game, tracks, cuts, shared, engine, boot_files, extras=()):
+def build_passport(files, game, tracks, cuts, shared, engine, boot_files, extras=(),
+                   tunes=0):
     """The Passport sampler: DISK01.LEC cut at `cuts` into one part a disk, and
     every disk a boot disk (engine built with LFL_SPAN).
 
@@ -178,7 +190,8 @@ def build_passport(files, game, tracks, cuts, shared, engine, boot_files, extras
     copies = (1 << count) - 1
 
     def boot(directory, number):
-        return build_boot(directory, game, count, engine, boot_files, extras, number, copies)
+        return build_boot(directory, game, count, engine, boot_files, extras, number, copies,
+                          tunes)
 
     # where the boot part ends doesn't depend on what the directory says
     _, raw_start, first = boot(bytes(256 * ENTRY.size), 1)
@@ -218,7 +231,7 @@ def build_boot(directory, game, disk_count, engine, boot_files, extras=(), numbe
     finds the engine images as the last entries. Returns the disk, its
     raw_start and the first free raw sector. copies: mask of the disks that
     hold these entries too (the Passport set). tunes: how many of the last
-    extras are Monkey Island's Roland tunes.
+    extras are Roland tunes (Monkey Island's, the Passport's).
     """
     if len(directory) != 256 * ENTRY.size or not boot_files:
         raise ValueError('complete LFL directory and boot file required')
@@ -271,6 +284,9 @@ def main():
                         'of these rooms, e.g. 36,46 (the engine must be built with PASS=1)')
     p.add_argument('--shared-below', type=int, metavar='ROOM',
                    help='with --split-at: what comes before ROOM goes on every data disk')
+    p.add_argument('--roland', nargs=3, metavar=('LOOM', 'MONKEY', 'INDY3'),
+                   help='with --split-at: the full games\' Roland files, for MT-32 music '
+                        '(passroland.py)')
     p.add_argument('--engine', type=pathlib.Path, help='optional engine images.json')
     p.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
     p.add_argument('--drv-adlib', type=pathlib.Path, help='DRV_ADLIB.BIN (boot entry 1)')
@@ -319,19 +335,27 @@ def main():
                 p.error('--drv-sfx goes with the other drivers')
             extras.append(a.drv_sfx.read_bytes())
         if a.drv_pcjr:
-            if not a.drv_sfx and a.game != 'M':   # (Monkey: entry 4, no effect player)
+            if not a.drv_sfx:
                 p.error('--drv-pcjr goes with --drv-sfx')
             extras.append(a.drv_pcjr.read_bytes())
         tunes = []
-        if a.game == 'M' and not a.split_at and len(extras) == 4:
-            tunes = roland_tunes(a.game_dir)
+        if a.game == 'M' and len(extras) == 5:
+            if a.split_at and a.roland and not all(a.roland):
+                p.error('the Passport needs all three: ROLAND_LOOM, ROLAND_MONKEY and ROLAND_INDY3')
+            if a.split_at and a.roland:
+                try:
+                    tunes = passroland.pass_tracks(*a.roland)
+                except (OSError, KeyError, ValueError) as exc:
+                    p.error(f'--roland: {exc}')
+            elif not a.split_at:
+                tunes = roland_tunes(a.game_dir)
             extras += tunes
     if a.split_at:
         try:
             cuts = room_offsets(files[1], [int(r) for r in a.split_at.split(',')])
             shared = room_offsets(files[1], [a.shared_below])[0]
             disks, directory = build_passport(files, a.game, a.tracks, cuts, shared,
-                                              engine, boot_files, extras)
+                                              engine, boot_files, extras, len(tunes))
         except (KeyError, ValueError) as exc:
             p.error(str(exc))
         # an earlier build's boot and data disks would pass for part of the set
@@ -350,7 +374,9 @@ def main():
         print(f'{len(files)} intact files on {len(disks)} data disks; ' + ('boot image created' if a.engine else 'boot disk not created') +
               (f', with {len(tunes)} Roland tunes' if a.engine and tunes else ''))
     (a.out_dir / 'lfl-directory.bin').write_bytes(directory)
-    if not a.split_at:
+    if a.split_at:
+        print('MT-32 music: yes' if a.engine and tunes else notice(PASS_ROLAND, PASS_HOW))
+    else:
         print(roland_notice(a.game, a.game_dir))
     save = a.out_dir / {'L': 'LOOMSAVE.DSK', 'I': 'INDYSAVE.DSK', 'M': 'MONKSAVE.DSK'}[a.game]
     if a.split_at:                          # the Passport: one for its three games

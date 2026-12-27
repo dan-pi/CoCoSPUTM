@@ -248,10 +248,9 @@ def map_instruments(inst, track, native=True):
 
 # ---- the CoCo's form, and its reference player ---------------------------
 #
-# Loom and Indy 3 play their AdLib tracks through their own player (ScummVM's
-# Player_AD: "native"); the v4 games' go through iMuse as MIDI (ScummVM's
-# convertADResource). The 6809 player (opll_player.asm) does either, from a
-# 48-byte header in front of the game's track, big-endian:
+# Loom, Indy 3 and Monkey Island play their AdLib tracks through their own
+# player (ScummVM's Player_AD: "native"); the 6809 player (opll_player.asm)
+# could also take them as MIDI. It plays from a 48-byte header in front of the game's track, big-endian:
 #   +0  steps per 1/60 s frame x 256 (u16)
 #   +2  flags: 1 loops, 2 native, 4 drums (YM2413 rhythm mode: channels 0-5
 #       melodic)                        +3  delays >> this (native)
@@ -331,34 +330,30 @@ def _patch_tempos(track, step_of):
 
 
 def convert(a, game="loom"):
-    """A music block in the CoCo's form, or None. game: "loom", "indy3"
-    (native players) or "v4" (MIDI)."""
+    """A music block in the CoCo's form, or None. game: "loom", or the others
+    ("indy3", "monkey", "v4": ScummVM plays Monkey Island's through iMUSE, but
+    its player_ad.h says the original player is Indy 3's, and so are the
+    tunes' lengths)."""
     m = parse_music(a)
     if not m:
         return None
     ticks, loops, inst, track = m
-    native = game in ("loom", "indy3")
-    rows, user = map_instruments(inst, track, native)
+    rows, user = map_instruments(inst, track)
     loom = game == "loom"
     chan = [PIANO << 4] * 16
     drum = [0] * 16
     for ch, k, _dist, p in rows:
         if 0 <= ch < 16:
-            vol = min(15, (p.op[1]["ksl_tl"] & 63) >> 2) if native else 0
+            vol = min(15, (p.op[1]["ksl_tl"] & 63) >> 2)
             chan[ch] = (k << 4) | vol
             if 1 <= p.perc <= 5:
                 drum[ch] = DRUM_BITS[p.perc]
     drums = 4 if any(drum) else 0
-    if native:
-        step = _native_step(ticks * (2 if loom else 1), loom)
-        track = _patch_tempos(track, lambda v: 0xFFFF if max(1, v >> 8) < 31 else _native_step(0x73000 // (v >> 8), loom))
-        loop_at = struct.unpack_from("<H", a, 9)[0] if loops else 0
-        hdr = struct.pack(">HBBBHB", step, (1 if loops else 0) | 2 | drums, 2 if loom else 1, 40,
-                          loop_at, 0)
-    else:
-        step = _midi_step(500000 * 256 / ticks)
-        track = _patch_tempos(track, _midi_step)
-        hdr = struct.pack(">HBBBHB", step, (1 if loops else 0) | drums, 0, 160, 0, 160)
+    step = _native_step(ticks * (2 if loom else 1), loom)
+    track = _patch_tempos(track, lambda v: 0xFFFF if max(1, v >> 8) < 31 else _native_step(0x73000 // (v >> 8), loom))
+    loop_at = struct.unpack_from("<H", a, 9)[0] if loops else 0
+    hdr = struct.pack(">HBBBHB", step, (1 if loops else 0) | 2 | drums, 2 if loom else 1, 40,
+                      loop_at, 0)
     return hdr + (user or bytes(8)) + bytes(chan) + bytes(drum) + track
 
 

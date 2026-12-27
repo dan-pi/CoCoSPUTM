@@ -4,6 +4,7 @@ against adlibsound.convert, on made-up sound resources, run by sim6809.
 
   python3 tests/coco3/test_adlib_native.py loom DRV_ADLIB.BIN
   python3 tests/coco3/test_adlib_native.py indy3 DRV_ADLIB.BIN
+  python3 tests/coco3/test_adlib_native.py monkey DRV_ADLIB.BIN
 (each from `make -f Makefile.coco3 GAME=... v3drivers`; the map file beside it)
 """
 import os
@@ -103,7 +104,8 @@ def main():
     runs = int(os.environ.get("RUNS", "300"))
     for it in range(runs):
         cpu = sim6809.CPU({fmw: lambda c: None})
-        cpu.m[0x9000:0x9000 + len(code)] = code
+        at = sym["ovl_start"]
+        cpu.m[at:at + len(code)] = code
         a, n = make_block(rng)
         pc = rng.randint(2, 60)
         res = bytes(rng.randint(0, 255) for _ in range(pc))
@@ -147,7 +149,7 @@ def main():
             bad += 1
             print(f"run {it}: second call changed it")
     cpu = sim6809.CPU({fmw: lambda c: None})
-    cpu.m[0x9000:0x9000 + len(code)] = code
+    cpu.m[at:at + len(code)] = code
     junk = struct.pack("<H", 40) + bytes(40) + struct.pack("<H", 60) + bytes([0, 0, 0, 0, 0, 0, 0x55]) + bytes(60)
     for i, b in enumerate(junk):
         cpu.blk(0x30)[i] = b

@@ -217,7 +217,7 @@ extern uint8_t sound_midi;           /* (sound.h) */
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
 {
 #ifdef SCUMM_V4
-  return v4_lec_sound(id,block,(uint16_t)max<<13);    /* its PCjr track */
+  return v4_lec_sound(id,block,max);           /* (v4_lec.h) */
 #else
   uint16_t len, limit=(uint16_t)max<<13;
 #ifndef GAME_LOOM
@@ -256,12 +256,13 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
    * one gets the start of whatever comes next, which the player refuses).
    * Only an FM chip has a use for it. */
   if (sound_fm_here) {
-    uint8_t h[2];
+    uint8_t h[7];
     uint16_t more;
     if (v3_lfl_disk_read(&native_lfl_disk,native_pending.file,
-                         (uint32_t)native_pending.offset+len,h,2)) {
+                         (uint32_t)native_pending.offset+len,h,7)) {
       more=h[0] | ((uint16_t)h[1] << 8);
       if (more>=8 && more<=limit-len) native_pending.length=len+more;
+      else if (h[6]==0x80 && more<0xa000u) return 0;   /* a tune: it needs more room */
     }
   }
 #endif

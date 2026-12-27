@@ -77,19 +77,22 @@ timer_on                EXPORT
         IMPORT  q_head                  ; sound_firq.asm: the MIDI queue
         IMPORT  q_tail
         ENDC
+        IFNDEF  SCUMM_V3                ; (the streams: the v2 games')
 _music_hw_start         EXPORT
+        ENDC
 _music_hw_stop          EXPORT
         IFNDEF  PCJR_MUSIC
 PCJR_MUSIC      EQU     1               ; the DOS version's PCjr music (pcjr_player.asm)
         ENDC
         IFNE    PCJR_MUSIC
+        IFNDEF  SCUMM_V3
 _pcjr_hw_start          EXPORT
+        ENDC
 _pcjr_fx_start          EXPORT
 _pcjr_fx_stop           EXPORT
 _pcjr_fx_on             EXPORT
-; The PCjr player is an overlay (ovl_pcjr.asm) in the v2 games and in Loom and
-; Indy 3 (whose AdLib effect player takes the same block, when there's FM);
-; resident in Monkey Island.
+; The PCjr player is an overlay (ovl_pcjr.asm); in the v3 and v4 games the
+; AdLib effect player takes the same block, when there's FM.
         IFNDEF  SCUMM_V3
 PJ_OVL          EQU     1
         ENDC
@@ -113,13 +116,13 @@ q_pair          EXPORT
 ; the v3 games' AdLib music on the SuperSprite FM+ (opll_player.asm) and
 ; Roland MT-32 music on the MIDI Maestro (mt32_player.asm)
 ; (overlays: only the one for the hardware found is loaded, ovl_*.asm)
-_adlib_hw_start         EXPORT
 _adlib_native_start     EXPORT
 _mt32_hw_start          EXPORT
         IFDEF   MT32_MARKS
         IMPORT  _sound_marks
         ENDC
 _midi_detect            EXPORT
+_v3_probe               EXPORT
 _v3_drv_init            EXPORT
         ENDC
 _sound_music_dev        EXPORT
@@ -309,6 +312,7 @@ rf_armed
         PULS    Y,U,PC
 
 
+        IFNDEF  SCUMM_V3
 ; ---- music_hw_start(bank_block, stream_hi, stream_lo) -----------------------
 ; Stack after PSHS Y,U: 0-3 Y,U, 4-5 return, 7 bank_block, 9 stream_hi,
 ; 10-11 stream_lo. Stream: priority, flags, loop offset (u16), records.
@@ -394,6 +398,8 @@ pj_out
         PULS    Y,U,PC
         ENDC
 
+        ENDC
+
 ; ---- music_hw_stop ------------------------------------------------------------
 _music_hw_stop
         PSHS    CC
@@ -409,15 +415,14 @@ music_off
         LBEQ    mo_out
         CLR     _sound_music_on
         IFDEF   SCUMM_V3
-        CLR     m_adlib                 ; (AdLib: the FM keys off below)
-        TST     m_mt32
-        BEQ     mo_nmt
-        CLR     m_mt32
-        LBSR    midi_silence            ; every channel's notes off
-        BRA     mo_mux
-mo_nmt
-        ENDC
+        CLR     m_adlib                 ; one of the two drivers, whichever is
+        CLR     m_mt32                  ;  loaded: every note off (the FM's
+        LBSR    midi_silence            ;  effects keep their voices)
+        LDD     _sfx_shared             ; the cartridge is heard while they play
+        BNE     mo_out
+        ELSE
         IFNE    PCJR_MUSIC
+        IFNDEF  SCUMM_V3
         TST     m_pcjr
         BEQ     mo_npj
         CLR     m_pcjr
@@ -426,6 +431,7 @@ mo_nmt
         LBSR    pcjr_silence            ; the GMC: its voices off
         BRA     mo_mux
 mo_npj
+        ENDC
         ENDC
         IFNE    XSID
         LDA     _sound_music_dev
@@ -484,6 +490,7 @@ sid_unslot
         PULS    A,PC
 sid_saved       RMB     1
         ENDC
+        ENDC
 mo_mux
         LBSR    mux_dac
 mo_out  RTS
@@ -535,6 +542,7 @@ q_put
         STB     q_wr
 qp_full PULS    X,B,PC
 
+        IFNDEF  SCUMM_V3
 ; m_get: next stream byte at X (in slot 6), moving to the next block at its
 ; end. Returns it in A.
 m_get
@@ -549,14 +557,16 @@ m_get
         PULS    A
 mg_out  RTS
 
+        ENDC
+
 ; ---- music_tick: one tick of the stream ---------------------------------------
 music_tick
         LDA     _sound_music_on
         BEQ     mt_rts
         IFDEF   SCUMM_V3
-        LBSR    v3_music_tick           ; C set: v3 music, its tick done
-        BCS     mt_rts
-        ENDC
+        LBSR    v3_music_tick
+mt_rts  RTS
+        ELSE
         IFNE    PCJR_MUSIC
         TST     m_pcjr
         BEQ     mt_stream
@@ -655,28 +665,9 @@ mt_done
         STA     MMU_SLOT6
         RTS
 
-        IFDEF   SCUMM_V3
-; ---- adlib_hw_start / mt32_hw_start(bank_block, res_hi, res_lo) --------------
-; Music as the v3 game's AdLib track (adlibsound.py's form) on the YM2413,
-; or its Roland track (rolandsound.py's form, ending 00) for the MT-32.
-; Stack as music_hw_start's.
-_adlib_hw_start
-        PSHS    Y,U
-        ORCC    #$50
-        LBSR    music_off
-        LDA     7,S
-        STA     bank_blk
-        LDB     9,S
-        LDX     10,S
-        LBSR    bank_addr               ; A = block, X = offset in block
-        LBSR    adlib_begin
-        LDA     #1
-        STA     m_adlib
-        STA     _sound_music_on
-        LBSR    mux_cart
-        ANDCC   #$AF
-        PULS    Y,U,PC
+        ENDC
 
+        IFDEF   SCUMM_V3
 ; adlib_native_start(block): the AdLib music in the game's own resource, in
 ; the sound area from `block`, converted by the driver as it starts; 1 if it
 ; plays (B), 0 if that sound is not AdLib music.
@@ -713,6 +704,9 @@ an_no   ANDCC   #$AF
         CLRB
         PULS    Y,U,PC
 
+; mt32_hw_start(bank_block, res_hi, res_lo): a Roland track (rolandsound.py's
+; form, ending 00) for the MT-32. Stack after PSHS Y,U: 0-3 Y,U, 4-5 return,
+; 7 bank_block, 9 res_hi, 10-11 res_lo
 _mt32_hw_start
         PSHS    Y,U
         ORCC    #$50
@@ -737,12 +731,12 @@ _mt32_hw_start
 
 ; ---- the driver overlay (ovl_adlib.asm / ovl_mt32.asm) ----------------------
 ; Loaded at $9000 with block $3E in slot 4 (past the v3 object table; Monkey
-; Island: $9480 and $34, memmap.h):
+; Island: $8600 and $2B, memmap.h):
 ; each stub maps it there, calls its table, and puts slot 4 back; A, B, X,
 ; Y go in, A and CC come back.
         IFDEF   SCUMM_V4
-OVL_BLK         EQU     $34
-OVL_AT          EQU     $9480
+OVL_BLK         EQU     $2B
+OVL_AT          EQU     $8600
         ELSE
 OVL_BLK         EQU     $3E
 OVL_AT          EQU     $9000
@@ -780,6 +774,12 @@ adlib_native
         PSHS    X
         LDX     #OVL_AT+12
         BRA     ovl_go
+; v3_probe(struct sound_found *): with the MT-32's overlay in (ovl_mt32.asm)
+_v3_probe
+        PSHS    X,Y,U
+        LDX     8,S
+        BSR     adlib_native
+        PULS    X,Y,U,PC
 adlib_tick
 midi_tick
         PSHS    X
@@ -833,8 +833,8 @@ sc_out  PULS    A
 _sfx_shared     RMB     4               ; the voices effects have (sfx_ovl.c)
         ENDC
 
-; v3_music_tick: the AdLib or MT-32 player's tick, C set if one runs (and
-; the music turned off when it ends); C clear for the other music
+; v3_music_tick: the AdLib or MT-32 player's tick (the music turned off when
+; it ends)
 v3_music_tick
         TST     m_adlib
         BEQ     vt_nad
@@ -848,10 +848,8 @@ vt_end  BNE     vt_yes
         ORCC    #$50
         LBSR    music_off
         PULS    CC
-vt_yes  ORCC    #$01
-        RTS
-vt_no   ANDCC   #$FE
-        RTS
+vt_yes
+vt_no   RTS
 
 ; midi_detect: B = 1 if a MIDI Maestro's 6850 answers at $FF6E (after a
 ; master reset: transmit register empty, nothing received), else 0
@@ -933,9 +931,11 @@ pj_go   STX     pj_to
 _pcjr_fx_start
         PSHS    Y,U
         ORCC    #$50
+        IFNDEF  SCUMM_V3
         TST     m_pcjr                  ; (the player was the music's: it's stopped)
         BEQ     pf_go
         LBSR    music_off
+        ENDC
 pf_go   LDA     7,S
         STA     bank_blk
         LDB     9,S
@@ -987,6 +987,7 @@ q               RMB     QMASK+1         ; (no cartridge: never read)
         ENDC
 bank_blk        RMB     1
 _sound_music_dev RMB    1
+        IFNDEF  SCUMM_V3
 m_flags         RMB     1
 m_wait          RMB     1
 m_blk           RMB     1
@@ -994,6 +995,7 @@ m_off           RMB     2
 m_lblk          RMB     1
 m_loff          RMB     2
 m_pcjr          RMB     1               ; the music is a PCjr resource
+        ENDC
         IFDEF   SCUMM_V3
 m_adlib         RMB     1               ; ... the v3 game's AdLib track
 m_mt32          RMB     1               ; ... its Roland MT-32 track

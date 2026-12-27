@@ -46,10 +46,11 @@ static uint8_t l_next;                   /* where the next one goes */
 static uint8_t effect_id = SOUND_NONE;   /* engine ids playing */
 static uint8_t music_id = SOUND_NONE;
 #ifdef GAME_MONKEY
-/* Its music, but the PCjr's, is the Roland upgrade's tunes, sounds 150 on */
+/* Its Roland upgrade's tunes are sounds 150 on */
 #define ROLAND_FIRST 150
-#define MUSIC_CACHED() ((uint8_t)(music_id - ROLAND_FIRST + 1))
-static uint8_t music_v3;
+/* (its music, but the PCjr's: effects and the PCjr's are $80 | id) */
+#define TUNE_CACHED(id) ((uint8_t)((id) < 0x80 ? (id) : (id) - 96))
+#define MUSIC_CACHED() TUNE_CACHED(music_id)
 #elif defined(SCUMM_V3)
 static uint8_t music_v3;                 /* music_id is a v3 version (cached as $80 | id) */
 #define MUSIC_CACHED() (music_v3 ? (uint8_t)(0x80 | music_id) : music_id)
@@ -85,6 +86,10 @@ void diskio_cache_drop_block(uint8_t block);
 #define DROP_CACHED(block) diskio_cache_drop_block(block)
 #endif
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
+#ifdef SCUMM_V4
+#include "v4_lec.h"
+#include "map.h"
+#endif
 #if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
 uint8_t v3_native_roland(uint8_t block);
 #ifdef GAME_LOOM
@@ -101,6 +106,20 @@ uint8_t sfx_call(uint8_t op, uint8_t arg, uint16_t p);
 extern uint8_t sfx_shared[4];
 enum { SFX_INIT, SFX_START, SFX_STOP, SFX_PLAYING, SFX_TICK };
 static uint8_t sfx_state;                /* 1: loaded, 2: one may be playing */
+#endif
+
+#ifdef GAME_MONKEY
+#define ROLAND_ENTRY 6                   /* boot disk entries: after the drivers */
+#ifdef GAME_PASS
+/* The sampler has no Roland music: its tunes' are the full games'
+ * (tools/coco3/passroland.py, in this order). The first PASS_NOTES, the
+ * notes of Loom's staff, are in one entry, NOTE_BYTES each, kept past the
+ * driver. */
+#define PASS_NOTES 9
+#define NOTE_BYTES 72
+#define NOTES_AT   0x1000u
+static const char pass_tunes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 23, 25, 58, 69, 114, 116, -126 };
+#endif
 #endif
 
 #ifdef SCUMM_V3
@@ -202,14 +221,7 @@ static uint8_t place(uint8_t n)
   return 0xFF;
 }
 
-#ifdef SCUMM_V3
-/* (native: v3_play loads the music itself, from the LFL files) */
-static uint8_t provide(uint8_t id)
-{
-  (void)id;
-  return 0;
-}
-#else
+#ifndef SCUMM_V3                        /* (v3_play loads its own) */
 /* The first block of sound `id`, loading it if need be; 0 if it can't be. */
 static uint8_t provide(uint8_t id)
 {
@@ -270,7 +282,7 @@ static uint8_t provide(uint8_t id)
 /* The one driver for it (DRV entries after the two sets: AdLib, then
  * MT-32), loaded the first time into its place (memmap.h: BLK_MUSIC_DRV), where
  * sound_asm.asm's stubs call it. An MT-32 wins over an FM+ if both are
- * there; a driver that won't load leaves its hardware unused. */
+ * there (the FM+ keeps the effects, but in Loom); a driver that won't load leaves its hardware unused. */
 static uint8_t v3_drv;                  /* 0 not yet, 1 loaded, 2 none */
 static void v3_driver(void)
 {
@@ -279,12 +291,11 @@ static void v3_driver(void)
     return;
   }
   v3_drv = 2;
-#if !defined(GAME_LOOM) && !defined(GAME_INDY3) && !defined(GAME_MONKEY)
-  sound_midi = 0;                       /* (only Loom and Indy 3 have MT-32 music) */
-#endif
+#ifdef GAME_LOOM
   if (sound_midi) {
-    sound_fm_here = 0;                  /* (MT-32 first: AdLib never loaded) */
+    sound_fm_here = 0;                  /* (its upgrade has the effects too) */
   }
+#endif
   if (!sound_midi && !sound_fm_here) {
     return;
   }
@@ -298,8 +309,14 @@ static void v3_driver(void)
   }
   v3_drv = 1;
   v3_drv_init();
+#ifdef GAME_PASS
+  if (sound_midi) {
+    gamedisk_load(ROLAND_ENTRY, BLK_MUSIC_DRV, NOTES_AT);
+  }
+#endif
 #ifdef SFX_OVL
-  if (!sound_midi &&
+  /* the AdLib effects: beside an MT-32's music too, if there's an FM chip */
+  if (sound_fm_here &&
       gamedisk_load(4, BLK_SFX_DRV, 0) == GAMEDISK_OK) {   /* boot disk entry 4 */
     sfx_call(SFX_INIT, (uint8_t)!sound_opl, (uint16_t)sfx_shared);
     sfx_state = 1;
@@ -318,7 +335,7 @@ static void v3_driver(void)
  * then ask for them as for a PCjr); Indy 3's effects always. */
 static uint8_t v3_fx(uint8_t id, uint8_t blk, uint8_t old)
 {
-#ifdef SFX_OVL
+#if defined(SFX_OVL) && !defined(GAME_MONKEY)   /* (adlib_play) */
   if (sfx_state && sfx_call(SFX_START, id, blk)) {
     sfx_state = 2;
     return 1;                            /* its AdLib effect */
@@ -339,51 +356,151 @@ static uint8_t v3_fx(uint8_t id, uint8_t blk, uint8_t old)
 #else
 #define V3_FX(id, blk, old) (old)
 #endif
-#if defined(GAME_MONKEY) && !defined(GAME_PASS)
-#define ROLAND_ENTRY 5                   /* boot disk entries: after the drivers */
-static uint8_t tail_used;                /* its tune goes past SOUND_TAIL */
-/* A tune of Monkey Island's Roland upgrade, from the boot disk (a 0, which
- * the player skips, then the track: mklfldisks.py). The title's is 23K: it
- * takes the first 8K of the costumes' memory, which follows the sounds'. */
-static void roland_play(uint8_t id)
+#ifdef GAME_MONKEY
+static uint8_t tail_used;                /* the tune goes past SOUND_TAIL */
+
+static uint8_t tune_loaded;              /* tune_place's: it is there already */
+
+/* Blocks for a tune of `length`, the music stopped: the first, 0 if there are
+ * none. Two of Monkey Island's are over 16K (its title's, 23K for an MT-32,
+ * 21K for an AdLib): they take the first 8K of the costumes' memory, which
+ * follows the sounds'. */
+static uint8_t tune_place(uint8_t id, uint16_t length)
 {
-  gamedisk_entry_t e;
-  uint8_t i, n, at = 0;
-  uint8_t k = (uint8_t)(id - ROLAND_FIRST);
-  if (k >= gamedisk_sounds) {
-    return;
-  }
-  k += ROLAND_ENTRY;
-  gamedisk_entry(k, &e);
+  uint8_t i, n = (uint8_t)((length + 0x1FFF) >> 13), at;
   music_hw_stop();
   music_id = SOUND_NONE;
-  n = (uint8_t)((e.length + 0x1FFF) >> 13);
-  if (!cost_lend((uint8_t)(n > BLK_SOUND_COUNT))) {
-    return;
+  tune_loaded = 0;
+  tail_used = length > 0x2000u + SOUND_TAIL;
+  id = TUNE_CACHED(id);
+  for (i = 0; i < LOADED_MAX; ++i) {
+    if (l_id[i] == id && n < 3) {
+      tune_loaded = 1;
+      return (uint8_t)(BLK_SOUND_AREA + l_blk[i]);
+    }
   }
+#ifndef GAME_PASS
+  if (!cost_lend((uint8_t)(n > BLK_SOUND_COUNT))) {
+    return 0;
+  }
+#endif
   if (n > 1) {
     pcjr_fx_stop();
     effect_id = SOUND_NONE;
   }
   at = place(n > BLK_SOUND_COUNT ? BLK_SOUND_COUNT : n);
   if (at == 0xFF) {
-    return;
-  }
-  i = gamedisk_load(k, (uint8_t)(BLK_SOUND_AREA + at), 0);
-  diskio_motor_used();
-  if (i != GAMEDISK_OK) {
-    return;
+    return 0;
   }
   for (i = 0; l_id[i] != SOUND_NONE; ++i) {
   }
-  l_id[i] = (uint8_t)(id - ROLAND_FIRST + 1);
+  l_id[i] = id;
   l_blk[i] = at;
   l_n[i] = n;
-  tail_used = e.length > 0x2000u + SOUND_TAIL;
-  sound_music_dev = MUSIC_MT32;
-  mt32_hw_start((uint8_t)(BLK_SOUND_AREA + at), 0, 0);
+  return (uint8_t)(BLK_SOUND_AREA + at);
+}
+
+/* that tune didn't load */
+static void sound_coco_forget(uint8_t blk)
+{
+  uint8_t i;
+  for (i = 0; i < LOADED_MAX; ++i) {
+    if (l_blk[i] == (uint8_t)(blk - BLK_SOUND_AREA)) {
+      l_id[i] = SOUND_NONE;
+    }
+  }
+}
+
+static void tune_started(uint8_t id, uint8_t dev)
+{
+  sound_music_dev = dev;
   music_id = id;
   sound_music_id = id;
+}
+
+
+/* A Roland tune, from the boot disk (a 0, which the player skips, then the
+ * track: mklfldisks.py). 0: `id` has none. */
+static uint8_t roland_play(uint8_t id)
+{
+  gamedisk_entry_t e;
+  uint8_t blk, k;
+#ifdef GAME_PASS
+  for (k = 0; (uint8_t)pass_tunes[k] != id; ++k) {
+    if (k == sizeof pass_tunes - 1) {
+      return 0;
+    }
+  }
+  if (k < PASS_NOTES) {
+    music_hw_stop();
+    mt32_hw_start(BLK_MUSIC_DRV, 0, NOTES_AT + (uint16_t)k * NOTE_BYTES);
+    tune_started(id, MUSIC_MT32);
+    return 1;
+  }
+  k -= PASS_NOTES - 1;
+#else
+  if (id < ROLAND_FIRST) {
+    return 0;
+  }
+  k = (uint8_t)(id - ROLAND_FIRST);
+#endif
+  if (k >= gamedisk_sounds) {
+    return 1;
+  }
+  k += ROLAND_ENTRY;
+  gamedisk_entry(k, &e);
+  blk = tune_place(id, e.length);
+  if (!blk) {
+    return 1;
+  }
+  if (!tune_loaded) {
+    if (gamedisk_load(k, blk, 0) != GAMEDISK_OK) {
+      sound_coco_forget(blk);
+      return 1;
+    }
+    diskio_motor_used();
+  }
+  mt32_hw_start(blk, 0, 0);
+  tune_started(id, MUSIC_MT32);
+  return 1;
+}
+
+/* The game's own AdLib version: an effect, or (without an MT-32) a tune. The
+ * block's first word, half of its size, is made what the driver skips to come
+ * to the block as Loom's and Indy 3's have it (adlib_native). */
+static void adlib_play(uint8_t id)
+{
+  uint8_t blk, saved;
+  uint16_t length = diskio_native_sound(id, 0, V4_ADLIB);
+  if (!(length & V4_ADLIB_MUSIC)) {
+    diskio_motor_used();
+    if (length && sfx_state && sfx_call(SFX_START, id, BLK_MUSIC_DRV)) {
+      sfx_state = 2;
+    }
+    return;
+  }
+  if (sound_midi) {
+    return;
+  }
+  blk = tune_place(id, length & 0x7FFF);
+  if (!blk) {
+    return;
+  }
+  if (!tune_loaded) {
+    length = diskio_native_sound(id, blk, V4_ADLIB + 1);
+    diskio_motor_used();
+    if (!length) {
+      sound_coco_forget(blk);
+      return;
+    }
+  }
+  saved = MAP_MMU(SLOT_DATA0) & 0x3F;
+  MAP_MMU(SLOT_DATA0) = blk;
+  *(uint16_t *)0x8000 = 0x0200;
+  MAP_MMU(SLOT_DATA0) = saved;
+  if (adlib_native_start(blk)) {
+    tune_started(id, MUSIC_FM);
+  }
 }
 #endif
 
@@ -397,9 +514,12 @@ static uint8_t v3_play(uint8_t id)
   if (!v3_drv) {
     v3_driver();
   }
-#if defined(GAME_MONKEY) && !defined(GAME_PASS)
-  if (sound_midi && id >= ROLAND_FIRST) {
-    roland_play(id);
+#ifdef GAME_MONKEY
+  if (sound_midi && roland_play(id)) {
+    return 1;
+  }
+  if (sound_fm_here) {
+    adlib_play(id);
     return 1;
   }
 #endif
@@ -449,9 +569,7 @@ static uint8_t v3_play(uint8_t id)
         /* A long tune holds both blocks: the effect goes in the end of the
          * second, past it.  (The player plays one sound, so a higher priority
          * takes over, as with a third block.) */
-#ifndef GAME_PASS
         if (sound_music_on && tail_used) return 1;
-#endif
         blk = BLK_SOUND_AREA + 1;
         if (diskio_native_sound(id, blk, 0) >= 8) {
           diskio_motor_used();
@@ -546,7 +664,9 @@ void sound_coco_release_block(uint8_t block)
 
 void sound_play(uint8_t sound_id)
 {
+#ifndef SCUMM_V3
   uint8_t blk, was_effect;
+#endif
   if (!sound_coco_ready) {
     return;
   }
@@ -556,10 +676,8 @@ void sound_play(uint8_t sound_id)
     return;
   }
 #ifdef SCUMM_V3
-  if (v3_play(sound_id)) {
-    return;                              /* its MT-32 or AdLib version */
-  }
-#endif
+  v3_play(sound_id);                     /* its MT-32, AdLib or PCjr version */
+#else
   blk = provide(sound_id);
   if (!blk) {
     return;
@@ -575,9 +693,6 @@ void sound_play(uint8_t sound_id)
     snd_play(0);
     if (sound_music_on) {
       music_id = sound_id;
-#ifdef SCUMM_V3
-      music_v3 = 0;
-#endif
     }
     sound_current_id = was_effect;
     return;
@@ -589,6 +704,7 @@ void sound_play(uint8_t sound_id)
   else {
     sound_current_id = was_effect;       /* a more important one plays on */
   }
+#endif
 }
 
 void sound_play_music(uint8_t sound_id)
@@ -685,6 +801,11 @@ void sound_reset(void)
   if (sid_on) {
     psid_stop_all();
   }
+#ifdef SFX_OVL
+  if (sfx_state == 2) {
+    sfx_call(SFX_STOP, 0xFF, 0);
+  }
+#endif
   music_hw_stop();
 #if PCJR_MUSIC
   pcjr_fx_stop();

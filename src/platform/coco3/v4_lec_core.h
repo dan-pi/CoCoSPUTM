@@ -254,11 +254,12 @@ static uint16_t v4_find(uint8_t kind, uint8_t id)
   return v4_found.length;
 }
 
-/* The "WA" (PC speaker and PCjr) track of sound `id`, which may sit inside a
- * nested "SO": the length to copy, 0 if there is none or it is over `limit`.
+/* The "WA" (PC speaker and PCjr) or "AD" (AdLib) track of sound `id` (`tag`:
+ * its first letter), which may sit inside a nested "SO": the length to copy,
+ * 0 if there is none or it is over `limit`.
  * The block is copied whole: the script offsets count from its start, past
  * a 6-byte header (the player's HDR; Loom and Indy 3's sounds have 4). */
-static uint16_t v4_find_pcjr(uint8_t id, uint16_t limit)
+static uint16_t v4_find_track(uint8_t id, char tag, uint16_t limit)
 {
   uint8_t h[6];
   uint32_t at, end, size;
@@ -268,8 +269,8 @@ static uint16_t v4_find_pcjr(uint8_t id, uint16_t limit)
   while (at + 6 <= end) {
     size = v4_header(v4_found.file, at, h, 0, 0);
     if (!size || size > end - at) return 0;
-    if (h[4] == 'W' && h[5] == 'A') {
-      if (size < 20 || size > limit) return 0;
+    if (h[4] == (uint8_t)tag) {
+      if (size < 10 || size > limit) return 0;
       v4_found.at = at;                /* whole: its offsets are from here */
       v4_found.length = (uint16_t)size;
       return v4_found.length;

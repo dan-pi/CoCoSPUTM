@@ -16,9 +16,16 @@
 #include "gamedisk.h"
 #include "memmap.h"
 
-#ifndef SSC_SLOT
-#define SSC_SLOT 0                      /* Multi-Pak slot 1-4; 0: look for it */
+extern uint8_t ssc_sel;                 /* $FF7F while the FIRQ writes to it */
+#ifdef SCUMM_V3
+#include "sound_found.h"
+/* the overlays' write routines select it and put $FF7F back */
+uint8_t opl_mpi;
+void v3_probe(struct sound_found *f);   /* sound_asm.asm: the loaded overlay's */
+#else
+#include "sound_probe.h"
 #endif
+
 #ifndef SSC_AY
 #define SSC_AY 1
 #endif
@@ -32,22 +39,13 @@
 #define KIND_MUSIC       2
 #define KIND_PCJR_FX     4     /* an effect as its PCjr resource */
 
-#define SSC_RESET        (*(volatile uint8_t *)0xFF7D)
-#define SSC_PORT         (*(volatile uint8_t *)0xFF7E)
-#define SSC_DIRECT_PSG   0xAF
-
-/* SuperSprite FM+, native jumper setting */
-#define OPLL_REG         (*(volatile uint8_t *)0xFF76)
-#define OPLL_DATA        (*(volatile uint8_t *)0xFF77)
-#define SSG_ADDR         (*(volatile uint8_t *)0xFF7C)
-#define SSG_DATA         (*(volatile uint8_t *)0xFF7D)
-
 uint8_t sound_current_id;
 uint8_t sound_music_id;
 uint8_t sound_music_device;
 
 static uint8_t bank;
 
+#ifndef SCUMM_V3                        /* (v3, v4: no sound banks) */
 /* Read one byte at a 24-bit bank offset (slot 6 borrowed). */
 static uint8_t bank_byte(uint8_t hi, uint16_t lo)
 {
@@ -67,176 +65,6 @@ static void read_entry(uint8_t id, uint8_t *e)
   for (i = 0; i < ENTRY_SIZE; ++i) {
     e[i] = bank_byte(0, at + i);
   }
-}
-
-
-/* Send one byte to the cartridge, waiting while it is busy (start-up only;
- * during play the FIRQ handler feeds it). Gives up after a while, so a
- * CoCo without the cartridge doesn't hang. */
-static void ssc_send(uint8_t b)
-{
-  uint16_t n;
-  uint8_t d;
-  for (n = 0; n < 4000 && !(SSC_PORT & 0x80); ++n) {
-  }
-  for (d = 0; d < 20; ++d) {          /* let it finish with the last byte */
-  }
-  SSC_PORT = b;
-}
-
-/* The Speech/Sound Cartridge is taken to be one modified for 1.79 MHz: an
- * unmodified one plays an octave high and may distort.
- *
- * Reset it and put it in direct sound-chip mode,
- * all channels silent. Returns 0 if it isn't there: after a reset its
- * status reads ready with bits 0-4 set; an empty cartridge port doesn't. */
-static uint8_t ssc_init(void)
-{
-  uint16_t n;
-  uint8_t status;
-  SSC_RESET = 1;
-  for (n = 0; n < 200; ++n) {
-  }
-  SSC_RESET = 0;
-  for (n = 0; n < 3000; ++n) {        /* controller start-up */
-  }
-  status = SSC_PORT;
-  if ((status & 0x9F) != 0x9F || (SSC_PORT & 0x9F) != 0x9F) {
-    return 0;
-  }
-  ssc_send(SSC_DIRECT_PSG);
-  ssc_send(7);                        /* mixer: everything off */
-  ssc_send(0xFF);
-  ssc_send(8);
-  ssc_send(0);
-  ssc_send(9);
-  ssc_send(0);
-  ssc_send(10);
-  ssc_send(0);
-  return 1;
-}
-
-#if SUPERSPRITE_VM
-/* The SuperSprite's YM2149 keeps what is written to its registers; nothing
- * else answers at $FF7C/$FF7D like that. Both test values keep bit 0 clear:
- * on a Speech/Sound Cartridge $FF7D is the reset line. */
-static uint8_t fm_detect(void)
-{
-  uint8_t ok;
-  SSG_ADDR = 2;
-  SSG_DATA = 0x5A;
-  SSG_ADDR = 2;
-  ok = SSG_DATA == 0x5A;
-  SSG_ADDR = 2;
-  SSG_DATA = 0xA4;
-  SSG_ADDR = 2;
-  ok = ok && SSG_DATA == 0xA4;
-  SSG_ADDR = 2;
-  SSG_DATA = 0;
-  return ok;
-}
-
-static void opll_write(uint8_t reg, uint8_t value)
-{
-  uint8_t d;
-  OPLL_REG = reg;
-  OPLL_DATA = value;
-  for (d = 0; d < 4; ++d) {             /* the chip needs 23.5 us */
-  }
-}
-
-/* SuperSprite FM+: YM2413 silent, its YM2149 silent too. */
-static void fm_init(void)
-{
-  uint8_t r;
-  opll_write(0x0E, 0);
-  for (r = 0x20; r <= 0x28; ++r) {
-    opll_write(r, 0);
-  }
-  for (r = 8; r <= 10; ++r) {
-    SSG_ADDR = r;
-    SSG_DATA = 0;
-  }
-}
-
-#endif /* SUPERSPRITE_VM */
-
-#if defined(SCUMM_V3) && !XSID
-/* An OPL2/OPL3 (the Multi-Pak's YMF262): address/status at $FF50, data at
- * $FF51 (the AdLib's way, as I take the card to have it; untested on one).
- * The AdLib detection: both timers' flags clear after a reset, and timer 1
- * (started at its fastest) sets its flag, bits 7 and 6 of the status. In
- * the OPL3's OPL2 mode, which is how the chip starts. */
-#define OPL_A (*(volatile uint8_t *)0xFF50)
-#define OPL_D (*(volatile uint8_t *)0xFF51)
-
-static void opl_put(uint8_t reg, uint8_t value)
-{
-  uint8_t d;
-  OPL_A = reg;
-  for (d = 0; d < 3; ++d) {
-  }
-  OPL_D = value;
-  for (d = 0; d < 20; ++d) {            /* the chip needs 23 us */
-  }
-}
-
-/* 0, or what $FF7F must hold while the chip is written: the MEGAmini has
- * its YMF262 in a "virtual slot" 5 (/SCS nibble 0100). The overlays' write
- * routines select it and put $FF7F back (opll_player.asm, ovl_sfx.asm). */
-uint8_t opl_mpi;
-
-static uint8_t opl_probe(void)
-{
-  uint8_t s1, s2, d, r;
-  opl_put(4, 0x60);
-  opl_put(4, 0x80);
-  s1 = OPL_A;
-  opl_put(2, 0xFF);
-  opl_put(4, 0x21);
-  for (d = 0; d < 250; ++d) {           /* 80 us */
-  }
-  for (d = 0; d < 250; ++d) {
-  }
-  s2 = OPL_A;
-  opl_put(4, 0x60);
-  opl_put(4, 0x80);
-  if ((s1 & 0xE0) != 0 || (s2 & 0xE0) != 0xC0) {
-    return 0;
-  }
-  for (r = 0xB0; r <= 0xB8; ++r) {      /* every voice off */
-    opl_put(r, 0);
-  }
-  return 1;
-}
-
-/* As it stands (a card in a slot), then as a MEGAmini's, whose audio is also
- * sent back to the cartridge port ($FF42 in virtual slot 16). Not tried on
- * one. Skipped with the floppy in slot 1: an MPI without virtual slots would
- * read 0100 as slot 1. */
-static uint8_t opl_detect(void)
-{
-  uint8_t saved, found;
-  opl_mpi = 0;
-  if (opl_probe()) {
-    return 1;
-  }
-  saved = *(volatile uint8_t *)0xFF7F;
-  if (!(saved & 3)) {
-    return 0;
-  }
-  opl_mpi = (uint8_t)((saved & 0xF0) | 0x04);
-  *(volatile uint8_t *)0xFF7F = opl_mpi;
-  found = opl_probe();
-  if (found) {
-    *(volatile uint8_t *)0xFF7F = (uint8_t)((saved & 0xF0) | 0x0F);
-    *(volatile uint8_t *)0xFF42 = 0x04;
-  }
-  else {
-    opl_mpi = 0;
-  }
-  *(volatile uint8_t *)0xFF7F = saved;
-  return found;
 }
 #endif
 
@@ -327,56 +155,12 @@ uint8_t sound_opl;                      /* it is an OPL2/3 (the Multi-Pak's) */
 uint8_t sound_v3_card;                  /* for the scripts (vm.c: variable 48) */
 #endif
 
-extern uint8_t ssc_sel;                 /* $FF7F while the FIRQ writes to it */
-
-/* Find the Speech/Sound Cartridge, in a Multi-Pak too. There its sound comes
- * out only while bits 4-5 of $FF7F pick its slot, so they are left that way;
- * bits 0-1 (the floppy controller's) are put back. SSC_SLOT forces a slot. */
-static uint8_t ssc_find(void)
-{
-  uint8_t saved = *(volatile uint8_t *)0xFF7F;
-  uint8_t i, slot, mpi;
-  *(volatile uint8_t *)0xFF7F = (uint8_t)(saved ^ 0x30);
-  mpi = ((*(volatile uint8_t *)0xFF7F ^ saved) & 0x33) == 0x30;
-  *(volatile uint8_t *)0xFF7F = saved;
-  ssc_sel = saved;
-  if (!mpi) {
-    return ssc_init();
-  }
-  for (i = 0; i < 4; ++i) {
-    slot = i < 2 ? (uint8_t)(1 - i) : i;     /* slots 2, 1, 3, 4 */
-    if (SSC_SLOT ? slot != (uint8_t)(SSC_SLOT - 1) : slot == (saved & 3)) {
-      continue;
-    }
-    ssc_sel = (uint8_t)((saved & 0xCC) | (slot << 4) | slot);
-    *(volatile uint8_t *)0xFF7F = ssc_sel;
-    if (ssc_init()) {
-      *(volatile uint8_t *)0xFF7F = (uint8_t)((saved & 0xCF) | (slot << 4));
-      return 1;
-    }
-  }
-  *(volatile uint8_t *)0xFF7F = saved;
-  ssc_sel = saved;
-  return 0;
-}
-
-#ifdef GAME_MONKEY
-#define PCJR_ENTRY 4                    /* (boot disk: no AdLib effect player) */
-/* Monkey Island's AdLib music is not played yet, so its sound is the PCjr's:
- * an FM+ is left alone and the SSC looked for past it. An MT-32 is only of
- * use with the Roland upgrade's tunes on the boot disk (its scripts ask for
- * nothing else then); the effects are the PCjr's still. */
-#define FM_DETECT() 0
-#ifdef GAME_PASS
-#define MIDI_DETECT() 0
-#else
-#define MIDI_DETECT() (gamedisk_sounds && midi_detect())
-#endif
-#define OPL_DETECT() 0
-#else
 #define PCJR_ENTRY 5
-#define FM_DETECT() fm_detect()
-#ifdef GAME_LOOM
+#ifdef GAME_MONKEY
+/* (an MT-32 is only of use with the Roland tunes on the boot disk: Monkey
+ * Island's scripts ask for nothing else then) */
+#define MIDI_DETECT() (gamedisk_sounds && midi_detect())
+#elif defined(GAME_LOOM)
 /* (an MT-32 is only of use with the Roland upgrade's files, 82.LFL to 85.LFL:
  * its scripts ask for nothing else then) */
 #include "v3_lfl_disk.h"
@@ -390,8 +174,6 @@ static uint8_t loom_roland(void)
 #else
 #define MIDI_DETECT() midi_detect()
 #endif
-#define OPL_DETECT() opl_detect()
-#endif
 uint8_t sound_init(uint8_t bank_block)
 {
   bank = bank_block;
@@ -403,8 +185,28 @@ uint8_t sound_init(uint8_t bank_block)
    * voices), else nothing. */
   sound_ssc_here = 0;
   sound_music_device = MUSIC_NONE;
+#ifdef SCUMM_V3
+  {
+    static struct sound_found found;
+    /* (boot disk entry 2: probe_ovl.c is in the MT-32's driver) */
+    if (gamedisk_load(2, BLK_MUSIC_DRV, MUSIC_DRV_AT) == GAMEDISK_OK) {
+      v3_probe(&found);
+    }
+    sound_ssc_here = found.ssc;
+    ssc_sel = found.ssc_sel;
+    sound_opl = found.opl;
+    opl_mpi = found.opl_mpi;
+    sound_fm_here = found.fm | sound_opl;
+    if (found.fm) {
+      sound_music_device = MUSIC_FM;
+    }
+    else if (sound_ssc_here && SSC_AY) {
+      sound_music_device = MUSIC_SSC;
+    }
+  }
+#else
 #if SUPERSPRITE_VM
-  if (FM_DETECT()) {
+  if (fm_detect()) {
     sound_music_device = MUSIC_FM;
     fm_init();
   }
@@ -416,6 +218,7 @@ uint8_t sound_init(uint8_t bank_block)
       sound_music_device = MUSIC_SSC;
     }
   }
+#endif
 #if XSID
   sound_music_alt = sound_music_device;
   if (sid_safe() && sid_detect()) {
@@ -455,21 +258,9 @@ uint8_t sound_init(uint8_t bank_block)
 #ifdef SCUMM_V3
   /* the v3 games: MT-32 music first (it wins if both), then AdLib on the FM+, then PCjr */
   sound_midi = MIDI_DETECT();
-#if SUPERSPRITE_VM
-  sound_fm_here = sound_music_device == MUSIC_FM || FM_DETECT();
-  if (sound_fm_here && sound_music_device != MUSIC_FM) {
-    fm_init();
-  }
-#endif
-#if defined(SCUMM_V3) && !XSID
-  sound_opl = OPL_DETECT();
-  if (sound_opl) {
-    sound_fm_here = 1;
-  }
-#endif
 #if PCJR_MUSIC && (defined(SFX_OVL) || defined(PJ_OVL))
-  /* Loom, Indy 3: the PCjr player and the AdLib effect player share a block,
-   * so the PCjr one stays only where FM won't be playing the effects (boot
+  /* The PCjr player and the AdLib effect player share a block, so the PCjr
+   * one stays only where FM won't be playing the effects (boot
    * disk entry 5). It holds the probes for the chips it plays on, so with
    * GMC=1 it is loaded to look. */
   pj_ok = (GMC || (SSC_AY && sound_ssc_here)) &&
@@ -488,24 +279,29 @@ uint8_t sound_init(uint8_t bank_block)
     sound_opl = 0;
     sound_music_device = MUSIC_NONE;
   }
-  else if (pj_ok && ((!sound_midi && sound_fm_here) ||
+  else if (pj_ok && (sound_fm_here ||
                      (!sound_gmc && !(SSC_AY && sound_ssc_here)))) {
     pj_ok = 0;                      /* FM's, or nothing to play it on */
     sound_gmc = 0;
   }
 #endif
   /* ScummVM's VAR_SOUNDCARD: 4 Roland, 3 AdLib, 1 PCjr/Tandy, 0 speaker */
-#ifdef GAME_INDY3
-  /* (Indy 3's scripts know no Roland: an MT-32 reads as AdLib to them) */
+#if defined(GAME_INDY3) || defined(GAME_PASS)
+  /* (these scripts know no Roland: an MT-32 reads as AdLib to them) */
   sound_v3_card = (sound_midi || sound_fm_here) ? 3 :
 #else
   sound_v3_card = sound_midi ? 4 : sound_fm_here ? 3 :
 #endif
                   (sound_gmc || sound_music_device == MUSIC_SSC) ? 1 : 0;
 #endif
+#ifdef SCUMM_V3
+  return 1;
+#else
   return bank_byte(0, 0) == 'S' && bank_byte(0, 1) == 'N' && bank_byte(0, 2) == BANK_VERSION;
+#endif
 }
 
+#ifndef SCUMM_V3
 void sound_set_bank(uint8_t bank_block)
 {
   bank = bank_block;
@@ -530,6 +326,7 @@ uint8_t sound_is_music(uint8_t id)
   read_entry(id, e);
   return e[3] == KIND_MUSIC;
 }
+#endif
 
 #if PCJR_MUSIC
 /* A PCjr effect (the DOS resource at `lo` in `hi` past block `blk`, its
@@ -560,13 +357,7 @@ uint8_t pcjr_effect(uint8_t id, uint8_t blk, uint8_t prio, uint8_t hi, uint16_t 
 }
 #endif
 
-#ifdef SCUMM_V3
-/* (v3: the music and effects start in sound_coco.c; no directory) */
-void sound_play(uint8_t id)
-{
-  (void)id;
-}
-#else
+#ifndef SCUMM_V3                        /* (v3, v4: sound_coco.c's v3_play) */
 void sound_play(uint8_t id)
 {
   uint8_t e[ENTRY_SIZE];

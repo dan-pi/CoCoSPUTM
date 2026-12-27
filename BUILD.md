@@ -72,7 +72,7 @@ spaces.
 
 ### Roland MT-32 music: add these files first
 
-> **Have an MT-32? Read this before you build Loom, Indy 3 or Monkey Island.**
+> **Have an MT-32? Read this before you build Loom, Indy 3, Monkey Island or the Passport sampler.**
 > Their MT-32 music is **not** in the games themselves. Without the extra files
 > below the disks build and play normally, but **have no MT-32 music**. The
 > build ends with `MT-32 music: yes`, or a boxed `NO MT-32 MUSIC` notice that
@@ -84,7 +84,20 @@ spaces.
 | Indy 3 | `88.LFL`, made for you by `build_indy3.sh` | Darasco's 2026 Amiga CD32 port, `Indy_Last_crusade_CD32.lha` (below) |
 | Monkey Island | `DISK09.LEC` | LucasArts' Monkey Island Roland upgrade: copy it in beside the game's files (`unzip Monkeyup.exe` if you have that) |
 
-The Passport sampler has no MT-32 music.
+| Passport to Adventure | all three of the above, from the full games | it had none of its own, but each of its 17 tunes is one of theirs (below) |
+
+**Passport to Adventure**: tell `make` where the full games' files are. Nothing
+is copied into the sampler's folder, and your files are only read:
+
+    make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/pass \
+        V3_GAMEDIR=/path/to/passport \
+        ROLAND_LOOM=/path/to/loom ROLAND_MONKEY=/path/to/monkey \
+        ROLAND_INDY3=/path/to/Indy_Last_crusade_CD32.lha
+
+`ROLAND_LOOM` is a folder with Loom's `00.LFL` and `82.LFL` to `85.LFL`,
+`ROLAND_MONKEY` one with Monkey Island's `000.LFL` and `DISK09.LEC`, and
+`ROLAND_INDY3` Darasco's port or a folder with the `88.LFL` made from it. It
+needs all three; with none of them the disks have no MT-32 music.
 
 **Indy 3** never had MT-32 music on the PC. Darasco's port
 (https://eab.abime.net/showthread.php?t=124090) does, and one command takes it
@@ -100,7 +113,9 @@ the options in section 4 can follow. The music is Darasco's: keep the disks to
 yourself.
 
 The MT-32 is played through a MIDI Maestro, found at start-up. Other machines
-play the AdLib or PCjr music from the same disks.
+play the AdLib or PCjr music from the same disks. With a SuperSprite FM+ in the
+Multi-Pak as well, the music is the MT-32's and the sound effects the AdLib's
+(but in Loom, whose upgrade has its own).
 
 ### Loom, Indiana Jones and the Last Crusade (DOS EGA, SCUMM v3)
 
@@ -125,6 +140,7 @@ It has been played from the title to the start of Part One, in the emulator.
 ### Passport to Adventure (LucasArts' 1990 DOS sampler)
 
 The directory holds the sampler's `000.LFL` and `DISK01.LEC`, and its fonts `901.LFL`, `902.LFL` and `904.LFL`.
+For MT-32 music give the three `ROLAND_` folders too (above).
 
     make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/pass V3_GAMEDIR=/path/to/passport
 
