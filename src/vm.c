@@ -124,7 +124,6 @@ uint8_t  obj_page[MAX_OBJECTS];
 uint8_t  obj_offset[MAX_OBJECTS];
 uint16_t obj_id[MAX_OBJECTS];
 uint8_t  screen_update_needed;
-uint8_t  ntsc;
 
 // sentence queue
 struct sentence_stack_t sentence_stack;
@@ -171,11 +170,13 @@ static new_name_t *find_name(uint16_t id)
   }
   return NULL;
 }
+#ifndef SCUMM_V3                    /* (v3 and v4 verbs carry their own keys) */
 static const uint8_t verb_keys[] = {
   0x71, 0x77, 0x65, 0x72, 0x74, // q w e r t
   0x61, 0x73, 0x64, 0x66, 0x67, // a s d f g
   0x7a, 0x78, 0x63, 0x76, 0x62  // z x c v b
 };
+#endif
 static const uint8_t inventory_keys[] = {
   0x69, 0x6f, // i o (inv ul, ur)
   0x6b, 0x6c, // k l (inv bl, br)

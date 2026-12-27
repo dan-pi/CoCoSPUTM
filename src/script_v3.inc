@@ -233,7 +233,11 @@ HSTATIC void actor_ops_v3(void)
     case 16: actor->width = resolve_next_param8(); break;
     case 17:
       actor->scale_x = resolve_next_param8();
+#ifdef SCUMM_V4
+      actor->scale_y = actor->scale_x;    /* (v4: one value) */
+#else
       actor->scale_y = resolve_next_param8();
+#endif
       break;
     case 20:
       actor_ignore_boxes_v3(actor_id);
@@ -665,17 +669,28 @@ HS_LOOM void current_room_v3(void)
 }
 #endif
 
-/* v3 roomOps (0x33): two WORD parameters come BEFORE the sub-op byte
- * (ScummVM paramsBeforeOpcode); sub-ops 8 and 10 read further parameters
- * whose variable bits are the sub-op's own. Camera values are pixels. */
+/* roomOps (0x33): in v3 two WORD parameters come BEFORE the sub-op byte
+ * (ScummVM paramsBeforeOpcode); in v4 they follow it, in sub-ops 1 to 4 only,
+ * with the sub-op's variable bits. Sub-ops 7 to 10 read further parameters.
+ * Camera values are pixels. */
 HSTATIC void room_ops_v3(void)
 {
+#ifdef SCUMM_V4
+  uint16_t a = 0, b = 0;
+#else
   uint16_t a = resolve_next_param16();
   uint16_t b = resolve_next_param16();
+#endif
   uint8_t save_op = opcode, save_mask = param_mask;
   uint8_t sub = read_byte();
   opcode = sub;
   param_mask = 0x80;
+#ifdef SCUMM_V4
+  if ((uint8_t)((sub & 0x1F) - 1) < 4) {
+    a = resolve_next_param16();
+    b = resolve_next_param16();
+  }
+#endif
   switch (sub & 0x1F) {
   case 1: {                                   /* scroll min, max */
     vm_write_var(VAR_CAMERA_MIN, a);          /* (pixels, as ScummVM; the camera clamps) */
@@ -1233,8 +1248,15 @@ HSTATIC void cursor_or_expression_v3(void)
   case 2: case 6:                         /* cursor off, soft off */
     v3_cursor_state = (sub & 0x1F) == 2 ? 0 : (int8_t)(v3_cursor_state - 1);
     break;
-  case 10:                                /* cursor image: number, charset letter */
+#ifdef SCUMM_V4
+  case 14:                                /* charset colours: a list */
+    read_word_vararg();                   /* (not used; not call arguments) */
+    v3_args_n = 0;
+    break;
+#else
   case 14:                                /* (v3) charset init: two values */
+#endif
+  case 10:                                /* cursor image: number, charset letter */
     (void)resolve_next_param8();
     (void)resolve_next_param8();
     break;
