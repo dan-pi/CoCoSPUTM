@@ -73,6 +73,12 @@
 #define BLK_OBJECT_CACHE 0x2A  /* 3 blocks: composite, 20,480                */
 #define BLK_ACTOR_WORK   0x2D  /* 2 blocks: actor canvases (16K), nothing    */
                                /*   else                                     */
+/* Loom: one canvas of up to 6.5K more, past the full-height room mask (48
+ * strips of 200 bytes from $2A): its swan is a head of 6.5K and a neck of
+ * 12K, a byte a pixel */
+#define BLK_SPARE_CANVAS   0x2B
+#define SPARE_CANVAS_AT    0x0600u
+#define SPARE_CANVAS_BYTES 0x1A00u
 #define BLK_MODULES      0x18  /* 10 blocks: five 16K code banks; bank 4    */
                                /*   ($20-$21) is the sound player            */
 #define BLK_SOUND_CODE   0x20

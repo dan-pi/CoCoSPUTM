@@ -106,6 +106,12 @@ extern uint8_t num_objects_drawn;
 extern uint8_t  actor_remap[16][16];
 static uint8_t  act_n;                 /* actors drawn since the last reset */
 static uint16_t act_canvas[MAX_DRAWN];
+#ifdef SPARE_CANVAS
+static uint8_t spare_for = 0xFF;        /* the actor whose canvas is the spare one */
+#define USE_CANVAS(i) canvas_first = (uint8_t)((i) == spare_for ? BLK_SPARE_CANVAS : BLK_ACTOR_WORK)
+#else
+#define USE_CANVAS(i)
+#endif
 static int16_t  act_x[MAX_DRAWN];      /* play-area position */
 static int16_t  act_y[MAX_DRAWN];
 static uint8_t  act_w[MAX_DRAWN];
@@ -1701,6 +1707,7 @@ void gfx_update_main_screen(void)
       damage(s0, ns, r0, nr);
     }
 #ifdef SCUMM_V3_FH_LIVE
+    USE_CANVAS(i);
     actor_put_fullheight(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i],
                          scr,fh_top,fh_rows);
 #else
@@ -1919,8 +1926,19 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t 
   if (sx >= 320 || sx + width <= 0) return 0;
   /* Check the top here; the screen renderer clips the bottom. */
   if ((int16_t)pos_y + (int16_t)height <= 0) return 0;
+#ifdef SPARE_CANVAS
+  if (size > 0x1000u && size <= SPARE_CANVAS_BYTES && spare_for == 0xFF) {
+    spare_for = (uint8_t)act_n;
+  }
+  if (spare_for == act_n) {
+    act_canvas[act_n] = SPARE_CANVAS_AT;
+  }
+  else
+#endif
+  {
   if (size > CANVAS_BYTES - canvas_next) return 0;
   act_canvas[act_n] = canvas_next;
+  }
   act_x[act_n] = sx;
   act_y[act_n] = pos_y;
   act_w[act_n] = columns;
@@ -1929,6 +1947,9 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t 
 #endif
   act_h[act_n] = height;
   act_pal[act_n] = palette & 15;
+#ifdef SPARE_CANVAS
+  if (spare_for != act_n)
+#endif
   {
     uint8_t i = (uint8_t)act_n, pages = (uint8_t)((size + 255) >> 8);
     if (pages > ak_room[i]) ak_room[i] = pages;
@@ -1936,14 +1957,17 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t 
     if (canvas_next + ((uint16_t)ak_room[i] << 8) <= CANVAS_BYTES / 4 * 3) {
       size = (uint16_t)ak_room[i] << 8;
     }
+    canvas_next += size;
   }
-  canvas_next += size;
   ++act_n;
   ac_n = ac_drawn = 0;
 #ifdef SCUMM_V3
   ac_scaled = 0;
 #endif
   ac_h1 = 0;
+#ifdef SPARE_CANVAS
+  if (spare_for == act_n - 1) ac_h1 = 0x55;     /* (that offset is no other canvas's) */
+#endif
 #ifdef POSE_CACHE
   ac_h2 = (uint16_t)(0x5A5A + pose_costume);    /* (its cels may move) */
 #else
@@ -1955,6 +1979,7 @@ uint8_t gfx_prepare_actor_drawing(uint8_t rrb_idx, int16_t pos_x, gfx_actor_y_t 
 static void cels_draw(uint8_t i, uint8_t from)
 {
   uint8_t k;
+  USE_CANVAS(i);
   if (from == 0) {
 #ifdef SCUMM_V3
     if (!ac_scaled)
@@ -2046,6 +2071,7 @@ void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking)
       ak_ncel[i] == ac_n && ak_h1[i] == ac_h1 && ak_h2[i] == ac_h2) {
     return;                             /* last frame's canvas is this one */
   }
+  USE_CANVAS(i);
 #ifdef POSE_CACHE
   if (ac_drawn == 0                     /* (nothing painted yet) */
 #ifdef SCUMM_V3
@@ -2106,6 +2132,9 @@ void gfx_reset_actor_drawing(void)
   }
   act_n = 0;
   canvas_next = 0;
+#ifdef SPARE_CANVAS
+  spare_for = 0xFF;
+#endif
 }
 
 void gfx_update_cursor(uint8_t snail_override)

@@ -549,6 +549,9 @@ else
 E_BANK4 += $(PLAT)/pose_cache.c
 endif
 $(M5E)/engine.bin: LWASM_DEFS += --define=POSE_CACHE
+ifeq ($(GAME),loom)
+$(M5E)/engine.bin: LWASM_DEFS += --define=GAME_LOOM=1
+endif
 endif
 $(M5E)/engine.bin: LWASM_DEFS += --define=MAP_HEAP_ASM
 $(M5E)/engine.bin: LWASM_DEFS += $(if $(SPLIT),--define=SPLIT_SCROLL $(if $(filter loom indy3,$(GAME)),--define=Q_IN_DATA))

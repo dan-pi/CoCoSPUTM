@@ -135,6 +135,7 @@ static uint8_t object_order[MAX_OBJECTS];
 uint8_t gfx_crop_cels;                  /* gfx.h (here: every bank sees it) */
 #ifdef GAME_LOOM
 uint16_t gfx_cel_page;
+uint8_t canvas_first = 0x2D;            /* BLK_ACTOR_WORK */
 #endif
 #endif
 
