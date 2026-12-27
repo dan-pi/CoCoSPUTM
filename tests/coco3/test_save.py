@@ -6,6 +6,11 @@ data:
     make -f Makefile.coco3 GAME=mm BUILD=<dir> <dir>/m5/eng-mm/img/images.json
     SPUTM_BUILD=<dir> GAME=mm python3 tests/coco3/test_save.py
 
+With --state, for GAME=monkey, loom or indy3 (after m5lfldisks; needs the
+game's disks, about ten minutes): the game is played into a room, saved,
+restarted and loaded again, and everything a saved game keeps is compared.
+STATE_FRAMES is when to save.
+
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, either version 3 of the License, or
@@ -129,7 +134,187 @@ def check(ok, what):
         check.failed = True
 
 
+class Game:
+    """The whole engine running a v3 or v4 game, with a save disk."""
+
+    def __init__(self):
+        import glob
+        self.name = os.environ["GAME"]
+        d = os.path.join(simengine.BUILD, "..", self.name)
+        self.e = simengine.Engine([os.path.join(d, "lfl-boot.dsk")] +
+                                  sorted(glob.glob(os.path.join(d, "lfl-data-*.dsk"))))
+        self.m, self.cpu, self.sym = self.e.m, self.e.sim.cpu, self.e.sym
+        self.disk = bytearray(1440 * 256)
+        self.e.hooks[self.sym["_fdc_read"]] = lambda: self.sector(False)
+        self.e.hooks[self.sym["_fdc_write"]] = lambda: self.sector(True)
+        self.e.hooks[self.sym["_engine_prompt_far"]] = lambda: self.e.ret(0)
+
+    def sector(self, write):
+        if self.m.read_byte(self.sym["_gamedisk_current"]) != 0xFF:
+            self.e.sim.step()                  # a game disk: the engine's own way
+            return
+        arg = lambda k: self.m.read_word(self.cpu.system_stack_pointer.value + 2 + 2 * k)
+        track, side, sector, block = (arg(k) & 0xFF for k in range(4))
+        at, ram = ((track * 2 + side) * 18 + sector - 1) * 256, block * 0x2000 + arg(4)
+        if write:
+            self.disk[at:at + 256] = bytes(self.m.ram[ram:ram + 256])
+        else:
+            self.m.ram[ram:ram + 256] = self.disk[at:at + 256]
+        self.e.ret(0)
+
+    def run(self, frames=None, until=None):
+        sim, m, cpu = self.e.sim, self.m, self.cpu
+        target = None if frames is None else sim.frame + frames
+        while target is None or sim.frame < target:
+            while cpu.cycles < sim.next_vsync:
+                pc = cpu.program_counter.value
+                if pc == until:
+                    return
+                hook = self.e.hooks.get(pc)
+                if hook and (pc >= 0x6000 or pc < 0x2000):
+                    hook()
+                    cpu.cycles += 200
+                    continue
+                sim.step()
+                if m.firq_pending & m.firq_mask and m.init0 & 0x10 and not cpu.F:
+                    sim.take_firq()
+                elif m.irq_pending & m.irq_mask & 0x08 and m.init0 & 0x20 and not cpu.I:
+                    sim.take_irq()
+            sim.next_vsync += simengine.coco3sim.CYCLES_PER_FRAME
+            sim.frame += 1
+            m.irq_pending |= 0x08
+            wanted = m.read_byte(self.sym["_gamedisk_wanted"])
+            if wanted and wanted <= len(self.e.disks):
+                self.e.current = wanted - 1
+                m.write_byte(self.sym["_input_key_pressed"], 13)
+            elif frames and sim.frame % 400 == 0:      # skip the cut scenes
+                m.write_byte(self.sym["_input_key_pressed"], 27)
+            if self.e.byte("_engine_error"):
+                raise AssertionError("engine error %d" % self.e.byte("_engine_error"))
+
+    def call(self, name, arg):
+        """Between two cycles of the main loop, call a function of vm.c."""
+        here = self.sym["_script_run_cycle_far"]
+        self.run(until=here)
+        sp = self.cpu.system_stack_pointer.value
+        self.m.write_word(sp - 4, STOP)
+        self.m.write_word(sp - 2, arg)
+        self.cpu.system_stack_pointer.set(sp - 4)
+        self.cpu.program_counter.set(self.sym[name + "_far"])
+        self.m.write_byte(self.sym["_gamedisk_current"], 0xFF)   # the save disk is in
+        self.run(until=STOP)
+        value = self.cpu.accu_d.value & 0xFF
+        self.cpu.system_stack_pointer.set(sp)
+        self.cpu.program_counter.set(here)
+        return value
+
+    def at(self, name, bank=None, off=0):
+        """Where a symbol is in RAM, whatever is mapped now."""
+        a = self.sym[name] + off
+        if a < 0x2000:
+            return 0x39 * 0x2000 + a
+        if a < 0x6000:
+            return (0x18 + 2 * bank) * 0x2000 + a - 0x2000
+        return (0x3B if a < 0x8000 else 0x3F) * 0x2000 + a % 0x2000
+
+    def regions(self):
+        """name: (RAM address, length) of what a saved game must keep."""
+        r = {"object mirror": (self.at("_vm_state"), 1000),
+             "variables 0-255": (self.at("_vm_state", off=1000), 512),
+             "object table": (0x3E * 0x2000, 4000),
+             "script locals": (self.at("_v3_locals", 1), 20 * 32),
+             "actors": (self.at("_actors"), 676),
+             "local actors": (self.at("_local_actors"), 20),
+             "actor animation": (self.at("_local_actors", off=30), 1030),
+             "walk state": (self.at("_walk_v3", 2), 250),
+             "new names": (self.at("_new_names", 0), self.names_size),
+             "sentences": (self.at("_sentence_stack"), 1),
+             "userput": (self.at("_v3_userput"), 1),
+             "interface state": (self.at("_ui_state"), 1)}
+        if self.name == "monkey":
+            r["variables 256-799"] = (0x33 * 0x2000, 544 * 2)
+            r["bit variables"] = (self.at("_v3_bitvars", 1), 256)
+        return r
+
+    def heap_text(self, pointer):
+        a, s = 0x39 * 0x2000 + pointer, b""
+        while self.m.ram[a]:
+            s += bytes([self.m.ram[a]])
+            a += 1
+        return s
+
+    def snapshot(self):
+        ram = self.m.ram
+        word = lambda a: ram[a] * 256 + ram[a + 1]
+        got = {k: bytes(ram[a:a + n]) for k, (a, n) in self.regions().items()}
+        tab = self.at("_v3_str_tab")
+        strings = []
+        for i in range(14):
+            p = word(tab + 4 * i + 2)
+            if p:
+                a = 0x39 * 0x2000 + p
+                strings.append((ram[tab + 4 * i], bytes(ram[a:a + ram[tab + 4 * i + 1] + 3])))
+        got["strings"] = sorted(strings)
+        names = self.at("_vm_state", off=self.verb_names)
+        got["verb names"] = [word(names + 2 * i) and self.heap_text(word(names + 2 * i))
+                             for i in range(self.max_verbs)]
+        return got
+
+
+def game_state():
+    import re
+    g = Game()
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src")
+    header = open(os.path.join(root, "vm.h")).read()
+    counts = re.findall(r"define MAX_VERBS\s+(\d+)", header)
+    g.max_verbs = int(counts[("monkey", "indy3", "loom").index(g.name)])
+    # struct vm: objects, variables, 3 bytes, 6 slot arrays, pc, timers,
+    # 7 cutscene bytes, then the verbs' 13 byte arrays before their names
+    g.verb_names = 1000 + 512 + 3 + 6 * 20 + 40 + 80 + 7 + 13 * g.max_verbs
+    g.names_size = {"monkey": 12 * 16, "indy3": 12 * 16, "loom": 8 * 16}[g.name]   # new_names.h
+    g.run(int(os.environ.get("STATE_FRAMES", 9000 if g.name == "monkey" else 6000)))
+    ram = g.m.ram
+    for k, (a, n) in g.regions().items():      # something to lose, where nothing looks
+        if k == "object table":
+            ram[a + 3600:a + 3608] = b"\x5a\x01\x80\x21\x33\x44\x55\x66"
+        elif k == "variables 256-799":
+            ram[a + 2:a + 4] = b"\x12\x34"
+            ram[a + n - 2:a + n] = b"\xbe\xef"
+        elif k == "bit variables":
+            ram[a + 250:a + 256] = b"\x81\x42\x24\x18\xff\x01"
+        elif k == "script locals":
+            ram[a + n - 4:a + n] = b"\xca\xfe\x12\x34"
+        elif k == "new names":
+            ram[a + n - 16:a + n] = bytes([9, 9]) + b"x" * 13 + b"\0"
+    check(g.call("_vm_save_game", 1) == 0, "the game saves")
+    before = g.snapshot()
+    g.m.write_byte(g.sym["_vm_flags"], g.m.read_byte(g.sym["_vm_flags"]) | 1)
+    g.run(1500)
+    after = g.snapshot()
+    for k in ("object table", "variables 256-799", "bit variables", "new names"):
+        if k in before:
+            check(after[k] != before[k], "restart clears the " + k)
+    check(g.call("_vm_load_game", 1) == 0, "the game loads")
+    loaded = g.snapshot()
+    for k in before:
+        same = loaded[k] == before[k]
+        check(same, "kept: " + k)
+        if not same and isinstance(before[k], bytes):
+            diff = [i for i in range(len(before[k])) if before[k][i] != loaded[k][i]]
+            print("    %d bytes differ, first at %s" % (len(diff), diff[:8]))
+        elif not same:
+            print("    ", before[k], "\n    ", loaded[k])
+    g.run(600)
+    check(not g.e.byte("_engine_error"), "and runs on")
+    png = os.environ.get("STATE_PNG")
+    if png:
+        simengine.coco3sim.save_png(g.m, png)
+
+
 def main():
+    if "--state" in sys.argv:
+        game_state()
+        sys.exit(1 if getattr(check, "failed", False) else 0)
     rng = random.Random(1)
     s = Save()
     data = lambda n=3000: bytes(rng.randrange(256) for _ in range(n))

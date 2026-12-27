@@ -20,10 +20,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vm.h"
+#include "save_v3.h"
 
-#define STR_N 14                       /* strings alive at once */
-typedef struct { uint8_t id, size; char *p; } str_t;
-static str_t str_tab[STR_N];
+#define STR_N   V3_STR_N
+#define str_t   v3_str_t
+#define str_tab v3_str_tab
+str_t str_tab[STR_N];
 static char  str_none[1];
 
 static str_t *str_find(uint8_t id)
