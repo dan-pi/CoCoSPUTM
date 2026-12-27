@@ -124,6 +124,11 @@ uint8_t  obj_page[MAX_OBJECTS];
 uint8_t  obj_offset[MAX_OBJECTS];
 uint16_t obj_id[MAX_OBJECTS];
 uint8_t  screen_update_needed;
+#ifdef V3_PARTIAL
+#define SLOW_REDRAW 15                  /* jiffies */
+static uint8_t objects_waiting;         /* a script has drawn one */
+static uint8_t objects_rest;            /* jiffies until they are drawn again */
+#endif
 
 // sentence queue
 struct sentence_stack_t sentence_stack;
@@ -487,6 +492,19 @@ __task void vm_mainloop(void)
     }
 #endif
 
+#ifdef V3_PARTIAL
+    /* Scripts that animate the scenery draw objects all the time (Monkey
+     * Island's bar has a dozen going), and a redraw can take a second. After
+     * one that took long the game goes on for as long without another, or
+     * nobody could walk about in there. */
+    if (objects_rest == 0xff) {
+      objects_rest = elapsed_jiffies > SLOW_REDRAW ? elapsed_jiffies : 0;
+    }
+    else {
+      objects_rest = objects_rest > elapsed_jiffies ? objects_rest - elapsed_jiffies : 0;
+    }
+#endif
+
     //VICIV.bordercol = 0x01;
 
     MAP_CS_DISKIO
@@ -555,6 +573,16 @@ __task void vm_mainloop(void)
     uint8_t flashlight_on = LIGHTS_VALUE() == 12;
     //debug_out("Flashlight on: %d", flashlight_on);
 
+#ifdef V3_PARTIAL
+    if (objects_waiting && !objects_rest) {
+      vm_update_bg();
+      vm_update_actors();
+    }
+    if (screen_update_needed & SCREEN_UPDATE_BG) {
+      objects_waiting = 0;
+      objects_rest = 0xff;        /* (what it takes is known the next time round) */
+    }
+#endif
     if (screen_update_needed) {
       //VICIV.bordercol = 0x01;
       MAP_CS_GFX
@@ -1507,8 +1535,12 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
 
   /* Queue one composite redraw: removing the old position/replacement is
    * necessary even if the new object lies entirely outside the viewport. */
+#ifdef V3_PARTIAL
+  objects_waiting = 1;
+#else
   vm_update_bg();
   vm_update_actors();
+#endif
 }
 
 void vm_set_camera_follow_actor(uint8_t actor_id)
@@ -3650,8 +3682,10 @@ static void clear_all_other_object_states(uint8_t local_object_id)
 #else
       vm_state.global_game_objects[OBJ_ID(obj_hdr)] &= U8(~OBJ_STATE);
 #endif
+#ifndef V3_PARTIAL                       /* (vm_draw_object sees to it) */
       // since actors could potentially be affected, we need to redraw those as well
       vm_update_actors();
+#endif
       //debug_out("Cleared state of object %d due to identical position and size", OBJ_ID(obj_hdr));
     }
   }
