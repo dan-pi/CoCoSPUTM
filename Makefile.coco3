@@ -274,6 +274,12 @@ GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY -DV3_PARTIAL
 else
 GAMEDEF = -DGAME_ZAK
 endif
+# WALK2=1: actors cover two walking steps an update (for playability when
+# updates are about half the game's 10 a second).  Off by default.
+WALK2 ?= 0
+ifeq ($(WALK2),1)
+GAMEDEF += -DWALK2
+endif
 # Code bank placement: Zak and MM by the E_BANKn lines below; Loom, Indy 3 and
 # Monkey by the block above E_C.
 E_INV1 = $(LOGIC)/inventory.c
