@@ -270,7 +270,7 @@ GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_LOOM
 else ifeq ($(GAME),indy3)
 GAMEDEF = -DGAME_MM -DSCUMM_V3 -DGAME_INDY3 -DV3_PARTIAL
 else ifeq ($(GAME),monkey)
-GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY -DV3_PARTIAL
+GAMEDEF = -DGAME_MM -DSCUMM_V3 -DSCUMM_V4 -DGAME_MONKEY -DV3_PARTIAL -DPCJR_MUSIC=0
 else
 GAMEDEF = -DGAME_ZAK
 endif
@@ -310,10 +310,13 @@ ifneq ($(filter loom indy3,$(GAME)),)
 V3_DRVS += $(M5E)/DRV_SFX.BIN
 LWASM_DEFS += --define=SFX_OVL=1
 endif
-E_PJA   = $(PLAT)/pcjr_player.asm $(PLAT)/pcjr_tables.asm   # (Monkey: resident)
+# (no PCjr player in the program: Monkey starts no PCjr sound yet)
+E_PJA   =
+ifeq ($(GAME),monkey)
+LWASM_DEFS += --define=PCJR_MUSIC=0
+endif
 ifneq ($(filter loom indy3,$(GAME)),)
 # an overlay in the AdLib effect player's block: one of the two is loaded
-E_PJA   =
 V3_DRVS += $(M5E)/DRV_PCJR.BIN
 endif
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
