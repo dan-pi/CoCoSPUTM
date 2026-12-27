@@ -30,13 +30,14 @@ uint8_t *actor_state_at(uint8_t which)
  * game saved before local_actors was kept: put the room's actors back. */
 void actor_state_fixup(uint8_t kept)
 {
-  uint8_t i, id, page;
+  uint8_t i, id;
+  res_page_t page;      /* (Monkey's costumes: past the heap's 256) */
   if (kept) {
     for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
       id = local_actors.global_id[i];
       if (id != 0xff && actors.costume[id]) {
-        page = res_provide(RES_TYPE_COSTUME, actors.costume[id], 0);
-        res_activate_slot(page);
+        page = res_provide_page(RES_TYPE_COSTUME, actors.costume[id], 0);
+        res_activate_costume(page);
         local_actors.res_slot[i] = page;
       }
     }

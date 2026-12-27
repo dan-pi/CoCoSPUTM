@@ -988,6 +988,11 @@ HSTATIC void chain_script_v3(void)
   else if (!(vm_state.proc_type[active_script_slot] & PROC_TYPE_LOCAL)) {
     res_deactivate_slot(proc_res_slot[active_script_slot]);
   }
+  /* As starting it does (ScummVM runScript), unless this slot is recursive:
+   * a copy already running stops. Loom's click script (98) is chained to at
+   * every click; its old copies went on walking to where they were sent. */
+  vm_state.proc_script_or_object_id[active_script_slot] = 0;   /* (not this slot) */
+  if (!(vm_state.proc_type[active_script_slot] & PROC_TYPE_RECURSIVE)) script_stop(script_id);
   if (script_id >= V3_FIRST_LOCAL_SCRIPT) {
     offset = script_local_offset(script_id);
     vm_state.proc_type[active_script_slot] |= PROC_TYPE_LOCAL;

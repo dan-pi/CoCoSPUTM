@@ -444,7 +444,7 @@ E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/v3_renderer_restore.c $(P
 E_BANK5 = $(if $(filter monkey,$(GAME)),$(LOGIC)/script_v3_state.c $(LOGIC)/script_v3_save.c $(LOGIC)/script_v4_menu.c $(PLAT)/savefs.c $(PLAT)/savewrite.c)
 # 6: walking, disks, heap, room loading
 E_BANK6 = $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_lfl_index.c) $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c $(if $(filter indy3,$(GAME)),$(PLAT)/savefs.c) \
-          $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c $(if $(filter monkey,$(GAME)),$(PLAT)/costume_heap.c $(LOGIC)/inventory.c) \
+          $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c $(if $(filter monkey,$(GAME)),$(PLAT)/costume_heap.c $(LOGIC)/inventory.c $(LOGIC)/v4_room_block.c) \
           $(PLAT)/v3_native_strip.c $(PLAT)/v3_renderer_room_slot.c $(if $(filter loom,$(GAME)),$(PLAT)/v3_picdraw.c)
 # (the sampler's Loom demo has the distaff: its picture verbs go in bank 5 too)
 ifeq ($(GAME)$(PASS),monkey1)
