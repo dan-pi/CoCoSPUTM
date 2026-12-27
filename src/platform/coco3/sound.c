@@ -635,7 +635,7 @@ void sound_play(uint8_t id)
     hi = h[at];
     slo = ((uint16_t)h[at + 1] << 8) | h[at + 2];
 #if PCJR_MUSIC
-    if (sound_gmc && (h[13] | h[14] | h[15])) {
+    if (sound_gmc && dev != MUSIC_SID && (h[13] | h[14] | h[15])) {
       music_hw_stop();              /* the DOS version's PCjr music, on its own chip */
       sound_music_id = id;
       music_priority = h[0];
