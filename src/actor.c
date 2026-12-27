@@ -181,7 +181,7 @@ void actor_place_pixels_v3(uint8_t actor_id, int16_t x, int16_t y)
     local_actors.next_box[local_id] = box;
     local_actors.walk_to_box[local_id] = box;
     local_actors.walking[local_id] = WALKING_STATE_STOPPED;
-    local_actors.walk_dir[local_id] = actors.dir[actor_id];
+    RAW_WALK_DIR(local_id) = actors.dir[actor_id];     /* (not its last leg's) */
     local_actors.walk_to_x[local_id] = local_actors.next_x[local_id] = (uint8_t)(x >> 3);
     local_actors.walk_to_y[local_id] = local_actors.next_y[local_id] = (uint8_t)(y >> 1);
     local_actors.masking[local_id] = actor_box_mask_v3(actor_id, box);
@@ -1388,7 +1388,7 @@ static void deactivate_costume(uint8_t actor_id)
   uint8_t local_id = actors.local_id[actor_id];
   if (actors.costume[actor_id]) {
     res_deactivate_costume(local_actors.res_slot[local_id]);
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
     {                     /* (still in use if another actor wears it too) */
       uint8_t i;
       for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {

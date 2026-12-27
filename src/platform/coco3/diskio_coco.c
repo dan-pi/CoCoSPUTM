@@ -220,7 +220,9 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
   return v4_lec_sound(id,block,(uint16_t)max<<13);    /* its PCjr track */
 #else
   uint16_t len, limit=(uint16_t)max<<13;
+#ifndef GAME_LOOM
   if (block + max == BLK_SOUND_AREA + BLK_SOUND_COUNT) limit+=SOUND_SPILL;
+#endif
 #ifdef GAME_INDY3
   /* With an MT-32, a music sound's track comes from 88.LFL instead (made by
    * tools/coco3/mkindymt32.py: one after another, in this order), so the
@@ -399,12 +401,11 @@ void diskio_motor_used(void)
 #endif
 #ifdef GAME_LOOM
 static const uint8_t seg_blk[] = {
-  BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
-  BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4
+  BLK_SOUND_AREA, BLK_SOUND_AREA + 1     /* (the rest is for costumes) */
 };
-static const uint8_t seg_first[] = { 0, 0, 0, 0, 0 };
+static const uint8_t seg_first[] = { 0, 0 };
 #define SEG_SOUND 0
-#define BASE_PAGES (BLK_SOUND_COUNT * 32)
+#define BASE_PAGES (SOUND_OWN_BLOCKS * 32)
 #elif defined(GAME_INDY3) || defined(GAME_MONKEY) /* (screen B's tail: v3_objcache.c; $34: a sound player) */
 static const uint8_t seg_blk[] = {
 #ifndef GAME_INDY3                        /* (there: code bank 5, memmap.h) */
@@ -867,17 +868,17 @@ void diskio_continue_resource_loading_page(res_page_t page)
   }
   motor_ticks=0;
 #elif defined(SCUMM_V3)
-  if ((uint32_t)page*256 + native_pending.length > 0x10000UL ||
-      !native_copy(BLK_HEAP_FIRST,(uint16_t)page*256)) {
+  /* (its pages were counted out for its length: resource.c) */
+  uint8_t blk = (uint8_t)(BLK_HEAP_FIRST + (page >> 5));
+  uint16_t off = (uint16_t)((uint8_t)page & 31) << 8;
+  if (!native_copy(blk, off)) {
     fatal_error(ERR_READ_TRACK_FAILED);
     return;
   }
   /* The disks hold the original files: swap their words now (a costume's in
    * the block the disk is read ahead into). */
   native_lfl_disk.sector_valid = 0;
-  if (!v3_normalize(BLK_HEAP_FIRST+(page >> 5),
-                    (uint16_t)(page & 31)*256,native_pending.length,
-                    native_pending_kind)) {
+  if (!v3_normalize(blk, off, native_pending.length, native_pending_kind)) {
     fatal_error(ERR_READ_TRACK_FAILED);
     return;
   }

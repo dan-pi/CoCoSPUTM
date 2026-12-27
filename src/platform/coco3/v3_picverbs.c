@@ -62,7 +62,7 @@ static uint8_t pv_image(struct picverb *v, uint16_t obj)
   }
   MAP_MMU(SLOT_DATA1) = (v->data & PV_IN_B) ? BLK_PV_B : BLK_PV_A;
   room_read(image, (uint8_t *)(0xA000u + (v->data & 0x1FFF)), size);
-  v->flags |= PV_PRESENT | PV_REDO;
+  v->flags = (uint8_t)((v->flags | PV_PRESENT | PV_REDO) & ~PV_GONE);
   return 1;
 }
 
@@ -131,7 +131,18 @@ uint8_t v3_picverb(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
     }
     break;
   case PV_STATE:
-    if (id < PV_IDS) v->state = (uint8_t)a;
+    if (id < PV_IDS) {
+      if (a) {                              /* over what was in its place */
+        struct picverb *o;
+        for (o = PV->v; o != PV->v + PV_IDS; ++o) {
+          if (o->x == v->x && o->y == v->y && (o->flags & PV_PRESENT) && o->state) {
+            o->flags = (uint8_t)((o->flags & ~(PV_DRAWN | PV_REDO)) | PV_GONE);
+          }
+        }
+        v->flags = (uint8_t)((v->flags & ~PV_GONE) | PV_REDO);
+      }
+      v->state = (uint8_t)a;
+    }
     break;
   case PV_POS:
     if (id < PV_IDS) {

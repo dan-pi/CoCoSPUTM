@@ -727,9 +727,7 @@ HSTATIC void override_v3(void)
   else {
     vm_state.cs_override_pc = 0;
     vm_state.cs_proc_slot = 0xff;
-#ifdef SCUMM_V4
     v3_write_var(5, 0);             /* VAR_OVERRIDE (ScummVM endOverride) */
-#endif
   }
 }
 
@@ -983,12 +981,10 @@ HSTATIC void set_class_v3(void)
     }
     else {
       v3_obj_put_class(obj, (uint8_t)cls, (uint8_t)(cls & 0x80));
-#ifdef SCUMM_V4
       /* an actor's "ignore boxes" class acts at once (ScummVM classChanged) */
       if (obj < VM_ACTOR_COUNT && (cls & 0x7F) == 22) {
-        actors.v3[obj].ignore_boxes = (cls & 0x80) != 0;
+        actors.v3[obj].ignore_boxes = (uint8_t)cls & 0x80;
       }
-#endif
     }
   }
   opcode = save_op;
@@ -1047,15 +1043,11 @@ HSTATIC void chain_script_v3(void)
   uint16_t offset;
   read_word_vararg();
   if (script_is_room_object_script(active_script_slot)) {
-#ifdef SCUMM_V4
     /* an object's code chains too (ScummVM's does; the Passport sampler's
      * menu): the slot becomes a script's, its code the room's, not to be freed */
     vm_state.proc_type[active_script_slot] = (uint8_t)(PROC_TYPE_GLOBAL |
       (vm_state.proc_type[active_script_slot] &
        (PROC_TYPE_FREEZE_RESISTANT | PROC_TYPE_RECURSIVE | PROC_TYPE_DIDEXEC)));
-#else
-    fatal_error(ERR_CHAINING_ROOM_SCRIPT);
-#endif
   }
   else if (!(vm_state.proc_type[active_script_slot] & PROC_TYPE_LOCAL)) {
     res_deactivate_slot(proc_res_slot[active_script_slot]);
