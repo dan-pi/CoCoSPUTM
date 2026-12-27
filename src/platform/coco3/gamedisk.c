@@ -25,6 +25,13 @@
 #define SCRATCH_SLOT 4
 #define SCRATCH_WIN  ((uint8_t *)0x8000)
 #define LABEL_AT     0x1F00      /* where a label is read in the directory block */
+#ifdef LFL_SPAN                  /* Passport: every disk of the set boots */
+#define BOOT_LAYOUT(disk) 1
+#define BOOTED            n           /* whichever of them was booted */
+#else
+#define BOOT_LAYOUT(disk) ((disk) == 1)
+#define BOOTED            1
+#endif
 
 uint8_t gamedisk_game;
 uint8_t gamedisk_count;
@@ -48,7 +55,8 @@ static uint8_t raw_start;
 
 /* Where raw sector `index` is: the boot disk's raw area is all of side 1,
  * then side 0 from raw_start, skipping track 17 (Disk BASIC's directory); a
- * data disk's is every track, side 0 then side 1. */
+ * data disk's is every track, side 0 then side 1. (Passport's disks are all
+ * laid out as boot disks.) */
 static void raw_place(uint8_t boot, uint16_t index, uint8_t *track, uint8_t *side, uint8_t *sector)
 {
   uint8_t t = (uint8_t)(index / SECTORS);
@@ -126,11 +134,16 @@ static uint16_t dir_word(uint16_t offset)
 
 /* Read the label of the disk in the drive (boot disks first: side 1, track
  * 0; then data disks: side 0, track 0) and return its disk number, 0 if it
- * isn't one of this game's disks. */
+ * isn't one of this game's disks. Passport has boot disks only, of any
+ * number. */
 static uint8_t read_label(void)
 {
   uint8_t pass;
+#ifdef LFL_SPAN
+  for (pass = 0; pass < 1; ++pass) {
+#else
   for (pass = 0; pass < 2; ++pass) {
+#endif
     uint8_t ok, n;
     if (fdc_read(0, pass == 0, 1, dir_block, LABEL_AT)) {
       continue;
@@ -145,9 +158,11 @@ static uint8_t read_label(void)
       return 0;                     /* another game's disk */
     }
     n = dir_byte(LABEL_AT + 7);
+#ifndef LFL_SPAN
     if ((n == 1) != (pass == 0)) {
       continue;
     }
+#endif
     return n;
   }
   return 0;
@@ -156,17 +171,25 @@ static uint8_t read_label(void)
 uint8_t gamedisk_open(uint8_t directory_block)
 {
   uint8_t dir_sectors;
+#ifdef LFL_SPAN
+  uint8_t n;
+#endif
   dir_block = directory_block;
   gamedisk_game = 0;
   gamedisk_wanted = 0;
   fdc_init();
+#ifdef LFL_SPAN
+  n = read_label();
+  if (!n) {
+#else
   if (read_label() != 1) {
+#endif
     gamedisk_current = 0;
     fdc_motor_off();
     return GAMEDISK_NOT_BOOT;
   }
-  gamedisk_current = 1;
-  disk_in[0] = 1;
+  gamedisk_current = BOOTED;
+  disk_in[0] = BOOTED;
   disk_in[1] = IN_UNKNOWN;
   gamedisk_game = dir_byte(LABEL_AT + 6);
   gamedisk_count = dir_byte(LABEL_AT + 8);
@@ -278,18 +301,18 @@ uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t blo
   uint16_t total;
   uint8_t track, side, first, n;
   if (!disk || disk > gamedisk_count || block >= 0x40) return 0;
-  if (disk == 1) {
+  if (BOOT_LAYOUT(disk)) {
     if (raw_start >= TRACKS) return 0;
     total = (uint16_t)TRACKS*SECTORS + (uint16_t)(TRACKS-raw_start)*SECTORS;
     if (raw_start <= DIR_TRACK && DIR_TRACK < TRACKS) total -= SECTORS;
   } else total = (uint16_t)TRACKS*2*SECTORS;
   if (sector >= total) return 0;
   want_disk(disk);
-  raw_place(disk == 1, sector, &track, &side, &first);
+  raw_place(BOOT_LAYOUT(disk), sector, &track, &side, &first);
   n = SECTORS + 1 - first;
   if (n > max) n = max;
   if (total - sector < n) n = (uint8_t)(total - sector);
-  return raw_read_many(disk == 1, sector, n, block, 0) == 0 ? n : 0;
+  return raw_read_many(BOOT_LAYOUT(disk), sector, n, block, 0) == 0 ? n : 0;
 }
 #endif
 
@@ -310,7 +333,7 @@ uint8_t gamedisk_load(uint16_t n, uint8_t block, uint16_t offset)
   }
   want_disk(e.disk);
   sectors = (e.length >> 8) + ((e.length & 0xFF) != 0);
-  if (raw_read_many(e.disk == 1, e.sector, sectors, block, offset)) {
+  if (raw_read_many(BOOT_LAYOUT(e.disk), e.sector, sectors, block, offset)) {
     return GAMEDISK_READ_ERROR;
   }
   /* checksum, a block at a time */
