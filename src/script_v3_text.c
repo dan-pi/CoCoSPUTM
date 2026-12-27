@@ -35,6 +35,7 @@ v3_slot_t v3_slot[2];
 uint8_t v3_screen_top, v3_screen_bottom;   /* screen(top, bottom) */
 #ifdef V3_FONTS
 uint8_t v3_text_y0, v3_text_y1;         /* the rows v3_text_draw drew on */
+uint8_t v3_text_room;                   /* whose text stays; 255 as one is left */
 #else
 uint8_t d_row;                          /* (the renderer asks how far down) */
 #endif

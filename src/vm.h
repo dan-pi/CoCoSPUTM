@@ -593,7 +593,7 @@ void v3_verb_print(uint8_t slot, uint8_t lit);
 uint8_t v3_verb_at(uint16_t px, uint8_t py);
 void v3_verbs_forget(void);
 void v3_font_line(uint8_t scr, uint8_t x, uint8_t y, const char *s, uint8_t color);
-extern uint8_t v3_text_y0, v3_text_y1;
+extern uint8_t v3_text_y0, v3_text_y1, v3_text_room;
 void gfx_clear_overlays(void);
 void gfx_cursor_hide(void);
 #else

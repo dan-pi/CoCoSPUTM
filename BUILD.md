@@ -85,14 +85,15 @@ The directory holds `000.LFL` and `DISK01.LEC` to `DISK04.LEC`.
 
 Monkey Island builds and starts but cannot be played through.
 
-### Passport to Adventure (LucasArts' 1990 DOS sampler; unfinished)
+### Passport to Adventure (LucasArts' 1990 DOS sampler)
 
 The directory holds the sampler's `000.LFL` and `DISK01.LEC`, and its fonts `901.LFL`, `902.LFL` and `904.LFL`.
 
     make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/pass V3_GAMEDIR=/path/to/passport
 
 It makes three disks: 1 is Indiana Jones, 2 Loom, 3 Monkey Island, and any
-of them boots. None of the three demos can be played through yet.
+of them boots. All three demos can be played to their endings (in the
+emulator; not tried on MAME or hardware yet).
 
 ### Zak McKracken, Maniac Mansion (Amiga disks, SCUMM v2)
 
@@ -174,6 +175,9 @@ one. With `DISK_TRACKS=40` a 40-track drive reads it directly.
 | Zak, Maniac Mansion | 5 opens the save screen |
 | Loom, Indy 3 | F1 opens the save screen, F2 restarts |
 | Monkey Island | F1: then S save, L load, R restart; slots 1-9 |
+
+In every game `@` switches between a joystick and a Tandy Color Mouse, both in
+the right port.
 
 On the Passport's selection screen F1 is the sampler's own help. In Loom,
 Indy 3, Monkey Island and Passport, music does not resume after a load.
