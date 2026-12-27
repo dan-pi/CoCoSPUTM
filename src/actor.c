@@ -1050,8 +1050,13 @@ void actor_draw(uint8_t local_id)
   uint16_t stopped = cel_stopped[local_id];
   // step 1: determine bounding box, relative position and image pointers for all cels
   uint8_t mirror = actors.dir[global_id] == 0 && !(MAPPED_COSTUME->disable_mirroring_and_format & 0x80);
+#ifdef SCUMM_V4
+  int16_t dx = 0;                     /* (small-header costumes: from the feet) */
+  int16_t dy = 0;
+#else
   int16_t dx = -72;
   int16_t dy = -100;
+#endif
 
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     //debug_out("level %d", level);
