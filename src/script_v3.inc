@@ -1084,7 +1084,8 @@ HSTATIC void get_verb_entrypoint_v3(void)
   varref_t ref = read_varref();
   uint16_t obj = resolve_next_param16();
   uint16_t verb = resolve_next_param16();
-  uint8_t id = vm_get_local_object_id(obj), inv = 0, off = 0;
+  uint8_t id = vm_get_local_object_id(obj), inv = 0;
+  verb_offset_t off = 0;
   if (id == 0xff) {
     id = inv_get_position_by_id(obj);
     inv = 1;
