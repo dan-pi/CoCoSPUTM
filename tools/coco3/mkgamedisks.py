@@ -491,20 +491,6 @@ def reserve_raw_tracks(disk, raw_start):
     raise ValueError("directory full")
 
 
-SAVE_DISK = 0xFF
-
-
-def save_disk(game):
-    """A blank save disk: raw sectors in track order like a data disk, the
-    label in sector 0 (disk number $FF); the engine writes its save slots
-    after it (diskio_coco.c)."""
-    d = mkdsk.Disk()
-    label = bytearray(SECTOR)
-    label[0:9] = b"SPUTM" + bytes([FORMAT]) + GAME_CODE[game] + bytes([SAVE_DISK, 0])
-    d.write_sector(0, 0, 1, bytes(label))
-    return d.image()
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("gamedata")
@@ -591,8 +577,8 @@ def main():
     path = os.path.join(args.outdir, f"{prefix}SAVE.DSK")
     if not os.path.exists(path):          # never overwrite saved games
         with open(path, "wb") as f:
-            f.write(save_disk(game))
-        print(f"{path}: blank save disk")
+            f.write(mkdsk.blank_rsdos())
+        print(f"{path}: blank RS-DOS disk for saved games")
     return 0
 
 

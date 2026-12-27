@@ -5,7 +5,7 @@
 #define SAVE_V3_H
 
 #define SAVE_V3_MAGIC   {'M', '6', '5', 'M', 'C', 'M', 'P'}
-#define SAVE_V3_VERSION 3
+#define SAVE_V3_VERSION 5        /* (5: 256 bytes of actor remap, not 768) */
 #define SAVE_NAME_LEN   16
 
 #ifdef SCUMM_V3
