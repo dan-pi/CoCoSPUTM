@@ -778,6 +778,11 @@ gmc_w   STA     GMC_SND
         RTS
 
 gmc_mute
+        IFDEF   SCUMM_V3
+        LDA     _gmc_slot
+        CMPA    #SID_CHIP
+        LBEQ    sid_mute
+        ENDC
         BSR     gmc_sel
         LDA     #$9F
         BSR     gmc_w
@@ -796,7 +801,13 @@ gm_cl   CLR     ,X
         BNE     gm_cl
         RTS
 
-out_gmc LBSR    gmc_sel
+out_gmc
+        IFDEF   SCUMM_V3
+        LDA     _gmc_slot
+        CMPA    #SID_CHIP
+        LBEQ    out_sid
+        ENDC
+        LBSR    gmc_sel
         LDU     #chans
         CLR     gv
 og_lp   LDB     gv                      ; the pitch changed since it was sent?
@@ -930,6 +941,16 @@ _gmc_detect
         ANDB    #$33
         CMPB    #$30
         BNE     gd_none
+        IFDEF   SCUMM_V3
+        LDA     sv_sel                  ; an xSID in slot 1 comes first (not
+        BITA    #3                      ;  with the floppy controller there)
+        BEQ     gd_slots
+        LBSR    sid_probe
+        BEQ     gd_slots
+        LDB     #SID_CHIP+1
+        BRA     gd_out
+gd_slots
+        ENDC
         CLR     gv                      ; slot 0-3
 gd_slot LDA     sv_sel
         ANDA    #3
@@ -1038,6 +1059,298 @@ gd_mute LDA     #$9F
         LDA     #$FF
         LBRA    gmc_w
 
+        IFDEF   SCUMM_V3
+; ---- the xSID: the PCjr's sound as a SID's ----------------------------------
+; The player runs as for the GMC ("chip" SID_CHIP in _gmc_slot: a SID in
+; Multi-Pak slot 1). The SN76489's three tones are the SID's voices as square
+; waves. It has no voice for noise: that takes a silent one, else the quietest
+; if the noise is as loud. It has no volume per voice either: the envelope's
+; sustain level is it, which can be lowered as it sounds but not raised, so a
+; louder note starts the envelope again. Frequencies are for a 1 MHz SID.
+SID_CHIP        EQU     4
+SID             EQU     $FF40           ; (XSID_BASE)
+NOISE           EQU     $81             ; control: waveform and gate
+PULSE           EQU     $41
+
+sid_sel LDA     MPAK_SEL
+        STA     sv_sel
+        ANDA    #$FC                    ; (slot 1)
+        STA     MPAK_SEL
+        RTS
+
+; sid_probe: Z clear if a SID answers in slot 1: voice 3 making noise, its
+; oscillator register changes from read to read
+sid_probe
+        BSR     sid_sel
+        LDD     #$FFFF
+        STD     SID+$0E
+        LDA     #$80
+        STA     SID+$12
+        LDB     #64
+sp_w    DECB
+        BNE     sp_w
+        CLR     gv                      ; changes seen in 16 reads, spaced out:
+        LDB     #16                     ;  the noise shifts every 16 us
+        LDA     SID+$1B
+sp_r    LDX     #8                      ; (64 cycles, 36 us)
+sp_dly  LEAX    -1,X
+        BNE     sp_dly
+        CMPA    SID+$1B
+        BEQ     sp_same
+        LDA     SID+$1B
+        INC     gv
+sp_same DECB
+        BNE     sp_r
+        CLR     SID+$12
+        LBSR    gmc_unsel
+        LDA     gv
+        CMPA    #3                      ; 4 or more: Z clear
+        BHI     sp_yes
+        CLRA                            ; Z
+sp_yes  RTS
+
+sid_mute
+        BSR     sid_sel
+        CLR     SID+$04
+        CLR     SID+$0B
+        CLR     SID+$12
+        CLR     SID+$06
+        CLR     SID+$0D
+        CLR     SID+$14
+        LBSR    gmc_unsel
+        LDX     #gshadow                ; (all to be written again)
+        LDB     #12
+sm_cl   CLR     ,X
+        COM     ,X+
+        DECB
+        BNE     sm_cl
+        RTS
+
+; the registers that don't change
+sid_init
+        LDX     #SID
+        LDB     #25
+si_cl   CLR     ,X+
+        DECB
+        BNE     si_cl
+        LDA     #$08                    ; pulse width: square
+        STA     SID+$03
+        STA     SID+$0A
+        STA     SID+$11
+        LDA     #$0F
+        STA     SID+$18
+        CLR     sid_ctl
+        CLR     sid_ctl+1
+        CLR     sid_ctl+2
+        CLR     gatt                    ; levels: all 0, as just written
+        CLR     gatt+1
+        CLR     gatt+2
+        RTS
+
+out_sid LBSR    sid_sel
+        LDA     gatt                    ; ($FF: not set up since it was muted)
+        CMPA    #$FF
+        BNE     os_run
+        BSR     sid_init
+os_run  LDU     #chans                  ; the attenuations, 15 off
+        LDX     #vol
+        CLR     gv
+os_at   LBSR    att_raw
+        LDY     C_FREQ,U                ; (below 64 the divider is 0: off)
+        CMPY    #64
+        BHS     os_on
+        LDA     #15
+os_on   STA     ,X+
+        LEAU    CSIZE,U
+        INC     gv
+        LDA     gv
+        CMPA    #3
+        BLO     os_at
+        LBSR    att_raw                 ; (U: the noise channel)
+        STA     nvol
+        LDA     #$FF                    ; which voice the noise takes
+        STA     nvoice
+        LDB     nvol
+        CMPB    #15
+        BHS     os_go
+        LDX     #vol
+        LDB     #2                      ; a silent one (the third first)
+os_free LDA     B,X
+        CMPA    #15
+        BEQ     os_take
+        DECB
+        BPL     os_free
+        CLRB                            ; none: the quietest
+        LDA     1,X
+        CMPA    ,X
+        BLS     os_q1
+        LDB     #1
+os_q1   LDA     B,X
+        CMPA    2,X
+        BHS     os_q2
+        LDB     #2
+os_q2   LDA     B,X
+        CMPA    nvol                    ; (not if it is louder than the noise)
+        BLO     os_go
+os_take STB     nvoice
+        LDA     nvol
+        STA     B,X
+os_go   CLR     gv
+os_v    LDB     gv
+        CMPB    nvoice
+        BEQ     os_noi
+        LDA     #CSIZE
+        MUL
+        LDU     #chans
+        LEAU    D,U
+        LDA     #PULSE
+        STA     wave
+        LDD     C_FREQ,U
+        BRA     os_key
+os_noi  LDA     #NOISE                  ; its rate, or voice 3's pitch
+        STA     wave
+        LDD     chans+3*CSIZE+C_FREQ
+        LBSR    shr6
+        ANDB    #3
+        STB     nrate
+        CMPB    #3
+        BNE     os_fix
+        LDD     chans+2*CSIZE+C_FREQ
+        CMPD    #64                     ; (divider 0: one key for all of it,
+        BHS     os_key                  ;  which is not a fixed rate's)
+        LDD     #3
+        BRA     os_key
+os_fix  CLRA                            ; keys 0-2: the fixed rates
+os_key  STD     key
+        LDB     gv                      ; the pitch or waveform changed?
+        LSLB
+        LDX     #gshadow
+        ABX
+        LDA     wave
+        LDY     #sid_ctl
+        LDB     gv
+        CMPA    B,Y
+        BNE     os_new
+        LDD     key
+        CMPD    ,X
+        BEQ     os_lvl
+os_new  LDD     key
+        STD     ,X
+        LBSR    sid_freq                ; D = the SID's frequency word
+        BSR     sid_reg                 ; X = the voice's registers
+        STB     ,X
+        STA     1,X
+        LDB     gv
+        LDY     #sid_ctl
+        LDA     wave
+        STA     B,Y
+        LDY     #gatt                   ; a silent voice not gated: the attack
+        TST     B,Y                     ;  would be heard (os_lvl gates it)
+        BNE     os_ctl
+        DECA
+os_ctl  STA     4,X
+os_lvl  LDB     gv
+        LDX     #vol
+        LDA     B,X
+        LDX     #sid_levels
+        LDA     A,X                     ; the sustain level for it
+        LDX     #gatt
+        CMPA    B,X
+        BEQ     os_next
+        BLO     os_down
+        STA     B,X                     ; louder: the envelope from the start
+        BSR     sid_reg
+        LDB     wave
+        DECB                            ; (gate off)
+        STB     4,X
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        STA     6,X
+        LDB     wave
+        STB     4,X
+        BRA     os_next
+os_down STA     B,X
+        BSR     sid_reg
+        LSLA
+        LSLA
+        LSLA
+        LSLA
+        STA     6,X
+os_next INC     gv
+        LDA     gv
+        CMPA    #3
+        LBLO    os_v
+        LBRA    gmc_unsel
+
+; sid_reg: X = voice gv's registers (keeps D)
+sid_reg PSHS    D
+        LDA     gv
+        LDB     #7
+        MUL
+        LDX     #SID
+        ABX
+        PULS    D,PC
+
+; sid_freq: D = the frequency word for key and wave. A tone: 1876715 / divider
+; (3579545 / 32 / divider Hz, x 2^24 / 1 MHz). Noise: the chip's three shift
+; rates, or voice 3's pitch / 16.
+sid_freq
+        LDD     key
+        LDA     wave
+        CMPA    #NOISE
+        BNE     sf_tone
+        LDB     nrate
+        CMPB    #3
+        BEQ     sf_n3
+        LSLB
+        LDX     #sid_rates
+        ABX
+        LDD     ,X
+        RTS
+sf_n3   LDD     key
+        BSR     sf_tone
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB
+        RTS
+sf_tone LDD     key
+        LBSR    shr6
+        CMPD    #29
+        BLO     sf_top
+        STD     tmp                     ; the divider
+        LDD     #$A2EB                  ; $1CA2EB = 1876715: the low word,
+        STD     tmp2w                   ;  the high byte the first remainder
+        LDD     #$001C
+        LDX     #16
+sf_div  LSL     tmp2w+1
+        ROL     tmp2w
+        ROLB
+        ROLA
+        CMPD    tmp
+        BLO     sf_no
+        SUBD    tmp
+        INC     tmp2w+1
+sf_no   LEAX    -1,X
+        BNE     sf_div
+        LDD     tmp2w
+        RTS
+sf_top  LDD     #$FFFF
+        RTS
+
+sid_rates
+        FDB     7331,3666,1833          ; clock / 512, / 1024, / 2048
+; attenuation (2 dB a step) -> sustain level (linear)
+sid_levels
+        FCB     15,12,9,8,6,5,4,3,2,2,2,1,1,1,1,0
+        ENDC
+
 ; the resource's header: 4 (v1-v3: size u16 + 2) or 6 (v4: size u32 + tag)
 _pj_hdr         FCB     HDR
 
@@ -1075,6 +1388,13 @@ tmp2w           RMB     2
 gshadow         RMB     8               ; pitches sent 0-2 (words), noise control
 gatt            RMB     4               ; attenuations 0-3
 counter         RMB     1
+        IFDEF   SCUMM_V3
+nvoice          RMB     1               ; the SID voice the noise has ($FF none)
+nrate           RMB     1
+wave            RMB     1
+key             RMB     2
+sid_ctl         RMB     3               ; the waveforms sent
+        ENDC
 
         ENDSECTION
 
