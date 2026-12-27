@@ -812,6 +812,22 @@ static res_page_t allocate_costume(uint8_t id, uint8_t num_pages)
   return COST_NONE;
 }
 
+/* A place for costume `id`, whatever it takes that isn't in use. */
+static res_page_t make_room(uint8_t id, uint8_t num_pages)
+{
+  res_page_t at = allocate_costume(id, num_pages);
+#ifdef GAME_LOOM
+  if (at == COST_NONE) {                  /* (a sound in the way gives up) */
+    sound_stop_music();
+    at = allocate_costume(id, num_pages);
+  }
+#endif
+  if (at == COST_NONE) {
+    fatal_error(ERR_OUT_OF_RESOURCE_MEMORY);
+  }
+  return at;
+}
+
 /* There is no gap for costume `id`, though there may be room: take the
  * costumes on show out of use, load this one, and give those that had to make
  * way new places, the longest first, off the disk again. (Loom's elders: one
@@ -832,10 +848,7 @@ static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
     }
   }
   diskio_start_resource_loading(RES_TYPE_COSTUME, id);
-  at = allocate_costume(id, num_pages);
-  if (at == COST_NONE) {
-    fatal_error(ERR_OUT_OF_RESOURCE_MEMORY);
-  }
+  at = make_room(id, num_pages);
   diskio_continue_resource_loading_page(at);
   res_activate_costume(at);
   for (;;) {
@@ -850,10 +863,7 @@ static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
     c = actors.costume[local_actors.global_id[best]];
     page = find_costume(c);
     if (page == COST_NONE) {
-      page = allocate_costume(c, (uint8_t)((diskio_start_resource_loading(RES_TYPE_COSTUME, c) + 255) >> 8));
-      if (page == COST_NONE) {
-        fatal_error(ERR_OUT_OF_RESOURCE_MEMORY);
-      }
+      page = make_room(c, (uint8_t)((diskio_start_resource_loading(RES_TYPE_COSTUME, c) + 255) >> 8));
       diskio_continue_resource_loading_page(page);
     }
     res_activate_costume(page);

@@ -185,9 +185,8 @@ static uint8_t place(uint8_t n)
       }
     }
 #ifdef GAME_LOOM
-    if (ok && start + n > SOUND_OWN_BLOCKS) {
-      i = start > SOUND_OWN_BLOCKS ? (uint8_t)(start - SOUND_OWN_BLOCKS) : 0;
-      ok = cost_lend(i, (uint8_t)(start + n - SOUND_OWN_BLOCKS - i));
+    if (ok) {
+      ok = cost_lend(start, n);
     }
 #endif
     if (ok) {
