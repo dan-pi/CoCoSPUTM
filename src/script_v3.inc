@@ -561,7 +561,7 @@ static void print_v3(uint8_t actor_id)
   if (slot) {                           /* text that stays */
     v3_text_keep();
   }
-  else if (actor_id < 252) {            /* (252 and 253: the message box and the debug line) */
+  else if (actor_id < 252 || actor_id == 0xff) {   /* (252 and 253: the message box, debug line) */
     say_line_finish(actor_id, last);
     if (actor_id == 0xff) message_color = sl->color;
   }
