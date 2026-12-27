@@ -42,7 +42,8 @@ uint8_t gamedisk_wanted;
  * read, kept until the player is asked to swap; the one not in use is
  * looked at before asking. */
 #define IN_UNKNOWN 0xFE
-#define IN_NONE    0xFF                 /* no drive, or nothing turning */
+#define IN_NONE    0xFD                 /* no drive, or nothing turning (not
+                                         * the save disk's number, $FF) */
 static uint8_t disk_in[2];
 uint8_t gamedisk_costumes;
 uint8_t gamedisk_scripts;

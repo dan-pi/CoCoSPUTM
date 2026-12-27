@@ -270,12 +270,8 @@ def main():
     if a.split_at:                          # the Passport: one for its three games
         save = a.out_dir / 'PASSSAVE.DSK'
     if not save.exists():                   # never overwrite saved games
-        label = bytearray(256)              # raw sector 0: disk number $FF
-        label[:9] = b'SPUTM' + bytes((2, ord(a.game), 0xff, 0))
-        disk = mkdsk.Disk()
-        disk.write_sector(0, 0, 1, bytes(label))
-        save.write_bytes(disk.image())
-        print(f'{save}: blank save disk')
+        save.write_bytes(mkdsk.blank_rsdos())
+        print(f'{save}: blank RS-DOS disk for saved games')
 
 
 if __name__ == '__main__':

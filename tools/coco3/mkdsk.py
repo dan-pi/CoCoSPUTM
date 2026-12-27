@@ -179,6 +179,64 @@ def add_decb_file(disk, name, payload, file_type=FILE_TYPE_ML, ascii_flag=0x00):
     raise ValueError("directory full")
 
 
+# ---- the player's save disk --------------------------------------------------
+# An RS-DOS disk as DSKINI0 leaves it: 35 tracks, one side, no header. The
+# engine's saved games are files on it (src/platform/coco3/savefs.c).
+
+def blank_rsdos():
+    """A freshly formatted disk: every byte $FF (an empty FAT and directory)."""
+    return b"\xFF" * (35 * SECTORS * SECTOR_SIZE)
+
+
+def read_decb(image):
+    """{NAME.EXT: contents} of a one-sided Disk BASIC image (or the first side
+    of a two-sided one with a JVC header), checking the file system: raises
+    ValueError on a bad FAT, chain or directory entry, or two files sharing a
+    granule."""
+    header = len(image) % SECTOR_SIZE
+    sides = image[1] if header > 1 else 1
+    image = image[header:]
+
+    def sector(track, number):
+        at = (track * sides * SECTORS + number - 1) * SECTOR_SIZE
+        return image[at:at + SECTOR_SIZE]
+
+    fat = sector(DIR_TRACK, FAT_SECTOR)[:GRANULES]
+    if any(v != 0xFF and v >= GRANULES and not 0xC0 <= v <= 0xC9 for v in fat):
+        raise ValueError("bad FAT")
+    files, used = {}, set()
+    directory = b"".join(sector(DIR_TRACK, s)
+                         for s in range(DIR_FIRST_SECTOR, DIR_LAST_SECTOR + 1))
+    for at in range(0, len(directory), 32):
+        entry = directory[at:at + 32]
+        if entry[0] == 0xFF:
+            break
+        if entry[0] == 0:
+            continue
+        name = entry[:8].decode("latin1").rstrip() + "." + entry[8:11].decode("latin1").rstrip()
+        chain, g = [], entry[13]
+        while True:
+            if g >= GRANULES or fat[g] == 0xFF or g in used:
+                raise ValueError(f"{name}: bad chain")
+            used.add(g)
+            chain.append(g)
+            if fat[g] >= 0xC0:
+                break
+            g = fat[g]
+        data = bytearray()
+        for g in chain:
+            track, first = granule_location(g)
+            for s in range(SECTORS_PER_GRANULE):
+                data += sector(track, first + s)
+        last = fat[chain[-1]] & 0x0F
+        length = (len(chain) - 1) * SECTORS_PER_GRANULE + last - 1
+        length = length * SECTOR_SIZE + (entry[14] << 8 | entry[15]) if last else 0
+        if name in files:
+            raise ValueError(f"{name}: twice in the directory")
+        files[name] = bytes(data[:length])
+    return files
+
+
 # ---- Command line -----------------------------------------------------------
 
 def cmd_bin(args):

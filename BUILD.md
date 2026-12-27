@@ -125,9 +125,9 @@ Optional, from other releases of the same game that you own:
 The images are 80-track, double-sided. For 40-track drives add
 `DISK_TRACKS=40`.
 
-Loom, Indy 3 and Monkey builds (Passport too) also write a blank save disk
-beside them: `LOOMSAVE.DSK`, `INDYSAVE.DSK` or `MONKSAVE.DSK` (the
-Passport's is `PASSSAVE.DSK`, one for all three of its games). A later build
+Every build also writes a blank save disk beside them (`ZAKSAVE.DSK`,
+`MMSAVE.DSK`, `LOOMSAVE.DSK`, `INDYSAVE.DSK`, `MONKSAVE.DSK`, or
+`PASSSAVE.DSK` for the Passport): an ordinary empty RS-DOS disk. A later build
 into the same directory keeps it, with your saved games.
 
 On the CoCo 3, or in an emulator, put the boot disk in drive 0 and type:
@@ -141,6 +141,27 @@ In MAME:
 The engine asks when it wants another disk, including the save disk.
 
 ### Saving
+
+Saved games are ordinary files on an ordinary RS-DOS (Disk BASIC) disk. Use
+the blank image above, or any disk you have formatted with `DSKINI`. One disk
+can hold the saves of every game, along with your own files. `DIR` shows
+`ZAK01.SAV`, `MANIAC01.SAV`, `LOOM01.SAV`, `INDY01.SAV`, `MONKEY01.SAV` or
+`PASSPT01.SAV`; the number is the slot. Indy 3 also keeps its series IQ in
+`INDY13.SAV`. Each file is as long as the game needs, and takes whole
+granules (2,304 bytes).
+
+Saving over a slot writes the new file first and frees the old one afterwards,
+so the disk needs free granules for both; otherwise you get "Save disk full"
+and the old save stays. A disk whose file system does not check out, or one of
+the game disks, is not written to: the engine asks for another. Save disks
+made by earlier builds (raw sectors), and the saves on them, can no longer be
+read. Delete an old `*SAVE.DSK` so that the build writes a new one.
+
+The disk is 35 tracks, side 0, and may be in drive 0 or 1. The drive is not
+double-stepped. With the normal 80-track build use a 3.5" drive or a disk
+formatted in the same 80-track drive, or a disk image (CoCoSDC, emulator). A
+disk formatted in a 35 or 40-track 5.25" drive cannot be read in an 80-track
+one. With `DISK_TRACKS=40` a 40-track drive reads it directly.
 
 | Game | Keys |
 |---|---|
