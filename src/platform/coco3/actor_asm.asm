@@ -82,6 +82,9 @@ SCREEN_ROW0     EQU     16              ; play area's first screen row
         IMPORT  map_restore_all            ; platform.c: 1 on a 6309 (native mode)
 
 _canvas_clear           EXPORT
+        IFDEF   GAME_LOOM
+        IMPORT  _canvas_first
+        ENDC
         IFDEF   C64_ACTORS
 _c64_half               EXPORT
         ENDC
@@ -119,7 +122,11 @@ scr_col                 EXPORT
 
 ; ---- map helpers (saving and restoring: room_asm.asm) ---------------------
 map_canvas
+        IFDEF   GAME_LOOM
+        LDA     _canvas_first           ; (gfx.h)
+        ELSE
         LDA     #BLK_ACTOR_WORK
+        ENDC
         STA     MMU_SLOT1
         INCA
         STA     MMU_SLOT2

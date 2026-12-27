@@ -130,8 +130,20 @@ def loops(smf):
 def compact(track):
     """The same music in fewer bytes: running status, a note's end as the note at
     volume 0 (which is what running status is for: the MT-32 takes no notice of
-    how a key is let go), and no markers."""
+    how a key is let go), what happens at one moment sorted by channel (each
+    channel's own order kept), and no markers."""
     out, p, run, now, wrote = bytearray(), 0, 0x90, 0, 0x90
+    moment = []
+
+    def flush():
+        nonlocal wrote
+        moment.sort(key=lambda m: ((m[0] & 15) != (wrote & 15), m[0] & 15))
+        for c, data in moment:
+            if c != wrote:
+                out.append(c)
+                wrote = c
+            out.extend(data)
+        moment.clear()
     while p < len(track):
         c = track[p]
         p += 1
@@ -146,6 +158,8 @@ def compact(track):
             c = run
         if c & 0xF0 == 0xA0:
             continue
+        if now or c in (0, 0xFF):
+            flush()
         while now:
             d = min(now, 511)
             out += bytes([0xF1, d - 256]) if d >= 256 else bytes([0xF0, d])
@@ -159,10 +173,7 @@ def compact(track):
         p += n
         if c & 0xF0 == 0x80:
             c, data = 0x90 | c & 15, bytes([data[0], 0])
-        if c != wrote:
-            out.append(c)
-            wrote = c
-        out += data
+        moment.append((c, data))
     return bytes(out)
 
 

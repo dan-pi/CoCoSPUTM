@@ -8,7 +8,12 @@
 #define V3_CANVAS_CLEAR(at) (((uint8_t *)0xa000)[at]=0)
 #endif
 #define V3_VISIBLE_MASK V3_FH_VIEW_MASK
+#ifdef GAME_LOOM
+extern uint8_t canvas_first;            /* (gfx.h) */
+#define V3_CANVAS_BLOCK canvas_first
+#else
 #define V3_CANVAS_BLOCK V3_FH_ACTOR_FIRST
+#endif
 
 void mask_clear(const uint8_t *mask, uint8_t *canvas, uint16_t n, uint8_t bit);   /* comp_rows.asm */
 

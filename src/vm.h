@@ -466,10 +466,13 @@ void vm_set_object_name(uint16_t global_object_id, const char *name);
 char *vm_append_object_name(uint16_t global_object_id, char *str);
 uint8_t vm_get_local_object_id(uint16_t global_object_id);
 uint8_t vm_get_actor_or_object_room(uint16_t actor_or_object_id);
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
 typedef uint16_t proximity_t;          /* pixels */
 #else
 typedef uint8_t proximity_t;
+#endif
+#ifdef SCUMM_V3
+uint16_t vm_position_v3(uint16_t id, uint8_t want_y);
 #endif
 proximity_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object_id2);
 void vm_draw_object(uint8_t local_object_id, uint8_t x, uint8_t y);

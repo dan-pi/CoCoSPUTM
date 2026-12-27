@@ -87,7 +87,11 @@ void diskio_cache_drop_block(uint8_t block);
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
 #if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
 uint8_t v3_native_roland(uint8_t block);
+#ifdef GAME_LOOM
+uint8_t cost_lend(uint8_t first, uint8_t n);   /* costume_heap.c */
+#else
 uint8_t cost_lend(uint8_t on);           /* costume_heap.c */
+#endif
 uint8_t v3_native_priority(uint8_t block);
 #endif
 
@@ -165,7 +169,12 @@ static uint8_t place(uint8_t n)
   uint8_t k, i, start, lo = sid_on ? SID_BLOCKS : 0;
   for (k = 0; k < BLK_SOUND_COUNT; ++k) {
     uint8_t ok = 1;
+#ifdef GAME_LOOM
+    /* its own blocks first: the rest are the costumes' (memmap.h) */
+    start = k < SOUND_OWN_BLOCKS ? (uint8_t)((l_next + k) & 1) : k;
+#else
     start = (uint8_t)((l_next + k) % BLK_SOUND_COUNT);
+#endif
     if (start < lo || start + n > BLK_SOUND_COUNT) {
       continue;
     }
@@ -175,6 +184,11 @@ static uint8_t place(uint8_t n)
         ok = 0;
       }
     }
+#ifdef GAME_LOOM
+    if (ok) {
+      ok = cost_lend(start, n);
+    }
+#endif
     if (ok) {
       for (i = 0; i < LOADED_MAX; ++i) {
         if (l_id[i] != SOUND_NONE && l_blk[i] < start + n && l_blk[i] + l_n[i] > start) {
@@ -376,6 +390,9 @@ static void roland_play(uint8_t id)
 static uint8_t v3_play(uint8_t id)
 {
   uint8_t blk, i, i2, n, at;
+#ifdef GAME_LOOM
+  uint8_t k;
+#endif
   uint16_t len;
   if (!v3_drv) {
     v3_driver();
@@ -395,6 +412,35 @@ static uint8_t v3_play(uint8_t id)
     blk = (uint8_t)(BLK_SOUND_AREA + l_blk[i]);
   }
   else {
+#ifdef GAME_LOOM
+    /* The length isn't known yet: two blocks do for nearly all; more would
+     * cost costumes their place. One is for an effect beside a tune. */
+    static const uint8_t tries[] = { 2, 3, 5, 1 };
+    len = 8;
+    for (k = 0; ; ++k) {
+      if (k == sizeof tries) {
+        return len ? 1 : sound_midi;       /* (Loom with an MT-32: silent) */
+      }
+      n = tries[k];
+      if ((at = place(n)) == 0xFF) {
+        continue;
+      }
+      for (i2 = 0; i2 < n; ++i2) {
+        if (at + i2 < SOUND_OWN_BLOCKS) DROP_CACHED((uint8_t)(BLK_SOUND_AREA + at + i2));
+      }
+      len = diskio_native_sound(id, (uint8_t)(BLK_SOUND_AREA + at), n);
+      diskio_motor_used();
+      if (len >= 8) {
+        break;
+      }
+      len = 0;
+    }
+    for (i = 0; i < LOADED_MAX && l_id[i] != SOUND_NONE; ++i) {
+    }
+    if (i == LOADED_MAX) {
+      i = 0;
+    }
+#else
     /* The length isn't known yet, so take the longest run not playing (the
      * music keeps its blocks, and an effect still has room beside it). */
     for (n = BLK_SOUND_COUNT; (at = place(n)) == 0xFF; ) {
@@ -431,6 +477,7 @@ static uint8_t v3_play(uint8_t id)
     if (len < 8) {
       return sound_midi;                 /* (Loom with an MT-32: silent) */
     }
+#endif
     n = (uint8_t)((len + 0x1FFF) >> 13);
     if (at + n > BLK_SOUND_COUNT) {
       n = (uint8_t)(BLK_SOUND_COUNT - at);   /* (the tail is in SOUND_SPILL) */

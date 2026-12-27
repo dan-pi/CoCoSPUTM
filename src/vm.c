@@ -128,6 +128,15 @@ uint8_t  screen_update_needed;
 #define SLOW_REDRAW 15                  /* jiffies */
 static uint8_t objects_waiting;         /* a script has drawn one */
 static uint8_t objects_rest;            /* jiffies until they are drawn again */
+/* The room's objects from the first drawn to the last. A room starts with
+ * the highest at the back; one that a script draws comes to the front, as it
+ * painted over the others (the plateau's bridge over the twisted steps). */
+static uint8_t object_order[MAX_OBJECTS];
+#ifdef GAME_LOOM
+uint8_t gfx_crop_cels;                  /* gfx.h (here: every bank sees it) */
+uint16_t gfx_cel_page;
+uint8_t canvas_first = 0x2D;            /* BLK_ACTOR_WORK */
+#endif
 #endif
 
 // sentence queue
@@ -302,8 +311,10 @@ void vm_init(void)
     case LANG_EN:
       init_strings_en();
       break;
+#ifndef GAME_PASS
     case LANG_DE:
       init_strings_de();
+#endif
 #ifndef GAME_MM
       break;
     case LANG_ES:
@@ -1167,6 +1178,9 @@ void vm_say_line(uint8_t actor_id)
 
     message_color = actors.talk_color[0];
   } else {
+#ifdef GAME_LOOM
+    if (message_buffer[0])              /* (a line to clear the last one) */
+#endif
     actor_start_talking(actor_id);
     message_color = actors.talk_color[actor_id];
   }
@@ -1422,19 +1436,34 @@ uint8_t vm_get_actor_or_object_room(uint16_t actor_or_object_id)
   return room_id;
 }
 
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
 /* resolve_position's (x, y) in pixels: exact for an actor or a room's object */
-static void pixel_position(uint16_t id, uint8_t is_actor, uint8_t x, uint8_t y, int16_t *px, int16_t *py)
+static void pixel_position(uint16_t id, uint8_t is_actor, uint8_t x, uint8_t y, int16_t *p)
 {
   uint8_t dir;
   if (is_actor) {
-    *px = actors.v3[U8(id)].x;
-    *py = actors.v3[U8(id)].y;
+    p[0] = actors.v3[U8(id)].x;
+    p[1] = actors.v3[U8(id)].y;
   }
-  else if (!vm_get_object_walk_v3(id, px, py, &dir)) {
-    *px = (int16_t)x << 3;
-    *py = (int16_t)y << 1;
+  else if (!vm_get_object_walk_v3(id, p, p + 1, &dir)) {
+    p[0] = (int16_t)x << 3;
+    p[1] = (int16_t)y << 1;
   }
+}
+
+/* ScummVM getObjX / getObjY: FFFF when the object isn't here */
+uint16_t vm_position_v3(uint16_t id, uint8_t want_y)
+{
+  uint8_t x, y, is_actor = id < NUM_ACTORS;
+  int16_t p[2];
+  if (!is_actor && !vm_get_object_position(id, &x, &y)) return 0xFFFF;
+  pixel_position(id, is_actor, x, y, p);
+  return (uint16_t)p[want_y];
+}
+
+static uint16_t pixel_gap(int16_t a, int16_t b)
+{
+  return (uint16_t)(a > b ? a - b : b - a);
 }
 #endif
 
@@ -1472,17 +1501,17 @@ proximity_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_ob
   }
 #endif
 
-#ifdef SCUMM_V4
-  /* v4's scripts compare getDist in pixels, some with 2 (the sampler's Loom:
-   * has he reached the exit?), so the coarse positions above won't do. */
+#ifdef SCUMM_V3
+  /* v3/v4 scripts compare getDist in pixels, some with 2 (Loom: has he
+   * reached the tent?), so the coarse positions above won't do. */
   {
-    int16_t ax, ay, bx, by;
-    pixel_position(actor_or_object_id1, is_actor1, x1, y1, &ax, &ay);
-    pixel_position(actor_or_object_id2, is_actor2, x2, y2, &bx, &by);
-    if (is_actor1 && !is_actor2) walkbox_correct_pixels(U8(actor_or_object_id1), &bx, &by);
-    if ((ax -= bx) < 0) ax = -ax;
-    if ((ay -= by) < 0) ay = -ay;
-    return (proximity_t)(ax > ay ? ax : ay);
+    int16_t a[2], b[2];
+    pixel_position(actor_or_object_id1, is_actor1, x1, y1, a);
+    pixel_position(actor_or_object_id2, is_actor2, x2, y2, b);
+    if (is_actor1 && !is_actor2) walkbox_correct_pixels(U8(actor_or_object_id1), b, b + 1);
+    b[0] = pixel_gap(a[0], b[0]);
+    b[1] = pixel_gap(a[1], b[1]);
+    return (proximity_t)(b[0] > b[1] ? b[0] : b[1]);
   }
 #else
   if (is_actor1 && !is_actor2) {
@@ -1545,6 +1574,15 @@ void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
   /* Queue one composite redraw: removing the old position/replacement is
    * necessary even if the new object lies entirely outside the viewport. */
 #ifdef V3_PARTIAL
+  {
+    /* to the end, the ones after it down by one */
+    uint8_t *o = object_order + num_objects, put = local_id, was;
+    do {
+      was = *--o;
+      *o = put;
+      put = was;
+    } while (was != local_id);
+  }
   objects_waiting = 1;
 #else
   vm_update_bg();
@@ -2340,6 +2378,9 @@ static void read_objects(void)
     ++image_offset;
     obj_offset[i] = cur_obj_offset;
     obj_page[i] = cur_obj_page;
+#ifdef V3_PARTIAL
+    object_order[i] = (uint8_t)(num_objects - 1 - i);
+#endif
 
     // read object metadata from header
     map_ds_resource(cur_obj_page);
@@ -2389,10 +2430,17 @@ static void redraw_screen(void)
   // draw all visible room objects
   uint8_t mapped;             /* (most objects share a page: map it once) */
 #ifdef V3_PARTIAL
-  do
+  do {
+  mapped = 0xff;
 #endif
+#ifdef V3_PARTIAL
+  for (uint8_t n = 0; n < num_objects; ++n)
+  {
+    uint8_t i = object_order[n];
+#else
   for (int8_t i = (mapped = 0xff, num_objects - 1); i >= 0; --i)
   {
+#endif
     // OBJ_STATE is used to determine visibility of object in this room
     if (!(vm_state.global_game_objects[obj_id[i]] & OBJ_STATE)) {
       continue;
@@ -2419,7 +2467,7 @@ static void redraw_screen(void)
     gfx_draw_object(i, x, screen_y, screen_x);
   }
 #ifdef V3_PARTIAL
-  while (gfx_objects_done());
+  } while (gfx_objects_done());
 #endif
 #ifndef SCUMM_V3
   gfx_mask_done();
@@ -2493,7 +2541,7 @@ static void handle_input(void)
   vm_write_var(VAR_MOUSE_X, input_cursor_x);
   vm_write_var(VAR_MOUSE_Y, y);
   vm_write_var(VAR_SCENE_CURSOR_X, input_cursor_x + (uint16_t)(camera_x - 20) * 8);
-#ifdef SCUMM_V4                  /* the room's band is what screen() set: the Passport */
+#ifdef SCUMM_V3                  /* the room's band is what screen() set: 0-144 in Loom */
 #define IN_SCENE (y >= v3_screen_top && y < v3_screen_bottom)   /* menu: 0-200 */
 #define SCENE_TOP v3_screen_top
 #else
@@ -2580,7 +2628,7 @@ static void handle_input(void)
   }
 
   if (input_click) {
-    input_click = 0;
+    --input_click;
     if (v3_userput > 0) {
       i = get_hovered_verb_slot();
       if (i != 0xff) {
@@ -2748,7 +2796,7 @@ static void handle_input(void)
 #ifdef _CMOC_VERSION_
   /* A click shorter than a game cycle: seen here as a new press. */
   if (input_click && !current_key_pressed) {
-    input_click = 0;
+    --input_click;
     last_input_button_pressed = 0;
     current_button_pressed = INPUT_BUTTON_LEFT;
   }
@@ -3116,6 +3164,7 @@ static void override_cutscene(void)
 
 static void update_sentence_line(void)
 {
+#ifndef GAME_LOOM                       /* (it has none) */
   if (!(ui_state & UI_FLAGS_ENABLE_SENTENCE)) {
     gfx_clear_sentence();
     return;
@@ -3124,6 +3173,7 @@ static void update_sentence_line(void)
   gfx_print_interface_text(0, 18, sentence_text, TEXT_STYLE_SENTENCE);
 
   prev_sentence_highlighted = 0;
+#endif
 }
 
 static void update_sentence_highlighting(void)
@@ -3321,7 +3371,9 @@ static const char *get_preposition_name(uint8_t preposition)
 
 static void update_inventory_interface()
 {
-#ifndef SCUMM_V4        /* (v4's inventory is verbs that its script draws) */
+#if !defined(SCUMM_V4) && !defined(GAME_LOOM)
+  /* (v4's inventory is verbs that its script draws; Loom has none, and its
+   * staff's notes are where it would be) */
   UNMAP_DS
 
   struct inventory_display entries;
@@ -3587,8 +3639,13 @@ static void reset_game_state(void)
   }
 
   vm_state.inv_num_objects   = 0;
+#ifdef SCUMM_V3
+  vm_state.flashlight_width  = 7;         /* (ScummVM resetScumm) */
+  vm_state.flashlight_height = 7;
+#else
   vm_state.flashlight_width  = 6;
   vm_state.flashlight_height = 4;
+#endif
 
   active_script_slot         = 0xff;
   camera_x                   = 20;

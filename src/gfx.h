@@ -29,7 +29,18 @@ typedef int16_t gfx_actor_y_t;
 typedef int8_t gfx_actor_y_t;
 #endif
 #ifdef SCUMM_V3
-void gfx_draw_actor_cel_scaled(uint8_t x, uint8_t y, struct costume_cel *cel,
+#ifdef GAME_LOOM
+#define CROP_ACTORS
+typedef int16_t cel_x_t;                /* (a cropped actor's cels may start left of it) */
+#define FAR_CELS                        /* costumes longer than the data window */
+extern uint16_t gfx_cel_page;           /* where the cel being given starts */
+#define SPARE_CANVAS                    /* (memmap.h) */
+extern uint8_t canvas_first;            /* the first of the two blocks of the canvas in use */
+extern uint8_t gfx_crop_cels;           /* 1: this actor's cels must be cropped */
+#else
+typedef uint8_t cel_x_t;
+#endif
+void gfx_draw_actor_cel_scaled(cel_x_t x, uint8_t y, struct costume_cel *cel,
     uint8_t mirror, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py);
 #endif
 
@@ -58,7 +69,7 @@ void gfx_wait_vsync(void);
 void gfx_reset_palettes(void);
 void gfx_get_palette(uint8_t palette, uint8_t col_idx, uint8_t *r, uint8_t *g, uint8_t *b);
 void gfx_set_palette(uint8_t palette, uint8_t col_idx, uint8_t r, uint8_t g, uint8_t b);
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
 void gfx_reset_actor_palette(uint8_t palette_idx);
 #endif
 void gfx_clear_bg_image(void);

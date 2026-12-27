@@ -29,6 +29,12 @@ static void room_read(uint16_t at, uint8_t *dst, uint16_t len)
   v3_lfl_copy(block, off, dst, len);
 }
 
+/* a word as the game's data has it, low byte first */
+static uint16_t le(const uint8_t *p)
+{
+  return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+}
+
 /* Copy the image of object `obj` of the current room for verb `v`. */
 static uint8_t pv_image(struct picverb *v, uint16_t obj)
 {
@@ -39,9 +45,9 @@ static uint8_t pv_image(struct picverb *v, uint16_t obj)
   room_read(20, &n, 1);
   for (i = 0; i < n; ++i) {
     room_read((uint16_t)(29 + 2 * n + 2 * i), h, 2);
-    code = (uint16_t)(h[0] | ((uint16_t)h[1] << 8));
+    code = le(h);
     room_read(code, h, 16);
-    if ((uint16_t)(h[4] | ((uint16_t)h[5] << 8)) == obj) break;
+    if (le(h + 4) == obj) break;
   }
   if (i == n) return 0;
   v->w = h[9];
@@ -51,7 +57,7 @@ static uint8_t pv_image(struct picverb *v, uint16_t obj)
   image = (uint16_t)(((uint16_t)h[0] << 8) | h[1]);
   if (!image) return 0;
   room_read(image, h, 2);
-  size = (uint16_t)(h[0] | ((uint16_t)h[1] << 8));
+  size = le(h);
   if (size > v->cap) {                      /* (a room run again reuses it) */
     v->cap = v->cap ? (uint16_t)PV_BIG : size;        /* (one that changes: once more is enough) */
     for (k = 0; k < 2 && v->cap > PV_END - PV->used[k]; ++k) {
@@ -62,7 +68,7 @@ static uint8_t pv_image(struct picverb *v, uint16_t obj)
   }
   MAP_MMU(SLOT_DATA1) = (v->data & PV_IN_B) ? BLK_PV_B : BLK_PV_A;
   room_read(image, (uint8_t *)(0xA000u + (v->data & 0x1FFF)), size);
-  v->flags |= PV_PRESENT | PV_REDO;
+  v->flags = (uint8_t)((v->flags | PV_PRESENT | PV_REDO) & ~PV_GONE);
   return 1;
 }
 
@@ -109,10 +115,11 @@ static void pv_stream(uint8_t load)
 
 uint8_t v3_picverb(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
 {
-  uint8_t s0 = MAP_MMU(SLOT_DATA0) & 0x3F, s1 = MAP_MMU(SLOT_DATA1) & 0x3F, s2 = MAP_MMU(SLOT_DATA2) & 0x3F;
+  uint8_t saved[MAP_DS_SAVE_SIZE];
   uint8_t result = 0;
   struct picverb *v;
 
+  map_save_ds(saved);
   MAP_MMU(SLOT_DATA2) = BLK_PV_A;
   v = &PV->v[id & (PV_IDS - 1)];
   switch (cmd) {
@@ -131,7 +138,18 @@ uint8_t v3_picverb(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
     }
     break;
   case PV_STATE:
-    if (id < PV_IDS) v->state = (uint8_t)a;
+    if (id < PV_IDS) {
+      if (a) {                              /* over what was in its place */
+        struct picverb *o;
+        for (o = PV->v; o != PV->v + PV_IDS; ++o) {
+          if (o->x == v->x && o->y == v->y && (o->flags & PV_PRESENT) && o->state) {
+            o->flags = (uint8_t)((o->flags & ~(PV_DRAWN | PV_REDO)) | PV_GONE);
+          }
+        }
+        v->flags = (uint8_t)((v->flags & ~PV_GONE) | PV_REDO);
+      }
+      v->state = (uint8_t)a;
+    }
     break;
   case PV_POS:
     if (id < PV_IDS) {
@@ -152,8 +170,6 @@ uint8_t v3_picverb(uint8_t cmd, uint8_t id, uint16_t a, uint16_t b)
     pv_stream(1);
     break;
   }
-  MAP_MMU(SLOT_DATA0) = s0;
-  MAP_MMU(SLOT_DATA1) = s1;
-  MAP_MMU(SLOT_DATA2) = s2;
+  map_restore_ds(saved);
   return result;
 }

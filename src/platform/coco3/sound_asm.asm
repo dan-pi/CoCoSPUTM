@@ -796,7 +796,11 @@ ovl_go  STX     ovl_to                  ; (X as it came, for the driver)
         IFDEF   SFX_OVL
 ; uint8_t sfx_call(uint8_t op, uint8_t arg, uint16_t p): the AdLib effects'
 ; overlay (sfx_ovl.c, DRV_SFX.BIN), in block SFX_BLK at $8000; IRQ masked
+        IFDEF   FX_DRV_BLK
+SFX_BLK         EQU     FX_DRV_BLK      ; memmap.h: BLK_SFX_DRV
+        ELSE
 SFX_BLK         EQU     $34             ; memmap.h: BLK_SFX_DRV
+        ENDC
 _sfx_call       EXPORT
 _sfx_shared     EXPORT
 _sfx_call
@@ -871,7 +875,11 @@ md_no   CLRB
 ; $8000 with that block in slot 4: each stub maps it, calls its table
 ; ($8000: detect, begin, tick, silence) and puts slot 4 back. A, B, X, Y go
 ; in; A, B, X, Y and CC come back.
+        IFDEF   FX_DRV_BLK
+PJ_BLK          EQU     FX_DRV_BLK      ; memmap.h: BLK_PCJR_DRV
+        ELSE
 PJ_BLK          EQU     $34             ; memmap.h: BLK_PCJR_DRV
+        ENDC
 PJ_AT           EQU     $8000
 _pj_dev         RMB     1               ; 0 the AY (SSC), 1 the GMC's SN76489
 _gmc_slot       RMB     1               ; the GMC's Multi-Pak slot (0-3)

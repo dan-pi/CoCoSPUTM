@@ -1,4 +1,4 @@
-/* SPUTM-CoCo - Monkey Island's costumes' own memory
+/* SPUTM-CoCo - Monkey Island's and Loom's costumes' own memory
  *
  * The resource heap is 64K and can't grow (resource.c counts its pages in a
  * byte), and a big room with two actors' costumes can need more. So costumes
@@ -6,6 +6,8 @@
  * sounds had; one that doesn't fit here goes in the heap as before. A page
  * here is numbered from COSTUME_PAGE_FIRST, so map_ds_resource maps it like
  * a heap page.
+ *
+ * Loom's is 56K, 48K of it shared with the sounds (memmap.h).
  *
  * The two tables are in this file's bank: nothing outside reads them.
  *
@@ -24,7 +26,39 @@ static uint8_t use[COSTUME_AREA_PAGES];    /* RES_ACTIVE_MASK, RES_LOCKED_MASK *
 
 static void evict(uint8_t id);
 
-#ifndef GAME_PASS
+#ifdef GAME_LOOM
+/* sound_coco.c: is that block's sound playing; forget what is loaded there */
+uint8_t sound_coco_block_playing(uint8_t block);
+void sound_coco_release_block(uint8_t block);
+void diskio_cache_drop_block(uint8_t block);
+#define LENDABLE BLK_SOUND_COUNT        /* its first blocks */
+static uint8_t playing[COSTUME_AREA_PAGES >> 5];  /* is a sound there? */
+#define IS_LENT(p) playing[(p) >> 5]
+
+/* `n` blocks from `first` for a sound: 0 if a costume being shown is there */
+uint8_t cost_lend(uint8_t first, uint8_t n)
+{
+  uint8_t p, from = (uint8_t)(first << 5), to = (uint8_t)((first + n) << 5);
+  for (p = from; p < to; ++p) {
+    if (use[p] & RES_ACTIVE_MASK) return 0;
+  }
+  for (p = from; p < to; ++p) {
+    if (owner[p]) evict(owner[p]);
+  }
+  return 1;
+}
+
+/* is there a costume in that block (for the file cache) */
+uint8_t cost_in_block(uint8_t block)
+{
+  uint8_t p = (uint8_t)((block - BLK_COSTUME_AREA) << 5), n = 32;
+  do {
+    if (owner[p]) return 1;
+    ++p;
+  } while (--n);
+  return 0;
+}
+#elif !defined(GAME_PASS)
 /* The first 8K lent to a long Roland tune (sound_coco.c), until it stops;
  * on 0: not any more. 0 if a costume being shown is in the way. */
 #define LENT        0xFF                /* (no costume) */
@@ -96,6 +130,31 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
   uint8_t p, q, run = 0;
   uint8_t keep = may == COST_UNLOCKED ? (RES_ACTIVE_MASK | RES_LOCKED_MASK)
                                       : RES_ACTIVE_MASK;
+#ifdef GAME_LOOM
+  for (p = 0; p < LENDABLE; ++p) {
+    playing[p] = sound_coco_block_playing((uint8_t)(BLK_COSTUME_AREA + p));
+  }
+  /* from the top, away from the sounds */
+  for (p = COSTUME_AREA_PAGES; p-- != 0; ) {
+    if (IS_LENT(p) || (owner[p] && (may == COST_FREE || (use[p] & keep)))) {
+      run = 0;
+      continue;
+    }
+    if (++run == pages) {
+      for (q = p; q < (uint8_t)(p + pages); ++q) {
+        if (owner[q]) {
+          evict(owner[q]);             /* (all of it) */
+        }
+        owner[q] = id;
+        if ((q & 31) == 0 || q == p) {
+          sound_coco_release_block((uint8_t)(BLK_COSTUME_AREA + (q >> 5)));
+          diskio_cache_drop_block((uint8_t)(BLK_COSTUME_AREA + (q >> 5)));
+        }
+      }
+      return COSTUME_PAGE_FIRST + p;
+    }
+  }
+#else
   for (p = 0; p < COSTUME_AREA_PAGES; ++p) {
     if (owner[p] && (may == COST_FREE || (use[p] & keep) || IS_LENT(p))) {
       run = 0;
@@ -112,6 +171,7 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
       return COSTUME_PAGE_FIRST + p;
     }
   }
+#endif
   return COST_NONE;
 }
 
@@ -156,4 +216,27 @@ uint8_t cost_locked(uint16_t *list, uint8_t max)
     }
   }
   return n;
+}
+
+extern uint8_t page_res_type[];          /* resource.c */
+
+/* The lowest run of num_pages past the first 32 (or, `top`, the highest)
+ * that is free or holds only what nothing uses or locks: its first page, or
+ * 0. */
+uint8_t end_run(uint8_t num_pages, uint8_t top)
+{
+  uint8_t i = top ? 255 : 32, run = 0, t;
+  do {
+    t = page_res_type[i];
+    if (t == RES_TYPE_NONE || !(t & (RES_ACTIVE_MASK | RES_LOCKED_MASK))) {
+      if (++run == num_pages) {
+        return top ? i : (uint8_t)(i + 1 - num_pages);
+      }
+    }
+    else {
+      run = 0;
+    }
+    i = top ? (uint8_t)(i - 1) : (uint8_t)(i + 1);
+  } while (i != (uint8_t)(top ? 31 : 0));
+  return 0;
 }

@@ -24,7 +24,7 @@
 #include "c64_costume.h"
 #endif
 #include "costume.h"
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
 extern uint8_t actor_remap[16][16];     /* gfx_low.asm */
 #endif
 #include "error.h"
@@ -181,7 +181,7 @@ void actor_place_pixels_v3(uint8_t actor_id, int16_t x, int16_t y)
     local_actors.next_box[local_id] = box;
     local_actors.walk_to_box[local_id] = box;
     local_actors.walking[local_id] = WALKING_STATE_STOPPED;
-    local_actors.walk_dir[local_id] = actors.dir[actor_id];
+    RAW_WALK_DIR(local_id) = actors.dir[actor_id];     /* (not its last leg's) */
     local_actors.walk_to_x[local_id] = local_actors.next_x[local_id] = (uint8_t)(x >> 3);
     local_actors.walk_to_y[local_id] = local_actors.next_y[local_id] = (uint8_t)(y >> 1);
     local_actors.masking[local_id] = actor_box_mask_v3(actor_id, box);
@@ -298,8 +298,8 @@ static uint8_t actor_box_mask_v3(uint8_t actor_id, uint8_t box)
   */
 void actor_map_palette(uint8_t actor_id, uint8_t dest_idx, uint8_t src_idx)
 {
-#ifdef SCUMM_V4
-  /* v4: each actor has its own table, id + 1: the colours a script gives,
+#ifdef SCUMM_V3
+  /* v3, v4: each actor has its own table, id + 1: the colours a script gives,
    * over those of its costume (filled in as it is drawn) */
   gfx_set_palette((uint8_t)(actor_id + 1), dest_idx, src_idx & 15, 0, 0);
 }
@@ -414,7 +414,7 @@ void actor_change_costume(uint8_t actor_id, uint8_t costume_id)
   MAP_CS_GFX
   gfx_reset_actor_palette(actor_id + 1);
 #endif
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
   {
     SAVE_CS_AUTO_RESTORE
     MAP_CS_GFX
@@ -1119,8 +1119,17 @@ void actor_draw(uint8_t local_id)
 
       uint16_t cel_offs = cel_ptrs_for_cur_level[cmd];
 
+#ifdef FAR_CELS
+      /* Chaos's costume is 34K and the data window shows 24K at most: each
+       * cel is mapped by itself, by its page in the costume */
+      struct costume_cel *cur_cel_data;
+      cel_data[level] = (struct costume_cel *)cel_offs;
+      map_ds_resource(local_actors.res_slot[local_id] + (uint8_t)(cel_offs >> 8));
+      cur_cel_data = (struct costume_cel *)(RES_MAPPED + (uint8_t)cel_offs);
+#else
       struct costume_cel *cur_cel_data = (struct costume_cel*)(RES_MAPPED + cel_offs);
       cel_data[level] = cur_cel_data;
+#endif
 
       // calculate scene x position in pixels for this actor cel image
       int16_t cel_x    = pos_x;
@@ -1176,11 +1185,26 @@ void actor_draw(uint8_t local_id)
       // adjust actor global cel offsets (for offsetting subsequent cels)
       dx += cur_cel_data->move_x;
       dy -= cur_cel_data->move_y;
+#ifdef FAR_CELS
+      map_ds_resource(local_actors.res_slot[local_id]);
+#endif
     }
   }
 
 #ifdef SCUMM_V3
   if (min_x >= max_x || min_y >= max_y) return;
+#ifdef CROP_ACTORS
+  /* A big one that is partly off the screen (Loom's swan: the neck, 102 by
+   * 121, beside the head): only what shows, or the canvases don't hold both.
+   * The scaled cels' drawing keeps to the canvas. */
+  gfx_crop_cels = 0;
+  if (max_x - min_x <= 255 && (uint16_t)(max_x - min_x) * (uint8_t)(max_y - min_y) > 0x2000u) {
+    int16_t left = ((int16_t)camera_x - 20) * 8;
+    if (min_x < left) { min_x = left; gfx_crop_cels = 1; }
+    if (max_x > left + 320) { max_x = left + 320; gfx_crop_cels = 1; }
+    if (min_x >= max_x) return;
+  }
+#endif
   if (max_x - min_x > 255 || max_y - min_y > 255) return;
 #endif
   uint8_t width  = U8(max_x - min_x);
@@ -1195,16 +1219,24 @@ void actor_draw(uint8_t local_id)
   //debug_out("prepare min_x %d, min_y %d, width %d, height %d", min_x, min_y, width, height);
   uint8_t palette;
   if (LIGHTS_VALUE() >= 11) {
-#if defined(SCUMM_V4)
+#if defined(SCUMM_V3)
     palette = global_id + 1;
     {
-      uint8_t c;
+      uint8_t c, *map = actor_remap[palette];
       map_ds_resource(local_actors.res_slot[local_id]);
       for (c = 0; c < 16; ++c) {
-        if (actor_remap[palette][c] == 0xFF) {
-          actor_remap[palette][c] = MAPPED_COSTUME->palette[c] & 15;
+        if (map[c] == 0xFF) {
+#ifdef SCUMM_V4
+          map[c] = MAPPED_COSTUME->palette[c] & 15;
+#else
+          map[c] = c;
+#endif
         }
       }
+#ifndef SCUMM_V4
+      /* the one the costume draws black with (0 lets what's behind through) */
+      map[MAPPED_COSTUME->color & 15] = map[0];
+#endif
     }
 #elif defined(GAME_MM)
     palette = actors.palette_idx[global_id];
@@ -1231,8 +1263,21 @@ void actor_draw(uint8_t local_id)
 #ifdef C64_ACTORS
       x >>= c64_half;                   /* (canvas columns) */
 #endif
+#ifdef FAR_CELS
+      {
+        uint16_t offs = (uint16_t)cel_data[level];
+        gfx_cel_page = local_actors.res_slot[local_id] + (uint8_t)(offs >> 8);
+        map_ds_resource(gfx_cel_page);
+        cel_data[level] = (struct costume_cel *)(RES_MAPPED + (uint8_t)offs);
+      }
+#endif
+#ifdef CROP_ACTORS
+#define CEL_X (level_pos_x[level] - min_x)
+#else
+#define CEL_X x
+#endif
 #ifdef SCUMM_V3
-      gfx_draw_actor_cel_scaled(x, y, cel_data[level], mirror, v3->scale_x, v3->scale_y,
+      gfx_draw_actor_cel_scaled(CEL_X, y, cel_data[level], mirror, v3->scale_x, v3->scale_y,
                                level_phase_x[level], level_phase_y[level]);
 #else
       gfx_draw_actor_cel(x, y, cel_data[level], mirror);
@@ -1246,16 +1291,36 @@ void actor_draw(uint8_t local_id)
   //debug_out("actor done");
 }
 
+#ifdef SCUMM_V3
+/* ScummVM actorTalk and stopTalk: only an actor who has started moving his
+ * mouth stops, and the narrator (0xff) has none. (Loom's swan is two actors,
+ * the head and the neck, and both nodded at the end of a line.) */
+static uint8_t mouth_moves;
+
 void actor_start_talking(uint8_t actor_id)
 {
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id != 0xff) {
-    
-#ifdef SCUMM_V3
     actor_start_frame_v3(local_id, 59);
+    mouth_moves = 1;
+  }
+}
+
+void actor_stop_talking(uint8_t actor_id)
+{
+  uint8_t local_id;
+  if (actor_id == 0xff || !mouth_moves) return;
+  local_id = actors.local_id[actor_id];
+  if (local_id == 0xff) return;
+  actor_start_frame_v3(local_id, 60);
+  mouth_moves = 0;
+}
 #else
-    actor_start_animation(local_id, ANIM_TALKING + actors.dir[actor_id]);
-#endif
+void actor_start_talking(uint8_t actor_id)
+{
+  uint8_t local_id = actors.local_id[actor_id];
+  if (local_id != 0xff) {
+        actor_start_animation(local_id, ANIM_TALKING + actors.dir[actor_id]);
   }
 }
 
@@ -1266,28 +1331,19 @@ void actor_stop_talking(uint8_t actor_id)
     if (local_id == 0xff) {
       return;
     }
-    
-#ifdef SCUMM_V3
-    actor_start_frame_v3(local_id, 60);
-#else
-    actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
-#endif
+        actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
   }
   else {
     // stop talking animation for all local actors
     for (uint8_t local_id = 0; local_id < MAX_LOCAL_ACTORS; ++local_id) {
       actor_id = local_actors.global_id[local_id];
       if (actor_id != 0xff) {
-        
-#ifdef SCUMM_V3
-    actor_start_frame_v3(local_id, 60);
-#else
-    actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
-#endif
+            actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
       }
     }
   }
 }
+#endif
 
 uint8_t actor_invert_direction(uint8_t dir)
 {
@@ -1388,7 +1444,7 @@ static void deactivate_costume(uint8_t actor_id)
   uint8_t local_id = actors.local_id[actor_id];
   if (actors.costume[actor_id]) {
     res_deactivate_costume(local_actors.res_slot[local_id]);
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
     {                     /* (still in use if another actor wears it too) */
       uint8_t i;
       for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
