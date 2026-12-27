@@ -2447,8 +2447,7 @@ static void handle_input(void)
       return;
     }
 #ifdef GAME_MONKEY
-    if (key == KEY_SAVE) {                   /* (the game has no menu script) */
-      v4_save_menu();
+    if (key == KEY_SAVE && v4_save_menu()) { /* (the game has no menu script) */
       wait_for_jiffy();
       return;
     }
