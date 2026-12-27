@@ -214,6 +214,8 @@ That starts the sampler, clicks on Indiana Jones and saves a contact sheet with 
 
 It needs a C compiler (`cc`, or `$CC`; it builds `build/fastsim/fastsim.so` by itself, on Linux or WSL) and `pip install MC6809 Pillow`. From Python, `fastsim.FastEngine` has the same steps as methods, reads and writes the engine's variables by name (`byte`, `put`), stops at any function (`hook`) and tells which code writes to a piece of RAM (`watch`, `writes`).
 
+**[PLAYTESTING.md](PLAYTESTING.md)** tells how a robot plays the games through in it, and how to write a walkthrough for it.
+
 What it isn't: a CoCo. Disks take no time, so rooms load sooner than they would; it has 512K, a 6809 and a silent Speech/Sound Cartridge, and none of the other sound cartridges (`coco3sim.py` has those). Check the result in MAME or on hardware.
 
 `python3 tests/coco3/test_fastsim.py` runs every 6809 instruction with random operands in both and compares them. It needs no build and no game. It found two mistakes in the MC6809 package that `coco3sim.py` uses (`SEX` of a negative number, and `S` in `PSHU`/`PULU`); the C one is right in both.

@@ -2837,7 +2837,7 @@ HSTATIC void new_name_of(void)
 #ifdef SCUMM_V3
   /* (Monkey Island's longest has 32 letters; and one has a number, which may
    * have a 0 in it: "{V194} pieces of eight", Indy 3's "money ({V246} Marks)") */
-  char new_name[48];
+  char new_name[OBJECT_NAME_MAX];
   read_name(new_name, new_name + sizeof new_name - 8);
 #else
   char new_name[32];

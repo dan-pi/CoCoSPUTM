@@ -290,7 +290,7 @@ WALK2 ?= $(if $(filter loom indy3 monkey,$(GAME)),1,0)
 PASS ?= 0
 PASS_SPLIT ?= 36,46
 # (memmap.h: BLK_COSTUME_AREA)
-BANK5_BLOCK = $(if $(filter monkey,$(GAME)),$(if $(filter 1,$(PASS)),0x36,0x33),$(if $(filter loom,$(GAME)),0x0D,0x06))
+BANK5_BLOCK = $(if $(filter monkey,$(GAME)),0x36,$(if $(filter loom,$(GAME)),0x0D,0x06))
 # (Loom and Indy 3: the 6K past the picture in a screen's last block, memmap.h)
 BANK5_AT = $(if $(filter loom indy3,$(GAME)),0x2800,0x2000)
 PASS_SHARED ?= 20
@@ -473,12 +473,17 @@ E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/v3_renderer_restore.c $(P
           $(if $(filter indy3,$(GAME)),$(LOGIC)/inventory.c) \
           $(if $(filter monkey,$(GAME)),$(PLAT)/v4_lec.c,$(PLAT)/v3_lfl_index_load.c $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_state.c) $(if $(filter loom,$(GAME)),$(PLAT)/costume_heap.c $(PLAT)/savefs.c) \
           $(if $(filter indy3 monkey,$(GAME)),$(PLAT)/v3_objcache.c) $(if $(filter loom,$(GAME)),$(PLAT)/v3_picverbs.c)
-# 5 (Monkey only, $33, out of the sound area; 8K at most: memmap.h): saved games and their menu
+# 5 (Monkey only, $36, half of the inventory's 16K; 8K at most: memmap.h): saved games and their menu
 E_BANK5 = $(if $(filter monkey,$(GAME)),$(LOGIC)/script_v3_state.c $(LOGIC)/script_v3_save.c $(LOGIC)/script_v4_menu.c $(PLAT)/savefs.c $(PLAT)/savewrite.c)
 # 6: walking, disks, heap, room loading
 E_BANK6 = $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_lfl_index.c) $(LOGIC)/walk_box.c $(PLAT)/walk_box_data_v3.c $(PLAT)/diskio_coco.c $(PLAT)/diskio_private_v3.c $(if $(filter indy3,$(GAME)),$(PLAT)/savefs.c) \
           $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_lfl_room.c $(if $(filter monkey,$(GAME)),$(PLAT)/costume_heap.c $(LOGIC)/inventory.c $(LOGIC)/v4_room_block.c) \
           $(PLAT)/v3_native_strip.c $(PLAT)/v3_renderer_room_slot.c $(if $(filter loom,$(GAME)),$(PLAT)/v3_picdraw.c $(LOGIC)/inventory.c)
+# (Monkey Island: out of the low memory, for its answers' texts: engine_bank.c)
+ifeq ($(GAME)$(PASS),monkey0)
+E_FIXC := $(filter-out $(E_V3_STR),$(E_FIXC))
+E_BANK5 += $(E_V3_STR)
+endif
 # (the sampler's Loom demo has the distaff: its picture verbs go in bank 5 too)
 ifeq ($(GAME)$(PASS),monkey1)
 E_BANK5 += $(PLAT)/v3_picverbs.c $(PLAT)/v3_picdraw.c
@@ -500,6 +505,10 @@ E_BANK5 += $(LOGIC)/ui_strings.c
 E_FIXC += $(PLAT)/v3_native_strip.c
 E_BANK0 += $(LOGIC)/v4_room_block.c
 E_BANK3 += $(PLAT)/v3_renderer_room_slot.c
+ifneq ($(PASS),1)
+E_BANK6 := $(filter-out $(LOGIC)/inventory.c,$(E_BANK6))
+E_BANK4 += $(LOGIC)/inventory.c
+endif
 else
 E_BANK5 = $(LOGIC)/script_v3_font.c
 E_COMPA5 = $(PLAT)/v3_font.asm
@@ -594,7 +603,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/savefs.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
 	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_state.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/v3_lfl_disk.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s $(M5E)/s/costume_heap.s) $(if $(FONTS),$(M5E)/s/script_v3_font.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/costume_heap.s $(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
-	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(M5E)/s/script_v3_str.s $(E_NATIVE_LOW)) \
+	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(if $(filter monkey0,$(GAME)$(PASS)),,$(M5E)/s/script_v3_str.s) $(E_NATIVE_LOW)) \
 	    --bank-rodata $(M5E)/s/savefs.s $(M5E)/s/savewrite.s $(if $(E_V3),$(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_state.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s $(if $(filter monkey,$(GAME)),$(M5E)/s/script_v4_menu.s $(M5E)/s/sound_coco.s))
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \
 	    --list=$$f.lst -o $$f.o $$f || exit 1; done
@@ -665,6 +674,11 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 # disk carries the three music drivers and the AdLib effect and PCjr players.
 m5lfldisks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mklfldisks.py v3drivers
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory"; exit 1; }
+ifeq ($(GAME),monkey)
+	@# (do the game's texts fit the engine's buffers?)
+	$(PYTHON) $(TOOLS)/check_limits.py "$(V3_GAMEDIR)" $(if $(filter 1,$(PASS)),--pass)
+	$(if $(PASS_GERMAN),$(PYTHON) $(TOOLS)/check_limits.py "$(PASS_GERMAN)" --pass)
+endif
 	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) $(if $(filter monkey1,$(GAME)$(PASS)),--split-at $(PASS_SPLIT) --shared-below $(PASS_SHARED) $(PASS_ROLAND) $(if $(PASS_GERMAN),--german "$(PASS_GERMAN)")) \
 	    --engine $(M5E)/img/images.json --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
 	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(filter loom indy3 monkey,$(GAME)),--drv-sfx $(M5E)/DRV_SFX.BIN) $(if $(filter loom indy3 monkey,$(GAME)),--drv-pcjr $(M5E)/DRV_PCJR.BIN)

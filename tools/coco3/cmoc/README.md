@@ -22,6 +22,12 @@ unsigned char g(unsigned char i) {
 void h(unsigned char i) { use(i); if (s.a[i] == 1) use(2); }
 ```
 
+Two more rules (found on 28 December 2026 by playing Monkey Island through:
+PLAYTESTING.md) move a load past the point where its index is still in B:
+`removePushBFromLdbPushLdbCmp` in `d != dir[i]`, and `negbToSubb` in `x - box[i]`.
+The patch stops both; `check_lostb.py` looks for what they leave (`CMPB D,X`,
+`SUBB D,X`).
+
 Build the patched compiler (needs g++, bison, flex and LWTOOLS):
 
     tar xzf cmoc-0.1.102.tar.gz && cd cmoc-0.1.102
