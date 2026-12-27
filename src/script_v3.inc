@@ -554,7 +554,14 @@ static void print_v3(uint8_t actor_id)
     else if (sub == 2) {
       sl->right = (int16_t)resolve_next_param16();
     }
+#ifdef SCUMM_V4
+    else if (sub == 6) {                        /* left: no operand in v4 */
+      sl->center = 0;
+    }
+    else if (sub == 3 || sub == 8) {
+#else
     else if (sub == 3 || sub == 8 || sub == 6) {   /* (6: v3's height, one word) */
+#endif
       (void)resolve_next_param16();
       if (sub != 6) {
         (void)resolve_next_param16();
@@ -615,7 +622,10 @@ HSTATIC void override_v3(void)
   }
   else {
     vm_state.cs_override_pc = 0;
-    vm_state.cs_proc_slot = 0xff;   /* (VAR_OVERRIDE stays: v4+ clears it) */
+    vm_state.cs_proc_slot = 0xff;
+#ifdef SCUMM_V4
+    v3_write_var(5, 0);             /* VAR_OVERRIDE (ScummVM endOverride) */
+#endif
   }
 }
 
@@ -869,8 +879,25 @@ HSTATIC void set_class_v3(void)
     }
     else {
       v3_obj_put_class(obj, (uint8_t)cls, (uint8_t)(cls & 0x80));
+#ifdef SCUMM_V4
+      /* an actor's "ignore boxes" class acts at once (ScummVM classChanged) */
+      if (obj < VM_ACTOR_COUNT && (cls & 0x7F) == 22) {
+        actors.v3[obj].ignore_boxes = (cls & 0x80) != 0;
+      }
+#endif
     }
   }
+#ifdef SCUMM_V4
+  /* the VM's copy of "untouchable", which findObject and the cursor read */
+  if (obj < V3_NUM_OBJECTS) {
+    if (v3_obj_byte(obj, 2) & 0x80) {
+      vm_state.global_game_objects[obj] |= OBJ_CLASS_UNTOUCHABLE;
+    }
+    else {
+      vm_state.global_game_objects[obj] &= (uint8_t)~OBJ_CLASS_UNTOUCHABLE;
+    }
+  }
+#endif
   opcode = save_op;
   param_mask = save_mask;
 }
