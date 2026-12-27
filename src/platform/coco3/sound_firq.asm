@@ -1,23 +1,21 @@
 ; SPUTM-CoCo - the sound FIRQ handler (see sound_asm.asm)
 ;
-; One sample per GIME timer interrupt: the next byte of the effect ring to
-; the DAC, and one queued byte to the Speech/Sound Cartridge when it has
-; been ready long enough; in the v3 builds, one queued MIDI byte to the
-; MIDI Maestro when its ACIA is ready. In its own file so that, in the engine, it sits
-; in always-mapped memory while the rest of the player is in a code bank.
+; Per GIME timer interrupt: one queued byte to the Speech/Sound Cartridge
+; when it has been ready long enough; in the v3 builds, one queued MIDI byte
+; to the MIDI Maestro when its ACIA is ready. In its own file so that, in the
+; engine, it sits in always-mapped memory while the rest of the player is in a
+; code bank.
 ;
 ; This program is free software: you can redistribute it and/or modify
 ; it under the terms of the GNU General Public License as published by
 ; the Free Software Foundation, either version 3 of the License, or
 ; (at your option) any later version.
 
-DAC             EQU     $FF20
 SSC_PORT        EQU     $FF7E
 SSC_SETTLE      EQU     2               ; ready this many interrupts before a byte
 GIME_FIRQENR    EQU     $FF93
 GIME_TIMER_HI   EQU     $FF94
 GIME_TIMER_LO   EQU     $FF95
-SILENCE         EQU     $82
 QMASK           EQU     $3F             ; cartridge queue: 64 bytes
 ACIA_ST         EQU     $FF6E           ; the MIDI Maestro (SCUMM_V3: MT-32 music)
 ACIA_DATA       EQU     $FF6F
@@ -47,10 +45,6 @@ q_head          EXPORT                  ; the MIDI queue (mt32_player.asm's)
 q_tail          EXPORT
 queue           EXPORT
         ENDC
-        IMPORT  _sound_state
-        IMPORT  rd_s
-        IMPORT  wr_s
-        IMPORT  ring
         IMPORT  q_rd
         IMPORT  _ssc_sel
         IMPORT  q_wr
@@ -59,7 +53,7 @@ queue           EXPORT
 
 MPAK_SEL        EQU     $FF7F
 
-; ---- FIRQ: one sample -------------------------------------------------------
+; ---- FIRQ -------------------------------------------------------------------
 _sound_firq
         PSHS    A,B,X
         LDB     GIME_FIRQENR            ; acknowledge
@@ -83,25 +77,12 @@ firq_bottom
         CLR     split_phase
         LDA     #$20                    ; TINS = 279 ns clock again
         STA     GIME_INIT1
-        LDD     #598                    ; the sample rate, if anything waits
+        LDD     #598                    ; the sound rate, if anything waits
         STA     GIME_TIMER_HI           ;  (else the timer stops below)
         STB     GIME_TIMER_LO
         BRA     firq_idle
 firq_sound
         ENDC
-        LDA     _sound_state
-        BEQ     firq_ssc                ; no effect: leave the DAC alone
-        LDB     rd_s
-        CMPB    wr_s
-        BEQ     firq_empty              ; nothing queued: hold silence
-        LDX     #ring+128
-        LDB     B,X
-        STB     DAC
-        INC     rd_s
-        BRA     firq_ssc
-firq_empty
-        LDB     #SILENCE
-        STB     DAC
 firq_ssc
         IFNE    SSC_AY
         LDA     q_rd                    ; anything for the cartridge?
@@ -146,9 +127,8 @@ firq_out
 firq_done
         ENDC
 firq_idle
-        LDA     _sound_state            ; nothing playing and nothing waiting:
-        BNE     firq_rti                ; stop the timer (the 60 Hz tick
-        LDA     q_rd                    ; starts it when it queues more)
+        LDA     q_rd                    ; nothing waiting: stop the timer (the
+                                        ; 60 Hz tick starts it when it queues more)
         CMPA    q_wr
         BNE     firq_rti
         IFDEF   SCUMM_V3
