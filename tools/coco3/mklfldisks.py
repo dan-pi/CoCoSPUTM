@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Prototype data disks containing unchanged original v3 NN.LFL files.
 
+Monkey Island (--game M) has 000.LFL as file 0 and DISK01-04.LEC as files 1-4,
+one to a disk, also unchanged.
+
 Writes data disks numbered from 2 and a separate 256-entry LFL directory;
 with --engine/--boot also the boot disk (the directory is its entry 0, then
 the music drivers if given, then the engine images).
@@ -18,11 +21,14 @@ import mkgamedisks
 
 ENTRY = struct.Struct('>BHI')
 NAME = re.compile(r'^(\d{2})\.lfl$', re.IGNORECASE)
+MONKEY = re.compile(r'^(?:(000)\.lfl|disk(0[1-4])\.lec)$', re.IGNORECASE)
 
 
 def build(files, game, tracks=80):
-    if game not in ('L', 'I') or tracks not in (40, 80):
-        raise ValueError('game must be L or I; tracks must be 40 or 80')
+    if game not in ('L', 'I', 'M') or tracks not in (40, 80):
+        raise ValueError('game must be L, I or M; tracks must be 40 or 80')
+    if game == 'M' and sorted(files) != [0, 1, 2, 3, 4]:
+        raise ValueError('000.LFL and DISK01.LEC to DISK04.LEC are required')
     if not files or 0 not in files:
         raise ValueError('00.LFL is required')
     mkdsk.TRACKS = tracks
@@ -105,7 +111,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('game_dir', type=pathlib.Path)
     p.add_argument('out_dir', type=pathlib.Path)
-    p.add_argument('--game', choices=('L', 'I'), required=True)
+    p.add_argument('--game', choices=('L', 'I', 'M'), required=True)
     p.add_argument('--tracks', type=int, choices=(40, 80), default=80)
     p.add_argument('--engine', type=pathlib.Path, help='optional engine images.json')
     p.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
@@ -119,9 +125,9 @@ def main():
         p.error('--engine and at least one --boot must be given together')
     files = {}
     for path in a.game_dir.iterdir():
-        match = NAME.match(path.name)
+        match = (MONKEY if a.game == 'M' else NAME).match(path.name)
         if match and path.is_file():
-            n = int(match.group(1))
+            n = int(match.group(match.lastindex))
             if n in files:
                 p.error(f'duplicate LFL {n:02}')
             files[n] = path.read_bytes()
