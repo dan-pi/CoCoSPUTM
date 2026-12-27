@@ -146,18 +146,19 @@ uint8_t use_sid_sounds;
 #define MM_SAVE_VERSION SAVE_V3_VERSION
 #endif
 #else
-#define MM_SAVE_VERSION 0
+#define MM_SAVE_VERSION 1
 #endif
 #ifdef GAME_MM
 static const uint8_t savegame_magic[] = {'M', '6', '5', 'M', 'C', 'M', 'P'};  /* (P: with the pseudo-room map) */
 static char savegame_file[] = "MM.SAV.0";
 #else
-#define SAVEGAME_VERSION 3
+#define SAVEGAME_VERSION 4
 static const uint8_t savegame_magic[] = {'M', '6', '5', 'Z', 'A', 'K', 'M'};
 static char savegame_file[] = "ZAK.SAV.0";
 static uint8_t savegames_image_mounted;
 #endif
 #define SAVE_BOXES_MARK 0xB5
+#define SAVE_REMAP_SIZE 0x100   /* gfx_get_remap: actor_remap[16][16] */
 #define SAVE_NAMES_MARK 0xB6
 
 static new_name_t *find_name(uint16_t id)
@@ -1771,7 +1772,7 @@ uint8_t vm_save_game(uint8_t slot)
   diskio_write((uint8_t __huge *)locked_resources, num_locked_resources * 2);
 
   // write palettes
-  diskio_write((uint8_t __huge *)pal_ptr, 0x300);
+  diskio_write((uint8_t __huge *)pal_ptr, SAVE_REMAP_SIZE);
 #ifdef GAME_LOOM
   v3_picverb(PV_SAVE, 0, 0, 0);
 #endif
@@ -1899,7 +1900,7 @@ uint8_t vm_load_game(uint8_t slot)
   diskio_read((uint8_t *)locked_resources, num_locked_resources * 2);
 
   // read palettes
-  diskio_read(pal_ptr, 0x300);
+  diskio_read(pal_ptr, SAVE_REMAP_SIZE);
 #ifdef GAME_LOOM
   v3_picverb(PV_LOAD, 0, 0, 0);
 #endif
