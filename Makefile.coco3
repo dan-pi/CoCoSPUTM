@@ -576,7 +576,7 @@ $(M5E)/img/images.json: $(M5E)/engine.bin $(TOOLS)/engineimg.py $(FONT_IMG)
 # (only the characters the sampler prints: the rest wouldn't fit. FONTS_AT in memmap.h, FNT_AT in v3_font.asm)
 $(M5E)/FONTS.BIN: $(TOOLS)/mkcharset.py $(M5E)/engine.bin
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory (it has the fonts)"; exit 1; }
-	$(PYTHON) $(TOOLS)/mkcharset.py "$(V3_GAMEDIR)" $@ --at 4000 --first 1:1-126 --first 2:15-127 --first 4:32-126
+	$(PYTHON) $(TOOLS)/mkcharset.py "$(V3_GAMEDIR)" $@ --at 4000 --first 1:1-126 --first 2:15-127 --accent 2:130,136 --first 4:32-126
 
 $(M5)/SPUTM.BIN: $(M5L_OBJS)
 	$(CMOC) --coco -i --intdir=$(M5)/loader --org=4000 --limit=5E00 -o $@ $^

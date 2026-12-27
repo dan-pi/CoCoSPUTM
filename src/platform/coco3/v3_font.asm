@@ -61,8 +61,10 @@ fs_out  PULS    A
         RTS
 
 ; B = a character -> X = its glyph, Z set if there is none
+; (one from 128 up, an accented letter, is packed at its code less 128)
 glyph   LDX     fnt
         BEQ     gl_no
+        ANDB    #$7F
         SUBB    2,X
         BLO     gl_none
         CMPB    3,X

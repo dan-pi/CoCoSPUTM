@@ -82,12 +82,16 @@ def pack_glyph(glyph, outlined):
     return bytes(out)
 
 
-def pack(sets, at, limits):
+def pack(sets, at, limits, accents):
     """The block's bytes from offset `at`."""
     out = bytearray(10)
     for number, (bits, height, glyphs) in sorted(sets.items()):
         low, high = limits.get(number, (0, 255))
+        high_ones = {c - 128: g for c, g in glyphs.items() if c in accents.get(number, ())}
         glyphs = {c: g for c, g in glyphs.items() if low <= c <= high}
+        if high_ones.keys() & glyphs.keys():
+            raise ValueError("an accented letter's place is taken")
+        glyphs.update(high_ones)
         first, last = min(glyphs), max(glyphs)
         struct.pack_into(">H", out, number * 2, WINDOW + at + len(out))
         out += bytes((height, bits == 2, first, last - first + 1))
@@ -131,6 +135,8 @@ def main():
     ap.add_argument("--max", type=lambda s: int(s, 0), default=0x2000)
     ap.add_argument("--first", action="append", default=[], metavar="N:LOW-HIGH",
                     help="only these characters of charset N")
+    ap.add_argument("--accent", action="append", default=[], metavar="N:C,C",
+                    help="and these from 128 up, each put at its code less 128")
     ap.add_argument("--png")
     a = ap.parse_args()
     names = {n.lower(): os.path.join(a.gamedir, n) for n in os.listdir(a.gamedir)}
@@ -144,7 +150,9 @@ def main():
         for text in a.first:
             n, _, span = text.partition(":")
             limits[int(n)] = tuple(int(v) for v in span.split("-"))
-        data = pack(sets, a.at, limits)
+        accents = {int(t.partition(":")[0]): {int(v) for v in t.partition(":")[2].split(",")}
+                   for t in a.accent}
+        data = pack(sets, a.at, limits, accents)
         if a.at + len(data) > a.max:
             sys.exit(f"the fonts take {len(data)} bytes, {a.at + len(data) - a.max} too many")
         with open(a.out, "wb") as f:

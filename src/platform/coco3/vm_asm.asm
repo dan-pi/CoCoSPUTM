@@ -9,6 +9,11 @@
 ; (at your option) any later version.
 
 SLOTS           EQU     20              ; vm.h: NUM_SCRIPT_SLOTS
+        IFDEF   SCUMM_V3
+OBJ_H           EQU     15              ; struct object_code: height_and_actor_dir
+        ELSE                            ;  (v3's walk-to point is two words)
+OBJ_H           EQU     13
+        ENDC
 
         SECTION code
 
@@ -82,7 +87,7 @@ fg_out  RTS
 ;                       uint16_t id)
 ; From object `i` on, the first of the room's `count` objects, other than
 ; `id`, with the position and size of `like` (x, y, width, height: an
-; object header's bytes 7, 8 & $7F, 9, 13 >> 3), or $FF. Its page is left
+; object header's bytes 7, 8 & $7F, 9, OBJ_H >> 3), or $FF. Its page is left
 ; mapped.
 _vm_same_place
         PSHS    U
@@ -120,7 +125,7 @@ sp_at   LEAX    _obj_offset,PCR
         ANDA    #$7F
         CMPA    1,U
         BNE     sp_nx
-        LDA     13,X
+        LDA     OBJ_H,X
         LSRA
         LSRA
         LSRA

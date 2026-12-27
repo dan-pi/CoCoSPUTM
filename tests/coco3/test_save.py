@@ -27,7 +27,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import mkdsk      # noqa: E402
 import simengine  # noqa: E402
 
-STOP, STACK, SRC, DST = 0x0100, 0x05F0, 0xC000, 0xA000
+# (DST in the heap's first block: the Passport build has code in the next)
+STOP, STACK, SRC, DST = 0x0100, 0x05F0, 0xC000, 0x9000
 
 
 SIZE = 35 * 18 * 256
