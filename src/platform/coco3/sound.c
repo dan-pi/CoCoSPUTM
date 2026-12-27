@@ -72,48 +72,6 @@ static void read_entry(uint8_t id, uint8_t *e)
   }
 }
 
-#if DAC_SOUND
-/* Volume table: row v (0-31) maps a 6-bit level i to 32 + (i - 32) * v / 31,
- * rounded toward the midpoint, as a DAC byte. */
-static void build_voltab(void)
-{
-  uint8_t *p = sound_voltab;
-  uint8_t v, i;
-  uint16_t n;
-  for (v = 0; v < 32; ++v) {
-    for (i = 0; i < 64; ++i) {
-      uint16_t q;
-      uint8_t level;
-      if (i >= 32) {
-        q = (uint16_t)(i - 32) * v / 31;
-        level = 32 + (uint8_t)q;
-      }
-      else {
-        q = (uint16_t)(32 - i) * v / 31;
-        level = 32 - (uint8_t)q;
-      }
-      *p++ = (level << 2) | 2;
-    }
-  }
-  /* mixing: one voice's signed share, |i - 32| * v / 62 rounded down,
-   * which is half the volume table's step (floor(floor(a/31)/2) =
-   * floor(a/62)), and the clamp from a mix sum (-128..127, stored from
-   * offset 128) to a DAC byte */
-  {
-    uint8_t *src = sound_voltab;
-    p = (uint8_t *)sound_mixtab;
-    for (n = 0; n < 2048; ++n) {
-      uint8_t level = *src++ >> 2;
-      *p++ = level >= 32 ? (uint8_t)((level - 32) >> 1) : (uint8_t)(0 - ((32 - level) >> 1));
-    }
-  }
-  for (n = 0; n < 256; ++n) {
-    int16_t sum = (int16_t)n - 128 + 32;
-    uint8_t level = sum < 0 ? 0 : sum > 63 ? 63 : (uint8_t)sum;
-    sound_clamptab[n] = (level << 2) | 2;
-  }
-}
-#endif
 
 /* Send one byte to the cartridge, waiting while it is busy (start-up only;
  * during play the FIRQ handler feeds it). Gives up after a while, so a
@@ -522,9 +480,6 @@ uint8_t sound_init(uint8_t bank_block)
 #endif
   current_priority = 0;
   sound_hw_stop();
-#if DAC_SOUND
-  build_voltab();
-#endif
   return bank_byte(0, 0) == 'S' && bank_byte(0, 1) == 'N' && bank_byte(0, 2) == BANK_VERSION;
 }
 
@@ -661,18 +616,7 @@ void sound_play(uint8_t id)
       return;                       /* no version for this machine */
     }
     if (dev == MUSIC_NONE) {
-#if !DAC_SOUND
       return;                       /* (no DAC sound in this build) */
-#else
-      /* the DAC version plays like an effect, taking the DAC */
-      if (sound_state && h[0] < current_priority) {
-        return;
-      }
-      sound_current_id = id;
-      current_priority = h[0];
-      sound_hw_start(bank, hi, slo);
-      return;
-#endif
     }
     music_hw_stop();
     sound_music_id = id;            /* a new track replaces the old one */
@@ -698,17 +642,7 @@ void sound_play(uint8_t id)
   if (e[3] != KIND_EFFECT && e[3] != KIND_LOOPED) {
     return;                         /* nothing for this id: stay silent */
   }
-#if !DAC_SOUND
   return;                           /* effects are DAC samples: none in this build */
-#else
-  priority = bank_byte(e[0], lo);
-  if (sound_state && priority < current_priority) {
-    return;                         /* a more important sound is playing */
-  }
-  sound_current_id = id;
-  current_priority = priority;
-  sound_hw_start(bank, e[0], lo);
-#endif
 }
 #endif
 

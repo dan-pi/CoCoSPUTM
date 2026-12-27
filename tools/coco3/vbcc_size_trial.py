@@ -15,7 +15,7 @@ VBCC = os.environ.get("VBCC_CC", "vbcchc12")
 VASM = os.environ.get("VASM", "vasm6809_std")
 OBJDUMP = os.environ.get("LWOBJDUMP", "lwobjdump")
 CMOC_INC = os.environ.get("CMOC_INC", "/opt/cmoc101/share/cmoc/include")
-DEFS = ["-DGAME_ZAK", "-DSPUTM_BANKLINK", "-DXSID=0", "-DDAC_SOUND=0", "-DGMC=0", "-DSUPERSPRITE_VM=1",
+DEFS = ["-DGAME_ZAK", "-DSPUTM_BANKLINK", "-DXSID=0", "-DGMC=0", "-DSUPERSPRITE_VM=1",
         "-DSSC_MUSIC=0", "-DDISK_TRACKS=80", "-Isrc/platform/coco3/include", "-Isrc/platform/coco3",
         "-Isrc", f"-I{CMOC_INC}", "-D__far=", "-D__huge=", "-D__task=", "-D__zpage=", "-Dinline=",
         "-D__CMOC__=1"]

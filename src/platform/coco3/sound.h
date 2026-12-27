@@ -90,13 +90,9 @@ extern uint8_t sound_music_id;      /* music playing, SOUND_NONE when none */
 
 /* sound_asm.asm */
 extern uint8_t sound_state;         /* 0 idle, 1 playing, 2 finishing */
-extern uint8_t sound_voltab[];      /* 32 volumes x 64 levels */
-extern int8_t sound_mixtab[];       /* 32 volumes x 64 levels, signed, for mixing */
-extern uint8_t sound_clamptab[];    /* mix sum + 128 -> DAC byte */
 extern uint8_t sound_music_on;      /* 1 while a music stream runs */
 extern uint8_t sound_music_dev;     /* device of the running stream */
 extern uint8_t sound_mux;           /* 0 DAC to the speaker, 1 cartridge */
-void sound_hw_start(uint8_t bank_block, uint8_t script_hi, uint16_t script_lo);
 void music_hw_start(uint8_t bank_block, uint8_t stream_hi, uint16_t stream_lo);
 /* the DOS version's PCjr resource, played on the SSC (pcjr_player.asm) */
 void pcjr_hw_start(uint8_t bank_block, uint8_t res_hi, uint16_t res_lo);

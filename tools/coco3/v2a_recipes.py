@@ -4,7 +4,7 @@ The Amiga sound resources carry their own 68000 player code. ScummVM's
 Amiga v2 sound player (engines/scumm/players/player_v2a.cpp) identifies
 each one by the CRC-32 of that code and replays it with a hand-written
 equivalent. This module is a Python port of those equivalents, so the
-CoCo tools can turn every sound into DAC samples or AY-3-8913 notes.
+CoCo tools can turn the music into AY-3-8913 or YM2413 notes.
 
 Ported from ScummVM, (C) the ScummVM team, GPL version 3 or later.
 
