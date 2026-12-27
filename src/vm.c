@@ -3337,6 +3337,12 @@ static void reset_game_state(void)
     vm_write_var(var_idx, 0);
   }
   while (++var_idx != 0);
+#ifdef GAME_MONKEY
+  var_idx = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F);
+  MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+  memset((void *)0x8000, 0, (V4_NUM_VARS - 256) * 2);
+  MAP_MMU(SLOT_DATA0) = var_idx;
+#endif
 
   vm_state.num_actor_palettes = 1;
   memset(&actors, 0, sizeof(actors));
