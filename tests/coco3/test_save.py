@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Saved games in diskio_coco.c, run on the 6809 in the headless harness, with
-the floppy replaced by a byte array that can be made to fail. Needs no game
-data:
+"""Saved games (diskio_coco.c, savefs.c, savewrite.c), run on the 6809 in the
+headless harness, with the floppy replaced by RS-DOS disk images that can be
+made to fail; the files written are read back with tools/coco3/mkdsk.py.
+Needs no game data:
 
     make -f Makefile.coco3 GAME=mm BUILD=<dir> <dir>/m5/eng-mm/img/images.json
     SPUTM_BUILD=<dir> GAME=mm python3 tests/coco3/test_save.py
@@ -22,9 +23,27 @@ import random
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "coco3"))
+import mkdsk      # noqa: E402
 import simengine  # noqa: E402
 
 STOP, STACK, SRC, DST = 0x0100, 0x05F0, 0xC000, 0xA000
+
+
+SIZE = 35 * 18 * 256
+INSERT = "Insert an RS-DOS save disk. Press a key"
+ERROR = "Save disk error. Press a key"
+NAMES = {"zak": "ZAK%02d.SAV", "mm": "MANIAC%02d.SAV"}
+
+
+def user_disk(files):
+    """A DSKINI'd disk with the user's own files on it."""
+    mkdsk.TRACKS, mkdsk.SIDES = 35, 1
+    disk = mkdsk.Disk()
+    mkdsk.format_decb(disk)
+    for name, data in files.items():
+        mkdsk.add_decb_file(disk, name, data)
+    mkdsk.TRACKS, mkdsk.SIDES = 40, 2
+    return bytearray(disk.data)
 
 
 class Save:
@@ -33,12 +52,28 @@ class Save:
         open(blank, "wb").close()
         self.e = simengine.Engine([blank])
         self.m, self.cpu, self.sym = self.e.m, self.e.sim.cpu, self.e.sym
-        self.disk = bytearray(1440 * 256)
+        self.drives, self.drive = [bytearray(mkdsk.blank_rsdos()), None], 0
         self.prompts, self.writes, self.fail_write, self.fail_reads = [], 0, None, {}
+        self.protected, self.on_prompt = False, None
         self.hooks = {self.sym["_fdc_read"]: self.read, self.sym["_fdc_write"]: self.write,
                       self.sym["_fdc_motor_off"]: lambda: self.ret(0),
-                      self.sym["_engine_prompt_far"]: self.prompt}
-        self.m.write_byte(self.sym["_gamedisk_current"], 0xFF)     # the save disk is in
+                      self.sym["_fdc_select"]: self.select,
+                      self.sym["_fdc_ready"]: lambda: self.ret(self.drives[self.drive] is not None),
+                      self.sym.get("_engine_prompt_far", self.sym["_engine_prompt"]): self.prompt}
+        self.m.write_byte(self.sym["_gamedisk_current"], 1)        # a game disk is in
+
+    @property
+    def disk(self):
+        return self.drives[0]
+
+    @disk.setter
+    def disk(self, image):
+        self.drives[0] = image
+
+    def select(self):
+        self.drive = self.arg(0) & 1
+        self.m.write_byte(self.sym["_fdc_drive"], self.drive)
+        self.ret(0)
 
     def arg(self, k):
         return self.m.read_word(self.cpu.system_stack_pointer.value + 2 + 2 * k)
@@ -48,24 +83,29 @@ class Save:
 
     def transfer(self):
         track, side, sector, block = (self.arg(k) & 0xFF for k in range(4))
-        index = (track * 2 + side) * 18 + sector - 1
-        return index, block * 0x2000 + self.arg(4)
+        at = ((track * 18 + sector - 1) * 256 if side == 0 and track < 35 else None)
+        return at, block * 0x2000 + self.arg(4)
 
     def read(self):
-        index, at = self.transfer()
-        if self.fail_reads.get(index, 0):
-            self.fail_reads[index] -= 1
-            return self.ret(1)
-        self.m.ram[at:at + 256] = self.disk[index * 256:index * 256 + 256]
+        at, ram = self.transfer()
+        disk = self.drives[self.drive]
+        if at is None or disk is None:
+            return self.ret(0x10)
+        if self.fail_reads.get(at // 256, 0):
+            self.fail_reads[at // 256] -= 1
+            return self.ret(8)
+        self.m.ram[ram:ram + 256] = disk[at:at + 256]
         self.ret(0)
 
     def write(self):
-        index, at = self.transfer()
+        at, ram = self.transfer()
+        assert at is not None, "a write off the disk"
         self.writes += 1
-        if self.writes == self.fail_write:
-            return self.ret(1)
-        self.disk[index * 256:index * 256 + 256] = bytes(self.m.ram[at:at + 256])
-        self.ret(0)
+        status = 0x40 if self.protected else 8 if self.writes == self.fail_write else 0
+        self.m.write_byte(self.sym["_fdc_last"], status)
+        if not status:
+            self.drives[self.drive][at:at + 256] = bytes(self.m.ram[ram:ram + 256])
+        self.ret(status)
 
     def prompt(self):
         a, s = self.arg(0), ""
@@ -73,6 +113,9 @@ class Save:
             s += chr(self.m.read_byte(a))
             a += 1
         self.prompts.append(s)
+        assert len(self.prompts) < 40, self.prompts[-3:]
+        if self.on_prompt:
+            self.on_prompt(s)
         self.ret(0)
 
     def call(self, name, *args):
@@ -120,12 +163,19 @@ class Save:
             return None
         length = self.m.read_word(self.sym["_s_len"])
         if glitch:                      # one read fails after the check
-            area = self.m.read_byte(self.sym["_s_area"])
-            base = area * 96 + 2 if area < 14 else 1 + 14 * 96
-            self.fail_reads = {base + 2: 1}
+            g = self.m.read_byte(self.sym["_sv_chain"])
+            sector = (g // 2 + (g // 2 >= 17)) * 18 + g % 2 * 9
+            self.fail_reads = {sector + 1: 1}
         while len(got) < length:
             take(min(700, length - len(got)))
         return bytes(got)
+
+    def exists(self, slot):
+        self.put(SRC - 16, b"MM.SAV.%c\0" % (48 + slot))
+        return self.call("_diskio_file_exists", SRC - 16) & 0xFF
+
+    def files(self, drive=0):
+        return mkdsk.read_decb(bytes(self.drives[drive]))
 
 
 def check(ok, what):
@@ -145,18 +195,31 @@ class Game:
         self.e = simengine.Engine(disks or [os.path.join(d, "lfl-boot.dsk")] +
                                   sorted(glob.glob(os.path.join(d, "lfl-data-*.dsk"))))
         self.m, self.cpu, self.sym = self.e.m, self.e.sim.cpu, self.e.sym
-        self.disk = bytearray(1440 * 256)
+        self.disk = bytearray(mkdsk.blank_rsdos())
+        self.save_in = False
         self.e.hooks[self.sym["_fdc_read"]] = lambda: self.sector(False)
         self.e.hooks[self.sym["_fdc_write"]] = lambda: self.sector(True)
-        self.e.hooks[self.sym["_engine_prompt_far"]] = lambda: self.e.ret(0)
+        self.e.hooks[self.sym["_engine_prompt_far"]] = self.prompt
+
+    def prompt(self):
+        a = self.m.read_word(self.cpu.system_stack_pointer.value + 2)
+        text = bytearray()
+        while self.m.read_byte(a):
+            text.append(self.m.read_byte(a))
+            a += 1
+        self.save_in = b"save disk" in text
+        self.e.ret(0)
 
     def sector(self, write):
-        if self.m.read_byte(self.sym["_gamedisk_current"]) != 0xFF:
+        if not self.save_in:
             self.e.sim.step()                  # a game disk: the engine's own way
             return
         arg = lambda k: self.m.read_word(self.cpu.system_stack_pointer.value + 2 + 2 * k)
         track, side, sector, block = (arg(k) & 0xFF for k in range(4))
-        at, ram = ((track * 2 + side) * 18 + sector - 1) * 256, block * 0x2000 + arg(4)
+        at, ram = (track * 18 + sector - 1) * 256, block * 0x2000 + arg(4)
+        if side or track >= 35:
+            assert not write
+            return self.e.ret(0x10)
         if write:
             self.disk[at:at + 256] = bytes(self.m.ram[ram:ram + 256])
         else:
@@ -187,6 +250,7 @@ class Game:
             wanted = m.read_byte(self.sym["_gamedisk_wanted"])
             if wanted and wanted <= len(self.e.disks):
                 self.e.current = wanted - 1
+                self.save_in = False
                 m.write_byte(self.sym["_input_key_pressed"], 13)
             elif skip and frames and sim.frame % 400 == 0:      # skip the cut scenes
                 m.write_byte(self.sym["_input_key_pressed"], 27)
@@ -203,6 +267,7 @@ class Game:
         self.cpu.system_stack_pointer.set(sp - 4)
         self.cpu.program_counter.set(self.sym[name + "_far"])
         if save_disk:
+            self.save_in = True
             self.m.write_byte(self.sym["_gamedisk_current"], 0xFF)   # the save disk is in
         self.run(until=STOP)
         value = self.cpu.accu_d.value & 0xFF
@@ -334,6 +399,8 @@ def game_state():
     check(sound != 0xFF, "a sound is playing")
     print("    sound playing: %d, objects in the room: %d" % (sound, count))
     check(g.call("_vm_save_game", 1) == 0, "the game saves")
+    for name, data in mkdsk.read_decb(bytes(g.disk)).items():
+        print("    %s: %d bytes written" % (name, len(data)))
     before = g.snapshot()
     g.m.write_byte(g.sym["_vm_flags"], g.m.read_byte(g.sym["_vm_flags"]) | 1)
     g.run(1500)
@@ -381,6 +448,7 @@ def menu_state(g):
     def get():
         return bytes(ram[marker:marker + 2])
 
+    g.save_in = True
     g.m.write_byte(g.sym["_gamedisk_current"], 0xFF)
     put(b"\x11\x22")
     g.press(0x90)                              # F1
@@ -415,49 +483,145 @@ def main():
         game_state()
         sys.exit(1 if getattr(check, "failed", False) else 0)
     rng = random.Random(1)
-    s = Save()
+    game = os.environ.get("GAME", "mm")
+    name = lambda slot: NAMES[game] % slot
     data = lambda n=3000: bytes(rng.randrange(256) for _ in range(n))
+    theirs = {"HELLO.BAS": data(700), "BIG.BIN": data(20000), "A.TXT": data(1), "FULL.DAT": data(2304)}
+
+    def intact(s, drive=0):
+        files = s.files(drive)          # (checks the whole file system)
+        return all(files.get(k) == v for k, v in theirs.items())
+
+    s = Save()
+    s.disk = user_disk(theirs)
     a, b = data(), data()
+    check(not s.exists(1), "no save yet")
     s.save(1, a)
-    check(s.load(1) == a and not s.prompts, "a save loads back")
+    check(s.load(1) == a and s.exists(1) and not s.prompts, "a save loads back")
+    f = s.files()
+    check(len(f[name(1)]) == len(a) + 2 and f[name(1)][:-2] == a and
+          f[name(1)][-2:] == (sum(a) & 0xFFFF).to_bytes(2, "big"),
+          "%s in the directory: the stream and its sum, %d bytes" % (name(1), len(a) + 2))
     s.save(1, b)
-    check(s.load(1) == b, "saving over it")
-    for n in (1, 5, s.writes):          # first, middle and the header's write
+    check(s.load(1) == b and len(s.files()) == 5 and intact(s), "saving over it; the user's files intact")
+    free = lambda: s.disk[(17 * 18 + 1) * 256:(17 * 18 + 1) * 256 + 68].count(0xFF)
+    before = free()
+    for i in range(20):
+        s.save(1, a)
+    check(free() == before and intact(s), "no granules lost saving again and again")
+
+    for n in (254, 255, 256, 257, 2302, 2303, 2304, 2305, 4606):
+        d = data(n)
+        s.save(2, d)
+        check(s.load(2) == d and s.files()[name(2)][:-2] == d, "length %d" % n)
+
+    s.save(1, b)
+    good = bytes(s.disk)
+    s.save(1, a)
+    total = s.writes
+    for n in range(1, total + 1):
+        s.disk = bytearray(good)
         s.prompts = []
         s.save(1, a, fail_write=n)
-        check(s.load(1) == b and len(s.prompts) == 1, "write %d fails: the old save stays" % n)
-    s.prompts = []
-    check(s.load(1, glitch=True) == b and s.prompts == ["Save disk error. Press a key"],
+        if n < total:                  # (the last write only frees the old chain)
+            ok = s.files()[name(1)][:-2] == b and s.prompts == [ERROR]
+            check(ok and intact(s), "write %d of %d fails: the old save stays" % (n, total))
+        else:
+            check(s.files()[name(1)][:-2] == a and not s.prompts and intact(s),
+                  "the freeing write fails: the new save is there")
+
+    s.disk, s.prompts = bytearray(good), []
+    check(s.load(1, glitch=True) == b and s.prompts == [ERROR],
           "a passing read error is retried, not loaded as zeros")
-    bad = bytes(s.disk)
+    s.fail_reads = {}
     at = s.disk.find(b[512:768])
     s.disk[at + 9] ^= 1
     check(s.load(1) is None, "a changed byte is rejected")
-    s.disk[:] = bad
+    s.disk = bytearray(good)
     s.fail_reads = {at // 256: 99}
     check(s.load(1) is None, "an unreadable sector is rejected")
     s.fail_reads = {}
-    old = data(1000)                    # as written before: own slot, no sum
-    s.disk[(1 + 3 * 96) * 256:(1 + 3 * 96) * 256 + 9] = b"SAVE" + bytes([3, 232, 0, 0, 0])
-    s.disk[(2 + 3 * 96) * 256:(2 + 3 * 96) * 256 + 1000] = old
-    check(s.load(3) == old, "a save from the old format loads")
-    kept = {1: b, 3: old}
-    for i in range(30):
-        slot = rng.randrange(14)
-        kept[slot] = data(rng.randrange(100, 1200))
-        s.save(slot, kept[slot])
+
+    s.disk, s.prompts, s.protected = bytearray(good), [], True
+    s.save(1, a)
+    s.protected = False
+    check(s.prompts == ["Save disk write-protected. Press a key"] and s.disk == good, "write-protected")
+
+    # disk full: two granules free
+    full = dict(theirs, **{"FILL.BIN": data((68 - 1 - 9 - 1 - 1 - 2) * 2304)})
+    s.disk, s.prompts = user_disk(full), []
+    s.save(1, b)                                   # takes both
+    check(s.load(1) == b and not s.prompts, "a save that just fits")
+    was = s.files()
+    s.save(1, data(2000))
+    check(s.prompts == ["Save disk full. Press a key"] and s.files() == was, "disk full: nothing changed")
+    s.prompts = []
+    s.save(3, data(9000))
+    check(s.prompts == ["Save disk full. Press a key"] and s.files() == was, "disk full midway: nothing changed")
+
+    # every granule taken, by 68 small files: full (Disk BASIC's 72-entry
+    # directory cannot fill before its 68 granules do)
+    s.disk, s.prompts = user_disk({"F%d" % i: b"x" for i in range(68)}), []
+    was = bytes(s.disk)
+    s.save(1, b"q")
+    check(s.prompts == ["Save disk full. Press a key"] and s.disk == was, "no granule free")
+    s.disk, s.prompts = user_disk({"F%d" % i: b"x" for i in range(67)}), []
+    s.save(1, b"q" * 100)                          # the last granule
+    check(s.load(1) == b"q" * 100 and not s.prompts and len(s.files()) == 68, "the last granule is used")
+
+    # disks that must not be written
+    def refused(image, what):
+        s.disk, s.prompts = bytearray(image), []
+        fresh = user_disk(theirs)
+        s.on_prompt = lambda text: s.drives.__setitem__(0, fresh)
+        s.writes = 0
+        was = bytes(image)
+        held = s.disk
+        s.save(1, a)
+        s.on_prompt = None
+        check(s.prompts == [INSERT] and bytes(held) == was and s.load(1) == a and intact(s),
+              "refused: " + what)
+
+    fat = (17 * 18 + 1) * 256
+    dirs = fat + 256
+    refused(data(SIZE), "random data")
+    refused(bytes(SIZE), "an unformatted image of zeros")
+    for what, offset, value in (("a FAT byte out of range", fat + 40, 0x90),
+                                ("a chain into a free granule", fat + 0, 67),
+                                ("two files in one granule", dirs + 32 + 13, 0),
+                                ("an entry's first granule past the disk", dirs + 13, 200)):
+        image = user_disk(theirs)
+        image[offset] = value
+        refused(image, what)
+    image = user_disk({})
+    image[0:7] = b"SPUTM\2Z"
+    refused(image, "a game data disk whose track 17 looks blank")
+    refused(user_disk({"SPUTM.DAT": b"x" * 100}), "a game boot disk")
+
+    # two drives: the game disk in 0, the save disk in 1
+    s = Save()
+    s.drives = [bytearray(b"SPUTM" + bytes(SIZE - 5)), user_disk(theirs)]
+    s.call("_gamedisk_forget")
+    s.save(1, a)
+    ok = s.load(1) == a and not s.prompts
+    s.m.write_byte(s.sym["_gamedisk_current"], 1)   # a game disk was read again
+    s.drive = 0
+    s.m.write_byte(s.sym["_fdc_drive"], 0)
+    s.save(1, b)
+    check(ok and s.load(1) == b and not s.prompts and intact(s, 1), "the save disk in drive 1, twice, no prompt")
+
+    s = Save()
+    s.disk = user_disk({})
+    kept = {}
     for slot in range(14):
-        if slot not in kept:
-            kept[slot] = data(400)
-            s.save(slot, kept[slot])
-    for i in range(6):
-        slot = rng.randrange(14)
-        kept[slot] = data(600)
+        kept[slot] = data(rng.randrange(100, 3000))
         s.save(slot, kept[slot])
-    check(all(s.load(k) == v for k, v in kept.items()), "all 14 slots full and rewritten: none disturbed")
-    big = data(95 * 256)
+    check(all(s.load(k) == v for k, v in kept.items()) and
+          sorted(s.files()) == sorted(name(k) for k in range(14)), "all 14 slots")
+    s.disk = user_disk({})
+    big = data(99 * 256 - 2)
     s.save(5, big)
-    check(s.load(5) == big, "a save of the largest size")
+    check(s.load(5) == big and s.files()[name(5)][:-2] == big, "a save of the largest size")
     sys.exit(1 if getattr(check, "failed", False) else 0)
 
 
