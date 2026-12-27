@@ -38,9 +38,16 @@ enum {
 struct costume_header {
     uint16_t chunk_size;
     uint16_t unused1;
+#ifdef SCUMM_V4
+    uint16_t block_tag;                 /* "CO" (v4's 6-byte block header) */
+    uint8_t  num_animations;
+    uint8_t  disable_mirroring_and_format;
+    uint8_t  palette[16];               /* costume colour -> room colour */
+#else
     uint8_t  num_animations;
     uint8_t  disable_mirroring_and_format;
     uint8_t  color;
+#endif
     uint16_t animation_commands_offset;
     uint16_t level_table_offsets[16];
     // The mapped resource supplies the entries, not a sizeof-allocated header.
