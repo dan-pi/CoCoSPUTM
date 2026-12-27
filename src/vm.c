@@ -1367,7 +1367,7 @@ uint8_t vm_get_actor_or_object_room(uint16_t actor_or_object_id)
   return room_id;
 }
 
-uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object_id2)
+proximity_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object_id2)
 {
   SAVE_DS_AUTO_RESTORE
 
@@ -1413,7 +1413,15 @@ uint8_t vm_calc_proximity(uint16_t actor_or_object_id1, uint16_t actor_or_object
   uint8_t dx = x1 >= x2 ? x1 - x2 : x2 - x1;
   uint8_t dy = y1 >= y2 ? y1 - y2 : y2 - y1;
 
+#ifdef SCUMM_V4
+  /* v4's scripts compare getDist in pixels; positions here are x / 8, y / 2 */
+  {
+    uint16_t px = (uint16_t)dx << 3, py = (uint16_t)dy << 1;
+    return px > py ? px : py;
+  }
+#else
   return max(dx, dy);
+#endif
 }
 
 void vm_draw_object(uint8_t local_id, uint8_t x, uint8_t y)
@@ -3102,6 +3110,7 @@ static const char *get_preposition_name(uint8_t preposition)
 
 static void update_inventory_interface()
 {
+#ifndef SCUMM_V4        /* (v4's inventory is verbs that its script draws) */
   UNMAP_DS
 
   struct inventory_display entries;
@@ -3137,6 +3146,7 @@ static void update_inventory_interface()
     }
     prev_inventory_highlighted = 0xff;
   }
+#endif
 }
 
 static void update_inventory_highlighting(void)
