@@ -126,7 +126,8 @@ The images are 80-track, double-sided. For 40-track drives add
 `DISK_TRACKS=40`.
 
 Loom, Indy 3 and Monkey builds (Passport too) also write a blank save disk
-beside them: `LOOMSAVE.DSK`, `INDYSAVE.DSK` or `MONKSAVE.DSK`. A later build
+beside them: `LOOMSAVE.DSK`, `INDYSAVE.DSK` or `MONKSAVE.DSK` (the
+Passport's is `PASSSAVE.DSK`, one for all three of its games). A later build
 into the same directory keeps it, with your saved games.
 
 On the CoCo 3, or in an emulator, put the boot disk in drive 0 and type:
