@@ -2,8 +2,11 @@
 """Prototype data disks containing unchanged original v3 NN.LFL files.
 
 Monkey Island (--game M) has 000.LFL as file 0 and DISK01-04.LEC as files 1-4,
-one to a disk, also unchanged. The Passport to Adventure sampler (--split-at) has
-only DISK01.LEC, which is longer than a disk and runs on to the next.
+one to a disk, also unchanged.
+
+The Passport to Adventure sampler (--split-at) has only DISK01.LEC, which is
+longer than a disk: it is cut, and each of the disks lfl-disk-1.dsk on is a boot
+disk holding one part (build_passport). Otherwise this
 
 Writes data disks numbered from 2 and a separate 256-entry LFL directory;
 with --engine/--boot also the boot disk (the directory is its entry 0, then
@@ -48,11 +51,11 @@ def room_offsets(lec, rooms):
     return [found[r] for r in rooms]
 
 
-def build(files, game, tracks=80, cuts=(), shared=0):
+def build(files, game, tracks=80):
     if game not in ('L', 'I', 'M') or tracks not in (40, 80):
         raise ValueError('game must be L, I or M; tracks must be 40 or 80')
-    if game == 'M' and sorted(files) != ([0, 1] if cuts else [0, 1, 2, 3, 4]):
-        raise ValueError('000.LFL and DISK01.LEC to DISK0%d.LEC are required' % (1 if cuts else 4))
+    if game == 'M' and sorted(files) != [0, 1, 2, 3, 4]:
+        raise ValueError('000.LFL and DISK01.LEC to DISK04.LEC are required')
     if not files or 0 not in files:
         raise ValueError('00.LFL is required')
     mkdsk.TRACKS = tracks
@@ -65,59 +68,83 @@ def build(files, game, tracks=80, cuts=(), shared=0):
         if not 0 <= file_id <= 99 or not data or len(data) > 0xffffffff:
             raise ValueError('invalid LFL number or length')
         needed = (len(data) + 255) // 256
-        if file_id == 1 and cuts:
-            # one part to a disk, each a whole number of sectors; the sector a
-            # cut falls in goes on both (v3_lfl_disk.c, LFL_SPAN)
-            edges = [0, *cuts, len(data)]
-            parts = [data[a // 256 * 256:b] for a, b in zip(edges, edges[1:])]
-            # the first `shared` bytes (the menu) go on every disk
-            common = data[:(shared + 255) // 256 * 256]
-        elif needed > capacity - 1:
+        if needed > capacity - 1:
             raise ValueError(f'{file_id:02}.LFL cannot fit on one data disk')
-        else:
-            parts = [data]
-        entry = None
-        for number, part in enumerate(parts):
-            count = (len(part) + 255) // 256
-            if count > capacity - 1:
-                raise ValueError(f'part {number + 1} of file {file_id} does not fit a disk')
-            if number or sector + count > capacity:
-                if len(disks) >= 254:
-                    raise ValueError('too many data disks')
-                current = mkdsk.Disk()
-                disks.append(current)
-                sector = 1
-                if number and shared:
-                    if count + (len(common) + 255) // 256 > capacity - 1:
-                        raise ValueError(f'part {number + 1} of file {file_id} does not fit a disk')
-                    for at in range(0, len(common), 256):
-                        track, side = divmod(sector // mkdsk.SECTORS, 2)
-                        current.write_sector(track, side, sector % mkdsk.SECTORS + 1,
-                                             common[at:at + 256])
-                        sector += 1
-                    ENTRY.pack_into(directory, 5 * ENTRY.size, 2, 1, shared)
-            if entry is None:
-                entry = (len(disks) + 1, sector)
-            else:                       # entries 6 and 7: where a part takes over
-                ENTRY.pack_into(directory, (5 + number) * ENTRY.size,
-                                len(disks) + 1, sector, cuts[number - 1])
-            for at in range(0, len(part), 256):
-                track, side = divmod(sector // mkdsk.SECTORS, 2)
-                current.write_sector(track, side, sector % mkdsk.SECTORS + 1, part[at:at + 256])
-                sector += 1
-        ENTRY.pack_into(directory, file_id * ENTRY.size, *entry, len(data))
+        if sector + needed > capacity:
+            if len(disks) >= 254:
+                raise ValueError('too many data disks')
+            current = mkdsk.Disk()
+            disks.append(current)
+            sector = 1
+        ENTRY.pack_into(directory, file_id * ENTRY.size, len(disks) + 1, sector, len(data))
+        for at in range(0, len(data), 256):
+            track, side = divmod(sector // mkdsk.SECTORS, 2)
+            current.write_sector(track, side, sector % mkdsk.SECTORS + 1, data[at:at + 256])
+            sector += 1
     for i, disk in enumerate(disks, 2):
         label = b'SPUTM' + bytes((2, ord(game), i, len(disks) + 1))
         disk.write_sector(0, 0, 1, label)
     return disks, bytes(directory)
 
 
+def build_passport(files, game, tracks, cuts, shared, engine, boot_files, extras=()):
+    """The Passport sampler: DISK01.LEC cut at `cuts` into one part a disk, and
+    every disk a boot disk (engine built with LFL_SPAN).
 
-def build_boot(directory, game, disk_count, engine, boot_files, extras=()):
+    Each disk has the same boot files and engine, then 000.LFL and the menu
+    (the first `shared` bytes of the .LEC) at the same sectors, then its own
+    part. Returns the disks (numbered from 1) and the LFL directory.
+    """
+    if game != 'M' or sorted(files) != [0, 1]:
+        raise ValueError('000.LFL and DISK01.LEC (only) are required')
+    if not cuts or not 0 < shared <= cuts[0]:
+        raise ValueError('--shared-below must be a room before the first cut')
+    mkdsk.TRACKS = tracks
+    index, lec = files[0], files[1]
+    count = len(cuts) + 1
+    copies = (1 << count) - 1
+
+    def boot(directory, number):
+        return build_boot(directory, game, count, engine, boot_files, extras, number, copies)
+
+    # where the boot part ends doesn't depend on what the directory says
+    _, raw_start, first = boot(bytes(256 * ENTRY.size), 1)
+    lec_at = first + (len(index) + 255) // 256
+    menu = lec[:(shared + 255) // 256 * 256]
+    part_at = lec_at + len(menu) // 256     # disks 2 on: their own part
+    edges = [0, *cuts, len(lec)]
+    directory = bytearray(256 * ENTRY.size)
+    ENTRY.pack_into(directory, 0, 1, first, len(index))
+    ENTRY.pack_into(directory, ENTRY.size, 1, lec_at, len(lec))
+    ENTRY.pack_into(directory, 5 * ENTRY.size, 1, lec_at, shared)
+    for n in range(2, count + 1):           # entries 6 on: where a part takes over
+        ENTRY.pack_into(directory, (4 + n) * ENTRY.size, n, part_at, cuts[n - 2])
+    disks = []
+    for n in range(1, count + 1):
+        disk = boot(bytes(directory), n)[0]
+        # disk 1's part starts with the menu; the sector a cut falls in is on
+        # both disks (v3_lfl_disk.c)
+        own = lec[edges[n - 1] // 256 * 256:edges[n]]
+        chunks = [(first, index), (lec_at, own)] if n == 1 else \
+                 [(first, index), (lec_at, menu), (part_at, own)]
+        for sector, data in chunks:
+            if sector + (len(data) + 255) // 256 > mkgamedisks.capacity(True, raw_start):
+                raise ValueError(f'disk {n} is full')
+            for at in range(0, len(data), 256):
+                disk.write_sector(*mkgamedisks.raw_sector(True, raw_start, sector + at // 256),
+                                  data[at:at + 256])
+        disks.append(disk)
+    return disks, bytes(directory)
+
+
+def build_boot(directory, game, disk_count, engine, boot_files, extras=(), number=1,
+               copies=0):
     """Build a loader-compatible boot disk with directory as entry 0.
 
     extras are entries 1.. (the music drivers: AdLib, then MT-32); the loader
-    finds the engine images as the last entries.
+    finds the engine images as the last entries. Returns the disk, its
+    raw_start and the first free raw sector. copies: mask of the disks that
+    hold these entries too (the Passport set).
     """
     if len(directory) != 256 * ENTRY.size or not boot_files:
         raise ValueError('complete LFL directory and boot file required')
@@ -142,20 +169,20 @@ def build_boot(directory, game, disk_count, engine, boot_files, extras=()):
         if not data or len(data) > 65535 or sector + needed > mkgamedisks.capacity(True, raw_start):
             raise ValueError('boot directory or engine images do not fit')
         mkgamedisks.ENTRY.pack_into(encoded, i * mkgamedisks.ENTRY.size,
-                                   1, sector, len(data), sum(data) & 0xffff, 0)
+                                   1, sector, len(data), sum(data) & 0xffff, copies)
         for at in range(0, len(data), 256):
             disk.write_sector(*mkgamedisks.raw_sector(True, raw_start, sector + at // 256), data[at:at + 256])
         sector += needed
     for i in range(dir_sectors):
         disk.write_sector(*mkgamedisks.raw_sector(True, raw_start, 1+i), encoded[i*256:(i+1)*256])
     label = bytearray(256)
-    label[:16] = b'SPUTM' + bytes((2, ord(game), 1, disk_count)) + struct.pack('>H', count) + bytes((0,0,dir_sectors,raw_start,0))
+    label[:16] = b'SPUTM' + bytes((2, ord(game), number, disk_count)) + struct.pack('>H', count) + bytes((0,0,dir_sectors,raw_start,0))
     label[16] = len(images)
     struct.pack_into('>H', label, 17, engine['entry'])
     for i, image in enumerate(images):
         label[19+i] = image['block']
     disk.write_sector(*mkgamedisks.raw_sector(True,raw_start,0), label)
-    return disk
+    return disk, raw_start, sector
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -186,14 +213,14 @@ def main():
             if n in files:
                 p.error(f'duplicate LFL {n:02}')
             files[n] = path.read_bytes()
-    try:
-        cuts = room_offsets(files[1], [int(r) for r in a.split_at.split(',')]) if a.split_at else ()
-        shared = room_offsets(files[1], [a.shared_below])[0] if cuts and a.shared_below else 0
-        disks, directory = build(files, a.game, a.tracks, cuts, shared)
-    except ValueError as exc:
-        p.error(str(exc))
+    if a.split_at and not (a.engine and a.shared_below):
+        p.error('--split-at goes with --shared-below, --engine and --boot')
+    if not a.split_at:
+        try:
+            disks, directory = build(files, a.game, a.tracks)
+        except ValueError as exc:
+            p.error(str(exc))
     a.out_dir.mkdir(parents=True, exist_ok=True)
-    (a.out_dir / 'lfl-directory.bin').write_bytes(directory)
     if a.engine:
         boot_files = []
         for item in a.boot:
@@ -217,11 +244,28 @@ def main():
             if not a.drv_sfx and a.game != 'M':   # (Monkey: entry 4, no effect player)
                 p.error('--drv-pcjr goes with --drv-sfx')
             extras.append(a.drv_pcjr.read_bytes())
-        boot = build_boot(directory, a.game, len(disks)+1, engine, boot_files, extras)
-        (a.out_dir / 'lfl-boot.dsk').write_bytes(boot.image())
-    for n, disk in enumerate(disks, 2):
-        (a.out_dir / f'lfl-data-{n:02}.dsk').write_bytes(disk.image())
-    print(f'{len(files)} intact files on {len(disks)} data disks; ' + ('boot image created' if a.engine else 'boot disk not created'))
+    if a.split_at:
+        try:
+            cuts = room_offsets(files[1], [int(r) for r in a.split_at.split(',')])
+            shared = room_offsets(files[1], [a.shared_below])[0]
+            disks, directory = build_passport(files, a.game, a.tracks, cuts, shared,
+                                              engine, boot_files, extras)
+        except (KeyError, ValueError) as exc:
+            p.error(str(exc))
+        # an earlier build's boot and data disks would pass for part of the set
+        for stale in [a.out_dir / 'lfl-boot.dsk', *a.out_dir.glob('lfl-data-*.dsk')]:
+            stale.unlink(missing_ok=True)
+        for n, disk in enumerate(disks, 1):
+            (a.out_dir / f'lfl-disk-{n}.dsk').write_bytes(disk.image())
+        print(f'{len(files)} intact files on {len(disks)} disks, each bootable')
+    else:
+        if a.engine:
+            boot = build_boot(directory, a.game, len(disks)+1, engine, boot_files, extras)[0]
+            (a.out_dir / 'lfl-boot.dsk').write_bytes(boot.image())
+        for n, disk in enumerate(disks, 2):
+            (a.out_dir / f'lfl-data-{n:02}.dsk').write_bytes(disk.image())
+        print(f'{len(files)} intact files on {len(disks)} data disks; ' + ('boot image created' if a.engine else 'boot disk not created'))
+    (a.out_dir / 'lfl-directory.bin').write_bytes(directory)
 
 
 if __name__ == '__main__':

@@ -285,12 +285,14 @@ endif
 WALK2 ?= $(if $(filter loom indy3,$(GAME)),1,0)
 # PASS=1 (with GAME=monkey): the Passport to Adventure sampler (SCUMM v4), whose
 # one DISK01.LEC is longer than a disk: it is cut where each game's rooms begin,
-# one game to a data disk (Indy with the menu; Loom; Monkey) (LFL_SPAN).
+# one game to a disk (Indy with the menu; Loom; Monkey), each disk bootable
+# (LFL_SPAN).
 PASS ?= 0
 PASS_SPLIT ?= 36,46
 PASS_SHARED ?= 20
 ifeq ($(GAME)$(PASS),monkey1)
 GAMEDEF += -DGAME_PASS -DLFL_SPAN
+LOADER_DEFS = -DLFL_SPAN
 endif
 ifeq ($(WALK2),1)
 GAMEDEF += -DWALK2
@@ -543,7 +545,7 @@ $(M5)/SPUTM.BIN: $(M5L_OBJS)
 
 $(M5)/loader/%.o: $(PLAT)/loader/%.c $(E_HDRS)
 	@mkdir -p $(dir $@)
-	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+	$(CMOC) $(CFLAGS) $(LOADER_DEFS) -c -i --intdir=$(dir $@) -o $@ $<
 
 $(M5)/loader/%.o: $(PLAT)/loader/%.asm
 	@mkdir -p $(dir $@)
@@ -551,7 +553,7 @@ $(M5)/loader/%.o: $(PLAT)/loader/%.asm
 
 $(M5)/loader/%.o: $(PLAT)/%.c $(E_HDRS)
 	@mkdir -p $(dir $@)
-	$(CMOC) $(CFLAGS) -c -i --intdir=$(dir $@) -o $@ $<
+	$(CMOC) $(CFLAGS) $(LOADER_DEFS) -c -i --intdir=$(dir $@) -o $@ $<
 
 $(M5)/loader/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
