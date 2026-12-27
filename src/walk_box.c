@@ -453,7 +453,11 @@ uint8_t walkbox_get_box_masking(uint8_t id)
 #endif
   map_ds_resource(room_res_slot);
 #ifdef SCUMM_V3
+#ifdef SCUMM_V4
+  return ((const uint8_t *)walk_boxes)[(uint16_t)id * 20 + 16];   /* (v4: 20 bytes) */
+#else
   return ((const uint8_t *)walk_boxes)[(uint16_t)id * 18 + 16];
+#endif
 #else
   return walk_boxes[id].mask;
 #endif
