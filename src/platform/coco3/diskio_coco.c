@@ -517,6 +517,9 @@ static uint16_t c_head;                    /* next free page of the ring */
 uint16_t diskio_cache_hits, diskio_cache_misses;
 
 uint8_t sound_coco_block_playing(uint8_t block);   /* sound_coco.c */
+#ifdef GAME_LOOM
+uint8_t cost_in_block(uint8_t block);      /* costume_heap.c */
+#endif
 void sound_coco_release_block(uint8_t block);
 
 /* RAM past 512K: block numbers $40 and up that are memory of their own
@@ -669,7 +672,11 @@ static uint16_t cache_run(uint16_t from, uint16_t pages)
     }
     for (p = start; p < start + pages; ++p) {
       uint8_t blk = cache_loc(p, &off, &seg);
-      if (seg >= SEG_SOUND && seg < SEG_N && sound_coco_block_playing(blk)) {
+      if (seg >= SEG_SOUND && seg < SEG_N && (sound_coco_block_playing(blk)
+#ifdef GAME_LOOM
+                                              || cost_in_block(blk)
+#endif
+                                              )) {
         break;
       }
     }

@@ -7,7 +7,7 @@
  * here is numbered from COSTUME_PAGE_FIRST, so map_ds_resource maps it like
  * a heap page.
  *
- * Loom's is 32K, most of it lent to sounds that need it (memmap.h).
+ * Loom's is 48K, shared with the sounds (memmap.h).
  *
  * The two tables are in this file's bank: nothing outside reads them.
  *
@@ -30,7 +30,8 @@ static void evict(uint8_t id);
 /* sound_coco.c: is that block's sound playing; forget what is loaded there */
 uint8_t sound_coco_block_playing(uint8_t block);
 void sound_coco_release_block(uint8_t block);
-#define LENDABLE 3                      /* its first blocks */
+void diskio_cache_drop_block(uint8_t block);
+#define LENDABLE BLK_SOUND_COUNT        /* its first blocks */
 static uint8_t playing[LENDABLE + 1];   /* is a sound playing there */
 #define IS_LENT(p) playing[(p) >> 5]
 
@@ -45,6 +46,17 @@ uint8_t cost_lend(uint8_t first, uint8_t n)
     if (owner[p]) evict(owner[p]);
   }
   return 1;
+}
+
+/* is there a costume in that block (for the file cache) */
+uint8_t cost_in_block(uint8_t block)
+{
+  uint8_t p = (uint8_t)((block - BLK_COSTUME_AREA) << 5), n = 32;
+  do {
+    if (owner[p]) return 1;
+    ++p;
+  } while (--n);
+  return 0;
 }
 #elif !defined(GAME_PASS)
 /* The first 8K lent to a long Roland tune (sound_coco.c), until it stops;
@@ -136,6 +148,7 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
         owner[q] = id;
         if ((q & 31) == 0 || q == p) {
           sound_coco_release_block((uint8_t)(BLK_COSTUME_AREA + (q >> 5)));
+          diskio_cache_drop_block((uint8_t)(BLK_COSTUME_AREA + (q >> 5)));
         }
       }
       return COSTUME_PAGE_FIRST + p;

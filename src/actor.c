@@ -24,7 +24,7 @@
 #include "c64_costume.h"
 #endif
 #include "costume.h"
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
 extern uint8_t actor_remap[16][16];     /* gfx_low.asm */
 #endif
 #include "error.h"
@@ -298,8 +298,8 @@ static uint8_t actor_box_mask_v3(uint8_t actor_id, uint8_t box)
   */
 void actor_map_palette(uint8_t actor_id, uint8_t dest_idx, uint8_t src_idx)
 {
-#ifdef SCUMM_V4
-  /* v4: each actor has its own table, id + 1: the colours a script gives,
+#ifdef SCUMM_V3
+  /* v3, v4: each actor has its own table, id + 1: the colours a script gives,
    * over those of its costume (filled in as it is drawn) */
   gfx_set_palette((uint8_t)(actor_id + 1), dest_idx, src_idx & 15, 0, 0);
 }
@@ -414,7 +414,7 @@ void actor_change_costume(uint8_t actor_id, uint8_t costume_id)
   MAP_CS_GFX
   gfx_reset_actor_palette(actor_id + 1);
 #endif
-#ifdef SCUMM_V4
+#ifdef SCUMM_V3
   {
     SAVE_CS_AUTO_RESTORE
     MAP_CS_GFX
@@ -1195,16 +1195,24 @@ void actor_draw(uint8_t local_id)
   //debug_out("prepare min_x %d, min_y %d, width %d, height %d", min_x, min_y, width, height);
   uint8_t palette;
   if (LIGHTS_VALUE() >= 11) {
-#if defined(SCUMM_V4)
+#if defined(SCUMM_V3)
     palette = global_id + 1;
     {
-      uint8_t c;
+      uint8_t c, *map = actor_remap[palette];
       map_ds_resource(local_actors.res_slot[local_id]);
       for (c = 0; c < 16; ++c) {
-        if (actor_remap[palette][c] == 0xFF) {
-          actor_remap[palette][c] = MAPPED_COSTUME->palette[c] & 15;
+        if (map[c] == 0xFF) {
+#ifdef SCUMM_V4
+          map[c] = MAPPED_COSTUME->palette[c] & 15;
+#else
+          map[c] = c;
+#endif
         }
       }
+#ifndef SCUMM_V4
+      /* the one the costume draws black with (0 lets what's behind through) */
+      map[MAPPED_COSTUME->color & 15] = map[0];
+#endif
     }
 #elif defined(GAME_MM)
     palette = actors.palette_idx[global_id];

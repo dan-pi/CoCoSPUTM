@@ -84,17 +84,17 @@
 #define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
 #if defined(GAME_LOOM)
 /* Loom's $2F-$36:
- *   $2F-$30  sounds; a long tune (only an MT-32's are over 16K) or one more
- *            sound borrows from
- *   $31-$34  the costumes' own 32K (costume_heap.c): the scene in the elders'
- *            chamber shows 82K of room, script and costumes at once. All but
- *            $34 can be lent to sounds
+ *   $2F-$34  shared by sounds, from the bottom (all but $34), and the
+ *            costumes' own area, from the top (costume_heap.c): the scene in
+ *            the elders' chamber shows 82K of room, script and costumes at
+ *            once, and a draft cast in the pasture (whose room is 43K) two
+ *            costumes of 17K each. Whatever isn't in use makes way
  *   $35      the inventory heap (Loom has no inventory)
  *   $36      the AdLib effects' or PCjr player, and the fonts past it */
 #define BLK_SOUND_COUNT  5
-#define SOUND_OWN_BLOCKS 2
-#define BLK_COSTUME_AREA (BLK_SOUND_AREA + SOUND_OWN_BLOCKS)
-#define COSTUME_AREA_PAGES 128
+#define SOUND_OWN_BLOCKS 2             /* (where sounds go first) */
+#define BLK_COSTUME_AREA BLK_SOUND_AREA
+#define COSTUME_AREA_PAGES 192
 #define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #elif defined(GAME_MONKEY)
 /* Monkey Island and the Passport sampler share one map of $2F-$34:
