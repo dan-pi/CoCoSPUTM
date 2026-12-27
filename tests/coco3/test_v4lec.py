@@ -40,7 +40,7 @@ void objects(uint8_t *to) { memcpy(to, obj, sizeof obj); }
 """
 
 
-def v3_layout(lec, blocks, max_objects=55, budget=0xB000):
+def v3_layout(lec, blocks, max_objects=64, budget=0xB000):
     """A room as the loader is to lay it out (v4_lec_core.h), and the object
     images left out and in all."""
     word = lambda at: struct.unpack_from("<H", lec, at)[0]
