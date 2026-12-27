@@ -289,6 +289,8 @@ WALK2 ?= $(if $(filter loom indy3 monkey,$(GAME)),1,0)
 # (LFL_SPAN).
 PASS ?= 0
 PASS_SPLIT ?= 36,46
+# (memmap.h: BLK_COSTUME_AREA)
+BANK5_BLOCK = $(if $(filter 1,$(PASS)),0x36,0x33)
 PASS_SHARED ?= 20
 ifeq ($(GAME)$(PASS),monkey1)
 GAMEDEF += -DGAME_PASS -DLFL_SPAN -DHAS_PICVERBS
@@ -527,7 +529,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(E_PJA) \
 	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6) $(E_COMPA6)) \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
-	    $(if $(filter monkey,$(GAME)),--bank5-block 0x33 --bank 5 $(call s_of,$(E_BANK5))) \
+	    $(if $(filter monkey,$(GAME)),--bank5-block $(BANK5_BLOCK) --bank 5 $(call s_of,$(E_BANK5))) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/savefs.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
