@@ -116,6 +116,9 @@ q_pair          EXPORT
 _adlib_hw_start         EXPORT
 _adlib_native_start     EXPORT
 _mt32_hw_start          EXPORT
+        IFDEF   SCUMM_V4
+        IMPORT  _sound_marks
+        ENDC
 _midi_detect            EXPORT
 _v3_drv_init            EXPORT
         ENDC
@@ -130,15 +133,9 @@ _gime_init0     IMPORT
         IMPORT  _video_50hz
         IMPORT  _split_due
 GIME_HOFF       EQU     $FF9F
-        IFDEF   LOOM_TALL               ; 225 lines: vsync is 25 lines later
-BLANK_60        EQU     37-1-3+1        ; (+1: SCREEN_LEAD, memmap.h)
-ARM_LATE        EQU     3
-BLANK_50        EQU     87-1-3+1
-        ELSE
 BLANK_60        EQU     62-1-3          ; lines from vsync to row 0, less one, and the
 ARM_LATE        EQU     3               ;  lines the sound tick arms after it (sim)
 BLANK_50        EQU     112-1-3
-        ENDC
         ENDC
 
 
@@ -727,6 +724,10 @@ _mt32_hw_start
         LBSR    bank_addr
         LDY     #$FFFF                  ; (the track ends with its 00)
         LBSR    midi_begin
+        IFDEF   SCUMM_V4
+        LDX     #0
+        STX     _sound_marks
+        ENDC
         LDA     #1
         STA     m_mt32
         STA     _sound_music_on
@@ -735,11 +736,17 @@ _mt32_hw_start
         PULS    Y,U,PC
 
 ; ---- the driver overlay (ovl_adlib.asm / ovl_mt32.asm) ----------------------
-; Loaded at $9000 with block $3E in slot 4 (past the v3 object table):
+; Loaded at $9000 with block $3E in slot 4 (past the v3 object table; Monkey
+; Island: $9480 and $34, memmap.h):
 ; each stub maps it there, calls its table, and puts slot 4 back; A, B, X,
 ; Y go in, A and CC come back.
+        IFDEF   SCUMM_V4
+OVL_BLK         EQU     $34
+OVL_AT          EQU     $9480
+        ELSE
 OVL_BLK         EQU     $3E
 OVL_AT          EQU     $9000
+        ENDC
 MMU_SLOT4       EQU     $FFA4
 ovl_call
         PSHS    B,A                     ; S: A B ret(the stub's) ret

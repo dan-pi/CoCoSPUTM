@@ -362,10 +362,16 @@ static uint8_t ssc_find(void)
 
 #ifdef GAME_MONKEY
 #define PCJR_ENTRY 4                    /* (boot disk: no AdLib effect player) */
-/* Monkey Island's AdLib and Roland music is not played yet, so its sound is
- * the PCjr's: an FM+ is left alone and the SSC looked for past it. */
+/* Monkey Island's AdLib music is not played yet, so its sound is the PCjr's:
+ * an FM+ is left alone and the SSC looked for past it. An MT-32 is only of
+ * use with the Roland upgrade's tunes on the boot disk (its scripts ask for
+ * nothing else then); the effects are the PCjr's still. */
 #define FM_DETECT() 0
+#ifdef GAME_PASS
 #define MIDI_DETECT() 0
+#else
+#define MIDI_DETECT() (gamedisk_sounds && midi_detect())
+#endif
 #define OPL_DETECT() 0
 #else
 #define PCJR_ENTRY 5

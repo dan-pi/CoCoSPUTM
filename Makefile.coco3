@@ -290,12 +290,28 @@ WALK2 ?= $(if $(filter loom indy3 monkey,$(GAME)),1,0)
 PASS ?= 0
 PASS_SPLIT ?= 36,46
 # (memmap.h: BLK_COSTUME_AREA)
-BANK5_BLOCK = $(if $(filter 1,$(PASS)),0x36,0x33)
+BANK5_BLOCK = $(if $(filter monkey,$(GAME)),$(if $(filter 1,$(PASS)),0x36,0x33),$(if $(filter loom,$(GAME)),0x0D,0x06))
+# (Loom and Indy 3: the 6K past the picture in a screen's last block, memmap.h)
+BANK5_AT = $(if $(filter loom indy3,$(GAME)),0x2800,0x2000)
 PASS_SHARED ?= 20
+# Monkey Island's fourth font, the upside-down one, is at the end of bank 5's
+# block (v3_font.asm)
+ifeq ($(GAME)$(PASS),monkey0)
+FONT3_AT = 0x1C00
+LWASM_DEFS += --define=FNT3_BLK=$(BANK5_BLOCK)
+endif
 ifeq ($(GAME)$(PASS),monkey1)
-GAMEDEF += -DGAME_PASS -DLFL_SPAN -DHAS_PICVERBS -DV3_FONTS
-FONTS = 1
+GAMEDEF += -DGAME_PASS -DLFL_SPAN -DHAS_PICVERBS
 LOADER_DEFS = -DLFL_SPAN
+endif
+# The v3 and v4 games' text is in their own fonts (script_v3_font.c)
+ifneq ($(filter loom indy3 monkey,$(GAME)),)
+GAMEDEF += -DV3_FONTS
+FONTS = 1
+# where they are (memmap.h)
+FONT_BLOCK = $(if $(filter monkey,$(GAME)),0x3E,0x34)
+FONT_AT = $(if $(filter monkey,$(GAME)),4000,5520)
+LWASM_DEFS += --define=FNT_BLK=$(FONT_BLOCK) --define=FNT_OFF=$(FONT_AT)
 endif
 ifeq ($(WALK2),1)
 GAMEDEF += -DWALK2
@@ -339,9 +355,6 @@ ifneq ($(filter loom indy3 monkey,$(GAME)),)
 V3_DRVS += $(M5E)/DRV_PCJR.BIN
 endif
 LWASM_DEFS += --define=SCUMM_V3=1 --define=MIDI_FIRQ_QUEUE=1
-ifeq ($(GAME),loom)
-LWASM_DEFS += --define=LOOM_TALL=1     # 225 lines (memmap.h: SCREEN_YOFF)
-endif
 ifneq ($(filter loom indy3,$(GAME)),)
 LWASM_DEFS += --define=SCUMM_V3_13_ACTORS=1     # (10 drawn actors, cursor_asm.asm)
 endif
@@ -453,8 +466,9 @@ E_BANK6 = $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_
 ifeq ($(GAME)$(PASS),monkey1)
 E_BANK5 += $(PLAT)/v3_picverbs.c $(PLAT)/v3_picdraw.c
 endif
-# the game's own fonts (its 901, 902 and 904.LFL), in the object table's block
-ifeq ($(FONTS),1)
+# the game's own fonts (its 99.LFL, or 901.LFL and so on), in the object table's block
+FONT_IMG = $(M5E)/FONTS.BIN
+ifeq ($(GAME),monkey)
 E_BANK6 += $(LOGIC)/script_v3_font.c
 E_COMPA6 += $(PLAT)/v3_font.asm
 # (which leaves bank 6 no room for these)
@@ -466,7 +480,9 @@ E_BANK5 += $(LOGIC)/ui_strings.c
 E_FIXC += $(PLAT)/v3_native_strip.c
 E_BANK0 += $(LOGIC)/v4_room_block.c
 E_BANK3 += $(PLAT)/v3_renderer_room_slot.c
-FONT_IMG = $(M5E)/FONTS.BIN
+else
+E_BANK5 = $(LOGIC)/script_v3_font.c
+E_COMPA5 = $(PLAT)/v3_font.asm
 endif
 E_COMPA0 = $(PLAT)/mask_zero.asm
 E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/obj_mask.asm
@@ -534,7 +550,7 @@ $(M5E)/engine.bin: LWASM_DEFS += --define=POSE_CACHE
 endif
 $(M5E)/engine.bin: LWASM_DEFS += --define=MAP_HEAP_ASM
 $(M5E)/engine.bin: LWASM_DEFS += $(if $(SPLIT),--define=SPLIT_SCROLL $(if $(filter loom indy3,$(GAME)),--define=Q_IN_DATA))
-$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(E_COMPA6) $(PLAT)/fastcopy.asm $(PLAT)/sound_firq.asm $(PLAT)/sound_asm.asm $(E_PJA) $(E_COMPA1) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py $(TOOLS)/check_banks.py $(TOOLS)/check_calls.py $(TOOLS)/check_lostb.py $(TOOLS)/listings.py \
+$(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(E_COMPA5) $(E_COMPA6) $(PLAT)/fastcopy.asm $(PLAT)/sound_firq.asm $(PLAT)/sound_asm.asm $(E_PJA) $(E_COMPA1) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py $(TOOLS)/check_banks.py $(TOOLS)/check_calls.py $(TOOLS)/check_lostb.py $(TOOLS)/listings.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)
 	$(PYTHON) $(TOOLS)/check_lostb.py $(call s_of,$(E_C))
 	rm -rf $(M5E)/l && mkdir -p $(M5E)/l
@@ -545,7 +561,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --bank 4 $(call s_of,$(E_BANK4)) $(PLAT)/sound_asm.asm $(E_PJA) \
 	    $(if $(E_BANK6),--bank 6 $(call s_of,$(E_BANK6)) $(E_CURA6) $(E_COMPA6)) \
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
-	    $(if $(filter monkey,$(GAME)),--bank5-block $(BANK5_BLOCK) --bank 5 $(call s_of,$(E_BANK5))) \
+	    $(if $(FONTS),--bank5-block $(BANK5_BLOCK) --bank5-at $(BANK5_AT) --bank 5 $(call s_of,$(E_BANK5)) $(E_COMPA5)) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/savefs.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
@@ -558,7 +574,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --map=../engine.map -L$(CMOC_LIB) -lcmoc-crt-ecb -lcmoc-std-ecb *.o
 	$(PYTHON) $(TOOLS)/check_engine_map.py $(M5E)/engine.map
 	$(PYTHON) $(TOOLS)/check_banks.py $(M5E)
-ifeq ($(GAME),monkey)
+ifeq ($(FONTS),1)
 	@# (bank 5 is one block: memmap.h)
 	@$(PYTHON) -c 'import re,sys; e=max(int(a,16)+int(n,16) for a,n in re.findall(r"Section: code_b5 .* load at (\w+), length (\w+)",open(sys.argv[1]).read())); sys.exit("code bank 5 ends at $$%X, past $$3FFF" % (e-1) if e > 0x4000 else 0)' $(M5E)/engine.map
 endif
@@ -572,12 +588,18 @@ M5L_OBJS = $(M5)/loader/loader_main.o $(M5)/loader/loader_go.o \
            $(M5)/loader/gamedisk.o $(M5)/loader/fdc_asm.o
 
 $(M5E)/img/images.json: $(M5E)/engine.bin $(TOOLS)/engineimg.py $(FONT_IMG)
-	$(PYTHON) $(TOOLS)/engineimg.py $(M5E)/engine.bin $(M5E)/engine.map $(M5E)/img $(if $(FONT_IMG),fonts=$(FONT_IMG)@0x3E)
+	$(PYTHON) $(TOOLS)/engineimg.py $(M5E)/engine.bin $(M5E)/engine.map $(M5E)/img $(if $(FONT_IMG),fonts=$(FONT_IMG)@$(FONT_BLOCK)) $(if $(FONT3_AT),bank5=$(M5E)/FONT3.BIN@+$(FONT3_AT))
 
-# (only the characters the sampler prints: the rest wouldn't fit. FONTS_AT in memmap.h, FNT_AT in v3_font.asm)
+# (The sampler and Monkey Island: only
+# the characters they print, as the rest wouldn't fit)
+ifeq ($(GAME),monkey)
+E_ACCENTS = 130=30,136=31
+FONT_CHARS = --first 1:1-126 --accent 1:$(E_ACCENTS) --first 2:15-127 --accent 2:$(E_ACCENTS) \
+             --first 4:32-126 --accent 4:$(E_ACCENTS) $(if $(FONT3_AT),--first 3:32-126 --accent 3:$(E_ACCENTS))
+endif
 $(M5E)/FONTS.BIN: $(TOOLS)/mkcharset.py $(M5E)/engine.bin
 	@test -n "$(V3_GAMEDIR)" || { echo "set V3_GAMEDIR to the original PC game directory (it has the fonts)"; exit 1; }
-	$(PYTHON) $(TOOLS)/mkcharset.py "$(V3_GAMEDIR)" $@ --at 4000 --first 1:1-126 --first 2:15-127 --accent 2:130,136 --first 4:32-126
+	$(PYTHON) $(TOOLS)/mkcharset.py "$(V3_GAMEDIR)" $@ --at $(FONT_AT) $(FONT_CHARS) $(if $(FONT3_AT),--apart 3:$(FONT3_AT):$(M5E)/FONT3.BIN)
 
 $(M5)/SPUTM.BIN: $(M5L_OBJS)
 	$(CMOC) --coco -i --intdir=$(M5)/loader --org=4000 --limit=5E00 -o $@ $^
@@ -647,18 +669,20 @@ $(PJD)/%.o: $(PLAT)/%.asm
 $(PJD)/PJPLAY.BIN: $(PJD)/pjplay.o $(PJD)/pcjr_player.o $(PJD)/pcjr_tables.o
 	lwlink --decb --entry=start -o $@ $^
 
+# a driver must end before what follows it in its block (memmap.h)
+DRV_ENDS = @$(PYTHON) -c 'import re,sys; e=max(int(a,16)+int(n,16) for a,n in re.findall(r"load at (\w+), length (\w+)",open(sys.argv[1]).read()))-0x8000; sys.exit("%s ends at $$%X, past $$%X" % (sys.argv[1],e,int(sys.argv[2],0)) if e > int(sys.argv[2],0) else 0)' $@.map $(1)
 # the v3 sound driver overlays: linked raw at $$9000, their links into the
 # engine (fm_write; the FIRQ's MIDI queue) taken from engine.map
 OVL = $(M5E)/ovl
 v3drivers: $(V3_DRVS)
 $(OVL)/syms.inc: $(M5E)/engine.bin
 	@mkdir -p $(OVL)
-	sed -n 's/^Symbol: \(_sfx_shared\|fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\|_opl_mpi\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
+	sed -n 's/^Symbol: \(_sfx_shared\|_sound_marks\|fm_write\|q_head\|q_tail\|queue\|_pj_dev\|_gmc_slot\|q_pair\|_opl_mpi\) (.*) = \([0-9A-Fa-f]*\)$$/\1_AT EQU $$\2/p' $(M5E)/engine.map > $@
 $(OVL)/%.o: $(PLAT)/%.asm $(OVL)/syms.inc
 	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 -I$(OVL) --format=obj -o $@ $<
 $(OVL)/ovl.ld:
 	@mkdir -p $(OVL)
-	printf 'section code load 9000\nsection bss\n' > $@
+	printf 'section code load $(if $(filter monkey,$(GAME)),9480,9000)\nsection bss\n' > $@
 $(M5E)/DRV_ADLIB.BIN: $(OVL)/ovl_adlib.o $(OVL)/opll_player.o $(OVL)/opll_notes.o $(OVL)/ovl.ld
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
 $(OVL)/ovl8000.ld:
@@ -681,14 +705,15 @@ $(OVL)/sfx.ld:
 	printf 'section start load 8000\nsection code\nsection rodata\nsection rwdata\nsection bss\n' > $@
 $(M5E)/DRV_SFX.BIN: $(OVL)/ovl_sfx.o $(OVL)/sfx_ovl.o $(OVL)/sfx.ld
 	lwlink --format=raw --script=$(OVL)/sfx.ld --map=$@.map -o $@ $(filter %.o,$^) -L$(CMOC_LIB) -lcmoc-crt-ecb
+	$(call DRV_ENDS,$(FONT_AT))
 $(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
 	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
-ifeq ($(GAME),monkey)
-	@# (variables 256-799 are in the rest of its block: memmap.h, V4_VARS_AT)
-	@$(PYTHON) -c 'import re,sys; e=max(int(a,16)+int(n,16) for a,n in re.findall(r"load at (\w+), length (\w+)",open(sys.argv[1]).read())); sys.exit("DRV_PCJR.BIN ends at $$%X, past V4_VARS_AT" % e if e > 0x9800 else 0)' $@.map
-endif
+	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1480,$(FONT_AT)))
 $(M5E)/DRV_MT32.BIN: $(OVL)/ovl_mt32.o $(OVL)/mt32_player.o $(OVL)/ovl.ld
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
+ifeq ($(GAME),monkey)
+	$(call DRV_ENDS,0x1800)
+endif
 
 # mt32demo: the Roland MT-32 demo disks' player (tools/coco3/rolandsound.py --disk)
 mt32demo: $(PJD)/MTPLAY.BIN
@@ -783,6 +808,7 @@ $(M9)/%.o: $(PLAT)/m9/%.c
 # the 6309 paths are checked in MAME's coco3h (tools/coco3/mame_m4_test.lua).
 test: m0 m2 m4 $(M9)/SPUTM.BIN
 	$(PYTHON) tests/coco3/test_fastsim.py
+	$(PYTHON) tests/coco3/test_dos_boot.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m0.py
 	$(PYTHON) tests/coco3/test_gameconv.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m2.py

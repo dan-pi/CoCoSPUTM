@@ -8,27 +8,15 @@
 #error the picture verbs overlap the renderer workspace
 #endif
 
-/* The unused ends of the two screens' last blocks (200 rows of 256 bytes
- * leave 6K of each; the Loom build keeps the resource cache out of them).
- * Screen A's holds the table, a decoding buffer and images; screen B's
- * more images. The table's block is mapped at $c000, an image's at $a000,
- * the screen's at $8000. */
-#ifdef GAME_PASS
-/* screen A's tail, and the workspace's end (screen B's is v3_objcache.c's) */
+/* Two places for them: the unused end of screen A's last block (200 rows of
+ * 256 bytes leave 6K of it), which holds the table, a decoding buffer and
+ * images, and the end of the renderer's workspace block ($37), past its
+ * scratch, image and mask buffers, for more images. (The end of screen B's is
+ * code bank 5 in Loom, and v3_objcache.c's in the sampler.) The table's block
+ * is mapped at $c000, an image's at $a000, the screen's at $8000. */
 #define BLK_PV_A   (BLK_SCREEN_A + SCREEN_BLOCKS - 1)
 #define BLK_PV_B   V3_FH_WORKSPACE
 #define PV_B_FIRST 0x1400u
-#elif SCREEN_YOFF
-#define BLK_PV_A   (BLK_SOUND_AREA + 4)     /* (the screens use all their rows) */
-/* ($34 is the sound effect or PCjr overlay.) B is the end of the renderer's
- * workspace block ($37), past its scratch, image and mask buffers. */
-#define BLK_PV_B   V3_FH_WORKSPACE
-#define PV_B_FIRST 0x1400u
-#else
-#define BLK_PV_A   (BLK_SCREEN_A + SCREEN_BLOCKS - 1)
-#define BLK_PV_B   (BLK_SCREEN_B + SCREEN_BLOCKS - 1)
-#define PV_B_FIRST 0x0800u
-#endif
 #define PV_IDS     64
 #define PV_FIRST   0x0800u                  /* in each block */
 #define PV_END     0x2000u

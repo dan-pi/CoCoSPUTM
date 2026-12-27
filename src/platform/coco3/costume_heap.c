@@ -22,6 +22,34 @@
 static uint8_t owner[COSTUME_AREA_PAGES];  /* the costume in a page, 0 free */
 static uint8_t use[COSTUME_AREA_PAGES];    /* RES_ACTIVE_MASK, RES_LOCKED_MASK */
 
+static void evict(uint8_t id);
+
+#ifndef GAME_PASS
+/* The first 8K lent to a long Roland tune (sound_coco.c), until it stops;
+ * on 0: not any more. 0 if a costume being shown is in the way. */
+#define LENT        0xFF                /* (no costume) */
+#define LENT_PAGES  32
+extern uint8_t sound_music_on;
+uint8_t cost_lend(uint8_t on)
+{
+  uint8_t p;
+  evict(LENT);
+  if (on) {
+    for (p = 0; p < LENT_PAGES; ++p) {
+      if (owner[p] && use[p]) return 0;
+    }
+    for (p = 0; p < LENT_PAGES; ++p) {
+      if (owner[p]) evict(owner[p]);
+      owner[p] = LENT;
+    }
+  }
+  return 1;
+}
+#define IS_LENT(p) (owner[p] == LENT && sound_music_on)
+#else
+#define IS_LENT(p) 0
+#endif
+
 void cost_init(void)
 {
   memset(owner, 0, sizeof owner);
@@ -69,7 +97,7 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
   uint8_t keep = may == COST_UNLOCKED ? (RES_ACTIVE_MASK | RES_LOCKED_MASK)
                                       : RES_ACTIVE_MASK;
   for (p = 0; p < COSTUME_AREA_PAGES; ++p) {
-    if (owner[p] && (may == COST_FREE || (use[p] & keep))) {
+    if (owner[p] && (may == COST_FREE || (use[p] & keep) || IS_LENT(p))) {
       run = 0;
       continue;
     }

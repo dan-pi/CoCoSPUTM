@@ -603,11 +603,7 @@ _actor_put_fullheight
         LDA     15,S
         ADDA    17,S
         BCS     ap_invalid
-        IFDEF   LOOM_TALL
-        CMPA    #224
-        ELSE
         CMPA    #200
-        ENDC
         BHI     ap_invalid
         LDA     15,S
         STA     put_top

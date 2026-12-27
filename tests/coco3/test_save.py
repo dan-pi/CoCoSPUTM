@@ -415,9 +415,8 @@ def game_state():
             check(after[k] != before[k], "restart clears the " + k)
     check(g.call("_vm_load_game", 1) == 0, "the game loads")
     loaded = g.snapshot()
-    # Known gap: the sound is not read again while the save disk is in
-    print("%s the sound plays again (%d, was %d)" % ("ok  " if g.playing() == sound else "KNOWN GAP",
-                                                     g.playing(), sound))
+    g.run(60, skip=False)
+    check(g.playing() == sound, "the sound plays again (%d, was %d)" % (g.playing(), sound))
     for k in before:
         same = loaded[k] == before[k]
         check(same, "kept: " + k)

@@ -73,17 +73,13 @@ static uint8_t pan_age;               /* fields since the last flip */
 
 #ifdef SCUMM_V3
 /* Screen shake (roomOps): ScummVM's lines up, a new one every 2 fields.
- * Meanwhile the GIME shows fewer lines (192; Loom 200), so what moves into
+ * Meanwhile the GIME shows fewer lines (192), so what moves into
  * view at the bottom is still screen and not the data kept after it. */
 static uint8_t shake;                 /* 0: off; else 2 x position + 1... */
 
 void gfx_shake(uint8_t on)
 {
-#ifdef GAME_LOOM
-  GIME_VRES = on ? VRES_320x200x16 : VRES_320x225x16;
-#else
   GIME_VRES = on ? 0x1E : VRES_320x200x16;
-#endif
   shake = on;
   if (!on) {
     GIME_VOFF_HI = (uint8_t)(flip_addr8 >> 8);

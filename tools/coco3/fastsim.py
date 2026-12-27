@@ -75,6 +75,7 @@ def load_core():
     core.fs_cycles.restype = ct.POINTER(ct.c_int * 768)
     core.fs_writes.restype = ct.POINTER(ct.c_uint32 * 3 * 4096)
     core.fs_watch.argtypes = [ct.c_uint32, ct.c_uint32]
+    core.fs_midi_log.restype = ct.POINTER(ct.c_uint32 * 65536)
     if core.fs_size() != ct.sizeof(Machine):
         raise RuntimeError("fastsim.py's Machine is not fastsim.c's")
     return core
@@ -91,10 +92,12 @@ def set_cycles(core, opcode_dict):
 class FastEngine:
     """The engine of the build SPUTM_BUILD and GAME name (one at a time: the
     core has one machine). `save_disk`: an RS-DOS disk image (a bytearray, or
-    None) given to the engine when it asks for the save disk."""
+    None) given to the engine when it asks for the save disk. `midi`: with a
+    MIDI Maestro (midi_bytes: what was sent to it)."""
 
-    def __init__(self, disks, save_disk=None):
+    def __init__(self, disks, save_disk=None, midi=False):
         self.core = load_core()
+        self.core.fs_midi(int(midi))
         engine = simengine.Engine(disks)           # (the images, in place)
         self.disks, self.sym = engine.disks, engine.sym
         self.current = self.reads = 0
@@ -196,6 +199,11 @@ class FastEngine:
         w = self.core.fs_writes().contents
         return [(w[i][0] & 0xFFFF, w[i][0] >> 16, w[i][1], w[i][2])
                 for i in range(self.core.fs_watched())]
+
+    def midi_bytes(self):
+        """[(frame, byte)] sent to the MIDI Maestro (the last 65,536)."""
+        n, log = self.core.fs_midi_count(), self.core.fs_midi_log().contents
+        return [(log[i & 65535] >> 8, log[i & 65535] & 0xFF) for i in range(max(0, n - 65536), n)]
 
     # -- the floppy ----------------------------------------------------------
     def _read_run(self):

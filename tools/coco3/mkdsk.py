@@ -38,6 +38,9 @@ DIR_LAST_SECTOR = 11
 GRANULES = 68
 SECTORS_PER_GRANULE = 9
 
+BOOT_TRACK = 34                 # what DOS loads to $2600 and, if it starts with OS, runs
+BOOT_AT = 0x2600
+
 FILE_TYPE_BASIC = 0
 FILE_TYPE_ML = 2
 
@@ -124,6 +127,35 @@ def format_decb(disk):
     disk.write_sector(DIR_TRACK, 0, FAT_SECTOR, fat)
     for s in range(DIR_FIRST_SECTOR, DIR_LAST_SECTOR + 1):
         disk.write_sector(DIR_TRACK, 0, s, b"\xFF" * SECTOR_SIZE)
+
+
+def boot_track(binary):
+    """The boot track's 18 sectors for a Disk BASIC ML binary: DOS runs what
+    follows the OS at $2602, which moves the program to its own place."""
+    segments, start = parse_decb_bin(binary)
+    low = min(a for a, _ in segments)
+    high = max(a + len(p) for a, p in segments)
+    program = bytearray(high - low + 1 & ~1)
+    for a, p in segments:
+        program[a - low:a - low + len(p)] = p
+    mover = 21
+    source = BOOT_AT + 2 + mover
+    code = (b"\x1A\x50"                                             # ORCC #$50
+            + struct.pack(">BHBH", 0x8E, source, 0xCE, low)         # LDX, LDU
+            + b"\xEC\x81\xED\xC1"                                   # LDD ,X++  STD ,U++
+            + struct.pack(">HH", 0x1183, low + len(program))        # CMPU
+            + b"\x25\xF6" + struct.pack(">BH", 0x7E, start))        # BLO  JMP
+    assert len(code) == mover
+    data = b"OS" + code + bytes(program)
+    if len(data) > SECTORS * SECTOR_SIZE or low < BOOT_AT + len(data):
+        raise ValueError("the loader doesn't fit on the boot track")
+    return data
+
+
+def write_boot_track(disk, binary):
+    data = boot_track(binary)
+    for s in range(SECTORS):
+        disk.write_sector(BOOT_TRACK, 0, s + 1, data[s * SECTOR_SIZE:(s + 1) * SECTOR_SIZE])
 
 
 def split_name(name):

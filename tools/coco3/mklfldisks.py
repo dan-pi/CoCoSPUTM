@@ -22,8 +22,10 @@ import re
 import struct
 import mkdsk
 import mkgamedisks
+import v4data
 
 ENTRY = struct.Struct('>BHI')
+ROLAND_IDS = range(150, 169)            # Monkey Island's Roland tunes (sound_coco.c)
 NAME = re.compile(r'^(\d{2})\.lfl$', re.IGNORECASE)
 MONKEY = re.compile(r'^(?:(000)\.lfl|disk(0[1-4])\.lec)$', re.IGNORECASE)
 
@@ -49,6 +51,22 @@ def room_offsets(lec, rooms):
     if missing:
         raise ValueError(f'no room {missing} in the .LEC')
     return [found[r] for r in rooms]
+
+
+def roland_tunes(game_dir):
+    """Monkey Island's Roland upgrade (DISK09.LEC): each tune as the MT-32
+    player takes it (a 0, then the track), in the order of ROLAND_IDS; none
+    without the file."""
+    if not any(p.name.lower() == 'disk09.lec' for p in game_dir.iterdir()):
+        return []
+    game = v4data.Game(str(game_dir))
+    out = []
+    for number in ROLAND_IDS:
+        block = game.resource('SO', number)
+        if not block or block[4:8] != b'RO\xc8\0':
+            raise ValueError(f'DISK09.LEC has no Roland tune for sound {number}')
+        out.append(block[7:])
+    return out
 
 
 def build(files, game, tracks=80):
@@ -138,13 +156,14 @@ def build_passport(files, game, tracks, cuts, shared, engine, boot_files, extras
 
 
 def build_boot(directory, game, disk_count, engine, boot_files, extras=(), number=1,
-               copies=0):
+               copies=0, tunes=0):
     """Build a loader-compatible boot disk with directory as entry 0.
 
     extras are entries 1.. (the music drivers: AdLib, then MT-32); the loader
     finds the engine images as the last entries. Returns the disk, its
     raw_start and the first free raw sector. copies: mask of the disks that
-    hold these entries too (the Passport set).
+    hold these entries too (the Passport set). tunes: how many of the last
+    extras are Monkey Island's Roland tunes.
     """
     if len(directory) != 256 * ENTRY.size or not boot_files:
         raise ValueError('complete LFL directory and boot file required')
@@ -154,6 +173,8 @@ def build_boot(directory, game, disk_count, engine, boot_files, extras=(), numbe
     disk = mkdsk.Disk()
     mkdsk.format_decb(disk)
     for name, data in boot_files:
+        if name.upper() == mkgamedisks.LOADER:
+            mkdsk.write_boot_track(disk, data)
         mkdsk.add_decb_file(disk, name, data)
     fat = disk.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR)[:mkdsk.GRANULES]
     used = [mkdsk.granule_location(g)[0] for g in range(mkdsk.GRANULES) if fat[g] != 0xff]
@@ -176,7 +197,7 @@ def build_boot(directory, game, disk_count, engine, boot_files, extras=(), numbe
     for i in range(dir_sectors):
         disk.write_sector(*mkgamedisks.raw_sector(True, raw_start, 1+i), encoded[i*256:(i+1)*256])
     label = bytearray(256)
-    label[:16] = b'SPUTM' + bytes((2, ord(game), number, disk_count)) + struct.pack('>H', count) + bytes((0,0,dir_sectors,raw_start,0))
+    label[:16] = b'SPUTM' + bytes((2, ord(game), number, disk_count)) + struct.pack('>H', count) + bytes((0,0,dir_sectors,raw_start,tunes))
     label[16] = len(images)
     struct.pack_into('>H', label, 17, engine['entry'])
     for i, image in enumerate(images):
@@ -244,6 +265,10 @@ def main():
             if not a.drv_sfx and a.game != 'M':   # (Monkey: entry 4, no effect player)
                 p.error('--drv-pcjr goes with --drv-sfx')
             extras.append(a.drv_pcjr.read_bytes())
+        tunes = []
+        if a.game == 'M' and not a.split_at and len(extras) == 4:
+            tunes = roland_tunes(a.game_dir)
+            extras += tunes
     if a.split_at:
         try:
             cuts = room_offsets(files[1], [int(r) for r in a.split_at.split(',')])
@@ -260,11 +285,13 @@ def main():
         print(f'{len(files)} intact files on {len(disks)} disks, each bootable')
     else:
         if a.engine:
-            boot = build_boot(directory, a.game, len(disks)+1, engine, boot_files, extras)[0]
+            boot = build_boot(directory, a.game, len(disks)+1, engine, boot_files, extras,
+                              tunes=len(tunes))[0]
             (a.out_dir / 'lfl-boot.dsk').write_bytes(boot.image())
         for n, disk in enumerate(disks, 2):
             (a.out_dir / f'lfl-data-{n:02}.dsk').write_bytes(disk.image())
-        print(f'{len(files)} intact files on {len(disks)} data disks; ' + ('boot image created' if a.engine else 'boot disk not created'))
+        print(f'{len(files)} intact files on {len(disks)} data disks; ' + ('boot image created' if a.engine else 'boot disk not created') +
+              (f', with {len(tunes)} Roland tunes' if a.engine and tunes else ''))
     (a.out_dir / 'lfl-directory.bin').write_bytes(directory)
     save = a.out_dir / {'L': 'LOOMSAVE.DSK', 'I': 'INDYSAVE.DSK', 'M': 'MONKSAVE.DSK'}[a.game]
     if a.split_at:                          # the Passport: one for its three games

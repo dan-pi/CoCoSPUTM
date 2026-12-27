@@ -257,7 +257,9 @@ void v3_text_init(void)
   v3_slot[0].right = v3_slot[1].right = 319;
   v3_slot[0].color = v3_slot[1].color = 15;
 #ifdef V3_FONTS
+#ifdef SCUMM_V4
   v3_slot[0].center = v3_slot[1].center = 2 << 4;      /* (charset 2) */
+#endif
   v3_slot[2] = v3_slot[0];
   v3_slot[3] = v3_slot[1];
 #endif

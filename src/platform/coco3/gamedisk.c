@@ -20,6 +20,7 @@
 #endif
 #define TRACKS       DISK_TRACKS
 #define FORMAT       2
+#define BOOT_TRACK 34
 #define DIR_TRACK    17
 #define ENTRY_SIZE   8
 #define SCRATCH_SLOT 4
@@ -55,7 +56,9 @@ static uint8_t dir_block;
 static uint8_t raw_start;
 
 /* Where raw sector `index` is: the boot disk's raw area is all of side 1,
- * then side 0 from raw_start, skipping track 17 (Disk BASIC's directory); a
+ * then side 0 from raw_start, skipping track 17 (Disk BASIC's directory) and
+ * 34 (the boot track, which DOS loads: tools/coco3/mkdsk.py), raw_start
+ * always being before them; a
  * data disk's is every track, side 0 then side 1. (Passport's disks are all
  * laid out as boot disks.) */
 static void raw_place(uint8_t boot, uint16_t index, uint8_t *track, uint8_t *side, uint8_t *sector)
@@ -69,7 +72,10 @@ static void raw_place(uint8_t boot, uint16_t index, uint8_t *track, uint8_t *sid
     }
     else {
       *track = (uint8_t)(raw_start + t - TRACKS);
-      if (raw_start <= DIR_TRACK && *track >= DIR_TRACK) {
+      if (*track >= DIR_TRACK) {
+        ++*track;
+      }
+      if (*track >= BOOT_TRACK) {
         ++*track;
       }
       *side = 0;
@@ -303,9 +309,7 @@ uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t blo
   uint8_t track, side, first, n;
   if (!disk || disk > gamedisk_count || block >= 0x40) return 0;
   if (BOOT_LAYOUT(disk)) {
-    if (raw_start >= TRACKS) return 0;
-    total = (uint16_t)TRACKS*SECTORS + (uint16_t)(TRACKS-raw_start)*SECTORS;
-    if (raw_start <= DIR_TRACK && DIR_TRACK < TRACKS) total -= SECTORS;
+    total = (uint16_t)(uint8_t)(2*TRACKS-2-raw_start)*SECTORS;
   } else total = (uint16_t)TRACKS*2*SECTORS;
   if (sector >= total) return 0;
   want_disk(disk);
@@ -352,6 +356,7 @@ uint8_t gamedisk_load(uint16_t n, uint8_t block, uint16_t offset)
 }
 
 #if !(defined(SPUTM_BANKLINK) && defined(SCUMM_V3))   /* (the v3 engine does not use it; M3/M4 do) */
+#ifndef SCUMM_V3
 uint8_t gamedisk_load_room(uint8_t room, uint8_t first_block)
 {
   uint8_t r;
@@ -362,4 +367,5 @@ uint8_t gamedisk_load_room(uint8_t room, uint8_t first_block)
   fdc_motor_off();
   return r;
 }
+#endif
 #endif

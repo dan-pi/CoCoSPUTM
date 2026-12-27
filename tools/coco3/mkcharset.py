@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The game's own fonts for the CoCo: SCUMM v4's 901.LFL, 902.LFL and 904.LFL
-packed for v3_font.asm.
+"""The game's own fonts for the CoCo: SCUMM v4's 901.LFL to 904.LFL or v3's
+99.LFL, packed for v3_font.asm.
 
     mkcharset.py GAMEDIR OUT.BIN --at OFFSET [--max SIZE] [--first N:C ...]
     mkcharset.py GAMEDIR --png SHEET.PNG       look at them
@@ -11,7 +11,7 @@ works it out (a few letters gain a corner pixel by that). A glyph that has no
 outline where it should (Loom's staff notes) says so.
 
 Out, to be put OFFSET bytes into its block, which is seen at $C000:
-    5 words    where each charset (0-4) is, 0 for none
+    5 words    where each charset (0-4) is (one that isn't there: the usual one)
   a charset
     height, flags (1: outlined), first character, how many
     a word for each: where its glyph is, 0 for none
@@ -63,6 +63,21 @@ def charset(path):
     return bits, height, glyphs
 
 
+def old_charset(path):
+    """The same of a v3 game's font (99.LFL): letters of 8 rows and up to 8
+    columns, one bit a pixel, after a table of their widths. Its "@" isn't
+    printed."""
+    with open(path, "rb") as f:
+        b = f.read()
+    count, height = b[6], b[7]              # (after its size and 4 bytes)
+    if len(b) < 8 + 9 * count:
+        raise ValueError(f"{path}: not a v3 font")
+    widths, bits = b[8:8 + count], b[8 + count:]
+    return 1, height, {c: (widths[c], 0, 0,
+                           [[bits[8 * c + y] >> 7 - x & 1 for x in range(8)] for y in range(8)])
+                       for c in range(count) if c != 64 and widths[c]}
+
+
 def pack_glyph(glyph, outlined):
     w, dx, dy, rows = glyph
     ink = [(x, y) for y, row in enumerate(rows) for x, v in enumerate(row) if v == 1]
@@ -82,29 +97,39 @@ def pack_glyph(glyph, outlined):
     return bytes(out)
 
 
-def pack(sets, at, limits, accents):
-    """The block's bytes from offset `at`."""
-    out = bytearray(10)
+def pack(sets, at, limits, accents, apart=None):
+    """The block's bytes from offset `at`, and those of charset apart[0], if it
+    is to go into another block from offset apart[1]."""
+    first_out = out = bytearray(10)
+    other = bytearray()
+    first_at, shared = at, {}
     for number, (bits, height, glyphs) in sorted(sets.items()):
+        out, at = (other, apart[1]) if apart and number == apart[0] else (first_out, first_at)
         low, high = limits.get(number, (0, 255))
-        high_ones = {c - 128: g for c, g in glyphs.items() if c in accents.get(number, ())}
+        high_ones = {accents[number][c]: g for c, g in glyphs.items()
+                     if c in accents.get(number, ())}
         glyphs = {c: g for c, g in glyphs.items() if low <= c <= high}
         if high_ones.keys() & glyphs.keys():
             raise ValueError("an accented letter's place is taken")
         glyphs.update(high_ones)
         first, last = min(glyphs), max(glyphs)
-        struct.pack_into(">H", out, number * 2, WINDOW + at + len(out))
+        struct.pack_into(">H", first_out, number * 2, WINDOW + at + len(out))
         out += bytes((height, bits == 2, first, last - first + 1))
         table = len(out)
         out += bytes(2 * (last - first + 1))
-        same = {}
+        same = shared.setdefault(id(out), {})    # (alike in any of the block's charsets)
         for c, g in sorted(glyphs.items()):
             data = pack_glyph(g, bits == 2)
             if data not in same:
                 same[data] = WINDOW + at + len(out)
                 out += data
             struct.pack_into(">H", out, table + 2 * (c - first), same[data])
-    return bytes(out)
+    out = first_out
+    usual = 2 if 2 in sets else min(sets)   # for one that isn't there
+    for number in range(5):
+        if number not in sets:
+            out[2 * number:2 * number + 2] = out[2 * usual:2 * usual + 2]
+    return bytes(out), bytes(other)
 
 
 def sheet(sets, path):
@@ -135,14 +160,18 @@ def main():
     ap.add_argument("--max", type=lambda s: int(s, 0), default=0x2000)
     ap.add_argument("--first", action="append", default=[], metavar="N:LOW-HIGH",
                     help="only these characters of charset N")
-    ap.add_argument("--accent", action="append", default=[], metavar="N:C,C",
-                    help="and these from 128 up, each put at its code less 128")
+    ap.add_argument("--accent", action="append", default=[], metavar="N:C=D,C=D",
+                    help="and character C, put at code D")
+    ap.add_argument("--apart", metavar="N:OFFSET:OUT.BIN",
+                    help="charset N goes into another block, from OFFSET to its end")
     ap.add_argument("--png")
     a = ap.parse_args()
     names = {n.lower(): os.path.join(a.gamedir, n) for n in os.listdir(a.gamedir)}
     sets = {n: charset(names[f"90{n}.lfl"]) for n in range(1, 5) if f"90{n}.lfl" in names}
+    if not sets:                            # v3: 99.LFL is charset 0, 98.LFL charset 1
+        sets = {n: old_charset(names[f"{99 - n}.lfl"]) for n in (0, 1) if f"{99 - n}.lfl" in names}
     if not sets:
-        sys.exit(f"{a.gamedir} has no 901.LFL to 904.LFL (the game's fonts)")
+        sys.exit(f"{a.gamedir} has neither 901.LFL to 904.LFL nor 99.LFL (the game's fonts)")
     if a.png:
         sheet(sets, a.png)
     if a.out:
@@ -150,9 +179,19 @@ def main():
         for text in a.first:
             n, _, span = text.partition(":")
             limits[int(n)] = tuple(int(v) for v in span.split("-"))
-        accents = {int(t.partition(":")[0]): {int(v) for v in t.partition(":")[2].split(",")}
+        accents = {int(t.partition(":")[0]): {int(c): int(d) for c, _, d in (
+                       v.partition("=") for v in t.partition(":")[2].split(","))}
                    for t in a.accent}
-        data = pack(sets, a.at, limits, accents)
+        apart = None
+        if a.apart:
+            n, offset, apart_out = a.apart.split(":", 2)
+            apart = int(n), int(offset, 0)
+        data, other = pack(sets, a.at, limits, accents, apart)
+        if apart:
+            if apart[1] + len(other) > 0x2000:
+                sys.exit(f"charset {apart[0]} takes {len(other)} bytes: too many")
+            with open(apart_out, "wb") as f:
+                f.write(other)
         if a.at + len(data) > a.max:
             sys.exit(f"the fonts take {len(data)} bytes, {a.at + len(data) - a.max} too many")
         with open(a.out, "wb") as f:

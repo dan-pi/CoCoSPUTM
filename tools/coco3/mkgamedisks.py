@@ -9,7 +9,8 @@ BASIC:
 
 GAMEDATA is gameconv.py's output folder (rooms/NN.LFL and manifest.json).
 --boot files (the engine, as Disk BASIC binaries) go into a Disk BASIC file
-system on the boot disk, so `LOADM"SPUTM":EXEC` starts the game.
+system on the boot disk; the loader, SPUTM.BIN, is on its track 34 too, so
+`DOS` starts the game (or, with Disk BASIC 1.0, `LOADM"SPUTM":EXEC`).
 
 Every resource the engine loads - each room, costume and script - is stored
 on its own, starting on a sector boundary, so it can be read straight into
@@ -24,7 +25,7 @@ Disk layout (JVC, 80 tracks by default or 40 with --tracks 40, 2 sides,
     files need them; raw_start is the first track after them). Every other
     track of side 0 is booked in the FAT to a file named SPUTM.DAT so Disk
     BASIC leaves it alone. The raw area is all of side 1, then side 0 from
-    raw_start to track 39, skipping track 17, so the label (raw sector 0) is
+    raw_start to track 39, skipping tracks 17 and 34 (the boot track), so the label (raw sector 0) is
     always at side 1, track 0, sector 1.
   * data disks (2, 3, ...): all of both sides is raw area, in track order:
     track 0 side 0, track 0 side 1, track 1 side 0, ...
@@ -92,6 +93,7 @@ GAME_CODE = {"zak": b"Z", "mm": b"M"}
 NO_EFFECTS = False            # --no-effects: store only the music
 ROOM_ENTRIES = 100
 ENTRY = struct.Struct(">BHHHB")
+LOADER = "SPUTM.BIN"           # also on the boot track, for DOS
 DIR_TRACK = 17                # Disk BASIC's directory track, never raw
 ROOM_HEADER_WORDS = (0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 24, 26)
 
@@ -174,7 +176,7 @@ def big_endian_size_only(data):
 def raw_tracks(boot, raw_start):
     if boot:
         return [(t, 1) for t in range(mkdsk.TRACKS)] + \
-               [(t, 0) for t in range(raw_start, mkdsk.TRACKS) if t != DIR_TRACK]
+               [(t, 0) for t in range(raw_start, mkdsk.TRACKS) if t not in (DIR_TRACK, mkdsk.BOOT_TRACK)]
     return [(t, s) for t in range(mkdsk.TRACKS) for s in range(mkdsk.SIDES)]
 
 
@@ -341,6 +343,8 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
     mkdsk.format_decb(boot)
     for name, payload in boot_files:
         mkdsk.add_decb_file(boot, name, payload)
+        if engine and name.upper() == LOADER:
+            mkdsk.write_boot_track(boot, payload)
     fat = bytearray(boot.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR)[:mkdsk.GRANULES])
     used_tracks = [mkdsk.granule_location(g)[0] for g in range(mkdsk.GRANULES) if fat[g] != 0xFF]
     raw_start = max([1] + [t + 1 for t in used_tracks if t != DIR_TRACK])
@@ -471,6 +475,8 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
 
 def reserve_raw_tracks(disk, raw_start):
     """Book every granule from raw_start on to a file SPUTM.DAT."""
+    if raw_start > DIR_TRACK:                # (gamedisk.c counts on it)
+        raise ValueError("the Disk BASIC files run past track 17")
     fat = bytearray(disk.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR))
     chain = [g for g in range(mkdsk.GRANULES)
              if mkdsk.granule_location(g)[0] >= raw_start and fat[g] == 0xFF]   # (track 17 has none)

@@ -119,7 +119,8 @@ def build(bin_path, map_path):
     images = [("low", LOW_BLOCK, bytes(low)), ("fixed", FIXED_BLOCK, bytes(fixed)),
               ("data", DATA_BLOCK, bytes(data))]
     for b in order:
-        used = max(bank_len[b], 1)
+        start = min(a for name, a, _n in secs if name == f"code_b{b}")
+        used = max(start - WINDOW + bank_len[b], 1)
         images.append((f"bank{b}", bank5_block if b == 5 else 0x3C if b == 6 else FIRST_BANK_BLOCK + 2 * b, bytes(banks[b][:used])))
     return images, entry
 
@@ -131,10 +132,18 @@ def main():
     images, entry = build(sys.argv[1], sys.argv[2])
     out = sys.argv[3]
     for extra in sys.argv[4:]:          # NAME=FILE@BLOCK: data for a block of its own
-        name, _, rest = extra.partition("=")
-        path, _, block = rest.rpartition("@")
+        name, _, rest = extra.partition("=")     # NAME=FILE@+OFFSET: into image NAME there
+        path, _, where = rest.rpartition("@")
         with open(path, "rb") as f:
-            images.append((name, int(block, 0), f.read()))
+            data = f.read()
+        if where.startswith("+"):
+            i = next(i for i, image in enumerate(images) if image[0] == name)
+            offset, (_n, block, image) = int(where, 0), images[i]
+            if len(image) > offset:
+                raise ValueError(f"{name} runs into what goes at its ${offset:X}")
+            images[i] = (name, block, image.ljust(offset, b"\0") + data)
+        else:
+            images.append((name, int(where, 0), data))
     os.makedirs(out, exist_ok=True)
     table = []
     for name, block, payload in images:

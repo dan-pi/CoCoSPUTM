@@ -56,19 +56,6 @@
 
 /* ---- Physical blocks (512K = $00-$3F) ---------------------------------
  * Sizes checked 9 Nov 2026 against both games:                        */
-/* Loom: a 225-line screen. Three rows of speech above the picture
- * (SCREEN_YOFF lines, not scrolled); the game's rows 0..199 follow. */
-#ifdef GAME_LOOM
-#define SCREEN_YOFF      24
-/* The 225th line would read past the screen's 7 blocks. So the display starts
- * one line (32 units of 8 bytes) before them: screen B's is then A's last row,
- * A's the last 256 bytes of block $3F, under the I/O page, which nothing else
- * can write (gfx_start clears them). */
-#define SCREEN_LEAD      32
-#else
-#define SCREEN_YOFF      0
-#define SCREEN_LEAD      0
-#endif
 #define BLK_SCREEN_A     0x00  /* 7 blocks: 200 rows of 256 bytes (51,200): */
                                /*   the GIME's 512-pixel virtual line, so  */
                                /*   rooms scroll by its horizontal offset  */
@@ -76,6 +63,11 @@
 #define SCREEN_BLOCKS    7
 #define BLK_VIEW_MASK    0x06  /* the view mask, 5,120 bytes from $0800 in   */
 #define VIEW_MASK_OFF    0x0800 /*  screen A's last block (past its $C800)   */
+/* Loom's and Indy 3's code bank 5 (the text in their own fonts:
+ * script_v3_font.c) is the 6K past the picture in a screen's last block,
+ * linked at $2800 (the Makefile's BANK5_AT): screen B's for Loom, whose
+ * picture verbs have screen A's; screen A's for Indy 3, whose decoded objects
+ * have B's (v3_objcache.c). */
 #define BLK_ROOM_BITMAP  0x0E  /* 8 blocks: widest room 960 px = 61,440      */
 #define BLK_ROOM_MASK    0x16  /* 2 blocks: 960 px = 15,360                  */
 #define BLK_OBJECT_CACHE 0x2A  /* 3 blocks: composite, 20,480                */
@@ -91,7 +83,7 @@
  * had at $2A-$2E went to the wider screens */
 #define BLK_SOUND_AREA   0x2F  /* $2F-$34 (48K): sounds loaded to play       */
 #if defined(GAME_LOOM)
-#define BLK_SOUND_COUNT  4     /* $33-$34 hold the picture verbs */
+#define BLK_SOUND_COUNT  5     /* $34: the AdLib effects' or PCjr player */
 #elif defined(GAME_MONKEY)
 /* Monkey Island and the Passport sampler share one map of $2F-$34:
  *   $2F-$30  sounds (PCjr tracks only; the longest, 11.5K, takes both blocks,
@@ -152,8 +144,18 @@
 #define BLK_V3_CODE      0x3C  /* bank 6: navigation/auxiliaries; no cache in $3C-$3D */
 #define BLK_V3_OBJECTS   0x3E  /* (v3 builds) the object table (objects_v3.c), */
 #endif                         /*   out of the resource cache (no xSID there) */
-#define BLK_FONTS        0x3E  /* V3_FONTS: the game's fonts, past the object     */
-#define FONTS_AT         4000  /*   table's 4,000 bytes (v3_font.asm)            */
+/* V3_FONTS, the game's fonts (the Makefile's FONT_BLOCK and FONT_AT, given to
+ * v3_font.asm). Monkey Island and the sampler: $3E, past the object table's
+ * 4,000 bytes to its end; so the MT-32's driver is in $34, past the PCjr
+ * player (MT32_DRV_AT). Loom and Indy 3: $34, past the AdLib effects' or the
+ * PCjr player, as their music drivers are in $3E from $1000 on. */
+#ifdef GAME_MONKEY
+#define BLK_MUSIC_DRV    BLK_PCJR_DRV
+#define MUSIC_DRV_AT     0x1480u
+#else
+#define BLK_MUSIC_DRV    0x3E
+#define MUSIC_DRV_AT     0x1000u
+#endif
 #define BLK_ENGINE_DATA  0x3F  /* slot 7                                     */
 
 /* One-block code modules: only the M2 mapping test (m2/m2_map_test.c) still

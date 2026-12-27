@@ -100,6 +100,7 @@ static void turn(uint8_t local_id);
 static void set_cel_arrays(uint8_t local_id);
 #ifdef SCUMM_V3
 static void decode_animation_v3(uint8_t local_id, uint16_t animation);
+static uint8_t only_level = 0xff;       /* the one limb it is for (0xff: all) */
 static uint8_t actor_position_box_v3(uint8_t actor_id, uint8_t *x, uint8_t *y);
 static uint8_t actor_box_mask_v3(uint8_t actor_id, uint8_t box);
 static void calculate_step_v3(uint8_t local_id);
@@ -853,23 +854,30 @@ static void decode_animation_v3(uint8_t local_id, uint16_t animation)
   uint16_t limb_bit = 1;
   for (uint8_t level = 0; level < CEL_LEVELS; ++level) {
     if (cel_level_mask & 0x8000) {
+      uint8_t extra = 0;
 #ifdef SCUMM_V4
       /* v4: the command offset is a word, low byte first (costume_swap
        * leaves it: it needn't be aligned) */
       uint16_t offset = anim_ptr[0] | ((uint16_t)anim_ptr[1] << 8);
       anim_ptr += 2;
-      if (offset == 0xffff) {
+#define NO_OFFSET 0xffff
 #else
       uint8_t offset = *anim_ptr++;
-      if (offset == 0xff) {
+#define NO_OFFSET 0xff
 #endif
+      if (offset != NO_OFFSET) extra = *anim_ptr++;
+#ifdef SCUMM_V3
+      if (only_level != 0xff && only_level != level) {
+      }
+      else
+#endif
+      if (offset == NO_OFFSET) {
         cel_level_cmd_offs[level] = 0xffff;
         cel_level_first_cmd_offs[level] = 0;
         cel_level_num_cmd_offs[level] = 0;
         cel_level_animation[level] = (uint8_t)animation;
       }
       else {
-        uint8_t extra = *anim_ptr++;
         uint8_t command = commands[offset];
         if (command == 0x79) cel_stopped[local_id] |= limb_bit;
         else if (command == 0x7a) cel_stopped[local_id] &= (uint16_t)~limb_bit;
@@ -1056,8 +1064,13 @@ void actor_draw(uint8_t local_id)
 
   uint8_t masking = local_actors.masking[local_id];
 #ifdef SCUMM_V3
-  if (v3_obj_class(global_id, 20)) {
-    masking = 0;              /* class 20, never clipped (drawActorCostume) */
+  /* (drawActorCostume) class 21, always clipped: the clouds of Monkey
+   * Island's title. 20, never */
+  if (v3_obj_class(global_id, 21)) {
+    masking = 1;
+  }
+  else if (v3_obj_class(global_id, 20)) {
+    masking = 0;
   }
 #endif
   int16_t min_x   = 0x7fff;
@@ -1294,7 +1307,9 @@ void actor_change_direction(uint8_t local_id, uint8_t dir)
       if ((cur_anim & 3) != dir) {
         uint8_t new_anim = (cur_anim & 0xfc) | dir;
 #ifdef SCUMM_V3
+        only_level = level;             /* (Actor::setDirection: each its own) */
         decode_animation_v3(local_id, new_anim);
+        only_level = 0xff;
 #else
         actor_start_animation(local_id, new_anim);
 #endif

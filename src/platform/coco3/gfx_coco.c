@@ -67,7 +67,7 @@ extern v3_fullheight_renderer v3_live_renderer;
 #ifdef V3_PARTIAL
 #include "v3_strip_composite.h"
 #endif
-static uint8_t fh_top=16+SCREEN_YOFF, fh_rows=128;
+static uint8_t fh_top=16, fh_rows=128;
 #if SPLIT_SCROLL
 extern uint8_t split_row0, split_rows;     /* sound_firq.asm */
 #endif
@@ -87,7 +87,7 @@ extern uint8_t split_row0, split_rows;     /* sound_firq.asm */
 #define KEPT(row)   ((row) < 2 ? (row) : (row) - 16)
 /* The screen's text row (and line) for the game's: all but the top three
  * sit SCREEN_YOFF lines down. */
-#define TROW(r)     ((uint8_t)((r) < 3 ? (r) : (r) + SCREEN_YOFF / 8))
+#define TROW(r)     ((uint8_t)((r) < 3 ? (r) : (r)))
 #define MAX_OBJ     MAX_OBJECTS
 
 #define HEAP_BLOCK(p) ((uint8_t)(BLK_HEAP_FIRST + ((uint16_t)(p) >> 13)))
@@ -327,19 +327,14 @@ void gfx_cursor_refresh(void)
   cur_x = input_cursor_x;
   cur_y = input_cursor_y;
   cur_colour = colour;
-  cursor_draw(front ? SCR_B : SCR_A, cur_x, (uint8_t)(cur_y + SCREEN_YOFF), colour);
+  cursor_draw(front ? SCR_B : SCR_A, cur_x, (uint8_t)(cur_y), colour);
   cur_shown = 1;
 }
 
 /* ---- text ----------------------------------------------------------- */
 
-#if defined(GAME_LOOM) || defined(GAME_INDY3)
-#define SPEECH_UNDER 1
-void v3_speech_draw(uint8_t on);       /* script_v3_text.c */
-extern uint8_t v3_speech_low;
-#endif
 
-#ifdef GAME_INDY3
+#if defined(GAME_INDY3) && !defined(V3_FONTS)
 static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
 static void band_dirty(void);
 
@@ -397,12 +392,6 @@ static void clear_rows(uint8_t first, uint8_t count)
       text_chr[KEPT(r)][c] = ' ';
     }
   }
-#ifdef SPEECH_UNDER
-  /* this may have wiped speech under the picture, or the staff is back */
-  if (first >= 18 && v3_speech_low) {
-    v3_speech_draw(1);
-  }
-#endif
 }
 
 /* Draw cells x..x+n-1 of a row from the text copy, one run per colour. */
@@ -437,15 +426,20 @@ static void blank_left(uint8_t first, uint8_t end)
   video_fill_rect(SCR_B, 0, first, 320, (uint16_t)(end - first), 0);
 }
 
+/* Something was drawn over the picture on both screens (engine_prompt). */
+void gfx_redraw_all(void)
+{
+  needs_full[0] = needs_full[1] = 1;
+  vm_update_bg();
+}
+
 void gfx_set_screen(uint8_t top, uint8_t bottom)
 {
   uint8_t was_end = (uint8_t)(fh_top + fh_rows);
   if (top > bottom || bottom > 200) return;
-#ifdef GAME_INDY3
+#if defined(GAME_INDY3) && !defined(V3_FONTS)
   if (bottom > 144) v3_speech_low = 0;  /* (the picture takes the rows) */
 #endif
-  top += SCREEN_YOFF;
-  bottom += SCREEN_YOFF;
   /* rows the picture no longer covers would keep its last contents */
   blank_left(fh_top, top < was_end ? top : was_end);
   blank_left(bottom > fh_top ? bottom : fh_top, was_end);
@@ -472,7 +466,7 @@ static uint8_t fx_in, fx_out, fx_new;  /* oldRoomEffect: what the scripts set (i
 #ifndef V3_FONTS
 extern uint8_t d_row;                  /* script_v3_text.c */
 #endif
-#ifndef GAME_INDY3
+#if !defined(GAME_INDY3) || defined(V3_FONTS)
 static uint8_t v3_ov_active;           /* script_v3_text.c has text or boxes on show */
 #endif
 /* oldRoomEffect: the low byte is the effect the next picture comes in with,
@@ -488,17 +482,6 @@ void gfx_room_effect(uint16_t a)
 
 void gfx_overlay_dirty(uint8_t what, uint8_t on)
 {
-#if SCREEN_YOFF
-  if (what == 1) {          /* speech has its own rows: nothing to redraw */
-    v3_speech_draw(on);
-    return;
-  }
-#elif defined(SPEECH_UNDER)
-  if (what == 1) {
-    v3_speech_draw(on);     /* (under the picture, if there is room) */
-    if (v3_speech_low) on = 0;          /* none over the picture */
-  }
-#endif
 #ifdef V3_FONTS
   if (what == 1) v3_text_wipe();
   txt_new[0] = txt_new[1] = 1;
@@ -531,7 +514,9 @@ static char    ov_text[OV_MAX][OV_LEN + 1];
 static void overlay_draw(uint8_t scr, uint8_t i)
 {
 #ifdef V3_FONTS
-  v3_font_line(scr, ov_x[i], ov_y[i], ov_text[i], ov_col[i]);
+  char text[OV_LEN + 1];                /* (ov_text is in this bank) */
+  memcpy(text, ov_text[i], sizeof text);
+  v3_font_line(scr, ov_x[i], ov_y[i], text, ov_col[i]);
 #else
   text_draw(scr, ov_x[i], TROW(ov_y[i]), ov_text[i], ov_col[i], 0);
 #endif
@@ -567,7 +552,7 @@ static void put_text(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t col
     overlay_put(x, y, s, n, colour);    /* in the play area */
     return;
   }
-#ifdef GAME_INDY3
+#if defined(GAME_INDY3) && !defined(V3_FONTS)
   if (y >= 18 && v3_speech_low) {       /* the verbs are back: the speech */
     v3_speech_low = 0;                  /* goes over the picture again    */
     video_fill_rect(SCR_A, 0, 144, 320, 56, 0);
@@ -752,14 +737,8 @@ void gfx_start(void)
   }
   /* the last 8 rows: the rest of those blocks holds the view mask and
    * resource cache pages (diskio_coco.c) */
-  video_fill_rect(SCR_A, 0, 192, 320, 8 + SCREEN_YOFF, 0);
-  video_fill_rect(SCR_B, 0, 192, 320, 8 + SCREEN_YOFF, 0);
-#if SCREEN_LEAD
-  i = mmu_current(SLOT_DATA0);
-  mmu_map(SLOT_DATA0, 0x3F);                /* A's first displayed line */
-  memset((uint8_t *)(DATA_WINDOW_ADDR + 0x1F00), 0, 160);  /* (the 160 shown; vectors end the block) */
-  mmu_map(SLOT_DATA0, i);
-#endif
+  video_fill_rect(SCR_A, 0, 192, 320, 8, 0);
+  video_fill_rect(SCR_B, 0, 192, 320, 8, 0);
   cur_shown = 0;
   scr_xoff_a = scr_xoff_b = 0;
   room_new = 1;
@@ -1528,7 +1507,7 @@ static void fade(uint8_t in)
 static void show_screen(uint8_t screen_block)
 {
   gfx_cursor_hide();                  /* it is on the screen going away */
-  flip_addr8 = (uint16_t)(((uint16_t)screen_block << 10) - SCREEN_LEAD);   /* (block * 8192) / 8 */
+  flip_addr8 = (uint16_t)(((uint16_t)screen_block << 10));   /* (block * 8192) / 8 */
   flip_hoff = (uint8_t)(0x80 | ((screen_block == SCR_A ? scr_xoff_a : scr_xoff_b) >> 1));
   flip_pending = 1;
 }
@@ -1818,7 +1797,7 @@ void gfx2_update_flashlight(void)
    * x 8 rows, centred on the cursor and kept inside the play area. */
   uint8_t w = vm_state.flashlight_width, h = (uint8_t)(vm_state.flashlight_height * 8);
   int16_t x = (int16_t)(input_cursor_x >> 3) - (w >> 1);
-  int16_t y = (int16_t)input_cursor_y - (ROOM_SCREEN_ROW - SCREEN_YOFF) - (h >> 1);
+  int16_t y = (int16_t)input_cursor_y - (ROOM_SCREEN_ROW) - (h >> 1);
   if (x < 0) x = 0;
   if (x > VIEW_STRIPS - w) x = VIEW_STRIPS - w;
   if (y < 0) y = 0;

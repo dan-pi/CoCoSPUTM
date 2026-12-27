@@ -20,19 +20,27 @@
 MMU4    EQU     $FFA4
 MMU5    EQU     $FFA5
 MMU6    EQU     $FFA6
-FNT_BLK EQU     $3E             ; memmap.h: BLK_FONTS
-FNT_AT  EQU     $C000+4000      ;           FONTS_AT
+; FNT_BLK, FNT_OFF: the fonts' block and place in it (the Makefile's; memmap.h)
+FNT_AT  EQU     $C000+FNT_OFF
+; (Monkey Island's charset 3, its upside-down one, doesn't fit there: it is at
+; the end of FNT3_BLK, this bank's own block)
 
         SECTION code
 _fnt_select     EXPORT
 _fnt_width      EXPORT
 _fnt_draw       EXPORT
 _fnt_height     EXPORT
+_fnt_outlined   EXPORT
+_fnt_shadow     EXPORT
         IMPORT  scr_xoff_row            ; actor_asm.asm
 
 fnt     FDB     0                       ; the charset, at $C000
+        IFDEF   FNT3_BLK
+set_in  FCB     FNT_BLK                 ;  in this block
+        ENDC
 _fnt_height FCB 0
-flags   FCB     0
+_fnt_outlined FCB 0                     ; (after the height: fnt_select sets both)
+_fnt_shadow FCB 0                       ; the outline goes right and down only (v3)
 col_key FCB     $FF                     ; the colour ftab is for
 ; pixels that stay, for four bits of outline
 stay    FDB     $FFFF,$FFF0,$FF0F,$FF00,$F0FF,$F0F0,$F00F,$F000
@@ -54,6 +62,15 @@ _fnt_select
         LDX     ,X
         BEQ     fs_out                  ; (no such charset: as it was)
         STX     fnt
+        IFDEF   FNT3_BLK
+        LDA     #FNT_BLK
+        LDB     4,S
+        CMPB    #3
+        BNE     fs_blk
+        LDA     #FNT3_BLK
+fs_blk  STA     set_in
+        STA     MMU6
+        ENDC
         LDD     ,X
         STD     _fnt_height             ; and flags
 fs_out  PULS    A
@@ -61,9 +78,23 @@ fs_out  PULS    A
         RTS
 
 ; B = a character -> X = its glyph, Z set if there is none
-; (one from 128 up, an accented letter, is packed at its code less 128)
+; (the accented letters the English games print are packed at codes they don't
+; use: 130, e acute, at 30, 136, e circumflex, at 31. 250 is a space where the
+; line isn't to be broken)
 glyph   LDX     fnt
         BEQ     gl_no
+        TSTB
+        BPL     gl_1
+        CMPB    #250
+        BNE     gl_2
+        LDB     #32+128
+gl_2    CMPB    #136
+        BNE     gl_3
+        LDB     #31+128
+gl_3    CMPB    #130
+        BNE     gl_1
+        LDB     #30
+gl_1
         ANDB    #$7F
         SUBB    2,X
         BLO     gl_none
@@ -81,7 +112,11 @@ _fnt_width
         LDA     MMU6
         ANDA    #$3F
         PSHS    A
+        IFDEF   FNT3_BLK
+        LDA     set_in
+        ELSE
         LDA     #FNT_BLK
+        ENDC
         STA     MMU6
         LDB     4,S
         BSR     glyph
@@ -139,7 +174,11 @@ _fnt_draw
         LEAS    -FRAME,S
         LEAU    ,S
         CLR     ADV,U
+        IFDEF   FNT3_BLK
+        LDA     set_in
+        ELSE
         LDA     #FNT_BLK
+        ENDC
         STA     MMU6
         LDB     A_C,U
         LBSR    glyph
@@ -160,7 +199,7 @@ _fnt_draw
         ADDA    A_Y,U
         STA     YY,U
         TFR     X,Y                     ; the glyph's rows
-        LDB     flags
+        LDB     _fnt_outlined
         EORB    #1
         LDA     KIND,U
         BITA    #$40
@@ -189,7 +228,10 @@ fd_x1   LBMI    fd_out                  ; (off the left)
 fd_even STB     COL,U
         LDA     A_SCR,U
         LDB     YY,U
-        CMPB    #200
+        CMPB    #255                    ; (an outline above the screen's top:
+        BNE     fd_y1                   ;  that row is passed over)
+        CLRB
+fd_y1   CMPB    #200
         LBHS    fd_out
         LBSR    scr_xoff_row
         ADDB    COL,U
@@ -200,6 +242,10 @@ fd_even STB     COL,U
         LDB     #5                      ; 16
 fd_n    STB     NIBS,U
         LDA     YY,U                    ; the screen's blocks
+        CMPA    #255
+        BNE     fd_y2
+        CLRA
+fd_y2
         LSRA
         LSRA
         LSRA
@@ -210,9 +256,13 @@ fd_n    STB     NIBS,U
         INCA
         STA     MMU5
         LDA     YY,U
-        ANDA    #$1F
+        CMPA    #255
+        BNE     fd_y3
+        LDA     #$7F                    ; (then $80)
+        BRA     fd_y4
+fd_y3   ANDA    #$1F
         ORA     #$80
-        CLRB
+fd_y4   CLRB
         STD     ROW,U
         LDA     A_COL,U                 ; the colour's table
         ANDA    #$0F
@@ -235,10 +285,15 @@ line    LDD     CUR,U                   ; the letter, in the 24 bits
         ROR     W2,U
         ORA     PREV,U
         ORB     PREV+1,U
-        ORA     NEXT,U
+        CLR     M0,U                    ; a shadow: none to the left
+        CLR     M1,U
+        CLR     M2,U
+        TST     _fnt_shadow
+        BNE     ln_m
+        ORA     NEXT,U                  ;  or above
         ORB     NEXT+1,U
         STD     M0,U                    ; it, one and two to the right, together
-        CLR     M2,U
+ln_m
         LSRA
         RORB
         ROR     M2,U

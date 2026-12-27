@@ -23,9 +23,13 @@ and the game's AdLib or PCjr music otherwise. Written:
 Copy 88.LFL in with the EGA files; `make -f Makefile.coco3 m5lfldisks` puts
 it on the disks.
 
-  python3 mkindymt32.py CD32DIR EGADIR OUTDIR
+  python3 mkindymt32.py CD32 EGADIR OUTDIR
 
-CD32DIR holds monkey2.000 and monkey2.001; EGADIR the EGA game's LFL files.
+CD32 is the port's archive as downloaded (Indy_Last_crusade_CD32.lha; this
+needs the `lha` command: on Debian or Ubuntu, `sudo apt install lhasa`), the
+CD image in it (indy_cd32.iso), or a directory with monkey2.000 and
+monkey2.001. EGADIR has the EGA game's LFL files. tools/coco3/build_indy3.sh
+does this and makes the disks.
 The output is the game's data: for the player's own use, not to share.
 
 This program is free software: you can redistribute it and/or modify
@@ -35,8 +39,11 @@ the Free Software Foundation, either version 3 of the License, or
 """
 
 import os
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -55,6 +62,73 @@ def chunks(d, p, end):
             return
         yield d[p:p + 4], d[p + 8:p + size], p
         p += size
+
+
+WANTED = ("monkey2.000", "monkey2.001")
+
+
+def iso_files(path, names):
+    """{name: contents} of the files so called, in any directory of an ISO 9660
+    image (2,048 bytes a sector)."""
+    out, seen = {}, set()
+    with open(path, "rb") as f:
+        def extent(at, size):
+            f.seek(at * 2048)
+            return f.read(size)
+        volume = extent(16, 2048)
+        if volume[1:6] != b"CD001":
+            sys.exit(f"{path} is not a CD image")
+        root = volume[156:190]
+        todo = [(struct.unpack_from("<I", root, 2)[0], struct.unpack_from("<I", root, 10)[0])]
+        while todo:
+            at, size = todo.pop()
+            if at in seen:
+                continue
+            seen.add(at)
+            d = extent(at, size)
+            p = 0
+            while p < len(d):
+                n = d[p]
+                if not n:                          # (entries don't cross sectors)
+                    p = (p // 2048 + 1) * 2048
+                    continue
+                where, length = struct.unpack_from("<I", d, p + 2)[0], struct.unpack_from("<I", d, p + 10)[0]
+                name = d[p + 33:p + 33 + d[p + 32]]
+                if d[p + 25] & 2:
+                    if name not in (b"\0", b"\1"):
+                        todo.append((where, length))
+                else:
+                    text = name.decode("latin1").split(";")[0].rstrip(".").lower()
+                    if text in names:
+                        out[text] = extent(where, length)
+                p += n
+    return out
+
+
+def cd32_directory(source, scratch):
+    """A directory with the port's two data files, taken out of its archive or
+    CD image if that is what was given."""
+    if os.path.isdir(source):
+        return source
+    if source.lower().endswith((".lha", ".lzh")):
+        lha = shutil.which("lha") or shutil.which("lhasa")
+        if not lha:
+            sys.exit("no `lha` command to open the archive with: on Debian or Ubuntu,\n"
+                     "  sudo apt install lhasa\nor unpack it yourself and give indy_cd32.iso")
+        print("unpacking the CD image...", flush=True)
+        # only the image: the rest is 200 MB of CD audio
+        subprocess.run([lha, "xiqw=" + scratch, os.path.abspath(source), "*.iso"], check=True)
+        images = [n for n in os.listdir(scratch) if n.lower().endswith(".iso")]
+        if len(images) != 1:
+            sys.exit(f"no CD image in {source}")
+        source = os.path.join(scratch, images[0])
+    files = iso_files(source, WANTED)
+    if sorted(files) != sorted(WANTED):
+        sys.exit(f"{source} has no {' and '.join(WANTED)}")
+    for name, data in files.items():
+        with open(os.path.join(scratch, name), "wb") as f:
+            f.write(data)
+    return scratch
 
 
 def cd32_tracks(cd32dir):
@@ -97,7 +171,8 @@ def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
     cd32, ega, out = sys.argv[1:]
-    tracks = cd32_tracks(cd32)
+    with tempfile.TemporaryDirectory() as scratch:
+        tracks = cd32_tracks(cd32_directory(cd32, scratch))
     if not tracks:
         sys.exit("no ROL tracks found in " + cd32)
     os.makedirs(os.path.join(out, "midi"), exist_ok=True)
