@@ -40,6 +40,51 @@ void objects(uint8_t *to) { memcpy(to, obj, sizeof obj); }
 """
 
 
+def v3_layout(lec, blocks, max_objects=64, budget=0xB000):
+    """A room as the loader is to lay it out (v4_lec_core.h), and the object
+    images left out and in all."""
+    word = lambda at: struct.unpack_from("<H", lec, at)[0]
+    blocks = list(blocks)
+    hd = next(q for t, q, m in blocks if t == "HD")
+    codes = [(q, m) for t, q, m in blocks if t == "OC"][:max_objects]
+    images = [(q, m) for t, q, m in blocks if t == "OI" and m > 10]
+    n = len(codes)
+    body, picture = b"", 0
+    for t, q, m in blocks:
+        if t not in ("OI", "OC"):
+            if t == "BM":
+                picture = 29 + 4 * n + len(body) + 6
+            body += lec[q:q + m]
+    total = 29 + 4 * n + len(body) + sum(m for _q, m in codes)
+    at, image_of, used, out = 29 + 4 * n + len(body), {}, 0, 0
+    for q, m in images:
+        if len(image_of) < max_objects and total + used + m <= budget:
+            body += lec[q:q + m]
+            image_of[word(q + 6)] = at + 8
+            at, used = at + m, used + m
+        else:
+            out += 1
+    first = at + 2
+    image_table, code_table = b"", b""
+    for q, m in codes:
+        code = bytearray(lec[q:q + m])
+        struct.pack_into("<H", code, 2, m - 2)
+        code[18] -= 2
+        p = 19
+        while code[p]:
+            struct.pack_into("<H", code, p + 1, struct.unpack_from("<H", code, p + 1)[0] - 2)
+            p += 3
+        image_table += struct.pack(">H", image_of.get(word(q + 6), first))
+        code_table += struct.pack("<H", at + 2)
+        body, at = body + bytes(code), at + m
+    head = bytearray(29)
+    struct.pack_into(">H", head, 0, at)
+    struct.pack_into(">HH", head, 4, word(hd + 6), word(hd + 8))
+    struct.pack_into(">H", head, 10, picture)
+    head[20] = n
+    return bytes(head) + image_table + code_table + body, (out, len(images))
+
+
 @unittest.skipUnless(os.environ.get("MONKEY_DIR"), "MONKEY_DIR not set")
 class V4LecTest(unittest.TestCase):
     def test_game(self):
@@ -81,18 +126,19 @@ class V4LecTest(unittest.TestCase):
                     self.assertEqual(get(kind, number), want, (tag, number))
                     got += want is not None
                 counts.append(got)
-            largest = 0
+            largest = pictured = imaged = 0
             for room in game.picture_rooms():
                 _d, lec, p, _n = game.rooms[room]
                 ro = p + 8
                 size = struct.unpack_from("<I", lec, ro)[0]
-                body = b"".join(lec[q:q + m] for t, q, m in v4data.blocks(lec, ro + 6, ro + size)
-                                if t not in ("BM", "OI"))
-                want = struct.pack("<I", 6 + len(body)) + b"RO" + body
+                want, shown = v3_layout(lec, v4data.blocks(lec, ro + 6, ro + size))
                 self.assertEqual(get(3, room), want, room)
+                pictured += shown[0]
+                imaged += shown[1]
                 largest = max(largest, len(want))
         print(f"\n{counts[0]} scripts, {counts[1]} sounds, {counts[2]} costumes, "
-              f"{len(game.picture_rooms())} rooms (largest {largest})", file=sys.stderr)
+              f"{len(game.picture_rooms())} rooms (largest {largest}; {pictured} of "
+              f"{imaged} object images left out for want of room)", file=sys.stderr)
 
 
 if __name__ == "__main__":

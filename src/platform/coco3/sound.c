@@ -371,6 +371,19 @@ static uint8_t ssc_find(void)
   return 0;
 }
 
+#ifdef GAME_MONKEY
+#define PCJR_ENTRY 4                    /* (boot disk: no AdLib effect player) */
+/* Monkey Island's AdLib and Roland music is not played yet, so its sound is
+ * the PCjr's: an FM+ is left alone and the SSC looked for past it. */
+#define FM_DETECT() 0
+#define MIDI_DETECT() 0
+#define OPL_DETECT() 0
+#else
+#define PCJR_ENTRY 5
+#define FM_DETECT() fm_detect()
+#define MIDI_DETECT() midi_detect()
+#define OPL_DETECT() opl_detect()
+#endif
 uint8_t sound_init(uint8_t bank_block)
 {
   bank = bank_block;
@@ -383,7 +396,7 @@ uint8_t sound_init(uint8_t bank_block)
   sound_ssc_here = 0;
   sound_music_device = MUSIC_NONE;      /* music on the DAC where there is a DAC version */
 #if SUPERSPRITE_VM
-  if (fm_detect()) {
+  if (FM_DETECT()) {
     sound_music_device = MUSIC_FM;
     fm_init();
   }
@@ -402,7 +415,7 @@ uint8_t sound_init(uint8_t bank_block)
     sound_music_device = MUSIC_SID;     /* preferred; the other for the rest */
   }
 #endif
-#if PCJR_MUSIC && !defined(SFX_OVL)
+#if PCJR_MUSIC && !defined(SFX_OVL) && !defined(PJ_OVL)
 #if GMC
 #ifdef SCUMM_V3
   pj_ok = 1;                            /* (resident) */
@@ -433,19 +446,19 @@ uint8_t sound_init(uint8_t bank_block)
 #endif
 #ifdef SCUMM_V3
   /* the v3 games: MT-32 music first (it wins if both), then AdLib on the FM+, then PCjr */
-  sound_midi = midi_detect();
+  sound_midi = MIDI_DETECT();
 #if SUPERSPRITE_VM
-  sound_fm_here = sound_music_device == MUSIC_FM || fm_detect();
+  sound_fm_here = sound_music_device == MUSIC_FM || FM_DETECT();
   if (sound_fm_here && sound_music_device != MUSIC_FM) {
     fm_init();
   }
 #endif
-#if PCJR_MUSIC && defined(SFX_OVL)
+#if PCJR_MUSIC && (defined(SFX_OVL) || defined(PJ_OVL))
   /* Loom, Indy 3: the PCjr player and the AdLib effect player share a block,
    * so the PCjr one is loaded only where FM won't be playing the effects
    * (boot disk entry 5). */
   pj_ok = (sound_midi || !sound_fm_here) && (GMC || (SSC_AY && sound_ssc_here)) &&
-          gamedisk_load(5, BLK_PCJR_DRV, 0) == GAMEDISK_OK;
+          gamedisk_load(PCJR_ENTRY, BLK_PCJR_DRV, 0) == GAMEDISK_OK;
 #if GMC
   if (pj_ok) {
     sound_gmc = gmc_detect();
@@ -459,7 +472,7 @@ uint8_t sound_init(uint8_t bank_block)
 #endif
 #endif
 #if defined(SCUMM_V3) && !XSID
-  sound_opl = opl_detect();
+  sound_opl = OPL_DETECT();
   if (sound_opl) {
     sound_fm_here = 1;
   }

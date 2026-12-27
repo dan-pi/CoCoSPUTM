@@ -10,20 +10,19 @@
 
 #include <stdint.h>
 
-/* A v4 block: u32 size (header included), two letters.  A room is an "RO"
- * block of blocks; the loader is to keep them as they are on the disk, less
- * the picture (BM) and object images (OI), which leaves at most 18K with
- * all the local scripts. */
+/* A v4 block: u32 size (header included), two letters.  A loaded room is the
+ * v3 header and object tables (v4_lec_core.h) and then its blocks, the object
+ * code last (where this search stops: its headers are changed). */
 #define V4_HEADER 6
 /* code starts after the header (global "SC", entry "EN", exit "EX"), and
  * after the script's number too in a local script ("LS") */
 #define V4_LS_CODE 7
 
 /* The offset from the room's start of its block `t0 t1` (for LS, the one
- * numbered `id`; else id -1), or 0.  V4_AT(o) gives a pointer to the room's
+ * numbered `id`; else id -1), or 0.  The blocks start at `first`.  V4_AT(o) gives a pointer to the room's
  * byte o, valid for V4_LS_CODE bytes. */
-#define V4_FIND_BLOCK_BODY(room_size)                                        \
-  uint16_t o = V4_HEADER;                                                    \
+#define V4_FIND_BLOCK_BODY(room_size, first)                                 \
+  uint16_t o = (first);                                                    \
   while (o < (room_size) && (uint16_t)((room_size) - o) >= V4_HEADER) {      \
     const uint8_t *p = V4_AT(o);                                             \
     uint16_t n = (uint16_t)(p[0] | ((uint16_t)p[1] << 8));                   \

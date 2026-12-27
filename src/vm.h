@@ -34,8 +34,8 @@
 #endif
 
 #define NUM_SCRIPT_SLOTS     20
-#ifdef GAME_INDY3
-#define MAX_OBJECTS          64    /* room 88 holds 64 */
+#if defined(GAME_INDY3) || defined(GAME_MONKEY)
+#define MAX_OBJECTS          64    /* (Indy 3's room 88 holds 64, Monkey's 15 63) */
 #else
 #define MAX_OBJECTS          55
 #endif

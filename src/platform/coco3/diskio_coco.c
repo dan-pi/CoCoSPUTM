@@ -230,8 +230,7 @@ extern uint8_t sound_midi;           /* (sound.h) */
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
 {
 #ifdef SCUMM_V4
-  (void)id; (void)block; (void)max;
-  return 0;                     /* (no Monkey Island sound yet) */
+  return v4_lec_sound(id,block,(uint16_t)max<<13);    /* its PCjr track */
 #else
   uint16_t len, limit=(uint16_t)max<<13;
   if (block + max == BLK_SOUND_AREA + BLK_SOUND_COUNT) limit+=SOUND_SPILL;
@@ -281,6 +280,17 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
   return native_pending.length;
 #endif
 }
+
+#ifdef GAME_MONKEY
+uint8_t v3_native_priority(uint8_t block)
+{
+  uint8_t saved=MAP_MMU(SLOT_DATA0) SAVE_MASK, r;
+  MAP_MMU(SLOT_DATA0)=block;
+  r=((uint8_t *)0x8000)[4];
+  MAP_MMU(SLOT_DATA0)=saved;
+  return r;
+}
+#endif
 
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
 /* 1 if the sound resource in `block` is a Roland one (size, 2 bytes, C8 and
@@ -404,7 +414,7 @@ static const uint8_t seg_blk[] = {
 static const uint8_t seg_first[] = { 0, 0, 0, 0 };
 #define SEG_SOUND 0
 #define BASE_PAGES (BLK_SOUND_COUNT * 32)
-#elif defined(GAME_INDY3)   /* (screen B's tail: v3_objcache.c; $34: sfx_ovl.c) */
+#elif defined(GAME_INDY3) || defined(GAME_MONKEY) /* (screen B's tail: v3_objcache.c; $34: a sound player) */
 static const uint8_t seg_blk[] = {
   BLK_SCREEN_A + SCREEN_BLOCKS - 1,
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
@@ -413,15 +423,6 @@ static const uint8_t seg_blk[] = {
 static const uint8_t seg_first[] = { 8, 0, 0, 0, 0, 0 };
 #define SEG_SOUND 1
 #define BASE_PAGES (24 + 5 * 32)
-#elif defined(GAME_MONKEY)
-static const uint8_t seg_blk[] = {
-  BLK_SCREEN_A + SCREEN_BLOCKS - 1,
-  BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2,
-  BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4, BLK_SOUND_AREA + 5
-};
-static const uint8_t seg_first[] = { 8, 0, 0, 0, 0, 0, 0 };
-#define SEG_SOUND 1
-#define BASE_PAGES (24 + 6 * 32)
 #else
 static const uint8_t seg_blk[] = {
   BLK_SCREEN_B + SCREEN_BLOCKS - 1, BLK_SCREEN_A + SCREEN_BLOCKS - 1,

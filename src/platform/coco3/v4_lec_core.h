@@ -15,6 +15,19 @@
  *   V4_OBJ_PUT(at, src, n)      the object records
  *   V4_OUT(at, src, n)          the resource being loaded, from its start
  *
+ * Scripts, sounds and costumes are copied as they are.  A room is given the
+ * layout the engine reads for v3 (Loom, Indy 3), whose picture and object
+ * formats are the same:
+ *   29 bytes   header (words high byte first): size 0, width 4, height 6,
+ *              picture 10 (the "BM" block's data), object count 20
+ *   2n bytes   each object's image offset (high byte first)
+ *   2n bytes   each object's code offset (low byte first)
+ *   the room's blocks, without "OI" and "OC"
+ *   the "OI"s that fit in V4_ROOM_BUDGET (an object without one has its image
+ *   offset at the first code: no image)
+ *   the "OC"s: from their third byte they are v3 object code, so their size,
+ *   name offset and verb offsets are made relative to there
+ *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
@@ -33,6 +46,13 @@
 #define V4_ROOM 3
 #define V4_MAX_LENGTH 0xff00u
 #define V4_CHUNK 64
+#define V4_ROOM_HEADER 29
+#ifndef V4_MAX_ROOM_OBJECTS
+#define V4_MAX_ROOM_OBJECTS 64      /* (MAX_OBJECTS; the most is 63) */
+#endif
+#ifndef V4_ROOM_BUDGET
+#define V4_ROOM_BUDGET 0xb000u      /* object images stop here (heap: 64K) */
+#endif
 
 /* the resource v4_find found */
 static struct {
@@ -135,15 +155,63 @@ static uint32_t v4_header(uint8_t file, uint32_t at, uint8_t *h, char t0, char t
   return size;
 }
 
-/* a room's blocks that go to memory: all but the picture and object images */
-#define V4_KEPT(h) (!((h)[4] == 'B' && (h)[5] == 'M') && !((h)[4] == 'O' && (h)[5] == 'I'))
+/* the room v4_find laid out */
+static struct {
+  uint16_t width, height, fixed_total;   /* all but the images */
+  uint8_t objects;
+  uint32_t picture;                 /* "BM" (0: none) */
+  uint16_t id[V4_MAX_ROOM_OBJECTS], image[V4_MAX_ROOM_OBJECTS];
+} v4_room;
+
+#define V4_IS(h, a, b) ((h)[4] == (a) && (h)[5] == (b))
+
+/* The room at `ro`: its size as v4_copy will write it, 0 if it is no room. */
+static uint16_t v4_room_find(uint32_t ro)
+{
+  uint8_t h[12], objects = 0, count = 0;
+  uint32_t at, size, other = 0, code = 0, images = 0;
+  size = v4_header(v4_found.file, ro, h, 'R', 'O');
+  if (!size) return 0;
+  v4_found.at = ro;
+  v4_found.end = ro + size;
+  for (at = ro + 6; at < v4_found.end; at += size) {
+    size = v4_header(v4_found.file, at, h, 0, 0);
+    if (!size || size > v4_found.end - at || size > V4_MAX_LENGTH) return 0;
+    if (V4_IS(h, 'H', 'D')) {
+      if (size < 12 || !V4_READ(v4_found.file, at + 6, h, 6)) return 0;
+      v4_room.width = (uint16_t)(h[0] | ((uint16_t)h[1] << 8));
+      v4_room.height = (uint16_t)(h[2] | ((uint16_t)h[3] << 8));
+      other += size;
+    } else if (V4_IS(h, 'O', 'C')) {
+      if (size < 20) return 0;
+      if (count < V4_MAX_ROOM_OBJECTS) { code += size; ++count; }
+    } else if (!V4_IS(h, 'O', 'I')) {
+      other += size;
+    }
+    if (other + code > V4_MAX_LENGTH) return 0;
+  }
+  objects = count;
+  other += V4_ROOM_HEADER + (uint16_t)(objects * 4);
+  if (other + code > V4_MAX_LENGTH) return 0;
+  /* object images, in order, while they fit */
+  count = 0;
+  for (at = ro + 6; at < v4_found.end; at += size) {
+    size = v4_header(v4_found.file, at, h, 0, 0);
+    if (!size) return 0;
+    if (V4_IS(h, 'O', 'I') && size > 10 && count < V4_MAX_ROOM_OBJECTS &&
+        other + code + images + size <= V4_ROOM_BUDGET) { images += size; ++count; }
+  }
+  v4_room.objects = objects;
+  v4_room.fixed_total = (uint16_t)(other + code);
+  return (uint16_t)(other + code + images);
+}
 
 /* Find a resource: its length as v4_copy will write it, 0 if there is none
  * or it is too long. */
 static uint16_t v4_find(uint8_t kind, uint8_t id)
 {
   uint8_t h[6], e[4], room = id;
-  uint32_t ro, at, size, total;
+  uint32_t ro, at, size;
   v4_found.room = (uint8_t)(kind == V4_ROOM);
   if (kind != V4_ROOM) {
     if (id >= V4_IDS) return 0;
@@ -163,19 +231,34 @@ static uint16_t v4_find(uint8_t kind, uint8_t id)
     v4_found.length = (uint16_t)size;
     return v4_found.length;
   }
-  size = v4_header(v4_found.file, ro, h, 'R', 'O');
-  if (!size) return 0;
-  v4_found.at = ro;
-  v4_found.end = ro + size;
-  total = 6;
-  for (at = ro + 6; at < v4_found.end; at += size) {
-    size = v4_header(v4_found.file, at, h, 0, 0);
-    if (!size || size > v4_found.end - at) return 0;
-    if (V4_KEPT(h)) total += size;
-    if (total > V4_MAX_LENGTH) return 0;
-  }
-  v4_found.length = (uint16_t)total;
+  v4_found.length = v4_room_find(ro);
   return v4_found.length;
+}
+
+/* The "WA" (PC speaker and PCjr) track of sound `id`, which may sit inside a
+ * nested "SO": the length to copy, 0 if there is none or it is over `limit`.
+ * It is copied from its third byte, which gives it the 4-byte header of Loom
+ * and Indy 3's sounds. */
+static uint16_t v4_find_pcjr(uint8_t id, uint16_t limit)
+{
+  uint8_t h[6];
+  uint32_t at, end, size;
+  if (!v4_find(V4_SOUND, id)) return 0;
+  at = v4_found.at + 6;
+  end = v4_found.at + v4_found.length;
+  while (at + 6 <= end) {
+    size = v4_header(v4_found.file, at, h, 0, 0);
+    if (!size || size > end - at) return 0;
+    if (h[4] == 'W' && h[5] == 'A') {
+      if (size < 20 || size - 2 > limit) return 0;
+      v4_found.at = at + 2;
+      v4_found.length = (uint16_t)(size - 2);
+      return v4_found.length;
+    }
+    if (h[4] == 'S' && h[5] == 'O') size = 6;   /* (into it) */
+    at += size;
+  }
+  return 0;
 }
 
 /* `n` bytes of the found file from `at` to the output at `to` */
@@ -194,25 +277,108 @@ static uint8_t v4_piece(uint32_t at, uint16_t to, uint16_t n)
   return 1;
 }
 
-/* Copy what v4_find found. */
-static uint8_t v4_copy(void)
+static void v4_out_be(uint16_t at, uint16_t v)
 {
-  uint8_t h[6];
+  uint8_t b[2];
+  b[0] = (uint8_t)(v >> 8);
+  b[1] = (uint8_t)v;
+  V4_OUT(at, b, 2);
+}
+
+static void v4_out_le(uint16_t at, uint16_t v)
+{
+  uint8_t b[2];
+  b[0] = (uint8_t)v;
+  b[1] = (uint8_t)(v >> 8);
+  V4_OUT(at, b, 2);
+}
+
+/* The object code copied to `to` from `at`: make it v3's, which starts two
+ * bytes in. */
+static uint8_t v4_object(uint32_t at, uint16_t to, uint16_t size)
+{
+  uint8_t b[3];
+  uint16_t p;
+  v4_out_le((uint16_t)(to + 2), (uint16_t)(size - 2));
+  if (!V4_READ(v4_found.file, at + 18, b, 1)) return 0;
+  b[0] = (uint8_t)(b[0] - 2);                    /* the name */
+  V4_OUT((uint16_t)(to + 18), b, 1);
+  for (p = 19; p < size; p = (uint16_t)(p + 3)) {
+    if (!V4_READ(v4_found.file, at + p, b, 1)) return 0;
+    if (!b[0]) return 1;
+    if ((uint16_t)(size - p) < 3 || !V4_READ(v4_found.file, at + p, b, 3)) return 0;
+    v4_out_le((uint16_t)(to + p + 1), (uint16_t)((b[1] | ((uint16_t)b[2] << 8)) - 2));
+  }
+  return 0;                                      /* no end to the verbs */
+}
+
+static uint8_t v4_room_copy(void)
+{
+  uint8_t h[V4_ROOM_HEADER], b[2], i, n = v4_room.objects, count = 0;
   uint32_t at, size;
-  uint16_t to = 6;
-  if (!v4_found.room) return v4_piece(v4_found.at, 0, v4_found.length);
-  h[0] = (uint8_t)v4_found.length;
-  h[1] = (uint8_t)(v4_found.length >> 8);
-  h[2] = h[3] = 0;
-  h[4] = 'R';
-  h[5] = 'O';
-  V4_OUT(0, h, 6);
+  uint16_t to = (uint16_t)(V4_ROOM_HEADER + (uint16_t)(n * 4)), picture = 0;
+  uint16_t images = 0, first_code;
+
+  /* the blocks that are neither images nor code */
   for (at = v4_found.at + 6; at < v4_found.end; at += size) {
     size = v4_header(v4_found.file, at, h, 0, 0);
     if (!size) return 0;
-    if (!V4_KEPT(h)) continue;
-    if (size > (uint16_t)(v4_found.length - to) || !v4_piece(at, to, (uint16_t)size)) return 0;
+    if (V4_IS(h, 'O', 'I') || V4_IS(h, 'O', 'C')) continue;
+    if (V4_IS(h, 'B', 'M')) picture = (uint16_t)(to + 6);
+    if (!v4_piece(at, to, (uint16_t)size)) return 0;
     to = (uint16_t)(to + size);
   }
+
+  /* the images that fit, noting each one's object */
+  for (i = 0; i < n; ++i) v4_room.id[i] = v4_room.image[i] = 0;
+  for (at = v4_found.at + 6; at < v4_found.end; at += size) {
+    size = v4_header(v4_found.file, at, h, 0, 0);
+    if (!size) return 0;
+    if (!V4_IS(h, 'O', 'I') || size <= 10 ||
+        v4_room.fixed_total + (uint32_t)images + size > V4_ROOM_BUDGET ||
+        count >= V4_MAX_ROOM_OBJECTS) continue;
+    if (!v4_piece(at, to, (uint16_t)size) || !V4_READ(v4_found.file, at + 6, b, 2)) return 0;
+    v4_room.id[count] = (uint16_t)(b[0] | ((uint16_t)b[1] << 8));
+    v4_room.image[count] = (uint16_t)(to + 8);
+    ++count;
+    to = (uint16_t)(to + size);
+    images = (uint16_t)(images + size);
+  }
+
+  /* the code, and the two tables */
+  first_code = (uint16_t)(to + 2);
+  i = 0;
+  for (at = v4_found.at + 6; at < v4_found.end && i < n; at += size) {
+    uint16_t id, image, k;
+    size = v4_header(v4_found.file, at, h, 0, 0);
+    if (!size) return 0;
+    if (!V4_IS(h, 'O', 'C')) continue;
+    if (!v4_piece(at, to, (uint16_t)size) || !V4_READ(v4_found.file, at + 6, b, 2) ||
+        !v4_object(at, to, (uint16_t)size)) return 0;
+    id = (uint16_t)(b[0] | ((uint16_t)b[1] << 8));
+    image = first_code;
+    for (k = 0; k < count; ++k) {
+      if (v4_room.id[k] == id) { image = v4_room.image[k]; break; }
+    }
+    v4_out_be((uint16_t)(V4_ROOM_HEADER + i * 2), image);
+    v4_out_le((uint16_t)(V4_ROOM_HEADER + n * 2 + i * 2), (uint16_t)(to + 2));
+    to = (uint16_t)(to + size);
+    ++i;
+  }
+
+  for (i = 0; i < V4_ROOM_HEADER; ++i) h[i] = 0;
+  h[20] = n;
+  V4_OUT(0, h, V4_ROOM_HEADER);
+  v4_out_be(0, v4_found.length);
+  v4_out_be(4, v4_room.width);
+  v4_out_be(6, v4_room.height);
+  v4_out_be(10, picture);
   return (uint8_t)(to == v4_found.length);
+}
+
+/* Copy what v4_find found. */
+static uint8_t v4_copy(void)
+{
+  if (!v4_found.room) return v4_piece(v4_found.at, 0, v4_found.length);
+  return v4_room_copy();
 }
