@@ -84,7 +84,7 @@ uint8_t gamedisk_load_room(uint8_t room, uint8_t first_block);
 
 #ifdef SCUMM_V3
 /* Read one raw LFL file sector, asking for disk as needed. */
-uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t block);
+uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t block, uint16_t offset);
 /* Read a complete data-disk track (18 sectors) into a reserved block. */
 #endif
 #endif

@@ -1,6 +1,6 @@
 ; SPUTM-CoCo - the v3 games' AdLib (SuperSprite FM+) driver, opll_player.asm,
 ; as an overlay: linked on its own at $9000 (DRV_ADLIB.BIN), loaded only when
-; its hardware is found (memmap.h: BLK_MUSIC_DRV; Monkey Island: at $9480),
+; its hardware is found (memmap.h: BLK_MUSIC_DRV; Monkey Island: at $8600),
 ; and called through sound_asm.asm's stubs (its block in slot 4 meanwhile).
 ; Its links into the engine are the engine's own addresses (Makefile: from
 ; engine.map). This table comes first: init, begin, tick, silence.

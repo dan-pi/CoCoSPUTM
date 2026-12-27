@@ -316,6 +316,41 @@ HSTATIC void animate_actor_v3(void)
   }
 }
 
+/* A verb's or an object's name, from the script. An $FF 4..7 escape is followed
+ * by a variable word, which may hold a zero byte: expand it here, as print does
+ * (Indy 3's sentence line) */
+static void read_name(char *d, char *end)
+{
+  uint8_t ch;
+  while ((ch = read_byte()) != 0) {
+    if (ch == 0xff) {
+      ch = read_byte();
+      if (ch >= 4) {
+        if (ch != 8) {
+          uint16_t ref = read_word();
+#ifdef SCUMM_V4
+          /* an object's name in a global variable is kept as $FF 6 and
+           * the variable, and read as the verb is drawn, as ScummVM
+           * does (the inventory script names its verbs first and fills
+           * the variables after) */
+          if (ch == 6 && ref && ref < 256 && d < end) {
+            *d++ = (char)0xff;
+            *d++ = 6;
+            *d++ = (char)ref;
+          }
+          else
+#endif
+          d = v3_text_escape(ch, v3_read_var(ref), d, end);
+        }
+        continue;
+      }
+      if (d < end) *d++ = (char)0xff;
+    }
+    if (d < end) *d++ = (char)ch;
+  }
+  *d = 0;
+}
+
 /* Text verb operations. Image verbs and string-resource names need the
  * corresponding resource/rendering support; reject them explicitly
  * rather than executing a v2 opcode on their remaining operands. */
@@ -356,37 +391,7 @@ HSTATIC void verb_ops_v3(void)
       }
       name[n] = 0;
 #else
-      /* An $FF 4..7 escape is followed by a variable word, which may hold a
-       * zero byte: expand it here, as print does (Indy 3's sentence line) */
-      char *d = name, *end = name + sizeof(name) - 8;
-      uint8_t ch;
-      while ((ch = read_byte()) != 0) {
-        if (ch == 0xff) {
-          ch = read_byte();
-          if (ch >= 4) {
-            if (ch != 8) {
-              uint16_t ref = read_word();
-#ifdef SCUMM_V4
-              /* an object's name in a global variable is kept as $FF 6 and
-               * the variable, and read as the verb is drawn, as ScummVM
-               * does (the inventory script names its verbs first and fills
-               * the variables after) */
-              if (ch == 6 && ref && ref < 256 && d < end) {
-                *d++ = (char)0xff;
-                *d++ = 6;
-                *d++ = (char)ref;
-              }
-              else
-#endif
-              d = v3_text_escape(ch, v3_read_var(ref), d, end);
-            }
-            continue;
-          }
-          if (d < end) *d++ = (char)0xff;
-        }
-        if (d < end) *d++ = (char)ch;
-      }
-      *d = 0;
+      read_name(name, name + sizeof(name) - 8);
 #ifdef SCUMM_V4
       /* the inventory's arrows are glyphs 1-10 of the game's verb font,
        * three rows high: the font's own arrows instead, on the first row and

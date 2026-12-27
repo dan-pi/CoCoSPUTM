@@ -88,7 +88,50 @@ mi_wt   LEAX    -1,X                    ; reset too soon (about 0.25 s)
         IFDEF   MT32_IMUSE
         LBSR    imuse_init
         ENDC
+        IFDEF   MT32_PASS
+; The Passport sampler (passroland.py): the instruments its Indy 3 tunes use as
+; iMUSE sets up all 128 (below); its other tunes use none of these, and play on
+; the factory's, as LucasArts' drivers have them.
+        LDX     #pass_patches
+mp_lp   LDB     ,X+
+        BMI     mp_done
+        LDA     #8
+        MUL
+        ORB     #4                      ; D = the patch's bend range, 7 bits a byte
+        ASLB
+        ROLA
+        LSRB
+        STD     sx_patch+6
+        PSHS    B
+        ADDA    ,S+
+        ADDA    #$15
+        NEGA
+        ANDA    #$7F
+        STA     sx_patch+11
+        LDY     #sx_patch
+        LBSR    sysex
+        PSHS    X
+mp_dr   LBSR    midi_drain
+        LDB     q_tail
+        CMPB    q_head
+        BNE     mp_dr
+        LDX     #$0460                  ; (5 ms)
+mp_wt   LEAX    -1,X
+        BNE     mp_wt
+        PULS    X
+        BRA     mp_lp
+mp_done LDY     #sx_patch89
+        LBSR    sysex
+        ENDC
         PULS    X,Y,PC
+
+        IFDEF   MT32_PASS
+pass_patches    FCB     49,50,51,56,72,88,92,$FF
+; one of Monkey Island's tunes plays instrument 90 too, as the factory has it:
+; Indy 3's (passroland.py) is this copy of it, as 89, which nothing else uses
+sx_patch89      FCB     $F0,$41,$10,$16,$12,$05,$05,$48,1,26,24,50,16,0,0,0,$39,$F7
+sx_patch        FCB     $F0,$41,$10,$16,$12,$05,0,0,$10,0,0,0,$F7
+        ENDC
 
         IFDEF   MT32_IMUSE
 ; Indy 3's tracks (Darasco's) are iMUSE's, whose driver sets the MT-32 up after
@@ -458,6 +501,16 @@ no_nx   LEAY    1,Y
         CMPY    #16
         BNE     no_lp
         PULS    X,PC
+
+        IFDEF   MT32_PASS
+; ---- midi_resume: on from where midi_silence stopped it ----------------------
+midi_resume     EXPORT
+midi_resume
+        LDA     #$FF
+        STA     o_run
+        CLR     m_done
+        RTS
+        ENDC
 
 ; ---- midi_silence: every channel's notes off, all of it sent -----------------
 midi_silence

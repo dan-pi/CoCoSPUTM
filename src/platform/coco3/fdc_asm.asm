@@ -70,9 +70,13 @@ HALT            EQU     $80
 BASE            EQU     DRV0+MOTOR+DDEN_NMI   ; (drive 0's: dsk_base has the drive's)
 NODRV           EQU     MOTOR+DDEN_NMI
 
-STEP_RATE       EQU     3               ; 30 ms: safe for old 5.25-inch drives
-CMD_RESTORE     EQU     $00+STEP_RATE
-CMD_SEEK        EQU     $10+STEP_RATE
+; The head steps in 6 ms (rate 0) on 80-track drives, which all can, with 15 ms
+; for it to settle. If a read fails like that, the drive gets Disk BASIC's 30 ms
+; (rate 3), and the read is done again from track 0. 40-track disks may be in
+; an old drive: 30 ms from the start.
+SLOW            EQU     3
+CMD_RESTORE     EQU     $00+SLOW
+CMD_SEEK        EQU     $10
 CMD_READ        EQU     $80
 CMD_WRITE       EQU     $A0
 WPRECOMP        EQU     $10             ; DSKREG: write precompensation
@@ -131,9 +135,12 @@ _fdc_init
         LDA     #BASE
         STA     dsk_base
         BSR     motor_up
-        LDA     #CMD_RESTORE
-        BSR     command
-        CLR     cur_track
+        CLR     step
+        IFLT    DISK_TRACKS-80
+        LDA     #SLOW
+        STA     step
+        ENDC
+        BSR     restore
         PULS    CC,PC
 
 ; select: the drive asked for (fdc_drive) selected, its head position in the
@@ -166,9 +173,7 @@ motor_up
         BSR     select
         TST     cur_track
         BPL     mu_known
-        LDA     #CMD_RESTORE
-        BSR     command
-        CLR     cur_track
+        BSR     restore
 mu_known
         TST     motor_on
         BNE     mu_out
@@ -179,6 +184,23 @@ mu_wait LEAX    -1,X
         NOP
         BNE     mu_wait
 mu_out  RTS
+
+; seek: the head to track A
+seek    STA     FDC_DAT
+        STA     cur_track
+        LDA     #CMD_SEEK
+        ORA     step
+        BSR     command
+        LDX     #3400                   ; about 15 ms
+sk_wait LEAX    -1,X
+        BNE     sk_wait
+        RTS
+
+; restore: the head to track 0
+restore LDA     #CMD_RESTORE
+        BSR     command
+        CLR     cur_track
+        RTS
 
 ; command: send a type I command (restore, seek) and wait for it to finish.
 command
@@ -282,13 +304,10 @@ _fdc_read_run
         LDMD    #0                      ; 6809 timing for the halted transfer
 cpu9_9
         LBSR    motor_up
-        LDA     8,S                     ; track
+rd_seek LDA     8,S                     ; track
         CMPA    cur_track
         BEQ     on_track
-        STA     FDC_DAT
-        STA     cur_track
-        LDA     #CMD_SEEK
-        LBSR    command
+        LBSR    seek
 on_track
         LDA     dsk_base
         TST     10,S                    ; side
@@ -372,7 +391,14 @@ xfer_done
         STA     status
         DEC     tries
         BNE     try
-        BRA     read_out
+        LDA     step                    ; perhaps the drive can't step that fast
+        BNE     read_out
+        LDA     #SLOW
+        STA     step
+        LDA     saved4
+        STA     MMU_SLOT4
+        LBSR    restore
+        LBRA    rd_seek
 skip_slot
         LDA     slot
         INCA
@@ -412,10 +438,7 @@ wr_m    LBSR    motor_up
         LDA     8,S                     ; seek
         CMPA    cur_track
         BEQ     wr_on
-        STA     FDC_DAT
-        STA     cur_track
-        LDA     #CMD_SEEK
-        LBSR    command
+        LBSR    seek
 wr_on   LDA     dsk_base
         TST     10,S
         BEQ     wr_s0
@@ -527,6 +550,7 @@ slot_of
 in_xfer         RMB     1
 nmi_sp          RMB     2
 motor_on        RMB     1
+step            RMB     1               ; the step rate (0: 6 ms, 3: 30 ms)
 cur_track       RMB     1               ; (the selected drive's; $FF not known)
 trk_save        RMB     2               ; each drive's, while the other is selected
 sel_drive       RMB     1
