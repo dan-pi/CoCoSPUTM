@@ -132,6 +132,7 @@ static uint8_t objects_rest;            /* jiffies until they are drawn again */
  * the highest at the back; one that a script draws comes to the front, as it
  * painted over the others (the plateau's bridge over the twisted steps). */
 static uint8_t object_order[MAX_OBJECTS];
+uint8_t gfx_crop_cels;                  /* gfx.h (here: every bank sees it) */
 #endif
 
 // sentence queue
@@ -1171,6 +1172,9 @@ void vm_say_line(uint8_t actor_id)
 
     message_color = actors.talk_color[0];
   } else {
+#ifdef GAME_LOOM
+    if (message_buffer[0])              /* (a line to clear the last one) */
+#endif
     actor_start_talking(actor_id);
     message_color = actors.talk_color[actor_id];
   }

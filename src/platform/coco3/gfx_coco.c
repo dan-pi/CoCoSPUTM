@@ -1985,12 +1985,16 @@ void gfx_draw_actor_cel(uint8_t xpos, uint8_t ypos, struct costume_cel *cel_data
 }
 
 #ifdef SCUMM_V3
-void gfx_draw_actor_cel_scaled(uint8_t x, uint8_t y, struct costume_cel *cel,
+void gfx_draw_actor_cel_scaled(cel_x_t x, uint8_t y, struct costume_cel *cel,
     uint8_t mirror, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py)
 {
   uint8_t i;
-  if (sx == 255 && sy == 255) {
-    gfx_draw_actor_cel(x, y, cel, mirror);
+  if (sx == 255 && sy == 255
+#ifdef V3_PARTIAL
+      && !gfx_crop_cels
+#endif
+      ) {
+    gfx_draw_actor_cel((uint8_t)x, y, cel, mirror);
     return;
   }
   i = (uint8_t)(act_n - 1);

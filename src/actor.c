@@ -1181,6 +1181,18 @@ void actor_draw(uint8_t local_id)
 
 #ifdef SCUMM_V3
   if (min_x >= max_x || min_y >= max_y) return;
+#ifdef V3_PARTIAL
+  /* A big one that is partly off the screen (Loom's swan: the neck, 102 by
+   * 121, beside the head): only what shows, or the canvases don't hold both.
+   * The scaled cels' drawing keeps to the canvas. */
+  gfx_crop_cels = 0;
+  if (max_x - min_x <= 255 && (uint16_t)(max_x - min_x) * (uint8_t)(max_y - min_y) > 0x2000u) {
+    int16_t left = ((int16_t)camera_x - 20) * 8;
+    if (min_x < left) { min_x = left; gfx_crop_cels = 1; }
+    if (max_x > left + 320) { max_x = left + 320; gfx_crop_cels = 1; }
+    if (min_x >= max_x) return;
+  }
+#endif
   if (max_x - min_x > 255 || max_y - min_y > 255) return;
 #endif
   uint8_t width  = U8(max_x - min_x);
@@ -1239,8 +1251,13 @@ void actor_draw(uint8_t local_id)
 #ifdef C64_ACTORS
       x >>= c64_half;                   /* (canvas columns) */
 #endif
+#ifdef V3_PARTIAL
+#define CEL_X (level_pos_x[level] - min_x)
+#else
+#define CEL_X x
+#endif
 #ifdef SCUMM_V3
-      gfx_draw_actor_cel_scaled(x, y, cel_data[level], mirror, v3->scale_x, v3->scale_y,
+      gfx_draw_actor_cel_scaled(CEL_X, y, cel_data[level], mirror, v3->scale_x, v3->scale_y,
                                level_phase_x[level], level_phase_y[level]);
 #else
       gfx_draw_actor_cel(x, y, cel_data[level], mirror);
@@ -1254,16 +1271,36 @@ void actor_draw(uint8_t local_id)
   //debug_out("actor done");
 }
 
+#ifdef SCUMM_V3
+/* ScummVM actorTalk and stopTalk: only an actor who has started moving his
+ * mouth stops, and the narrator (0xff) has none. (Loom's swan is two actors,
+ * the head and the neck, and both nodded at the end of a line.) */
+static uint8_t mouth_moves;
+
 void actor_start_talking(uint8_t actor_id)
 {
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id != 0xff) {
-    
-#ifdef SCUMM_V3
     actor_start_frame_v3(local_id, 59);
+    mouth_moves = 1;
+  }
+}
+
+void actor_stop_talking(uint8_t actor_id)
+{
+  uint8_t local_id;
+  if (actor_id == 0xff || !mouth_moves) return;
+  local_id = actors.local_id[actor_id];
+  if (local_id == 0xff) return;
+  actor_start_frame_v3(local_id, 60);
+  mouth_moves = 0;
+}
 #else
-    actor_start_animation(local_id, ANIM_TALKING + actors.dir[actor_id]);
-#endif
+void actor_start_talking(uint8_t actor_id)
+{
+  uint8_t local_id = actors.local_id[actor_id];
+  if (local_id != 0xff) {
+        actor_start_animation(local_id, ANIM_TALKING + actors.dir[actor_id]);
   }
 }
 
@@ -1274,28 +1311,19 @@ void actor_stop_talking(uint8_t actor_id)
     if (local_id == 0xff) {
       return;
     }
-    
-#ifdef SCUMM_V3
-    actor_start_frame_v3(local_id, 60);
-#else
-    actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
-#endif
+        actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
   }
   else {
     // stop talking animation for all local actors
     for (uint8_t local_id = 0; local_id < MAX_LOCAL_ACTORS; ++local_id) {
       actor_id = local_actors.global_id[local_id];
       if (actor_id != 0xff) {
-        
-#ifdef SCUMM_V3
-    actor_start_frame_v3(local_id, 60);
-#else
-    actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
-#endif
+            actor_start_animation(local_id, ANIM_MOUTH_SHUT + actors.dir[actor_id]);
       }
     }
   }
 }
+#endif
 
 uint8_t actor_invert_direction(uint8_t dir)
 {

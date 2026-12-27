@@ -29,7 +29,13 @@ typedef int16_t gfx_actor_y_t;
 typedef int8_t gfx_actor_y_t;
 #endif
 #ifdef SCUMM_V3
-void gfx_draw_actor_cel_scaled(uint8_t x, uint8_t y, struct costume_cel *cel,
+#ifdef V3_PARTIAL
+typedef int16_t cel_x_t;                /* (a cropped actor's cels may start left of it) */
+extern uint8_t gfx_crop_cels;           /* 1: this actor's cels must be cropped */
+#else
+typedef uint8_t cel_x_t;
+#endif
+void gfx_draw_actor_cel_scaled(cel_x_t x, uint8_t y, struct costume_cel *cel,
     uint8_t mirror, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py);
 #endif
 
