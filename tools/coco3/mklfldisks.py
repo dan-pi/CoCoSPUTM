@@ -2,7 +2,7 @@
 """Prototype data disks containing unchanged original v3 NN.LFL files.
 
 Monkey Island (--game M) has 000.LFL as file 0 and DISK01-04.LEC as files 1-4,
-one to a disk, also unchanged. The Passport to Adventure sampler (--span) has
+one to a disk, also unchanged. The Passport to Adventure sampler (--split-at) has
 only DISK01.LEC, which is longer than a disk and runs on to the next.
 
 Writes data disks numbered from 2 and a separate 256-entry LFL directory;
@@ -25,11 +25,34 @@ NAME = re.compile(r'^(\d{2})\.lfl$', re.IGNORECASE)
 MONKEY = re.compile(r'^(?:(000)\.lfl|disk(0[1-4])\.lec)$', re.IGNORECASE)
 
 
-def build(files, game, tracks=80, span=False):
+def room_offsets(lec, rooms):
+    """Where each of `rooms` starts in a .LEC (XOR $69): its LF block."""
+    data = bytes(b ^ 0x69 for b in lec)
+    found = {}
+
+    def walk(start, end):
+        while start + 6 <= end:
+            size, tag = int.from_bytes(data[start:start + 4], 'little'), data[start + 4:start + 6]
+            if size < 6:
+                break
+            if tag == b'LE':
+                walk(start + 6, start + size)
+            elif tag == b'LF':
+                found[int.from_bytes(data[start + 6:start + 8], 'little')] = start
+            start += size
+
+    walk(0, len(data))
+    missing = [r for r in rooms if r not in found]
+    if missing:
+        raise ValueError(f'no room {missing} in the .LEC')
+    return [found[r] for r in rooms]
+
+
+def build(files, game, tracks=80, cuts=()):
     if game not in ('L', 'I', 'M') or tracks not in (40, 80):
         raise ValueError('game must be L, I or M; tracks must be 40 or 80')
-    if game == 'M' and sorted(files) != ([0, 1] if span else [0, 1, 2, 3, 4]):
-        raise ValueError('000.LFL and DISK01.LEC to DISK0%d.LEC are required' % (1 if span else 4))
+    if game == 'M' and sorted(files) != ([0, 1] if cuts else [0, 1, 2, 3, 4]):
+        raise ValueError('000.LFL and DISK01.LEC to DISK0%d.LEC are required' % (1 if cuts else 4))
     if not files or 0 not in files:
         raise ValueError('00.LFL is required')
     mkdsk.TRACKS = tracks
@@ -42,14 +65,21 @@ def build(files, game, tracks=80, span=False):
         if not 0 <= file_id <= 99 or not data or len(data) > 0xffffffff:
             raise ValueError('invalid LFL number or length')
         needed = (len(data) + 255) // 256
-        if needed > capacity - 1 and not span:
+        if file_id == 1 and cuts:
+            # one part to a disk, each a whole number of sectors; the sector a
+            # cut falls in goes on both (v3_lfl_disk.c, LFL_SPAN)
+            edges = [0, *cuts, len(data)]
+            parts = [data[a // 256 * 256:b] for a, b in zip(edges, edges[1:])]
+        elif needed > capacity - 1:
             raise ValueError(f'{file_id:02}.LFL cannot fit on one data disk')
-        # with span, a file too long for a disk starts where there is room and
-        # runs on from sector 1 of the next disks (v3_lfl_disk.c, LFL_SPAN)
+        else:
+            parts = [data]
         entry = None
-        for at in range(0, len(data), 256):
-            if sector >= capacity or (at == 0 and needed <= capacity - 1
-                                      and sector + needed > capacity):
+        for number, part in enumerate(parts):
+            count = (len(part) + 255) // 256
+            if count > capacity - 1:
+                raise ValueError(f'part {number + 1} of file {file_id} does not fit a disk')
+            if number or sector + count > capacity:
                 if len(disks) >= 254:
                     raise ValueError('too many data disks')
                 current = mkdsk.Disk()
@@ -57,9 +87,13 @@ def build(files, game, tracks=80, span=False):
                 sector = 1
             if entry is None:
                 entry = (len(disks) + 1, sector)
-            track, side = divmod(sector // mkdsk.SECTORS, 2)
-            current.write_sector(track, side, sector % mkdsk.SECTORS + 1, data[at:at + 256])
-            sector += 1
+            else:                       # entries 6 and 7: where a part takes over
+                ENTRY.pack_into(directory, (5 + number) * ENTRY.size,
+                                len(disks) + 1, sector, cuts[number - 1])
+            for at in range(0, len(part), 256):
+                track, side = divmod(sector // mkdsk.SECTORS, 2)
+                current.write_sector(track, side, sector % mkdsk.SECTORS + 1, part[at:at + 256])
+                sector += 1
         ENTRY.pack_into(directory, file_id * ENTRY.size, *entry, len(data))
     for i, disk in enumerate(disks, 2):
         label = b'SPUTM' + bytes((2, ord(game), i, len(disks) + 1))
@@ -118,9 +152,9 @@ def main():
     p.add_argument('out_dir', type=pathlib.Path)
     p.add_argument('--game', choices=('L', 'I', 'M'), required=True)
     p.add_argument('--tracks', type=int, choices=(40, 80), default=80)
-    p.add_argument('--span', action='store_true',
-                   help='Passport to Adventure: DISK01.LEC only, over two or more disks '
-                        '(the engine must be built with PASS=1)')
+    p.add_argument('--split-at', metavar='ROOMS',
+                   help='Passport to Adventure: DISK01.LEC only, a new data disk from each '
+                        'of these rooms, e.g. 36,46 (the engine must be built with PASS=1)')
     p.add_argument('--engine', type=pathlib.Path, help='optional engine images.json')
     p.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
     p.add_argument('--drv-adlib', type=pathlib.Path, help='DRV_ADLIB.BIN (boot entry 1)')
@@ -140,7 +174,8 @@ def main():
                 p.error(f'duplicate LFL {n:02}')
             files[n] = path.read_bytes()
     try:
-        disks, directory = build(files, a.game, a.tracks, a.span)
+        cuts = room_offsets(files[1], [int(r) for r in a.split_at.split(',')]) if a.split_at else ()
+        disks, directory = build(files, a.game, a.tracks, cuts)
     except ValueError as exc:
         p.error(str(exc))
     a.out_dir.mkdir(parents=True, exist_ok=True)
