@@ -297,7 +297,6 @@ class Game:
              "local actors": (self.at("_local_actors"), 20),
              "actor animation": (self.at("_local_actors", off=30), 1030),
              "walk state": (self.at("_walk_v3", 2), 250),
-             "new names": (self.at("_new_names", 0), self.names_size),
              "sentences": (self.at("_sentence_stack"), 1),
              "userput": (self.at("_v3_userput"), 1),
              "interface state": (self.at("_ui_state"), 1),
@@ -305,6 +304,10 @@ class Game:
              "screen top and bottom": (self.at("_v3_screen_top"), 1),
              "screen bottom": (self.at("_v3_screen_bottom"), 1),
              "camera target": (self.at("_camera_target"), 2)}
+        # (Monkey Island's names are past its variables: memmap.h, V4_NAMES_AT)
+        r["new names"] = (self.at("_new_names", 0), {"indy3": 12 * 20, "loom": 8 * 16}[self.name]) \
+            if self.name != "monkey" else \
+            (0x34 * 0x2000 + 0x1C40, 256 if "_v3_text_under" in self.sym else 960)
         if self.name == "monkey":
             r["variables 256-799"] = (0x34 * 0x2000 + 0x1800, 544 * 2)
             r["box scales"] = (self.at("_walk_scale_slots"), 12)
@@ -368,7 +371,6 @@ def game_state():
     # struct vm: objects, variables, 3 bytes, 6 slot arrays, pc, timers,
     # 7 cutscene bytes, then the verbs' 13 byte arrays before their names
     g.verb_names = 1000 + 512 + 3 + 6 * 20 + 40 + 80 + 7 + 13 * g.max_verbs
-    g.names_size = {"monkey": 12 * 16, "indy3": 12 * 16, "loom": 8 * 16}[g.name]   # new_names.h
     g.run(int(os.environ.get("STATE_FRAMES", 9000 if g.name == "monkey" else 6000)))
     ram = g.m.ram
     for k, (a, n) in g.regions().items():      # something to lose, where nothing looks
@@ -382,7 +384,12 @@ def game_state():
         elif k == "script locals":
             ram[a + n - 4:a + n] = b"\xca\xfe\x12\x34"
         elif k == "new names":
-            ram[a + n - 16:a + n] = bytes([9, 9]) + b"x" * 13 + b"\0"
+            if g.name == "monkey":
+                ram[a:a + n] = b"".join(bytes([3, i]) + b"object %d\0" % i
+                                        for i in range(1, n // 13)).ljust(n, b"\0")
+            else:
+                size = n // (8 if g.name == "loom" else 12)
+                ram[a + n - size:a + n] = bytes([9, 9]) + b"x" * (size - 3) + b"\0"
     ram[g.at("_pal_src", off=3)] = 12          # setPalColor, screen(), a pan
     ram[g.at("_v3_screen_bottom")] -= 8
     ram[g.at("_camera_target", off=1)] += 8
@@ -394,10 +401,11 @@ def game_state():
         page = ram[g.at("_obj_page", off=i)]
         o = 0x22 * 0x2000 + page * 256 + ram[g.at("_obj_offset", off=i)]
         ram[o + 7] ^= 3
-    for i in range(1, 100):                     # and something sounding
-        if g.playing() != 0xFF:
+    for i in range(1, 100):                     # and something sounding, for longer
+        g.call("_sound_play", i, save_disk=False)   # than the game takes to save
+        g.run(300, skip=False)
+        if g.playing() == i:
             break
-        g.call("_sound_play", i, save_disk=False)
     sound = g.playing()
     check(sound != 0xFF, "a sound is playing")
     print("    sound playing: %d, objects in the room: %d" % (sound, count))
@@ -415,8 +423,11 @@ def game_state():
             check(after[k] != before[k], "restart clears the " + k)
     check(g.call("_vm_load_game", 1) == 0, "the game loads")
     loaded = g.snapshot()
-    g.run(60, skip=False)
-    check(g.playing() == sound, "the sound plays again (%d, was %d)" % (g.playing(), sound))
+    again = g.playing()                        # (an effect may be over within a second)
+    for _ in range(12):
+        g.run(5, skip=False)
+        again = sound if sound in (again, g.playing()) else g.playing()
+    check(again == sound, "the sound plays again (%d, was %d)" % (again, sound))
     for k in before:
         same = loaded[k] == before[k]
         check(same, "kept: " + k)

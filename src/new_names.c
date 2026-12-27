@@ -3,4 +3,6 @@
 #include <stdint.h>
 #include "new_names.h"
 
+#ifndef GAME_MONKEY
 new_name_t new_names[NEW_NAMES];
+#endif
