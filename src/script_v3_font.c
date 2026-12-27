@@ -45,8 +45,8 @@ extern uint8_t split_row0, split_rows;     /* sound_firq.asm: the picture */
 #ifdef GAME_PASS
 /* the sampler's help pages: up to 520 letters, past the variables in $34
  * (seen at $8000: KEPT_IN and KEPT_OUT round every use) */
-#define KEEP_CHARS 800
-#define kept_text  ((char *)(0x8000 + V4_VARS_AT + (V4_NUM_VARS - 256) * 2))
+#define KEEP_CHARS 700
+#define kept_text  ((char *)(0x8000 + V4_NAMES_AT + V4_NAMES_SIZE))
 #define KEPT_IN    uint8_t was = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F); MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
 #define KEPT_OUT   MAP_MMU(SLOT_DATA0) = was;
 #else

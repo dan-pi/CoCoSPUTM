@@ -174,6 +174,7 @@ static uint8_t savegames_image_mounted;
 #define SAVE_BOXES_MARK 0xB5
 #define SAVE_REMAP_SIZE 0x100   /* gfx_get_remap: actor_remap[16][16] */
 #define SAVE_NAMES_MARK 0xB6
+#define SAVE_POOL_MARK  0xB7     /* Monkey Island's (find_name) and Indy 3's; before, 12 of 16 bytes */
 #ifndef SCUMM_V3                        /* (v3's is in script_v3_state.c's part) */
 /* then the sound that was playing, to start again (none in older saves) */
 #define SAVE_SOUND_MARK 0xB7
@@ -181,6 +182,36 @@ uint8_t sound_coco_playing(void);       /* sound_coco.c */
 void    sound_coco_resume(uint8_t id);
 #endif
 
+#ifdef GAME_MONKEY
+#define NAMES     ((char *)(0x8000 + V4_NAMES_AT))
+#define NAMES_END (NAMES + V4_NAMES_SIZE)
+
+/* Object `id`'s name (0: where they end), its block left mapped at $8000 if
+ * there is one */
+static char *find_name(uint16_t id)
+{
+  uint8_t was = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F);
+  char *p = NAMES;
+  uint16_t is;
+  MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+  while ((is = *(uint16_t *)p) != id) {
+    if (!is) {
+      MAP_MMU(SLOT_DATA0) = was;
+      return NULL;
+    }
+    for (p += 2; *p; ++p) { }
+    ++p;
+  }
+  return p + 2;
+}
+
+static void names_clear(void)
+{
+  SAVE_DS_AUTO_RESTORE
+  MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+  memset(NAMES, 0, V4_NAMES_SIZE);
+}
+#else
 static new_name_t *find_name(uint16_t id)
 {
   new_name_t *n;
@@ -191,6 +222,8 @@ static new_name_t *find_name(uint16_t id)
   }
   return NULL;
 }
+#define names_clear() memset(new_names, 0, sizeof new_names)
+#endif
 #ifndef SCUMM_V3                    /* (v3 and v4 verbs carry their own keys) */
 static const uint8_t verb_keys[] = {
   0x71, 0x77, 0x65, 0x72, 0x74, // q w e r t
@@ -294,7 +327,7 @@ static uint8_t key_to_inventory(uint8_t key_code);
   */
 void vm_init(void)
 {
-  memset(new_names, 0, sizeof new_names);
+  names_clear();
   if (!diskio_load_index()) {
     MAP_CS_GFX
     // (the MEGA65 turns its screen on here)
@@ -436,7 +469,7 @@ __task void vm_mainloop(void)
       MAP_CS_MAIN_PRIV
       reset_game_state();
 #ifdef SCUMM_V3
-      memset(new_names, 0, sizeof new_names);
+      names_clear();
       v3_state_reset();   /* (not in reset_game_state: a load uses that) */
 #endif
       UNMAP_CS
@@ -1384,6 +1417,24 @@ void vm_set_object_name(uint16_t global_object_id, const char *name)
 {
   SAVE_DS_AUTO_RESTORE
 
+#ifdef GAME_MONKEY
+  char *end, *p = find_name(global_object_id);
+  uint8_t i = 0;
+  if (p) {                              /* the old one goes */
+    char *from = p;
+    while (*from++) { }
+    for (p -= 2; from < NAMES_END; ) *p++ = *from++;
+    while (p < NAMES_END) *p++ = 0;
+  }
+  p = find_name(0);
+  end = NAMES_END - 3;                  /* (its 0, and the number that ends them) */
+  if (p + 1 > end) return;
+  *(uint16_t *)(p - 2) = global_object_id;
+  for (; i < NEW_NAME_LEN - 1 && p < end && *name && *name != '@'; ++i) {
+    *p++ = *name++;                     /* ('@' is padding) */
+  }
+  *p = 0;
+#else
   new_name_t *n = find_name(global_object_id);
   if (!n) {
     n = find_name(0);                   /* (an unused one) */
@@ -1396,6 +1447,7 @@ void vm_set_object_name(uint16_t global_object_id, const char *name)
     }
     n->name[i] = 0;
   }
+#endif
 }
 
 char *vm_append_object_name(uint16_t global_object_id, char *str)
@@ -1896,12 +1948,26 @@ uint8_t vm_save_game(uint8_t slot)
       message_buffer[i] = walkbox_get_box_classes(i);
     }
     diskio_write((uint8_t __huge *)message_buffer, hdr[1]);
+#ifdef GAME_MONKEY
+    hdr[0] = SAVE_POOL_MARK;            /* and the objects' new names */
+    diskio_write((uint8_t __huge *)hdr, 1);
+    for (uint16_t at = 0; at < V4_NAMES_SIZE; at += 16) {
+      MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+      memcpy(message_buffer, NAMES + at, 16);
+      diskio_write((uint8_t __huge *)message_buffer, 16);
+    }
+#else
+#ifdef GAME_INDY3
+#undef  SAVE_NAMES_MARK
+#define SAVE_NAMES_MARK SAVE_POOL_MARK
+#endif
     hdr[0] = SAVE_NAMES_MARK;           /* and the objects' new names */
     diskio_write((uint8_t __huge *)hdr, 1);
     for (uint16_t at = 0; at < sizeof new_names; at += 16) {
       memcpy(message_buffer, (uint8_t *)new_names + at, 16);
       diskio_write((uint8_t __huge *)message_buffer, 16);   /* (the disk code */
     }                                                 /* can't see the bank) */
+#endif
 #ifndef SCUMM_V3
     hdr[0] = SAVE_SOUND_MARK;
     hdr[1] = sound_coco_playing();
@@ -2030,7 +2096,27 @@ uint8_t vm_load_game(uint8_t slot)
   }
   diskio_read((uint8_t *)message_buffer, boxes[1]);
   diskio_read(boxes, 1);
-  memset(new_names, 0, sizeof new_names);
+  names_clear();
+#ifdef GAME_MONKEY
+  {
+    char one[16];
+    uint16_t at = 0;
+    char *to = NAMES;
+    if (boxes[0] == SAVE_POOL_MARK) at = V4_NAMES_SIZE;
+    if (boxes[0] == SAVE_NAMES_MARK) at = 12 * 16;
+    for (; at; at -= 16) {
+      diskio_read((uint8_t *)one, 16);
+      if (boxes[0] == SAVE_POOL_MARK) {
+        MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+        memcpy(to, one, 16);
+        to += 16;
+      }
+      else if (*(uint16_t *)one) {
+        vm_set_object_name(*(uint16_t *)one, one + 2);
+      }
+    }
+  }
+#else
   if (boxes[0] == SAVE_NAMES_MARK) {
     char one[16];
     for (uint16_t at = 0; at < sizeof new_names; at += 16) {
@@ -2038,6 +2124,16 @@ uint8_t vm_load_game(uint8_t slot)
       memcpy((uint8_t *)new_names + at, one, 16);
     }
   }
+#ifdef GAME_INDY3
+  else if (boxes[0] == 0xB6) {
+    char one[16];
+    for (uint8_t i = 0; i < 12; ++i) {
+      diskio_read((uint8_t *)one, 16);
+      if (*(uint16_t *)one) vm_set_object_name(*(uint16_t *)one, one + 2);
+    }
+  }
+#endif
+#endif
 #ifdef SCUMM_V3
   v3_state_load();
 #else
@@ -2925,10 +3021,17 @@ static const char *get_object_name(uint16_t global_object_id)
 #endif
 
   {
+#ifdef GAME_MONKEY
+    char *n = find_name(global_object_id);
+    if (n) {
+      return n;
+    }
+#else
     new_name_t *n = find_name(global_object_id);
     if (n) {
       return n->name;
     }
+#endif
   }
 
   uint8_t owner = vm_state.global_game_objects[global_object_id] & 0x0f;
