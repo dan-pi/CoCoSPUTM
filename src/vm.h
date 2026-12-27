@@ -591,8 +591,15 @@ extern v3_slot_t v3_slot[4];
 /* center: 1 centred, 2 overhead, and the charset in its high half. 2 and 3
  * are what the next print to 0 and 1 starts from: a print with no text sets
  * them, one with text changes its own only (ScummVM saveDefault). */
+#ifdef GAME_PASS
+#define V3_TEXT_MAX 272
+#else
 #define V3_TEXT_MAX 220
+#endif
 void v3_text_put(const char *text);
+#ifdef GAME_PASS
+void v3_text_under(uint8_t x, uint8_t y, uint8_t w, uint8_t h);
+#endif
 void v3_text_wipe(void);
 /* print's settings: a sub-op with its operands, or one of these */
 enum { TEXT_BEGIN = 16, TEXT_LASTS, TEXT_SAID };

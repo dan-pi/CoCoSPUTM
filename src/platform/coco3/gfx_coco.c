@@ -2179,7 +2179,11 @@ void gfx_helpscreen(void)
 #ifdef SCUMM_V3
   help_line(y++, 15, "F1          Load/save game");
   help_line(y++, 15, "F2          Restart game");
+#ifdef GAME_PASS
+  help_line(y++, 15, "CTRL        Help      /  This page");
+#else
   help_line(y++, 15, "CTRL        This help");
+#endif
 #else
 #ifdef GAME_MM
   help_line(y++, 15, "1 2 3       Select kid");

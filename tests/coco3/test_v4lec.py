@@ -128,7 +128,9 @@ class V4LecTest(unittest.TestCase):
                 counts.append(got)
             largest = pictured = imaged = 0
             for room in game.picture_rooms():
-                _d, lec, p, _n = game.rooms[room]
+                disk, lec, p, _n = game.rooms[room]
+                if disk > 4:                   # (the Roland upgrade's)
+                    continue
                 ro = p + 8
                 size = struct.unpack_from("<I", lec, ro)[0]
                 want, shown = v3_layout(lec, v4data.blocks(lec, ro + 6, ro + size))

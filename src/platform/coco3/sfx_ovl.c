@@ -23,6 +23,7 @@ enum { OP_INIT, OP_START, OP_STOP, OP_PLAYING, OP_TICK };
 enum { ST_PREINIT, ST_ATTACK, ST_DECAY, ST_SUSTAIN, ST_RELEASE, ST_OFF };
 enum { CH_OFF, CH_PARSE, CH_PLAY };
 
+/* (ovl_sfx.asm goes by these offsets) */
 struct note {
   uint8_t state, bias, preinc;
   int16_t value, adjust;
@@ -41,7 +42,7 @@ struct slot {
   uint8_t res[SFX_RES_MAX];
 };
 /* shared with the music driver (engine's sfx_shared) */
-struct shared {
+struct sfx_share {
   uint16_t voices;                       /* bit v: voice v is an effect's */
   uint8_t top;                           /* the highest voice effects may take */
   uint8_t dirty;                         /* the YM2413's user instrument changed */
@@ -49,11 +50,15 @@ struct shared {
 
 void sfx_reg(uint8_t reg, uint8_t value);   /* the chip's write (ovl_sfx.asm) */
 
-static struct slot slots[SFX_SLOTS];
-static uint8_t regs[256];                /* what an OPL2 would hold */
+struct slot sfx_slots[SFX_SLOTS];
+#define slots sfx_slots
+uint8_t sfx_regs[256];
+#define regs sfx_regs
+/* (sfx_regs: what an OPL2 would hold) */
 static uint8_t voice_prio[9];
 static uint8_t voice_slot[9];            /* NONE: free */
-static struct shared *shared;
+struct sfx_share *sfx_shared_at;
+#define shared sfx_shared_at
 uint8_t sfx_opll;                        /* 1: the YM2413 (ovl_sfx.asm too) */
 #define opll sfx_opll
 static uint8_t rnd_seed;
@@ -147,7 +152,7 @@ static void free_voice(uint8_t v)
   shared->voices &= (uint16_t)~(1u << v);
 }
 
-static void stop_slot(struct slot *s)
+void sfx_stop_slot(struct slot *s)
 {
   uint8_t i;
   if (s->id == NONE) {
@@ -187,7 +192,7 @@ static uint8_t take_voice(uint8_t priority, uint8_t owner)
   }
   if (found != NONE) {
     if (voice_slot[found] != NONE) {
-      stop_slot(&slots[voice_slot[found]]);
+      sfx_stop_slot(&slots[voice_slot[found]]);
     }
     voice_slot[found] = owner;
     voice_prio[found] = priority;
@@ -231,7 +236,7 @@ static uint8_t start(uint8_t id, const uint8_t *res, uint8_t len)
   if (!s || len > SFX_RES_MAX) {
     return 0;
   }
-  stop_slot(s);
+  sfx_stop_slot(s);
   for (i = 0; i < len; ++i) {
     s->res[i] = res[i];
   }
@@ -262,7 +267,7 @@ static uint8_t start(uint8_t id, const uint8_t *res, uint8_t len)
     else {
       ++at;                              /* another channel's start */
       if (n >= 3 || !open_channel(s, n, at, k)) {
-        stop_slot(s);
+        sfx_stop_slot(s);
         return 0;
       }
       ++n;
@@ -290,18 +295,6 @@ static uint8_t reg_of(uint8_t v, uint8_t param)
     return (uint8_t)(base_reg[param] + op_offset[(uint8_t)(chan_op[param] + (v << 1))]);
   }
   return (uint8_t)(base_reg[param] + v);
-}
-
-static void write_param(uint8_t v, uint8_t value, uint8_t param)
-{
-  uint8_t r, x;
-  if (param >= 6) {
-    return;
-  }
-  r = reg_of(v, param);
-  x = (uint8_t)(regs[r] & (uint8_t)~reg_mask[param]);
-  x |= param == 1 ? (uint8_t)(value << 1) : value;
-  write_reg(r, x, v, chan_op[param]);
 }
 
 static uint8_t read_param(uint8_t v, uint8_t instead, uint8_t param)
@@ -374,24 +367,6 @@ static uint8_t next_state(struct note *n, struct chan *c, const uint8_t *p)
   return 0;
 }
 
-static uint8_t envelope(struct note *n)
-{
-  if (n->preinc) {
-    n->value += n->adjust;
-  }
-  n->counter += n->stepinc;
-  if (n->counter >= n->step) {
-    n->counter -= n->step;
-    if (n->adjust < 0) {
-      --n->value;
-    }
-    else {
-      ++n->value;
-    }
-  }
-  return --n->timer == 0;
-}
-
 static void note_off_on(uint8_t v)
 {
   uint8_t x = regs[0xB0 + v];
@@ -434,7 +409,7 @@ static void instrument(struct chan *c, const uint8_t *p)
   }
 }
 
-static void parse(struct slot *s, struct chan *c)
+void sfx_parse(struct slot *s, struct chan *c)
 {
   uint8_t guard = 0;
   while (++guard < 32) {                 /* (a loop with no note in it ends) */
@@ -465,82 +440,52 @@ static void parse(struct slot *s, struct chan *c)
   c->state = CH_OFF;
 }
 
-static void play(struct slot *s, struct chan *c)
+/* The envelopes themselves are in ovl_sfx.asm, by the offsets of the structs
+ * above: compiled from C, three channels took longer than a frame. It calls
+ * these. */
+
+/* a note's phase has ended: the next, or the next record */
+void sfx_note_done(struct chan *c, struct note *n, const uint8_t *p)
 {
-  const uint8_t *p = &s->res[c->cur + 1];
-  uint8_t i;
-  for (i = 0; i < 2; ++i, p += 5) {
-    struct note *n = &c->notes[i];
-    uint8_t done = 0, value;
-    if (!(p[0] & 0x80)) {
-      continue;
-    }
-    if (n->state == ST_SUSTAIN) {
-      if (!--n->sustain) {
-        done = 1;
-      }
-    }
-    else {
-      done = envelope(n);
-      value = (uint8_t)n->value;
-      if (n->bias) {
-        value = (uint8_t)(n->bias - value);
-      }
-      write_param(c->hw, value, p[0] & 7);
-    }
-    if (done && next_state(n, c, p)) {
-      if (!(p[0] & 0x08)) {
-        c->cur = (uint8_t)(c->cur + 11);
-        c->state = CH_PARSE;
-        continue;
-      }
-      if (p[0] & 0x10) {
-        note_off_on(c->hw);
-      }
-      n->state = ST_PREINIT;
-      next_state(n, c, p);
-    }
-    if ((p[0] & 0x20) && !--n->playtime) {
+  if (next_state(n, c, p)) {
+    if (!(p[0] & 0x08)) {
       c->cur = (uint8_t)(c->cur + 11);
       c->state = CH_PARSE;
+      n->state = ST_OFF;                 /* (the caller's sign: no more of it) */
+      return;
     }
+    if (p[0] & 0x10) {
+      note_off_on(c->hw);
+    }
+    n->state = ST_PREINIT;
+    next_state(n, c, p);
   }
 }
 
 /* one of ScummVM's effect updates (every 4th of its 472 Hz callbacks) */
-static void update(void)
-{
-  uint8_t i, j, active;
-  for (i = 0; i < SFX_SLOTS; ++i) {
-    struct slot *s = &slots[i];
-    if (s->id == NONE) {
-      continue;
-    }
-    active = 0;
-    for (j = 0; j < 3; ++j) {
-      struct chan *c = &s->ch[j];
-      if (c->state == CH_OFF) {
-        continue;
-      }
-      active = 1;
-      if (c->state == CH_PARSE) {
-        parse(s, c);
-      }
-      else {
-        play(s, c);
-      }
-    }
-    if (!active) {
-      stop_slot(s);
-    }
-  }
-}
+void sfx_update(void);
 
+#define SLOT5 (*(volatile uint8_t *)0xFFA5)
+#ifdef SFX_V4_AT
+/* Monkey Island and the Passport: only the sound's "AD" block is loaded, at
+ * SFX_V4_AT in block `blk` (memmap.h's SFX_LOAD_AT): u32 size, "AD", then as
+ * below from the priority. 0 if it is too long, or music. */
+static uint8_t start_block(uint8_t id, uint8_t blk)
+{
+  const uint8_t *q = (const uint8_t *)(0xA000u + SFX_V4_AT);
+  uint8_t saved = SLOT5 & 0x3F, result = 0;
+  SLOT5 = blk;
+  if (!q[1] && q[0] >= 10 && q[0] <= SFX_RES_MAX + 6 && q[8] != 0x80) {
+    result = start(id, q + 6, (uint8_t)(q[0] - 6));
+  }
+  SLOT5 = saved;
+  return result;
+}
+#else
 /* The sound resource in 8K block `blk`, as loaded from the LFL file (the
  * PCjr block, whose first word is its size, then the AdLib block: size, 2
  * bytes, priority, channel, the records), read through slot 5. 0 if it has
  * no effect there. */
-#define SLOT5 (*(volatile uint8_t *)0xFFA5)
 static uint8_t start_block(uint8_t id, uint8_t blk)
 {
   const uint8_t *q;
@@ -560,6 +505,8 @@ static uint8_t start_block(uint8_t id, uint8_t blk)
   return result;
 }
 
+#endif
+
 /* The one entry. INIT: arg 1 = the YM2413, p = the shared block. START: arg
  * = id, p = the block the sound is loaded in. STOP: arg =
  * id, 0xFF all. PLAYING: arg = id. TICK: once a 60 Hz frame.
@@ -570,7 +517,7 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
   struct slot *s;
   if (op == OP_INIT) {
     opll = arg;
-    shared = (struct shared *)p;
+    shared = (struct sfx_share *)p;
     shared->voices = 0;
     shared->top = 8;
     shared->dirty = 0;
@@ -591,7 +538,7 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
   if (op == OP_START) {
     for (s = slots; s < slots + SFX_SLOTS; ++s) {  /* (asked again: from the top) */
       if (s->id == arg) {
-        stop_slot(s);
+        sfx_stop_slot(s);
       }
     }
     if (!opll) {
@@ -600,15 +547,15 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
     return start_block(arg, (uint8_t)p);
   }
   if (op == OP_TICK) {
-    update();                            /* 118 a second: two a frame */
-    update();
+    sfx_update();                        /* 118 a second: two a frame */
+    sfx_update();
   }
   /* (by pointer: CMOC 0.1.102 miscompiles `arg == slots[i].id`, loading arg
    * over half of the index it then uses) */
   for (s = slots; s < slots + SFX_SLOTS; ++s) {
     if (s->id != NONE) {
       if (op == OP_STOP && (arg == 0xFF || arg == s->id)) {
-        stop_slot(s);
+        sfx_stop_slot(s);
         continue;
       }
       if (op == OP_PLAYING && arg == s->id) {

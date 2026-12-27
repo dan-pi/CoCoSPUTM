@@ -2834,8 +2834,15 @@ HSTATIC void new_name_of(void)
 {
   uint16_t obj_id = resolve_next_param16();
 
+#ifdef SCUMM_V3
+  /* (Monkey Island's longest has 32 letters; and one has a number, which may
+   * have a 0 in it: "{V194} pieces of eight", Indy 3's "money ({V246} Marks)") */
+  char new_name[48];
+  read_name(new_name, new_name + sizeof new_name - 8);
+#else
   char new_name[32];
   read_null_terminated_string(new_name);
+#endif
 
   vm_set_object_name(obj_id, new_name);
   vm_update_inventory();

@@ -5,7 +5,8 @@ and stops must give the same OPL register writes. Then its YM2413 mapping.
 
   python3 tests/coco3/test_sfx.py DRV_SFX.BIN player_ad.cpp [GAMEDIR ...]
 (player_ad.cpp from ScummVM's engines/scumm/players; GAMEDIR: a v3 game's
-files, for its real effects as well as made-up ones.)
+files, for its real effects as well as made-up ones; for Monkey Island's or
+the Passport's DRV_SFX.BIN, from an eng-monkey folder, a v4 game's.)
 """
 import glob, os, random, re, struct, subprocess, sys, tempfile
 
@@ -147,6 +148,7 @@ class Overlay:
                             open(os.path.join(os.path.dirname(binf), "ovl", "syms.inc")).read()).group(1), 16)
         self.log = []
         self.opll = opll
+        self.v4 = "eng-monkey" in os.path.abspath(binf)
         self.addr = 0
         self.cpu = sim6809.CPU({fmw: lambda c: self.log.append((c.a, c.b))})
         code = open(binf, "rb").read()
@@ -175,6 +177,10 @@ class Overlay:
         return c.b
 
     def start(self, sid, res):
+        if self.v4:                        # (sfx_ovl.c's SFX_V4_AT)
+            block = struct.pack("<I2s", len(res) + 6, b"AD") + res
+            self.cpu.blk(0x30)[0x1E00:0x1E00 + len(block)] = block
+            return self.call(1, sid, 0x30)
         block = struct.pack("<H", 4) + b"\0\0" + struct.pack("<H", len(res) + 4) + b"\0\0" + res
         blk = self.cpu.blk(0x30)
         blk[:len(block)] = block
@@ -207,7 +213,20 @@ def made_up(rng):
     return bytes(r) if len(r) <= 139 else made_up(rng)
 
 
+def real_v4(gamedir):
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "coco3"))
+    import adlibsound
+    out = []
+    for path in sorted(glob.glob(gamedir + "/DISK0[1-4].LEC")):
+        for a in adlibsound.load_adlib_v4(path).values():
+            if a[6] != 0x80 and len(a) <= 148:       # (from its third byte)
+                out.append(a[4:])
+    return out
+
+
 def real(gamedir):
+    if os.path.exists(gamedir + "/000.LFL"):
+        return real_v4(gamedir)
     load = lambda p: bytes(b ^ 0xFF for b in open(p, "rb").read())
     files = {int(os.path.basename(p)[:2]): load(p) for p in glob.glob(gamedir + "/[0-9][0-9].[lL][fF][lL]")}
     x = files[0]

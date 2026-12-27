@@ -7,9 +7,10 @@
  * runs hundreds of times faster than the Python one, so a whole game can be
  * played through. tests/coco3/test_fastsim.py compares the two.
  *
- * A MIDI Maestro (6850 at $FF6E) can be fitted: fs_midi. Not here (use
- * coco3sim.py): RAM past 512K, the FM, GMC and SID devices and the other
- * sound logs, and the 6309.
+ * A MIDI Maestro (6850 at $FF6E) can be fitted: fs_midi; and a SuperSprite
+ * FM+ or an OPL2 (at $FF50): fs_fm. Their registers only, as a log: no sound.
+ * Not here (use coco3sim.py): RAM past 512K, the GMC and SID devices and the
+ * other sound logs, and the 6309.
  *
  * One machine, in `m`: fastsim.py reads and writes it, and copies it whole
  * for a snapshot, so its struct there must match.
@@ -51,6 +52,11 @@ static int wn;
 static int midi_on;
 static u32 midi_log[65536]; /* frame << 8 | byte, the last 65,536 */
 static u32 midi_n;
+static int fm; /* 1: a SuperSprite FM+, 2: an OPL2 */
+static u8 fm_reg, ssg_reg, ssg[256], opl_timer;
+static i64 opl_start;
+static u32 fm_log[1 << 20][2]; /* frame, register << 8 | value */
+static u32 fm_n;
 /* hook[address]: 1 stops there (outside the code banks), else the block that must be at $2000.
  * base_[page * 256 + opcode]: cycles, 0 for no such opcode (coco3sim.py's table) */
 M *fs_machine(void) { return &m; }
@@ -68,6 +74,18 @@ int fs_watched(void) { return wn; }
 void fs_midi(int on) {
   midi_on = on;
   midi_n = 0;
+}
+/* fit a SuperSprite FM+ (1) or an OPL2 (2), or neither (0), its log emptied */
+void fs_fm(int kind) {
+  fm = kind;
+  fm_n = 0;
+}
+u32 fs_fm_count(void) { return fm_n; }
+u32 *fs_fm_log(void) { return (u32 *)fm_log; }
+static void fm_write(u8 v) {
+  u32 *e = fm_log[fm_n++ & ((1 << 20) - 1)];
+  e[0] = (u32)m.frame;
+  e[1] = (u32)fm_reg << 8 | v;
 }
 u32 fs_midi_count(void) { return midi_n; }
 u32 *fs_midi_log(void) { return midi_log; }
@@ -111,8 +129,12 @@ static u8 rio(u16 a) {
     return 0xFF;
   if (a == 0xFF6E && midi_on)
     return 0x02; /* (never busy) */
+  if (a == 0xFF50 && fm == 2) /* timer 1, at its fastest, runs out in 80 us */
+    return (opl_timer & 0x41) == 1 && m.cyc - opl_start > 144 ? 0xC0 : 0;
   if (a == 0xFF7D)
-    return 0xFF;
+    return fm == 1 ? ssg[ssg_reg] : 0xFF;
+  if (a == 0xFF7E && fm == 1)
+    return 0;
   if (a == 0xFF7E)
     return m.cyc < m.ssc_until ? 0x7F : 0xFF;
   return m.io[a & 0xff];
@@ -134,6 +156,23 @@ static void wio(u16 a, u8 v) {
     if (midi_on)
       midi_log[midi_n++ & 65535] = (u32)m.frame << 8 | v;
     break;
+  case 0xFF76:
+  case 0xFF50: fm_reg = v; break;
+  case 0xFF77:
+    if (fm == 1)
+      fm_write(v);
+    break;
+  case 0xFF51:
+    if (fm == 2) {
+      if (fm_reg == 4) {
+        opl_timer = v & 0x80 ? 0 : v;
+        opl_start = m.cyc;
+      }
+      fm_write(v);
+    }
+    break;
+  case 0xFF7C: ssg_reg = v; break;
+  case 0xFF7D: ssg[ssg_reg] = v; break;
   case 0xFF7E: m.ssc_until = m.cyc + 470; break;
   default:
     if (a >= 0xFFA0 && a <= 0xFFA7)

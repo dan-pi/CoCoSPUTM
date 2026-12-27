@@ -36,7 +36,7 @@ def load(binf, opl):
             elif a == 0xFF51:
                 log.append((phase[0], latch[0], v))
         cpu.io = io
-    cpu.m[0x9000:0x9000 + len(code)] = code
+    cpu.m[sym["ovl_start"]:sym["ovl_start"] + len(code)] = code
     return cpu, sym, log, phase
 
 

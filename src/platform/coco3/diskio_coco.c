@@ -184,23 +184,8 @@ static uint16_t native_find(uint8_t kind, uint8_t id)
 /* native_pending into the blocks from `base`, from byte `start` on; 0 if it won't read */
 static uint8_t native_copy(uint8_t base, uint16_t start)
 {
-  uint8_t scratch[64], saved, block;
-  uint16_t done=0, n, i, dest;
-  while(done<native_pending.length) {
-    n=native_pending.length-done;
-    if(n>sizeof scratch)n=sizeof scratch;
-    if(!v3_lfl_disk_read(&native_lfl_disk,native_pending.file,
-                         (uint32_t)native_pending.offset+done,scratch,n)) return 0;
-    dest=start+done;
-    block=base+(uint8_t)(dest >> 13);
-    dest &= 0x1fff;
-    saved=MAP_MMU(SLOT_DATA0) SAVE_MASK;
-    MAP_MMU(SLOT_DATA0)=block;
-    fastcopy((uint8_t *)0x8000+dest,scratch,n);
-    MAP_MMU(SLOT_DATA0)=saved;
-    done+=n;
-  }
-  return 1;
+  return v3_lfl_disk_copy(&native_lfl_disk,native_pending.file,native_pending.offset,
+                          (uint8_t)(base+(uint8_t)(start>>13)),start&0x1fff,native_pending.length);
 }
 
 #if defined(GAME_LOOM) || defined(GAME_INDY3)
@@ -217,7 +202,7 @@ extern uint8_t sound_midi;           /* (sound.h) */
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
 {
 #ifdef SCUMM_V4
-  return v4_lec_sound(id,block,(uint16_t)max<<13);    /* its PCjr track */
+  return v4_lec_sound(id,block,max);           /* (v4_lec.h) */
 #else
   uint16_t len, limit=(uint16_t)max<<13;
 #ifndef GAME_LOOM
@@ -256,12 +241,13 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
    * one gets the start of whatever comes next, which the player refuses).
    * Only an FM chip has a use for it. */
   if (sound_fm_here) {
-    uint8_t h[2];
+    uint8_t h[7];
     uint16_t more;
     if (v3_lfl_disk_read(&native_lfl_disk,native_pending.file,
-                         (uint32_t)native_pending.offset+len,h,2)) {
+                         (uint32_t)native_pending.offset+len,h,7)) {
       more=h[0] | ((uint16_t)h[1] << 8);
       if (more>=8 && more<=limit-len) native_pending.length=len+more;
+      else if (h[6]==0x80 && more<0xa000u) return 0;   /* a tune: it needs more room */
     }
   }
 #endif
@@ -743,6 +729,7 @@ static void cache_put(uint16_t entry, uint8_t heap_blk, uint16_t heap_off, uint1
  * resource entries. During fill it is unpublished; failures leave no hit.
  * Shares the ordinary page allocator and sound-block invalidation rules. */
 static uint8_t lfl_cache_filling;
+static uint8_t lfl_file=0xff, lfl_slot=0xff;   /* the last file looked for, and its slot */
 #define LFL_CACHE_KEY(file) ((uint16_t)0x8000u+(file))
 uint16_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t count)
 {
@@ -750,7 +737,12 @@ uint16_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t co
   uint16_t page, offset, n, off, k, copied;
   uint32_t available;
   if(lfl_cache_filling) return 0;
-  i=cache_find(LFL_CACHE_KEY(file));
+  /* (asked hundreds of times a room: where it was, or that it wasn't, is kept) */
+  if(lfl_file!=file || (lfl_slot!=0xff && c_entry[lfl_slot]!=LFL_CACHE_KEY(file)+1)) {
+    lfl_slot=cache_find(LFL_CACHE_KEY(file));
+    lfl_file=file;
+  }
+  i=lfl_slot;
   if(i==0xff) return 0;
   available=(uint32_t)c_pages[i]*256;
   if(at>=available) return 0;
@@ -839,6 +831,7 @@ void diskio_lfl_cache_prefetch(uint8_t file)
   }
   lfl_cache_filling=0;
   c_page[i]=start;c_pages[i]=(uint8_t)pages;c_entry[i]=LFL_CACHE_KEY(file)+1;
+  lfl_file=0xff;
   if(i==c_next_slot)c_next_slot=(uint8_t)((c_next_slot+1)%CACHE_SLOTS);
   c_head=end;motor_ticks=0;
 }
@@ -846,7 +839,6 @@ void diskio_lfl_cache_prefetch(uint8_t file)
 
 #else
 uint8_t diskio_copy_cc;
-uint8_t x_blocks;                  /* (pose_cache.c; nothing looks for RAM) */
 #endif
 
 void diskio_continue_resource_loading_page(res_page_t page)

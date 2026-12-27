@@ -2,27 +2,14 @@
 #include "gamedisk.h"
 #include "map.h"
 #include "memmap.h"
+void fastcopy(void *dst, const void *src, uint16_t n);       /* fastcopy.asm */
+/* n (1 to 256) bytes, each exclusive-ored with key (lfl_copy.asm) */
+void lfl_copy(void *dst, const void *src, uint16_t n, uint8_t key);
 #ifdef SCUMM_V4
-void fastcopy(void *dst, const void *src, uint16_t n);       /* comp_rows.asm */
+#define KEY (file ? 0x69 : 0)                /* (000.LFL isn't scrambled) */
 #else
-void fastcopy_inv(void *dst, const void *src, uint16_t n);   /* comp_rows.asm */
+#define KEY 0xFF
 #endif
-#ifndef V3_LFL_SCRATCH_READ
-#define V3_LFL_SCRATCH_READ(at) (((const uint8_t *)0x8000)[at])
-#endif
-uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent)
-{
-  extent->disk=entry[0];
-  extent->first_sector=((uint16_t)entry[1]<<8)|entry[2];
-  extent->length=((uint32_t)entry[3]<<24)|((uint32_t)entry[4]<<16)|
-                 ((uint32_t)entry[5]<<8)|entry[6];
-  if (!extent->disk) return extent->first_sector==0 && extent->length==0;
-#ifdef LFL_SPAN                  /* (Passport: disk 1 holds files too) */
-  return extent->first_sector!=0 && extent->length!=0;
-#else
-  return extent->disk>=2 && extent->first_sector!=0 && extent->length!=0;
-#endif
-}
 #define V3_LFL_SECTOR_OFFSET 0x0f00u
 extern uint8_t sound_music_on;
 #if defined(SCUMM_V3_FULLHEIGHT) && !defined(SCUMM_V4)    /* (v4: no resource cache) */
@@ -30,6 +17,41 @@ uint16_t diskio_lfl_cache_read(uint8_t file,uint32_t at,uint8_t *dst,uint16_t co
 #endif
 #define V3_LFL_DIRECTORY_OFFSET 0x1000u
 #define V3_LFL_DIRECTORY_BYTES (256u*7u)
+static uint8_t x_file;                       /* whose extent this is */
+static v3_lfl_extent x;
+
+/* Sectors read ahead: a run of up to a track's in block $3A (others use the
+ * block too, and clear sector_valid), and while a room loads
+ * (v3_lfl_disk_more) three more in the actors' canvases, which are drawn afresh
+ * for a new room. */
+#define RUN_PAGES 18                         /* (a track) */
+struct run { uint8_t disk, count; uint16_t first; uint8_t block, page; };
+#ifdef LFL_MORE
+#define RUNS 4
+static struct run runs[RUNS];
+static struct run *last, *stop;              /* the last read into; past the ones in use */
+void v3_lfl_disk_more(uint8_t on)
+{
+  uint8_t page=0;
+  struct run *r;
+  if(on && stop==runs+RUNS) return;
+  runs[0].block=BLK_DISK_SCRATCH;
+  last=runs;
+  stop=runs+1;
+  if(on) stop+=RUNS-1;
+  for(r=runs+1;r<runs+RUNS;++r) {
+    r->disk=0;
+    r->block=(uint8_t)(BLK_ACTOR_WORK+(page>>5));
+    r->page=page&31;
+    page+=RUN_PAGES;
+  }
+}
+#else
+static struct run runs[1];
+#define last runs
+#define stop (runs+1)
+#endif
+
 uint8_t v3_lfl_disk_open(v3_lfl_disk *disk)
 {
   gamedisk_entry_t entry;
@@ -45,19 +67,25 @@ uint8_t v3_lfl_disk_open(v3_lfl_disk *disk)
   disk->count=256;
 #endif
   disk->sector_valid=0;
+#ifdef LFL_MORE
+  v3_lfl_disk_more(0);
+#else
+  runs[0].block=BLK_DISK_SCRATCH;
+#endif
+  x_file=0xFF;
   return 1;
 }
+/* (7 bytes on the disk as the struct has them: disk, first sector and length,
+ * high bytes first) */
 static uint8_t v3_lfl_disk_entry(v3_lfl_disk *disk,uint8_t file,v3_lfl_extent *extent)
 {
-  uint8_t saved, data[7], i;
-  uint16_t at;
-  if (file>=disk->count || disk->directory_offset>0x2000u-256u*7u) return 0;
-  at=disk->directory_offset+(uint16_t)file*7;
+  uint8_t saved;
+  if (file>=disk->count) return 0;
   saved=MAP_MMU(SLOT_DATA0) & 0x3F;
   MAP_MMU(SLOT_DATA0)=disk->directory_block;
-  for(i=0;i<7;++i)data[i]=V3_LFL_SCRATCH_READ(at+i);
+  fastcopy(extent,(const uint8_t *)0x8000+disk->directory_offset+(uint16_t)file*7,7);
   MAP_MMU(SLOT_DATA0)=saved;
-  return v3_lfl_extent_decode(data,extent) && extent->disk;
+  return extent->disk && extent->first_sector;
 }
 uint8_t v3_lfl_disk_length(void *context, uint8_t file, uint32_t *length)
 {
@@ -67,93 +95,158 @@ uint8_t v3_lfl_disk_length(void *context, uint8_t file, uint32_t *length)
   *length=entry.length;
   return 1;
 }
-uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
-                          uint8_t *dst, uint16_t count)
+/* ---- the reader -------------------------------------------------------------
+ * A room change makes hundreds of reads of a few bytes to 64, so nothing is
+ * worked out twice: the file's extent (and the sampler's cuts) are kept, and the
+ * sectors already in memory are looked for first. */
+#ifdef LFL_SPAN
+/* File 1 is cut over several disks: entries 6 and 7 give the byte of it from
+ * which each further disk takes over, from the given sector (the sector the
+ * cut falls in is on both disks); entry 5, up to which byte of it, with all of
+ * 000.LFL, is on every disk at the same sectors (the menu's rooms). */
+static struct { uint8_t disk, low; uint16_t at, first; } cut[3];
+
+static void read_cuts(v3_lfl_disk *disk)
 {
-  v3_lfl_disk *disk=(v3_lfl_disk *)context;
-  v3_lfl_extent value;
-  const v3_lfl_extent *entry=&value;
-  uint8_t saved;
-  uint16_t sector, phys, pos;
-#ifdef LFL_SPAN
-  v3_lfl_extent cut;
-  uint8_t first_disk, i;
-#endif
-  if(!v3_lfl_disk_entry(disk,file,&value)) return 0;
-  if(at>entry->length || (uint32_t)count>entry->length-at) return 0;
-  if(!count) return 1;
-#if defined(SCUMM_V3_FULLHEIGHT) && !defined(SCUMM_V4)    /* (v4: no resource cache) */
-  {
-    uint16_t cached=diskio_lfl_cache_read(file,at,dst,count);
-    at+=cached;dst+=cached;count-=cached;
-    if(!count) return 1;
+  uint8_t i;
+  for(i=0;i<3;++i) {
+    if(!v3_lfl_disk_entry(disk,(uint8_t)(5+i),&x)) x.disk=0;
+    cut[i].disk=x.disk;
+    cut[i].low=(uint8_t)x.length;
+    cut[i].at=(uint16_t)(x.length>>8);
+    cut[i].first=x.first_sector;
   }
+}
+static uint8_t before(uint16_t sector, uint8_t pos, uint8_t i)
+{
+  return sector<cut[i].at || (sector==cut[i].at && pos<cut[i].low);
+}
 #endif
-  /* No wrap in first sector plus the final requested sector. */
-  if((uint32_t)entry->first_sector+((at+count-1) >> 8)>0xffffUL) return 0;
-  sector=entry->first_sector+(uint16_t)(at >> 8);
+
+/* `count` bytes from `at` of a file, to dst; or, with a block, to dst bytes into
+ * it (and on into the next ones: MMU slot 5 is borrowed). */
+static uint8_t read_to(v3_lfl_disk *disk, uint8_t file, uint32_t at,
+                       uint8_t *dst, uint16_t count, uint8_t block)
+{
+  uint8_t saved, saved5, pos, want, k, i;
+  uint16_t rel, phys, n;
+  struct run *r;
+  if(file!=x_file) {
+    x_file=0xFF;
 #ifdef LFL_SPAN
-  first_disk=value.disk;
+    if(!cut[0].at) read_cuts(disk);
 #endif
-  pos=(uint16_t)at & 255;
+    if(!v3_lfl_disk_entry(disk,file,&x)) return 0;
+    x_file=file;
+  }
+  if(at>x.length || (uint32_t)count>x.length-at) return 0;
+  rel=(uint16_t)(at>>8);
+  pos=(uint8_t)at;
+  if(!disk->sector_valid) runs[0].disk=0;
   while(count) {
-    uint16_t n=256-pos;
-    uint8_t k;
-    if(n>count)n=count;
-    phys=sector;
+    phys=x.first_sector+rel;
+    want=x.disk;
 #ifdef LFL_SPAN
-    /* File 1 is cut over several disks: entries 6 and 7 give the byte of it
-     * from which each further disk takes over, from the given sector (the
-     * sector the cut falls in is on both disks). */
-    value.disk=first_disk;
-    /* 000.LFL and the menu's rooms, which every game uses, are on all the
-     * disks at the same sectors (entry 5: up to which byte of file 1), and
-     * are read from whichever disk is in (the last one read, if that is the
-     * save disk). */
-    if(!file || (file==1 && v3_lfl_disk_entry(disk,5,&cut) &&
-                 ((uint32_t)(sector-value.first_sector)<<8)+pos<cut.length))
-      value.disk=(uint8_t)(gamedisk_current-1)<gamedisk_count ?
-                 gamedisk_current : disk->sector_disk;
-    for(i=6;i<8;++i) {
-      uint16_t from=sector-value.first_sector;
-      if(file==1 && v3_lfl_disk_entry(disk,i,&cut) &&
-         ((uint32_t)from<<8)+pos>=cut.length) {
-        value.disk=cut.disk;
-        phys=cut.first_sector+(from-(uint16_t)(cut.length>>8));
+    if(!file || (file==1 && before(rel,pos,0))) {
+      /* (whichever disk is in; the last one read, if that is the save disk) */
+      want=gamedisk_current;
+      if((uint8_t)(want-1)>=gamedisk_count) want=disk->sector_disk;
+    }
+    else if(file==1) for(i=1;i<3;++i) {
+      if(cut[i].disk && !before(rel,pos,i)) {
+        want=cut[i].disk;
+        phys=cut[i].first+(rel-cut[i].at);
       }
     }
 #endif
-    if(!disk->sector_valid || disk->sector_disk!=entry->disk ||
-       phys<disk->sector_number ||
-       phys-disk->sector_number>=disk->sector_count) {
-      uint8_t want=1;
-      /* (not with music: the interrupts stay off for the whole run) */
-      if(!sound_music_on &&
-         ((disk->sector_valid && disk->sector_disk==entry->disk &&
-           phys==disk->sector_number+disk->sector_count) || pos+count>256)) want=32;
-      disk->sector_valid=0;
-      k=gamedisk_lfl_run(entry->disk,phys,want,BLK_DISK_SCRATCH);
+    for(r=runs;r<stop;++r) {
+      if(r->disk==want && (uint16_t)(phys-r->first)<r->count) break;
+    }
+    if(r==stop) {
+      /* Read it, and the rest of its track if the reads are going on in order
+       * or a room is loading; but with music only it, as the interrupts stay
+       * off for the whole run (it joins the last run if it follows it). */
+      r=last;
+      n=r->first+r->count;
+      k=1;
+      if(!sound_music_on && (stop!=runs+1 || pos+count>256 || (r->disk==want && phys==n))) k=RUN_PAGES;
+      if(k!=1 || r->disk!=want || phys!=n || r->count>=RUN_PAGES) {
+#ifdef LFL_MORE
+        if(++r==stop) r=runs;
+        last=r;
+#endif
+        r->count=0;
+        r->first=phys;
+      }
+      r->disk=0;
+      n=(uint16_t)(uint8_t)(r->page+r->count)<<8;
+      k=gamedisk_lfl_run(want,phys,k,(uint8_t)(r->block+(uint8_t)(n>>13)),n&0x1fffu);
       if(!k) return 0;
-      disk->sector_disk=entry->disk;
-      disk->sector_number=phys;
-      disk->sector_count=k;
+      r->count+=k;
+      r->disk=want;
+      disk->sector_disk=want;
       disk->sector_valid=1;
     }
-    saved=MAP_MMU(SLOT_DATA0) & 0x3F;MAP_MMU(SLOT_DATA0)=BLK_DISK_SCRATCH;
-#ifdef SCUMM_V4
-    fastcopy(dst,(const uint8_t *)0x8000+((phys-disk->sector_number)<<8)+pos,n);
-#else
-    fastcopy_inv(dst,(const uint8_t *)0x8000+((phys-disk->sector_number)<<8)+pos,n);
-#endif
-    MAP_MMU(SLOT_DATA0)=saved;
-#ifdef SCUMM_V4
-    if (file) {                                  /* a .LEC: XOR $69 */
-      uint8_t *p=dst;
-      uint16_t i;
-      for(i=n;i;--i,++p) *p = *p ^ 0x69;   /* (CMOC 0.1.102 miscompiles *p++ ^=) */
+    n=((uint16_t)(uint8_t)(r->page+(uint8_t)(phys-r->first))<<8)+pos;
+    saved=MAP_MMU(SLOT_DATA0) & 0x3F;
+    saved5=MAP_MMU(SLOT_DATA1) & 0x3F;
+    MAP_MMU(SLOT_DATA0)=(uint8_t)(r->block+(uint8_t)(n>>13));
+    phys=(n&0x1fffu)+0x8000u;                /* the source */
+    n=256u-pos;
+    if(n>count) n=count;
+    rel+=(pos+n)>>8;
+    pos+=(uint8_t)n;
+    if(block) {
+      if((uint16_t)dst+n>0x2000u) {
+        uint16_t part=0x2000u-(uint16_t)dst;
+        if(part) {
+          MAP_MMU(SLOT_DATA1)=block;
+          lfl_copy(dst+0xA000u,(const uint8_t *)phys,part,KEY);
+        }
+        phys+=part; count-=part; n-=part; dst=0; ++block;
+      }
+      MAP_MMU(SLOT_DATA1)=block;
+      lfl_copy(dst+0xA000u,(const uint8_t *)phys,n,KEY);
     }
-#endif
-    dst+=n; count-=n; pos=0; ++sector;
+    else lfl_copy(dst,(const uint8_t *)phys,n,KEY);
+    MAP_MMU(SLOT_DATA0)=saved;
+    MAP_MMU(SLOT_DATA1)=saved5;
+    dst+=n; count-=n;
   }
   return 1;
+}
+
+uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
+                          uint8_t *dst, uint16_t count)
+{
+#if defined(SCUMM_V3_FULLHEIGHT) && !defined(SCUMM_V4)    /* (v4: no resource cache) */
+  uint16_t cached=diskio_lfl_cache_read(file,at,dst,count);
+  if(cached==count) return 1;
+  at+=cached;dst+=cached;count-=cached;
+#endif
+  return read_to((v3_lfl_disk *)context,file,at,dst,count,0);
+}
+
+/* The same, to `offset` in a block and on into the next ones (not from slots 4
+ * and 5's own use). */
+uint8_t v3_lfl_disk_copy(v3_lfl_disk *disk, uint8_t file, uint32_t at,
+                         uint8_t block, uint16_t offset, uint16_t count)
+{
+#if defined(SCUMM_V3_FULLHEIGHT) && !defined(SCUMM_V4)
+  /* the part of it that is in the resource cache */
+  while(count) {
+    uint8_t saved=MAP_MMU(SLOT_DATA1) & 0x3F;
+    uint16_t n=0x2000u-offset;
+    if(n>count) n=count;
+    MAP_MMU(SLOT_DATA1)=block;
+    n=diskio_lfl_cache_read(file,at,(uint8_t *)0xA000+offset,n);
+    MAP_MMU(SLOT_DATA1)=saved;
+    if(!n) break;
+    at+=n;
+    count-=n;
+    offset+=n;
+    if(offset==0x2000u) { offset=0; ++block; }
+  }
+#endif
+  return read_to(disk,file,at,(uint8_t *)offset,count,block);
 }

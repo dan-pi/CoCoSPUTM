@@ -10,14 +10,15 @@ typedef struct { uint8_t directory_block; uint16_t directory_offset, count; uint
  * Requires gamedisk_open first; existing entry table must fit below $0f00.
  * This initialises only LFL extents, not the 00.LFL game index. */
 uint8_t v3_lfl_disk_open(v3_lfl_disk *disk);
-/* Parse one seven-byte big-endian on-disk directory entry. A zero disk
- * is an unused slot. The caller owns and retains the destination table. */
-uint8_t v3_lfl_extent_decode(const uint8_t *entry, v3_lfl_extent *extent);
 /* Match v3_lfl_locate's callbacks: reads return XOR-decoded bytes. Destination
  * must be outside MMU slot 4. Reads ahead into block $3A: sectors [sector_number, +sector_count) of sector_disk.
  * (A run to the end of the track when the reads are going on in order and no
  * music plays: a track a revolution, not a sector every few slots.) */
 uint8_t v3_lfl_disk_read(void *context, uint8_t file, uint32_t at,
                           uint8_t *dst, uint16_t count);
+uint8_t v3_lfl_disk_copy(v3_lfl_disk *disk, uint8_t file, uint32_t at,
+                         uint8_t block, uint16_t offset, uint16_t count);
+/* (v4) 1: a room is about to be read; 0: it has been */
+void v3_lfl_disk_more(uint8_t on);
 uint8_t v3_lfl_disk_length(void *context, uint8_t file, uint32_t *length);
 #endif
