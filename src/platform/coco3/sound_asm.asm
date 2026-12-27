@@ -1788,7 +1788,11 @@ m_mt32          RMB     1               ; ... its Roland MT-32 track
 _sound_state    RMB     1
 rd_s            RMB     1
 wr_s            RMB     1
+        IFNE    DAC_SOUND
 ring            RMB     256
+        ELSE
+ring            RMB     1               ; (only the DAC's effects use it)
+        ENDC
 q_rd            RMB     1
 q_wr            RMB     1
 ssc_ok          RMB     1

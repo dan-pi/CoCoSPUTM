@@ -28,7 +28,14 @@ _sfx_reg
         BEQ     sr_opl
         JSR     fm_write_AT             ; the YM2413
         RTS
-sr_opl  STA     OPL_BASE
+sr_opl  PSHS    A                       ; the register
+        LDA     $FF7F
+        PSHS    A                       ; the slot select
+        LDA     _opl_mpi_AT
+        BEQ     sr_reg
+        STA     $FF7F                   ; (a MEGAmini: its virtual slot)
+sr_reg  LDA     1,S
+        STA     OPL_BASE
         NOP
         NOP
         NOP
@@ -39,5 +46,10 @@ sr_opl  STA     OPL_BASE
         LDA     #20
 sr_w    DECA
         BNE     sr_w
-        RTS
+        TST     _opl_mpi_AT
+        BEQ     sr_out
+        LDA     ,S
+        STA     $FF7F
+sr_out  PULS    A
+        PULS    A,PC
         ENDSECTION
