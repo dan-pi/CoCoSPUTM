@@ -118,6 +118,8 @@ Historical checks covered every resource and shared disk copy (Zak 744, MM 505, 
 
 ### Loom, Indy 3 and Monkey Island
 
+> **MT-32 owners:** the Roland music is in separate files that you add before building: Loom's `82.LFL` to `85.LFL`, Monkey Island's `DISK09.LEC`, and Darasco's CD32 port for Indy 3. See "Roland MT-32 music" in [BUILD.md](BUILD.md). Without them the disks have no MT-32 music.
+
 `GAME=loom`, `indy3` or `monkey` builds the SCUMM v3/v4 engine. `make -f Makefile.coco3 m5lfldisks GAME=loom V3_GAMEDIR=/path/to/game` builds disks from the game's own `.LFL` files. None of the three is proven by a full playthrough. Monkey Island (`GAME=monkey`, from `000.LFL`, `DISK01-04.LEC` and `901-904.LFL`) has been played from its title to the start of Part One; [BUILD_PLAN.md](BUILD_PLAN.md) lists the remaining gaps.
 
 #### Passport to Adventure
@@ -175,6 +177,7 @@ To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the de
 - `make -f Makefile.coco3 pcjrdemo` builds the standalone player; `tools/coco3/pcjrdemo.py` packs v2/v3/v4 demo resources from your own files. Build support does not establish listening or gameplay validation.
 - Other-drive checks, PAL/NTSC handling, expanded RAM and RGB/composite switching exist in the platform. Their hardware behaviour remains part of validation.
 - Loom, Indy 3 and Monkey Island have not been played to the end. They are silent without a sound card or cartridge.
+- MT-32 set-up: Loom and Monkey Island send a reset and nothing more, as LucasArts' own drivers send no SysEx and play on the factory sounds (every tune starts with all notes off). Indy 3's tracks are iMUSE's, so the MT-32 is set up as iMUSE's driver does: tuning, reverb, voices for each part, the drum map, every patch's bend range and reverb switch, then each part's volume and pan. `tests/coco3/test_mt32_asm.py` checks it all against `rolandsound.py`. Loom's Overture (50K) is written shorter on the disks, with the same notes, to fit.
 - Monkey Island with a MIDI Maestro and an MT-32 plays LucasArts' Roland upgrade: put its `DISK09.LEC` beside the game's files and the build adds the 19 tunes to the boot disk. A tune is read from the boot disk when it starts, so keep that disk in the second drive to save swapping. Without `DISK09.LEC` an MT-32 is not used and the music is the PCjr version. Effects are the PCjr's either way. The game's AdLib music is not played.
 - In Indy 3, "i" shows the IQ points.
 

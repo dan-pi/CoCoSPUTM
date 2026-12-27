@@ -21,10 +21,10 @@ import sim6809  # noqa: E402
 ASM = os.path.join(HERE, "..", "..", "src", "platform", "coco3", "mt32_player.asm")
 
 
-def build(tmp):
+def build(tmp, imuse):
     obj, link = os.path.join(tmp, "p.o"), os.path.join(tmp, "l")
     out, mp = os.path.join(tmp, "a.bin"), os.path.join(tmp, "a.map")
-    subprocess.run(["lwasm", "--format=obj", "-o", obj, ASM], check=True)
+    subprocess.run(["lwasm", "--format=obj", "-o", obj] + ["--define=MT32_IMUSE=1"] * imuse + [ASM], check=True)
     open(link, "w").write("section code load 4000\n")
     subprocess.run(["lwlink", "--format=raw", "--script=" + link, "--map=" + mp, "-o", out, obj],
                    check=True)
@@ -63,9 +63,34 @@ def made_up(rng):
 
 
 def main():
+    return any([check(imuse) for imuse in (0, 1)])
+
+
+def heard(track):
+    """[(frame, status, data)], a note let go as one at volume 0."""
+    ref, out, run, n = rolandsound.Player(track), [], 0, 0
+    while not ref.done and not ref.loops and n < 60 * 900:
+        b, i = bytes(ref.frame()), 0
+        while i < len(b):
+            if b[i] == 0xF0:                   # (a part moved: SysEx)
+                i = b.index(0xF7, i) + 1
+                continue
+            if b[i] & 0x80:
+                run = b[i]
+                i += 1
+            size = 1 if run & 0xF0 in (0xC0, 0xD0) else 2
+            data = b[i:i + size]
+            i += size
+            out.append((n, 0x90 | run & 15, bytes([data[0], 0])) if run & 0xF0 == 0x80 else (n, run, data))
+        n += 1
+    return out
+
+
+def check(imuse):
     with tempfile.TemporaryDirectory() as tmp:
-        code, sym = build(tmp)
+        code, sym = build(tmp, imuse)
     c = Acia()
+    c.sent = bytearray()
     c.m[0x4000:0x4000 + len(code)] = code
 
     def call(name, **regs):
@@ -75,12 +100,17 @@ def main():
         c.call(sym[name])
 
     call("midi_init")
-    fails = c.sent != rolandsound.RESET
+    fails = c.sent != rolandsound.RESET + (rolandsound.IMUSE_INIT if imuse else b"")
+    print("%s   set-up: %d bytes%s" % ("FAIL" if fails else "ok", len(c.sent), ", iMUSE's" if imuse else ""))
     rng = random.Random(1)
     tracks = [made_up(rng) for _ in range(200)]
     if len(sys.argv) > 1:
         for flag in (0, 1):
             tracks += [bytes(t) for t in rolandsound.load_roland(sys.argv[1], flag).values()]
+        for t in tracks[200:]:                 # (rewritten shorter, the same notes)
+            if heard(rolandsound.compact(t)) != heard(t):
+                fails += 1
+                print("FAIL compact() changes a track")
     last = None
     for n, tr in enumerate(tracks):
         data = b"\0" + tr                          # (the loop byte)

@@ -8,13 +8,14 @@ of that port once, so they need not be dug out of it again.
 
 The CD32 port is SCUMM v5-format data (LECF/LFLF, monkey2.000 index and
 monkey2.001 resources), not LFL. Its MT-32 sounds are 'ROL ' blocks: 'MT32',
-then a standard MIDI file (format 2, 480 ppqn, iMUSE's SysEx $7D in it). Sound
+then a standard MIDI file (format 2, 480 ppqn, iMUSE's SysEx $7D in it: each
+part's set-up, and the jump that loops a track). Sound
 ids are the EGA game's (29 35 38-42 54 66 67 69 70 are the music); the EGA
 00.LFL has the same sounds as AdLib/PC-speaker data.
 
 Here each track becomes a Roland resource in Loom's form (rolandsound.py:
 size u16, 2 bytes, C8 01, the track; it stops at its end, or loops if the
-game's own PCjr version of the sound does), one after another in one new
+port's track jumps back, as the EGA game's AdLib version of it does), one after another in one new
 LFL, 88.LFL (XORed $FF as the game's are). The game's own files are left as
 they are: the engine plays a track from 88.LFL only when it finds an MT-32,
 and the game's AdLib or PCjr music otherwise. Written:
@@ -23,13 +24,12 @@ and the game's AdLib or PCjr music otherwise. Written:
 Copy 88.LFL in with the EGA files; `make -f Makefile.coco3 m5lfldisks` puts
 it on the disks.
 
-  python3 mkindymt32.py CD32 EGADIR OUTDIR
+  python3 mkindymt32.py CD32 OUTDIR
 
 CD32 is the port's archive as downloaded (Indy_Last_crusade_CD32.lha; this
 needs the `lha` command: on Debian or Ubuntu, `sudo apt install lhasa`), the
 CD image in it (indy_cd32.iso), or a directory with monkey2.000 and
-monkey2.001. EGADIR has the EGA game's LFL files. tools/coco3/build_indy3.sh
-does this and makes the disks.
+monkey2.001. tools/coco3/build_indy3.sh does this and makes the disks.
 The output is the game's data: for the player's own use, not to share.
 
 This program is free software: you can redistribute it and/or modify
@@ -47,7 +47,6 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import pcjrsound  # noqa: E402
 import rolandsound  # noqa: E402
 
 ROOM = 88
@@ -168,23 +167,15 @@ def cd32_tracks(cd32dir):
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 3:
         sys.exit(__doc__)
-    cd32, ega, out = sys.argv[1:]
+    cd32, out = sys.argv[1:]
     with tempfile.TemporaryDirectory() as scratch:
         tracks = cd32_tracks(cd32_directory(cd32, scratch))
     if not tracks:
         sys.exit("no ROL tracks found in " + cd32)
     os.makedirs(os.path.join(out, "midi"), exist_ok=True)
-    # a track loops if the game's own PCjr version of the sound does (the CD32
-    # data has no loop marker of its own the RO format could use)
-    pcjr = pcjrsound.load_sounds_v3(ega)
-    loops = set()
-    for sid in tracks:
-        if sid in pcjr:
-            ticks, _, at = pcjrsound.play(pcjr, sid)
-            if at is not None or len(ticks) >= pcjrsound.MAX_TICKS:   # (still going: it loops)
-                loops.add(sid)
+    loops = {sid for sid, smf in tracks.items() if rolandsound.loops(smf)}
     if sorted(tracks) != MUSIC:
         sys.exit(f"expected the tracks of sounds {MUSIC}, found {sorted(tracks)}")
     # one after another, in MUSIC's order: the engine counts along them

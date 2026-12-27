@@ -116,7 +116,7 @@ q_pair          EXPORT
 _adlib_hw_start         EXPORT
 _adlib_native_start     EXPORT
 _mt32_hw_start          EXPORT
-        IFDEF   SCUMM_V4
+        IFDEF   MT32_MARKS
         IMPORT  _sound_marks
         ENDC
 _midi_detect            EXPORT
@@ -724,7 +724,7 @@ _mt32_hw_start
         LBSR    bank_addr
         LDY     #$FFFF                  ; (the track ends with its 00)
         LBSR    midi_begin
-        IFDEF   SCUMM_V4
+        IFDEF   MT32_MARKS
         LDX     #0
         STX     _sound_marks
         ENDC
