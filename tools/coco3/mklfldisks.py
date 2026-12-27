@@ -266,6 +266,14 @@ def main():
             (a.out_dir / f'lfl-data-{n:02}.dsk').write_bytes(disk.image())
         print(f'{len(files)} intact files on {len(disks)} data disks; ' + ('boot image created' if a.engine else 'boot disk not created'))
     (a.out_dir / 'lfl-directory.bin').write_bytes(directory)
+    save = a.out_dir / {'L': 'LOOMSAVE.DSK', 'I': 'INDYSAVE.DSK', 'M': 'MONKSAVE.DSK'}[a.game]
+    if not save.exists():                   # never overwrite saved games
+        label = bytearray(256)              # raw sector 0: disk number $FF
+        label[:9] = b'SPUTM' + bytes((2, ord(a.game), 0xff, 0))
+        disk = mkdsk.Disk()
+        disk.write_sector(0, 0, 1, bytes(label))
+        save.write_bytes(disk.image())
+        print(f'{save}: blank save disk')
 
 
 if __name__ == '__main__':
