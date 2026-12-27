@@ -711,6 +711,13 @@ void actor_next_step(uint8_t local_id)
   local_actors.walking[local_id] = WALKING_STATE_CONTINUE;
 
   do_step(actor_id, local_id);
+#ifdef WALK2
+  /* make WALK2=1: twice the ground an update, for when updates are half the
+   * game's rate.  A corner of the walk still takes its own update. */
+  if (!is_next_walk_to_point_reached(actor_id, local_id)) {
+    do_step(actor_id, local_id);
+  }
+#endif
 }
 
 void actor_start_animation(uint8_t local_id, uint8_t animation)
