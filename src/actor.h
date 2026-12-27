@@ -24,8 +24,8 @@
 #include "vm.h"
 #include <stdint.h>
 
-#if defined(GAME_LOOM) || defined(GAME_INDY3)
-/* v3 has 13 actors (ids from 13 up are objects). Its rooms put more of them
+#if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
+/* v3 and v4 have 13 actors (ids from 13 up are objects). Its rooms put more of them
  * on screen than v2's 4: Loom's intro has ten at once. */
 #define NUM_ACTORS         13
 #define MAX_LOCAL_ACTORS   10

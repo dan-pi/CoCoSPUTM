@@ -48,7 +48,7 @@
 #define V4_CHUNK 64
 #define V4_ROOM_HEADER 29
 #ifndef V4_MAX_ROOM_OBJECTS
-#define V4_MAX_ROOM_OBJECTS 55      /* (MAX_OBJECTS; a few rooms have more) */
+#define V4_MAX_ROOM_OBJECTS 64      /* (MAX_OBJECTS; the most is 63) */
 #endif
 #ifndef V4_ROOM_BUDGET
 #define V4_ROOM_BUDGET 0xb000u      /* object images stop here (heap: 64K) */
