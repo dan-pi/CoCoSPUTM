@@ -602,7 +602,7 @@ void script_execute_object_script(uint8_t verb, uint16_t global_object_id, uint8
     }
   }
 
-  uint8_t verb_offset = vm_get_room_object_script_offset(verb, id, is_inventory);
+  verb_offset_t verb_offset = vm_get_room_object_script_offset(verb, id, is_inventory);
   if (verb_offset == 0) {
     return;
   }
