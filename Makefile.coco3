@@ -308,6 +308,9 @@ endif
 ifneq ($(filter loom indy3 monkey,$(GAME)),)
 GAMEDEF += -DV3_FONTS
 FONTS = 1
+# The MT-32: the scripts of Loom and Monkey Island count the markers in its
+# tracks; Indy 3's tracks need iMUSE's set-up (mt32_player.asm)
+LWASM_DEFS += $(if $(filter loom monkey,$(GAME)),--define=MT32_MARKS=1,--define=MT32_IMUSE=1)
 # where they are (memmap.h)
 FONT_BLOCK = $(if $(filter monkey,$(GAME)),0x3E,0x34)
 FONT_AT = $(if $(filter monkey,$(GAME)),4000,5520)
@@ -809,6 +812,7 @@ $(M9)/%.o: $(PLAT)/m9/%.c
 test: m0 m2 m4 $(M9)/SPUTM.BIN
 	$(PYTHON) tests/coco3/test_fastsim.py
 	$(PYTHON) tests/coco3/test_dos_boot.py
+	$(PYTHON) tests/coco3/test_mt32_asm.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m0.py
 	$(PYTHON) tests/coco3/test_gameconv.py
 	SPUTM_BUILD=$(BUILD) $(PYTHON) tests/coco3/test_m2.py

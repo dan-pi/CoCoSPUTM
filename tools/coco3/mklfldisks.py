@@ -22,6 +22,7 @@ import re
 import struct
 import mkdsk
 import mkgamedisks
+import rolandsound
 import v4data
 
 ENTRY = struct.Struct('>BHI')
@@ -51,6 +52,58 @@ def room_offsets(lec, rooms):
     if missing:
         raise ValueError(f'no room {missing} in the .LEC')
     return [found[r] for r in rooms]
+
+
+SOUND_ROOM = 5 * 0x2000 + 0x600          # Loom's: memmap.h, BLK_SOUND_COUNT and SOUND_SPILL
+
+
+def fit_loom_tunes(files, game_dir):
+    """Loom's Overture (sound 56 of the Roland upgrade) is 50K, more than the
+    engine has for a tune: any tune like it is rewritten shorter in its place in
+    its file, with the same notes (rolandsound.compact)."""
+    for number, track in rolandsound.load_roland(str(game_dir)).items():
+        if len(track) + 6 <= SOUND_ROOM:
+            continue
+        short = rolandsound.compact(track)
+        if len(short) + 6 > SOUND_ROOM:
+            print(f'(the tune of sound {number} is too long for the engine: it will not play)')
+            continue
+        old = bytes(b ^ 0xFF for b in struct.pack('<H', len(track) + 6))
+        body = bytes(b ^ 0xFF for b in b'\xC8\0' + track)
+        for n in (82, 83, 84, 85):
+            at = files.get(n, b'').find(body) - 4
+            if at >= 0 and files[n][at:at + 2] == old:
+                # (its size stays, as the index and what follows count on it)
+                files[n] = files[n][:at + 6] + bytes(b ^ 0xFF for b in short).ljust(len(track), b'\xFF') + files[n][at + 6 + len(track):]
+                files[n] = files[n][:at] + bytes(b ^ 0xFF for b in struct.pack('<H', len(short) + 6)) + files[n][at + 2:]
+                break
+        else:
+            raise ValueError(f'sound {number} is not in 82.LFL to 85.LFL')
+
+
+# what each game needs for an MT-32, and where it comes from (BUILD.md)
+ROLAND_FILES = {
+    'L': ((82, 83, 84, 85), "Loom's Roland upgrade: 82.LFL to 85.LFL",
+          "copy the four files from LucasArts' Roland upgrade in beside the game's"),
+    'I': ((88,), "Darasco's Indy 3 music: 88.LFL",
+          "use tools/coco3/build_indy3.sh, with his CD32 port's .lha"),
+    'M': ((9,), "Monkey Island's Roland upgrade: DISK09.LEC",
+          "copy it from LucasArts' upgrade (unzip Monkeyup.exe) in beside the game's"),
+}
+
+
+def roland_notice(game, game_dir):
+    """Say plainly whether these disks have MT-32 music, and what is missing."""
+    want, what, how = ROLAND_FILES[game]
+    names = {p.name.lower() for p in game_dir.iterdir()}
+    missing = [n for n in want
+               if (f'disk{n:02}.lec' if game == 'M' else f'{n:02}.lfl') not in names]
+    if not missing:
+        return 'MT-32 music: yes'
+    line = '*' * 72
+    return (f'{line}\nNO MT-32 MUSIC on these disks.\n  Missing: {what}\n  To add it, {how},\n'
+            f'  and build again (BUILD.md, "Roland MT-32 music").\n'
+            f'  Everything else works; the music is the AdLib or PCjr version.\n{line}')
 
 
 def roland_tunes(game_dir):
@@ -236,6 +289,8 @@ def main():
             files[n] = path.read_bytes()
     if a.split_at and not (a.engine and a.shared_below):
         p.error('--split-at goes with --shared-below, --engine and --boot')
+    if a.game == 'L':
+        fit_loom_tunes(files, a.game_dir)
     if not a.split_at:
         try:
             disks, directory = build(files, a.game, a.tracks)
@@ -293,6 +348,8 @@ def main():
         print(f'{len(files)} intact files on {len(disks)} data disks; ' + ('boot image created' if a.engine else 'boot disk not created') +
               (f', with {len(tunes)} Roland tunes' if a.engine and tunes else ''))
     (a.out_dir / 'lfl-directory.bin').write_bytes(directory)
+    if not a.split_at:
+        print(roland_notice(a.game, a.game_dir))
     save = a.out_dir / {'L': 'LOOMSAVE.DSK', 'I': 'INDYSAVE.DSK', 'M': 'MONKSAVE.DSK'}[a.game]
     if a.split_at:                          # the Passport: one for its three games
         save = a.out_dir / 'PASSSAVE.DSK'

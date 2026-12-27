@@ -5,7 +5,7 @@
 ;   F0 n / F1 n   a delay of n / 256 + n ticks (4 every 1/60 s)
 ;   Ax            a marker;  8x 9x Bx Ex  two data bytes;  Cx Dx  one
 ;   (a data byte where a status should be: the last status again)
-;   FF            the end: it loops;  00 (or the track's end) the end
+;   FF            the end: it loops;  00 or F0 00 (or the track's end) the end
 ; The MT-32 is reset at the start (its factory setup: parts 1-8 on MIDI
 ; channels 2-9, rhythm on 10). Indy 3's tracks and one of Loom's also use
 ; channel 1: at its first event there part 8 moves from channel 9 to it, and
@@ -85,7 +85,85 @@ mi_dr   LBSR    midi_drain
         LDX     #$C000                  ; an early MT-32 drops what follows a
 mi_wt   LEAX    -1,X                    ; reset too soon (about 0.25 s)
         BNE     mi_wt
+        IFDEF   MT32_IMUSE
+        LBSR    imuse_init
+        ENDC
         PULS    X,Y,PC
+
+        IFDEF   MT32_IMUSE
+; Indy 3's tracks (Darasco's) are iMUSE's, whose driver sets the MT-32 up after
+; the reset (ScummVM's IMuseDriver_MT32::initDevice). LucasArts' own drivers of
+; 1990, for Loom and Monkey Island, send no SysEx: those play on the reset alone.
+imuse_init
+        LDY     #sx_system              ; tuning, reverb, voices kept for each part
+        LBSR    sysex
+        LDX     #$2300                  ; (40 ms)
+        BSR     ii_wait
+        LDY     #sx_drums               ; drums on notes 24-34
+        LBSR    sysex
+        LDX     #$2300
+        BSR     ii_wait
+        LDD     #4                      ; each patch: bends of 16 semitones, and
+ii_pat  STD     m_rem                   ;  no reverb, as all the tracks' parts ask
+        ANDB    #$7F
+        STB     sx_patch+7
+        LDD     m_rem
+        ASLB
+        ROLA                            ; (its address, 7 bits a byte)
+        STA     sx_patch+6
+        ADDA    sx_patch+7
+        ADDA    #$15
+        NEGA
+        ANDA    #$7F
+        STA     sx_patch+11
+        LDY     #sx_patch
+        LBSR    sysex
+        LDX     #$0460                  ; (5 ms)
+        BSR     ii_wait
+        LDD     m_rem
+        ADDD    #8
+        CMPD    #128*8
+        BLO     ii_pat
+        CLRA                            ; and each channel
+ii_chan PSHS    A
+        LDY     #ii_ctl
+ii_byte LDB     ,Y+
+        BEQ     ii_next
+        ORB     ,S                      ; a status
+        LBSR    put
+        LDB     ,Y+
+        LBSR    put
+        CMPY    #ii_ctl+2
+        BEQ     ii_byte                 ; (the first has one data byte)
+        LDB     ,Y+
+        LBSR    put
+        BRA     ii_byte
+ii_next PULS    A
+        INCA
+        CMPA    #16
+        BNE     ii_chan
+        LDB     #$FF
+        STB     o_run
+        LDX     #1
+ii_wait LBSR    midi_drain              ; all of it out, then X * 8 cycles
+        LDB     q_tail
+        CMPB    q_head
+        BNE     ii_wait
+ii_lp   LEAX    -1,X
+        BNE     ii_lp
+        RTS
+; program 0; the pedal up, notes off, the middle, no bend
+ii_ctl          FCB     $C0,0,$B0,$40,0,$B0,$7B,0,$B0,$0A,$3F,$E0,0,$40,0
+sx_system       FCB     $F0,$41,$10,$16,$12,$10,$00,$00,$40,$00,$04
+                FCB     $04,$04,$04,$04,$04,$04,$04,$04,$04,$00,$01
+                FCB     $02,$03,$04,$05,$06,$07,$08,$09,$64,$77,$F7
+sx_drums        FCB     $F0,$41,$10,$16,$12,$03,$01,$10,$40,$64,$07
+                FCB     $00,$4A,$64,$06,$00,$41,$64,$07,$00,$4B,$64
+                FCB     $08,$00,$45,$64,$06,$00,$44,$64,$0B,$00,$51
+                FCB     $64,$05,$00,$43,$64,$08,$00,$50,$64,$07,$00
+                FCB     $42,$64,$03,$00,$4C,$64,$07,$00,$44,$F7
+sx_patch        FCB     $F0,$41,$10,$16,$12,$05,0,0,$10,0,0,0,$F7
+        ENDC
 
 ; sysex: the message at Y (to its F7) queued; running status ends with it
 ; (X is the track's read point)
@@ -254,7 +332,7 @@ mt_lp   LDD     m_rem                   ; rem <= 0: an event is due
         TFR     B,A
         ANDA    #$F0
         CMPA    #$A0
-        IFDEF   SCUMM_V4
+        IFDEF   MT32_MARKS
         BNE     mt_ev
         INC     _sound_marks_AT+1       ; a marker: the scripts' music timer
         BNE     mt_lp
@@ -278,6 +356,8 @@ mt_dl   PSHS    B                       ; F0 n / F1 n: n / 256 + n more
         LBSR    rd
         PULS    A
         SUBA    #$F0
+        CMPD    #0                      ; (none: LucasArts' driver ends there)
+        BEQ     mt_end
         ADDD    m_rem
         STD     m_rem
         BRA     mt_lp

@@ -43,7 +43,7 @@ find "$game" -maxdepth 1 -type f -iname '[0-9][0-9].lfl' -exec cp {} "$files" \;
 [ -n "$(find "$files" -iname 00.lfl)" ] || { echo "$game has no 00.LFL" >&2; exit 1; }
 if [ -n "$music" ]; then
   find "$files" -iname 88.lfl -exec rm {} \;
-  python3 tools/coco3/mkindymt32.py "$music" "$files" "$build/mt32"
+  python3 tools/coco3/mkindymt32.py "$music" "$build/mt32"
   cp "$build/mt32/88.LFL" "$files"
 fi
 make -f Makefile.coco3 m5lfldisks GAME=indy3 BUILD="$build" V3_GAMEDIR="$files" "$@"

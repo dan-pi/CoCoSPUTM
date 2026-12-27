@@ -2458,11 +2458,15 @@ static void update_timers_v3(uint8_t delta)
 #endif
   {
     static uint16_t music_jiffies;
+#ifndef GAME_INDY3
+    /* Loom and Monkey Island time scenes to the tune: on an MT-32 the markers
+     * passed in its track, as their own driver counts them. Monkey Island's
+     * title has about one in 20 jiffies; the AdLib's counts are the same */
 #ifdef GAME_MONKEY
-    /* Monkey Island times its title to the tune: on an MT-32 the markers in
-     * its track (ScummVM's MidiParser_RO), about one in 20 jiffies there; the
-     * AdLib's counts are the same */
     uint8_t step = sound_v3_card >= 3 ? 20 : 32;
+#else
+#define step 32
+#endif
     if (sound_v3_card == 4 && sound_music_on) {
       vm_write_var(VAR_MUSIC_TIMER, sound_marks);
       music_jiffies = 0;

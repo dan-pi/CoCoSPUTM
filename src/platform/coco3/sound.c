@@ -376,7 +376,20 @@ static uint8_t ssc_find(void)
 #else
 #define PCJR_ENTRY 5
 #define FM_DETECT() fm_detect()
+#ifdef GAME_LOOM
+/* (an MT-32 is only of use with the Roland upgrade's files, 82.LFL to 85.LFL:
+ * its scripts ask for nothing else then) */
+#include "v3_lfl_disk.h"
+extern v3_lfl_disk native_lfl_disk;
+static uint8_t loom_roland(void)
+{
+  uint32_t length;
+  return v3_lfl_disk_length(&native_lfl_disk, 82, &length);
+}
+#define MIDI_DETECT() (loom_roland() && midi_detect())
+#else
 #define MIDI_DETECT() midi_detect()
+#endif
 #define OPL_DETECT() opl_detect()
 #endif
 uint8_t sound_init(uint8_t bank_block)

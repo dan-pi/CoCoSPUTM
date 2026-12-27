@@ -8,7 +8,7 @@ is size u16, 2 bytes, C8 00, then the track:
                 4 ticks every 1/60 s)
   Ax            a marker (no data)
   8x 9x Bx Ex   MIDI, two data bytes;  Cx Dx  one
-  FF            the end: it loops;  00  the end: it stops
+  FF            the end: it loops;  00, or F0 00, the end: it stops
 The 6809 player (mt32_player.asm) sends the MIDI events as they are, through
 the MIDI Maestro's 6850 ACIA ($FF6E/$FF6F, 31250 baud), with running status;
 Player below is the reference, frame by frame.
@@ -55,7 +55,9 @@ def load_roland(gamedir, flag=0):
 def midi_to_ro(smf, loop=False):
     """A standard MIDI file (one track) in MidiParser_RO's form: its events
     as they are, the time between them as F0/F1 delays (240 a second, as the
-    RO tracks run); meta events and iMuse's own SysEx ($7D) left out. It ends
+    RO tracks run); meta events and of iMUSE's own SysEx ($7D), a part's
+    set-up becomes its volume and pan (the player's own set-up does the rest:
+    mt32_player.asm, MT32_IMUSE) and the others are left out. It ends
     with 00 (stop), or with FF (play again from the start) after the delay to
     the file's end if loop."""
     fmt, ntr, div = struct.unpack_from(">HHH", smf, smf.index(b"MThd") + 8)
@@ -91,7 +93,15 @@ def midi_to_ro(smf, loop=False):
             continue
         if st in (0xF0, 0xF7):
             n = vlq()
+            msg = tr[i:i + n]
             i += n
+            if msg[:2] == b"\x7D\0":       # iMUSE sets up a part: its volume and place
+                part = [msg[k] << 4 | msg[k + 1] for k in range(3, len(msg) - 2, 2)]
+                if part[0] != 1 or part[4] or part[5]:
+                    raise ValueError("a part with reverb, a transposition or a detune")
+                pan = part[3] - 256 if part[3] > 127 else part[3]
+                c = 0xB0 | msg[2] & 15
+                out += bytes([c, 7, part[2], c, 10, max(0, min(127, 64 + pan))])
             continue
         run = st
         n = 1 if st & 0xF0 in (0xC0, 0xD0) else 2
@@ -110,6 +120,50 @@ def midi_to_ro(smf, loop=False):
             sent += d
         return bytes(out) + b"\xff"
     return bytes(out) + b"\x00"
+
+
+def loops(smf):
+    """Whether an iMUSE MIDI file goes back to its start (SysEx $7D $30, a jump)."""
+    return b"\x7D\x30\x00\x00\x00" in smf
+
+
+def compact(track):
+    """The same music in fewer bytes: running status, a note's end as the note at
+    volume 0 (which is what running status is for: the MT-32 takes no notice of
+    how a key is let go), and no markers."""
+    out, p, run, now, wrote = bytearray(), 0, 0x90, 0, 0x90
+    while p < len(track):
+        c = track[p]
+        p += 1
+        if c == 0xF0 and not track[p]:
+            c = 0                              # (the end)
+        if c in (0xF0, 0xF1):
+            now += track[p] + (256 if c == 0xF1 else 0)
+            p += 1
+            continue
+        if 0 < c < 0x80:
+            p -= 1
+            c = run
+        if c & 0xF0 == 0xA0:
+            continue
+        while now:
+            d = min(now, 511)
+            out += bytes([0xF1, d - 256]) if d >= 256 else bytes([0xF0, d])
+            now -= d
+        if c in (0, 0xFF):
+            out.append(c)
+            break
+        run = c
+        n = 1 if c & 0xF0 in (0xC0, 0xD0) else 2
+        data = track[p:p + n]
+        p += n
+        if c & 0xF0 == 0x80:
+            c, data = 0x90 | c & 15, bytes([data[0], 0])
+        if c != wrote:
+            out.append(c)
+            wrote = c
+        out += data
+    return bytes(out)
 
 
 def load_v5_mt32(path):
@@ -172,6 +226,15 @@ def sysex(*addr_data):
 
 
 RESET = sysex(0x7F, 0x00, 0x00, 0x00)
+# after it, for iMUSE's tracks only (ScummVM's IMuseDriver_MT32::initDevice)
+IMUSE_INIT = b"".join(
+    [sysex(0x10, 0, 0, 0x40, 0, 4, 4, *[4] * 8, 0, *range(1, 10), 0x64),
+     sysex(3, 1, 0x10, *bytes.fromhex("406407004a640600416407004b64080045640600"
+                                      "44640b0051640500436408005064070042640300"
+                                      "4c640700"))] +
+    [sysex(5, p * 8 + 4 >> 7, p * 8 + 4 & 127, 0x10, 0, 0) for p in range(128)] +
+    [bytes([0xC0 | c, 0, 0xB0 | c, 0x40, 0, 0xB0 | c, 0x7B, 0, 0xB0 | c, 0x0A, 0x3F, 0xE0 | c, 0, 0x40])
+     for c in range(16)])
 
 
 class Player:
@@ -229,12 +292,12 @@ class Player:
                 return out
             b = t[self.pos]
             self.pos += 1
-            if b in (0xF0, 0xF1):
+            if b in (0xF0, 0xF1) and (b == 0xF1 or t[self.pos]):
                 self.rem += t[self.pos] + (256 if b == 0xF1 else 0)
                 self.pos += 1
-            elif b == 0xFF or b == 0:
+            elif b in (0xFF, 0, 0xF0):         # (F0 00, no delay, is the end too)
                 self.notes_off(out)
-                if b == 0:
+                if b != 0xFF:
                     self.done = True
                     return out
                 self.loops = True

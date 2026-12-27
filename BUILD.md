@@ -70,6 +70,38 @@ when you change a flag or a game, so with a shared directory run
 Put your game files anywhere outside the repository. Quote paths that have
 spaces.
 
+### Roland MT-32 music: add these files first
+
+> **Have an MT-32? Read this before you build Loom, Indy 3 or Monkey Island.**
+> Their MT-32 music is **not** in the games themselves. Without the extra files
+> below the disks build and play normally, but **have no MT-32 music**. The
+> build ends with `MT-32 music: yes`, or a boxed `NO MT-32 MUSIC` notice that
+> names what is missing.
+
+| Game | Files to add | Where they come from |
+|---|---|---|
+| Loom | `82.LFL`, `83.LFL`, `84.LFL`, `85.LFL` | LucasArts' Loom Roland upgrade: copy all four in beside the game's files |
+| Indy 3 | `88.LFL`, made for you by `build_indy3.sh` | Darasco's 2026 Amiga CD32 port, `Indy_Last_crusade_CD32.lha` (below) |
+| Monkey Island | `DISK09.LEC` | LucasArts' Monkey Island Roland upgrade: copy it in beside the game's files (`unzip Monkeyup.exe` if you have that) |
+
+The Passport sampler has no MT-32 music.
+
+**Indy 3** never had MT-32 music on the PC. Darasco's port
+(https://eab.abime.net/showthread.php?t=124090) does, and one command takes it
+out and builds the disks:
+
+    sudo apt install lhasa          # opens the .lha
+    tools/coco3/build_indy3.sh /path/to/indy3 /path/to/Indy_Last_crusade_CD32.lha
+
+Your files are only read; the disks are in `build/indy3/m5/indy3`. Instead of
+the `.lha` you can give the `indy_cd32.iso` in it, or a directory with its
+`monkey2.000` and `monkey2.001`. Leave it out for the plain game. `BUILD=` and
+the options in section 4 can follow. The music is Darasco's: keep the disks to
+yourself.
+
+The MT-32 is played through a MIDI Maestro, found at start-up. Other machines
+play the AdLib or PCjr music from the same disks.
+
 ### Loom, Indiana Jones and the Last Crusade (DOS EGA, SCUMM v3)
 
 The directory holds the game's `00.LFL` and its other `NN.LFL` files, with its
@@ -78,31 +110,13 @@ fonts `98.LFL` (Indy 3) and `99.LFL`.
     make -f Makefile.coco3 m5lfldisks GAME=loom  BUILD=build/loom  V3_GAMEDIR=/path/to/loom
     make -f Makefile.coco3 m5lfldisks GAME=indy3 BUILD=build/indy3 V3_GAMEDIR=/path/to/indy3
 
-#### Indy 3 with Darasco's MT-32 music (optional)
-
-Darasco's 2026 Amiga CD32 port of Indy 3
-(https://eab.abime.net/showthread.php?t=124090) has Roland MT-32 music that the
-1989 game never had. If you have the port, its music can go on your disks:
-
-    sudo apt install lhasa          # opens the .lha
-    tools/coco3/build_indy3.sh /path/to/indy3 /path/to/Indy_Last_crusade_CD32.lha
-
-That takes the 12 tracks out of the archive (`tools/coco3/mkindymt32.py`),
-adds them as `88.LFL` to a copy of your EGA game's files, and builds the disks
-in `build/indy3/m5/indy3`. Instead of the `.lha` you can give the
-`indy_cd32.iso` in it, or a directory with its `monkey2.000` and
-`monkey2.001`. Leave it out for the plain game. `BUILD=` and the options in
-section 4 can follow.
-
-The tracks play through a MIDI Maestro when one is found; other machines play
-the game's own AdLib or PCjr music from the same disks. The music is
-Darasco's: keep the disks to yourself.
+For MT-32 music add the files listed above first (Indy 3: use `build_indy3.sh`
+instead of the second line).
 
 ### The Secret of Monkey Island (DOS EGA floppy, SCUMM v4; not yet played through)
 
 The directory holds `000.LFL`, `DISK01.LEC` to `DISK04.LEC` and the fonts
-`901.LFL` to `904.LFL`. For MT-32 music add `DISK09.LEC` from LucasArts' Roland
-upgrade (`Monkeyup.exe`, a self-extracting zip: `unzip Monkeyup.exe`).
+`901.LFL` to `904.LFL`. For MT-32 music add `DISK09.LEC` first (above).
 
     make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
 
@@ -245,6 +259,7 @@ Tests:
 | Message | Cause |
 |---|---|
 | `cmoc: command not found` | CMOC is not on your `PATH` |
+| `NO MT-32 MUSIC on these disks` | not a failure: the Roland files are not in the game directory (section 2) |
 | `check_lostb.py` reports a dropped load | CMOC was built without the patch |
 | `set V3_GAMEDIR ...` or `set GAMEDATA ...` | the game directory was not given |
 | `has neither 901.LFL to 904.LFL nor 99.LFL` | the game's font files are missing from the directory |

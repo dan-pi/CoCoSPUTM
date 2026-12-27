@@ -40,7 +40,7 @@ _split_due      EXPORT
 
 _sound_firq     EXPORT
 _sound_music_on         EXPORT
-        IFDEF   SCUMM_V4
+        IFDEF   MT32_MARKS
 _sound_marks            EXPORT
         ENDC
         IFDEF   SCUMM_V3
@@ -173,7 +173,7 @@ split_phase     FCB     0               ; 1: to the picture, 2: in it
 _split_row0     FCB     16              ; the picture's first screen row
 _split_rows     FCB     128             ;  and how many
         ENDC
-        IFDEF   SCUMM_V4
+        IFDEF   MT32_MARKS
 _sound_marks    FDB     0               ; markers the MT-32's tune has passed
         ENDC
 _sound_music_on FCB     0               ; here: code in several banks reads it
