@@ -21,7 +21,14 @@
 #include <string.h>
 #include "vm.h"
 
+#ifdef GAME_MONKEY
+#define STR_N 20                       /* strings alive at once */
+/* 1-21 are the original interpreter's own messages (pause, disks, the save
+ * menu), which the port does not read: without them the game's strings fit */
+#define STR_FIRST 22
+#else
 #define STR_N 14                       /* strings alive at once */
+#endif
 typedef struct { uint8_t id, size; char *p; } str_t;
 static str_t str_tab[STR_N];
 static char  str_none[1];
@@ -48,6 +55,11 @@ char *v3_str(uint8_t id)
 static str_t *str_make(uint8_t id, uint8_t size)
 {
   str_t *s = str_find(id);
+#ifdef STR_FIRST
+  if (id < STR_FIRST) {
+    return 0;
+  }
+#endif
   if (s) {
     free(s->p);
     s->p = 0;
