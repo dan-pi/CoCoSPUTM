@@ -70,7 +70,7 @@ def make(game, build, folder, verbs, **hardware):
     disks = sorted(d for d in glob.glob(os.path.join(build, "m5", game, "*.DSK")) if "SAVE" not in d)
     mm = game == "mm"
     actors = 25 if mm else 13
-    slots = (780 if mm else 775) + 512 + 2 + (1 + SCRIPTS if mm else 0)
+    slots = 780 + 512 + 2 + (1 + SCRIPTS if mm else 0)
 
     class Robot(fastsim.FastEngine):
         def __init__(self):
@@ -121,13 +121,24 @@ def make(game, build, folder, verbs, **hardware):
             return out
 
         def free(self):
-            return self.variable(V_CURSOR) == 1 and not self.variable(V_MESSAGE)
+            state = self.variable(V_CURSOR)
+            return (state == 1 or state == 3 and self.ego() > 4) and not self.variable(V_MESSAGE)
 
         def sentence(self):
             return tuple(map(self.variable, (V_VERB, V_NOUN1, V_NOUN2)))
 
         def lit(self):
             return sum(self.picture().crop((0, TOP, 320, TOP + 128)).convert("L").histogram()[1:]) > 600
+
+        def pockets(self):
+            """[number of the thing in each of the four places shown], 0 where there is none"""
+            base = slots + (5 if mm else 4) * SCRIPTS + 2 * SCRIPTS + 4 * SCRIPTS + 7 + 7 * MAX_VERBS + 128 + 1
+            out = []
+            for k in range(min(self.byte("_inv_ui_entries"), 4)):
+                at = base + 2 * self.byte("_inv_ui_entries", 2 + k)
+                at = 0x35 * 0x2000 + ((self.vm(at) << 8 | self.vm(at + 1)) - 0x8000)
+                out.append(self.m.ram[at + 4] | self.m.ram[at + 5] << 8)
+            return out + [0] * (4 - len(out))
 
         # -- waiting -------------------------------------------------------
         def run(self, frames):
@@ -180,8 +191,18 @@ def make(game, build, folder, verbs, **hardware):
                     return
             raise Stuck(f"{word}: the verb isn't taken: {self.sentence()}")
 
+        def name(self, noun, thing, where):
+            """click until the sentence has it"""
+            for _ in range(5):
+                self.tap(*where(), frames=2)
+                if self.until(lambda: self.variable(noun) == thing, 60, 5):
+                    return
+            raise Stuck(f"{thing} doesn't come into the sentence: {self.sentence()}")
+
+        moved = {}                      # thing: {"x":, "y":}, of what a script has drawn elsewhere
+
         def spot(self, thing, across=.5, down=.5):
-            o = self.objects[thing]
+            o = dict(self.objects[thing], **self.moved.get(thing, {}))
             return int(o["x"] + o["width"] * across) - self.left(), int(o["y"] + o["height"] * down) + TOP
 
         @again
@@ -194,7 +215,7 @@ def make(game, build, folder, verbs, **hardware):
                 if 4 <= x <= 315:
                     return
                 self.tap_verb("Walk to")
-                y = (self.objects[thing]["walk"][1], self.place()[1], 124, 110, 100)[turn % 5]
+                y = (dict(self.objects[thing], **self.moved.get(thing, {}))["walk"][1], self.place()[1], 124, 110, 100)[turn % 5]
                 self.tap(314 if x > 310 else 5, min(max(y, 20), 124) + TOP)
                 self.until(lambda: 4 <= self.spot(thing)[0] <= 315, 500)
                 self.settle(6000)
@@ -207,6 +228,7 @@ def make(game, build, folder, verbs, **hardware):
                     self.owner(thing) != self.ego():
                 self.near(thing)
                 self.tap_verb("What is")
+                self.until(lambda: self.variable(V_NOUN1) != thing, 60, 5)     # (from before)
                 for a, d in [(.5, .5)] + [(a, d) for d in (.5, .25, .75, .1, .9) for a in (.5, .25, .75, .1, .9)]:
                     x, y = self.spot(thing, a, d)
                     if not 1 <= x <= 318:
@@ -215,13 +237,11 @@ def make(game, build, folder, verbs, **hardware):
                     if self.until(lambda: self.variable(V_NOUN1) == thing, 60, 5):
                         return x, y
                 raise Stuck(f"{thing} {self.objects[thing]['name']} isn't under the pointer")
-            for turn in range(12):               # (in the pockets: four at a time)
-                self.tap_verb("What is")
-                for x, y in (40, 180), (220, 180), (40, 188), (220, 188):
-                    self.tap(x, y)
-                    if self.variable(V_NOUN1) == thing:
-                        return x, y
-                self.tap(160, 180 if turn > 5 else 188)
+            for turn in range(40):               # (in the pockets: four at a time, and arrows)
+                if thing in self.pockets():
+                    k = self.pockets().index(thing)
+                    return (40, 220)[k & 1], (180, 188)[k >> 1]
+                self.tap(160, 188 if turn < 20 else 180)
             raise Stuck(f"{thing} {self.objects[thing]['name']} isn't in the pockets of {self.ego()}")
 
         @again
@@ -237,14 +257,25 @@ def make(game, build, folder, verbs, **hardware):
                 x, y = self.place(to)
                 nouns.append(to)
                 places.append((x - self.left() + 4, y - 24 + TOP))
+            tapped = False
             for t, at, noun in zip(nouns, places, (V_NOUN1, V_NOUN2)):
                 for _ in range(4):               # (the first click names it, one more does it)
-                    if self.variable(noun) == t:
-                        break
+                    if t != to and self.owner(t) == self.ego():
+                        at = places[nouns.index(t)] = self.find(t)      # (others may show by now)
+                    if self.variable(noun) == t or tapped and self.variable(V_VERB) != verbs[word][0]:
+                        break                        # (or it is being done already)
                     self.tap(*at)
+                    tapped = True
                 else:
                     raise Stuck(f"{word} {t}: it isn't taken: {self.sentence()}")
-            self.tap(*places[-1], frames=5)
+            for _ in range(4 if word != "Walk to" else 1):
+                if self.variable(V_VERB) != verbs[word][0]:
+                    break
+                if to is not None:                   # (he walks about)
+                    x, y = self.place(to)
+                    places[-1] = x - self.left() + 4, y - 24 + TOP
+                self.tap(*places[-1], frames=5)
+                self.until(lambda: self.variable(V_VERB) != verbs[word][0], 40, 5)
             if wait:
                 self.run(40)
                 self.settle()
@@ -276,9 +307,10 @@ def make(game, build, folder, verbs, **hardware):
                     raise Stuck(f"can't take {t} {self.objects[t]['name']}")
 
         @again
-        def go(self, thing, room, opened=False):
+        def go(self, thing, room, opened=None):
             """through a door (which is opened first), until in that room"""
-            opened = opened or self.objects[thing]["name"].endswith("door")
+            if opened is None:
+                opened = self.objects[thing]["name"].endswith("door")
             for turn in range(6):
                 if self.room() == room:          # (he was already on his way when a scene came)
                     break
@@ -289,7 +321,10 @@ def make(game, build, folder, verbs, **hardware):
                     place = self.find(thing)
                 except Left:
                     continue
+                left = self.left()
                 self.tap_verb("Walk to")
+                if self.left() != left:              # (the picture moved on)
+                    continue
                 self.tap(*place)
                 self.until(lambda: self.room() != here, 1500)
                 self.settle()                    # (a scene elsewhere may come between)
@@ -299,6 +334,14 @@ def make(game, build, folder, verbs, **hardware):
             self.keep(f"by {self.objects[thing]['name']}")
             if self.room() != room:
                 raise Stuck(f"in room {self.room()}, not {room}")
+
+        def go_through(self, thing, there):
+            """by a door that leads to another part of the same room, until there()"""
+            for _ in range(5):
+                self.do("Walk to", thing, wait=False)
+                if self.until(there, 600):
+                    return
+            raise Stuck(f"he doesn't get past {thing}")
 
         def walk(self, x, y):
             """to a place in the room"""
