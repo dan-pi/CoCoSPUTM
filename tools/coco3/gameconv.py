@@ -523,14 +523,26 @@ def extract_dos(folder, keep_sounds=False, log=print):
     for kind, n in GAMES[game]["num"].items():
         if index["tables"][kind]["count"] != n:
             raise ConvertError(f"the index has {index['tables'][kind]['count']} {kind}s, not {n}")
-    # (the Amiga's Zak has a room 59 that the PC's hasn't: what counts is what the index names)
-    missing = {r for t in index["tables"].values() for r in t["room"][:t["count"]] if r not in NO_ROOM} - set(raw)
+    # (the Amiga's Zak has a room 59 that the PC's hasn't: what counts is what the index names.
+    # The rooms' own table has a disk there, not a room)
+    missing = {r for k, t in index["tables"].items() if k != "room"
+               for r in t["room"][:t["count"]] if r not in NO_ROOM} - set(raw)
     if missing:
         raise ConvertError("missing: " + ", ".join(f"{r:02d}.LFL" for r in sorted(missing)))
     log(f"game: {GAMES[game]['name']}, the PC version: {len(raw)} files")
     extract.game, extract.accepted = game, []
     extract.original = sum(map(len, raw.values()))
-    return finish({r: deobfuscate(d) for r, d in raw.items()}, keep_sounds, log)
+    rooms = {r: deobfuscate(d) for r, d in raw.items()}
+    # Maniac Mansion's sound 2 has an offset that is no resource's (its size would be 18475
+    # in what is left of 2347 bytes): as if there were none
+    sounds = index["tables"]["sound"]
+    for room in rooms:
+        for off, size, kind, rid in top_spans(rooms[room], index, room) if room else ():
+            if kind == "sound" and off + size > len(rooms[room]):
+                log(f"note: {room:02d}.LFL: sound {rid} offset {off} is no resource's: left out")
+                sounds["room"][rid] = sounds["offset"][rid] = 0
+    rooms[0] = build_index(index)
+    return finish(rooms, keep_sounds, log)
 
 
 def main():
