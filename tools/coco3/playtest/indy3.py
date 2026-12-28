@@ -1129,16 +1129,38 @@ def trials(r):
 
 def grail(r):
     """the cup of a carpenter; his father; and the Grail stays where it belongs"""
+    for step in range(12):                      # (on into the chamber, until he speaks)
+        if r.until(lambda: any(n == 201 and pc > 250 for n, pc in r.scripts()), 600):
+            break
+        r.tap_verb("Walk to")
+        r.tap(40, 118)
+    r.until(lambda: not any(n == 201 for n, _ in r.scripts()), 40000)
+    r.settle()
+    r.keep("choose")
     cup = 887 + r.variable(253)                 # (the one the diary describes)
     print("   ", r.objects[cup]["name"])
     r.take(cup)
-    r.objects[cup]["name"] = "Grail"
     r.do("Use", cup, 898)
     if not r.until(lambda: r.room() == 82, 30000):
         raise Stuck("he hasn't drunk")
-    r.until(lambda: r.free() and r.verbs(), 90000)
+    for scene in range(8):                      # (his father drinks, and is well again)
+        if r.until(lambda: any(n == 201 and pc > 1205 for n, pc in r.scripts()), 6000):
+            break
+        r.keep("his father")
     r.keep("healed")
-    r.take(873)
+    grail = lambda: any(v[2] == "Pick up" for v in r.verbs().values())
+    r.until(lambda: r.byte("_v3_userput") and grail(), 3000, 4)
+    x, y, _ = next(v for v in r.verbs().values() if v[2] == "Pick up")
+    while r.owner(873) != INDY:                 # (four seconds, then Elsa has it)
+        r.tap(x * 8 + 8, y * 8 + 4, 6)
+        r.until(lambda: r.sentence().startswith("Pick up"), 60, 3)
+        for click in range(2):
+            r.tap(*r.spot(873), 6)
+        if r.until(lambda: r.owner(873) == INDY or r.owner(873) == 3 or any(n == 204 for n, _ in r.scripts()), 400, 5) \
+                and r.owner(873) != INDY:
+            raise Stuck("Elsa has it")
+    r.settle()
+    r.keep("he has the Grail")
     place = r.find(873)
     r.tap_verb("Give")
     r.tap(*place)
