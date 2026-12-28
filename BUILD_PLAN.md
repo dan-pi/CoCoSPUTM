@@ -17,13 +17,13 @@ Everything below has run only in the project's own emulators, on the 6809 paths;
 | --- | --- |
 | Passport to Adventure | its three demos to their ends; Monkey Island in German too |
 | Loom | from the title to "The End", by one route (Standard mode) |
-| Indiana Jones and the Last Crusade | plays through the checkpoints after Berlin (by script); not yet to the end |
+| Indiana Jones and the Last Crusade | plays to the end (by script; the zeppelin and the other ways through the castle not tried) |
 | The Secret of Monkey Island | from switching on, through the three trials, the crew, Stan and the voyage, Monkey Island, the ghost ship and the church, to the end and its credits. The beach there takes about 7 seconds to appear, disks not counted All 94 places open without an engine error |
 | Zak McKracken, Maniac Mansion | playable; not to the end |
 
 How: [PLAYTESTING.md](PLAYTESTING.md).
 
-Next, in order: Monkey Island from start to finish, then Indy 3, Zak and Maniac Mansion; the disks on a real CoCo 3 with real sound cartridges; frame rate and room loading.
+Next, in order: Zak and Maniac Mansion from start to finish; the disks on a real CoCo 3 with real sound cartridges; frame rate and room loading.
 
 ## Feature completeness against ScummVM (28 December 2026)
 
