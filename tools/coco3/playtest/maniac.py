@@ -12,7 +12,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scumm2 import Stuck, make, play  # noqa: E402
+from scumm2 import V_CURSOR, Stuck, make, play  # noqa: E402
 
 VERBS = {"Push": (9, 0, 19), "Pull": (10, 0, 20), "Give": (3, 0, 21), "Open": (1, 7, 19), "Close": (2, 7, 20),
          "Read": (12, 7, 21), "Walk to": (13, 15, 19), "Pick up": (14, 15, 20), "What is": (15, 15, 21),
@@ -68,7 +68,7 @@ def code(r, first, pad=0):
     for n in range(4):
         for turn in range(6):
             r.tap(*r.spot(keys[r.variable(first + n)]), 20)
-            if r.until(lambda: at() >= (0x7A, 0x8E, 0xA2, 0xB6)[n], 200):
+            if r.until(lambda: at() >= (0x7A, 0x8E, 0xA2, 0xB6)[n] or r.variable(V_CURSOR) == 1, 200):
                 break
         r.run(30)
         r.keep(f"key {r.variable(first + n)}")
@@ -339,9 +339,52 @@ def police(r):
     r.settle()
 
 
+def lab(r):
+    """a badge is left in the dungeon. Razor shows it to Purple Tentacle, and goes on to where
+    Dr. Fred has Sandy, by the card key to the meteor's room, and throws the switch"""
+    kid(r, "Razor")
+    r.take(214)
+    r.go(163, 31)
+    badge = r.find(214)
+    r.tap(15 * 8 + 12, 19 * 8 + 4, 4)           # (a few steps in he sees her, and comes)
+    r.tap(230, 128, 4)
+    r.until(lambda: r.place(PURPLE)[0] - r.left() < 300, 1500, 2)
+    r.tap(0 * 8 + 12, 21 * 8 + 4, 4)            # Give
+    r.tap(*badge, 4)
+    for turn in range(8):
+        x, y = r.place(PURPLE)
+        r.tap(x - r.left() + 4, y - 8, 4)
+        if any(n == 157 for n, _ in r.scripts()):
+            break
+    r.keep("the badge")
+    if not r.until(lambda: r.variable(151) == 1, 6000):
+        raise Stuck("he isn't impressed")
+    r.settle()
+    r.go(168, 30)
+    r.do("Unlock", 255, 104)
+    r.go(255, 51)
+    r.do("Push", 176, wait=False)
+    if not r.until(lambda: any(n == 63 for n, _ in r.scripts()), 20000):
+        raise Stuck("Sandy isn't free")
+
+
+def end(r):
+    """in front of the house: the game is won"""
+    said = lambda: bytes(r.byte("_message_buffer", k) for k in range(60))
+    for _ in range(40):
+        r.run(150)
+        r.keep()
+        if b"Congratulations" in said():
+            break
+    if not r.until(lambda: b"play again" in said(), 3000):
+        raise Stuck(f"not the end: {said()}")
+    r.keep()
+
+
+PURPLE = 13
 ED, GREEN, RAZOR, DAVE = 11, 14, 2, 3    # (their numbers among the people)
 STAGES = [start, key, fruit, drinks, tube, silver, alarm, strong, radio, card, drain, pool, garage, caught,
-          wires, cell, police]
+          wires, cell, police, lab, end]
 
 
 def main():
