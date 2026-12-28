@@ -76,6 +76,7 @@ def load_core():
     core.fs_writes.restype = ct.POINTER(ct.c_uint32 * 3 * 4096)
     for f in (core.fs_profile, core.fs_profile_all, core.fs_profile_calls):
         f.restype = ct.POINTER(ct.c_uint32 * 0x100000)
+    core.fs_hoff.restype = ct.POINTER(ct.c_int64 * 320 * 2)
     core.fs_watch.argtypes = [ct.c_uint32, ct.c_uint32]
     core.fs_midi_log.restype = ct.POINTER(ct.c_uint32 * 65536)
     core.fs_fm_log.restype = ct.POINTER(ct.c_uint32 * 2 * (1 << 20))
@@ -99,8 +100,9 @@ class FastEngine:
     MIDI Maestro (midi_bytes: what was sent to it). `fm`: with a SuperSprite
     FM+ (1) or an OPL2 (2) (fm_writes)."""
 
-    def __init__(self, disks, save_disk=None, midi=False, fm=0):
+    def __init__(self, disks, save_disk=None, midi=False, fm=0, pal=False):
         self.core = load_core()
+        self.core.fs_pal(int(pal))
         self.core.fs_midi(int(midi))
         self.core.fs_fm(int(fm))
         engine = simengine.Engine(disks)           # (the images, in place)
@@ -215,6 +217,12 @@ class FastEngine:
         n, log = self.core.fs_fm_count(), self.core.fs_fm_log().contents
         return [(log[i & 0xFFFFF][0], log[i & 0xFFFFF][1] >> 8, log[i & 0xFFFFF][1] & 0xFF)
                 for i in range(max(0, n - (1 << 20)), n)]
+
+    def split_lines(self):
+        """({line: times} the picture's sideways offset came on, the same for off): picture() has
+        them where they should be, a monitor where they are."""
+        off, on = self.core.fs_hoff().contents
+        return {k: n for k, n in enumerate(on) if n}, {k: n for k, n in enumerate(off) if n}
 
     # -- the floppy ----------------------------------------------------------
     def _read_run(self):

@@ -27,7 +27,12 @@ typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 typedef int64_t i64;
-#define CPF (1789773 / 60) /* cycles a frame */
+#define CPF cpf
+static int cpf = 1789773 / 60; /* cycles a frame */
+/* A PAL machine: 312 lines, and no horizontal sync in 50 of them (as MAME has it).
+ * Only then are the PIA's sync flags there. */
+static int pal, pal_hs, pal_vs, pal_line = -1;
+static i64 hoff_line[2][320]; /* where $FF9F was written: how often on each line, for 0 and for the rest */
 typedef struct {
   u8 ram[512 * 1024];
   u8 mmu[8];
@@ -128,7 +133,16 @@ static u8 rio(u16 a) {
     return 0xFF;
   if (a >= 0xFFA0 && a <= 0xFFA7)
     return m.mmu[a - 0xFFA0] | 0xC0;
+  if (pal && a == 0xFF01)
+    return (m.io[1] & 0x7F) | (pal_hs ? 0x80 : 0);
+  if (pal && a == 0xFF03)
+    return (m.io[3] & 0x7F) | (pal_vs ? 0x80 : 0);
+  if (pal && a == 0xFF02) {
+    pal_vs = 0;
+    return m.io[2];
+  }
   if (a == 0xFF00) {
+    pal_hs = 0;
     u8 st = m.io[2], r = 0x7f;
     for (int c = 0; c < 8; c++)
       if (!(st >> c & 1))
@@ -158,13 +172,21 @@ static void wio(u16 a, u8 v) {
   if (a == 0xFF20 && v < 0x80 && m.io[0x20] >= 0x80)
     hires_start = m.cyc;
   m.io[a & 0xff] = v;
+  if (a == 0xFF9F) {
+    int ln = (int)((m.cyc - (m.next_vsync - CPF)) * 2 / 227);
+    if (ln >= 0 && ln < 320) ++hoff_line[v != 0x80][ln];
+  }
   switch (a) {
   case 0xFF90: m.init0 = v; break;
   case 0xFF91: m.fast = (v & 0x20) != 0; break;
   case 0xFF92: m.irqm = v; break;
-  case 0xFF93: m.firqm = v; break;
-  case 0xFF94:
-  case 0xFF95:
+  case 0xFF93:                                  /* as MAME: disabling acknowledges, and enabling the timer's */
+    m.firqp &= v;                               /*  interrupt while the timer is 0 raises it at once */
+    if (!m.tv && (v & ~m.firqm & 0x20))
+      m.firqp |= 0x20;
+    m.firqm = v;
+    break;
+  case 0xFF94:                                  /* the high byte's write starts the count, the low one's doesn't */
     m.tv = ((m.io[0x94] & 15) << 8) | m.io[0x95];
     m.tc = m.tv;
     break;
@@ -510,6 +532,14 @@ static u8 rmw(int o, u8 v) {
   return v;
 }
 static void timer(int c) {
+  if (pal) {
+    int ln = (int)((m.cyc - (m.next_vsync - CPF)) / 114);
+    if (ln != pal_line) {
+      if (ln < pal_line) pal_vs = 1;
+      pal_line = ln;
+      if (!((ln >= 24 && ln < 49) || (ln >= 62 && ln < 87))) pal_hs = 1;
+    }
+  }
   if (!m.tv)
     return;
   int t = 0;
@@ -526,6 +556,7 @@ static void timer(int c) {
       break;
     }
     t -= m.tc;
+    m.tv = ((m.io[0x94] & 15) << 8) | m.io[0x95];
     m.tc = m.tv + 1;
     m.firqp |= 0x20;
     m.irqp |= 0x20;
@@ -784,6 +815,14 @@ u32 *fs_profile(int on) {
   if (on >= 0) prof_on = on;
   return prof;
 }
+void fs_pal(int on) {
+  pal = on;
+  cpf = on ? 114 * 312 : 1789773 / 60;
+  pal_hs = pal_vs = 0;
+  pal_line = -1;
+  memset(hoff_line, 0, sizeof hoff_line);
+}
+i64 *fs_hoff(void) { return hoff_line[0]; }
 /* one instruction, for the test */
 void fs_step(void) { step(); }
 /* Run to the end of the frame (1), a hook (2) or an opcode that isn't there (3).

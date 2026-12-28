@@ -397,3 +397,16 @@ from the gym to THE END, by the biplane, the three trials and the Grail, in 33 s
 game does). Another game needs its own numbers at the top of
 `robot.py`: the verbs, and the script variables that say what is under the pointer
 and what is carried.
+
+## The scroll split, and trusting the emulator
+
+The Maniac Mansion opening once showed the title screen in its bottom left: on a quiet machine the
+timer is at 0, and enabling the timer's interrupt then fires it at once, so the picture's sideways
+offset went on at the top of the frame and off halfway down. MAME does this; the fast emulator didn't,
+and every replay looked right. It now follows MAME here (and only the write of `$FF94` starts the
+count), has a PAL machine, and `tests/coco3/test_split_scroll.py` checks the lines at which the offset
+goes on and off on both:
+
+    python3 tests/coco3/test_split_scroll.py /path/to/maniac build/mm
+
+The rule for the engine: load the timer first, acknowledge, then enable the interrupt.
