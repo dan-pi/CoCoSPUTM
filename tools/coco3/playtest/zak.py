@@ -939,9 +939,107 @@ def together(r):
     r.keep("the other end")
 
 
+def pyramid(r):
+    """broom and bobby pin open the pyramid on Mars. One keeps the stairs open, one presses
+    the button, and Zak takes the white crystal"""
+    play_as(r, LESLIE)
+    r.go(456, 183, opened=False)
+    r.do("Use", 391, 68)
+    r.until(r.free, 20000)
+    play_as(r, ZAK)
+    r.go(456, 183, opened=False)
+    r.do("Use", 393, 31)
+    if not r.on(392):
+        raise Stuck("the pyramid stays shut")
+    r.moved[408] = {"x": 8 * 27, "y": 8, "walk": (0, 118)}
+    r.go(392, 187, opened=False)
+    r.go(408, 186, opened=False)
+    play_as(r, MELISSA)
+    r.go(456, 183, opened=False)
+    r.go(392, 187, opened=False)
+    r.go(408, 186, opened=False)
+    play_as(r, LESLIE)
+    r.go(392, 187, opened=False)
+    r.go(408, 186, opened=False)
+    r.do("Push", 414)
+    if not r.on(415):
+        raise Stuck("no stairs")
+    for who in MELISSA, ZAK:
+        play_as(r, who)
+        r.go(420, 188, opened=False)
+    play_as(r, LESLIE)                          # (nobody gets past the open stairs up there)
+    r.do("Walk to", 421, wait=False)
+    if not r.until(lambda: not r.on(415), 1500, 5):
+        raise Stuck("the stairs stay open")
+    r.tap(160, 118 + TOP)
+    r.settle()
+    play_as(r, MELISSA)
+    r.do("Use", 325, 76)
+    if not r.until(lambda: r.on(325), 3000):
+        raise Stuck("the box stays shut")
+    play_as(r, ZAK)
+    r.do("Walk to", 58)
+    play_as(r, MELISSA)
+    r.do("Push", 326, wait=False)
+    r.until(lambda: r.on(326), 900, 5)
+    play_as(r, ZAK, hurry=True)
+    at = r.find(58)
+    for _ in range(12):
+        r.tap_verb("Pick up")
+        for _ in range(2):
+            r.tap(*at, frames=2)
+        if r.until(lambda: r.owner(58) == ZAK, 90, 5):
+            break
+    else:
+        raise Stuck("the white crystal is still held")
+    r.settle()
+    r.keep("the white crystal")
+
+
+def the_end(r):
+    """in the pyramid of Cairo: everything in its place, and a switch for each of them"""
+    teleport(r, 484, 25)
+    r.do("Use", 426, 78)
+    r.do("Use", 427, 80)
+    r.do("Use", 428, 58)
+    r.do("Use", 428, 55)
+    r.do("Use", 428, 81)
+    r.do("Pull", 423)
+    play_as(r, ANNIE)
+    r.go(652, 133, opened=False)
+    leave(r, 639)
+    r.settle()
+    fly(r, 146)
+    leave(r, 218)
+    r.settle()
+    r.go(386, 135, opened=False)
+    r.go(392, 206, opened=False)
+    r.moved[408] = {"x": 8 * 27, "y": 8, "walk": (0, 118)}
+    r.go(408, 155, opened=False)
+    r.go(420, 25, opened=False)
+    play_as(r, ZAK)
+    r.do("Pull", 423)                           # (the way past the stairs)
+    r.settle()
+    play_as(r, ANNIE)
+    r.do("Turn on", 425)
+    if not r.until(lambda: r.on(425), 3000):
+        raise Stuck("Annie can't reach her switch")
+    play_as(r, ZAK)
+    r.do("Turn on", 424, wait=False)
+    if not r.until(lambda: any(n in (66, 149) for n, _ in r.scripts()), 9000):
+        raise Stuck("nothing happens")
+    for k in range(9):
+        r.run(1500)
+        r.keep(f"the end {k}")
+    if not r.until(lambda: dict(r.scripts()).get(149, 0) > 0x418, 9000, 5):
+        raise Stuck("no end")
+    r.run(60)
+    r.keep("THE END")
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx, candelabra, dolphin, sushi, oxygen, face, chamber, to_mars, together]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx, candelabra, dolphin, sushi, oxygen, face, chamber, to_mars, together, pyramid, the_end]
 
 
 def main():
