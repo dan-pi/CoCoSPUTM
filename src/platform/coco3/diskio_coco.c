@@ -943,7 +943,7 @@ void diskio_check_motor_off(uint8_t elapsed_jiffies)
 
 /* ---- saved games ---------------------------------------------------- */
 
-uint8_t         diskio_sbuf[256];   /* in the data block, always mapped */
+/* diskio_sbuf: savefs.h */
 #define sbuf diskio_sbuf
 static uint16_t s_pos;              /* bytes of the stream so far */
 static uint16_t s_len;              /* reading: its length */

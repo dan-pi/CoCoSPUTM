@@ -10,4 +10,6 @@ struct sound_found {
   uint8_t fm;                      /* a SuperSprite FM+ */
   uint8_t ssc, ssc_sel;            /* a Speech/Sound Cartridge, and $FF7F for it */
   uint8_t opl, opl_mpi;            /* an OPL2/3, and $FF7F for it (0: as it is) */
+  uint8_t gime;                    /* gime_probe's */
 };
+extern uint8_t gime_found;         /* the same, in every game: 1 PAL, + 2 a 1987 GIME */

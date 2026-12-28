@@ -92,6 +92,17 @@ RETRIES         EQU     5
 
         SECTION code
 
+        IFDEF   SPLIT_SCROLL
+        IMPORT  split_on
+        IMPORT  split_phase
+        IMPORT  split_free
+        IMPORT  _split_hoff
+        IMPORT  _split_rows
+        IMPORT  _split_lag
+        IMPORT  _split_free_n
+        IMPORT  _video_50hz
+GIME_FIRQENR    EQU     $FF93
+        ENDC
         IMPORT  _cpu_is_6309            ; platform.c: 1 on a 6309 (native mode)
 
 _fdc_init               EXPORT
@@ -100,6 +111,8 @@ _fdc_read_run           EXPORT
 _fdc_motor_off          EXPORT
 _fdc_write              EXPORT
 _mem_sum                EXPORT
+_diskio_sbuf            EXPORT
+_diskio_sbuf            EQU     $0010   ; savefs.h
 _fdc_status             EXPORT
 _fdc_last               EXPORT
 _fdc_select             EXPORT
@@ -289,9 +302,100 @@ _fdc_read
         PSHS    D
         LDB     13,S                    ; track
         PSHS    D
-        BSR     _fdc_read_run
+        LBSR    _fdc_read_run
         LEAS    12,S
         RTS
+
+        IFDEF   SPLIT_SCROLL
+; split_keep: a scrolled picture is showing: its split (sound_firq.asm) goes on
+; through the read, or the whole screen would jump to one offset or the other.
+; The timer runs free, from the picture's top to its end and round to the next
+; top (the vsync's FIRQ can't be served in time in here), and the FIRQs are let
+; in but while a sector's bytes come: there xfer_split looks at the timer.
+split_keep
+        CLR     keep
+        TFR     DP,A
+        STA     saved_dp
+        LDA     split_on
+        BEQ     sp_no
+        LDA     _split_hoff
+        CMPA    #$80
+        BEQ     sp_no
+        LDA     #262-256                ; the count from the picture's end to its next
+        TST     _video_50hz             ;  top (mod 256: it is under it)
+        BEQ     sk_60
+        LDA     #312-256
+sk_60   SUBA    _split_rows
+        SUBA    _split_lag
+        STA     _split_free_n
+        ANDCC   #$BF
+        LDX     #6000                   ; (0.03 s; it comes in 0.017)
+sk_sync LDA     split_phase             ; the count to a picture's top has begun
+        DECA
+        BEQ     sk_on
+        LEAX    -1,X
+        BNE     sk_sync
+        ORCC    #$40
+sp_no   RTS
+sk_on   INC     split_free              ; (now: this count is followed by the rows')
+        LDA     #$20                    ; the timer's FIRQ alone
+        STA     GIME_FIRQENR
+        STA     keep
+        RTS
+
+; The bytes, by the controller's status and not by the halt: 32 us each, 57
+; cycles; a round of the loop takes 32, and a switch 20 more. The status ends it
+; (a read of it can lose the NMI).
+; B: 1 above the picture, 2 in it.
+xfer_split
+        LDA     _split_free_n           ; from the picture's end to the next top
+        TFR     D,Y                     ; (the high byte is what counts)
+        LDA     _split_rows             ; and its own rows
+        SUBA    _split_lag
+        TFR     D,U
+        LDB     split_phase
+        LDA     #$FF
+        TFR     A,DP
+        CMPB    #2
+        BEQ     xs_in
+xs_above
+        LDA     <$FF93
+        BNE     xs_top
+xs_a1   LDA     <$FF48
+        BITA    #$02                    ; a byte
+        BEQ     xs_a2
+        LDA     <$FF4B
+        STA     ,X+
+        BRA     xs_above
+xs_a2   LSRA                            ; still busy
+        BCS     xs_above
+        BRA     xs_done
+xs_top  LDA     >_split_hoff
+        STA     <$FF9F
+        STY     <$FF95                  ; (the next count; $FF96 is nothing)
+        INCB
+        BRA     xs_i1
+xs_in   LDA     <$FF93
+        BNE     xs_end
+xs_i1   LDA     <$FF48
+        BITA    #$02
+        BEQ     xs_i2
+        LDA     <$FF4B
+        STA     ,X+
+        BRA     xs_in
+xs_i2   LSRA
+        BCS     xs_in
+xs_done STB     split_phase
+        LDA     saved_dp
+        TFR     A,DP
+        ANDCC   #$BF
+        LBRA    xfer_done
+xs_end  LDA     #$80
+        STA     <$FF9F
+        STU     <$FF95
+        DECB
+        BRA     xs_a1
+        ENDC
 
 ; ---- fdc_read_run(track, side, sector, count, block, offset) ----------------
 ; Stack after PSHS Y,U and PSHS CC: 0 CC, 1-4 Y,U, 5-6 return, 8 track,
@@ -300,6 +404,9 @@ _fdc_read_run
         PSHS    Y,U
         PSHS    CC
         ORCC    #$50
+        IFDEF   SPLIT_SCROLL
+        LBSR    split_keep
+        ENDC
         TST     _cpu_is_6309            ; 6309 code on a 6309
         LBEQ    cpu9_9
         LDMD    #0                      ; 6809 timing for the halted transfer
@@ -367,6 +474,21 @@ next_slot
         LDA     #RETRIES
         STA     tries
 try
+        IFDEF   SPLIT_SCROLL
+        LDA     keep                    ; (a try again: as without a split)
+        BEQ     try_halt
+        LDA     tries
+        CMPA    #RETRIES
+        BNE     try_halt
+        ORCC    #$40
+        LDA     #CMD_READ
+        STA     FDC_CMD
+        LBSR    settle
+        LDX     dest
+        LBRA    xfer_split
+try_halt
+        ORCC    #$40
+        ENDC
         LDA     #CMD_READ
         STA     FDC_CMD
         LBSR    settle
@@ -394,6 +516,15 @@ xfer_done
         BNE     try
         LDA     step                    ; perhaps the drive can't step that fast
         BNE     read_out
+        IFDEF   SPLIT_SCROLL
+        LDA     keep
+        BEQ     ro_no
+        ORCC    #$40                    ; back to the vsync's
+        CLR     split_free
+        LDA     #$28
+        STA     GIME_FIRQENR
+ro_no
+        ENDC
         LDA     #SLOW
         STA     step
         LDA     saved4
@@ -549,6 +680,8 @@ slot_of
 
         SECTION bss
 in_xfer         RMB     1
+keep            RMB     1               ; the split goes on through this read
+saved_dp        RMB     1
 nmi_sp          RMB     2
 motor_on        RMB     1
 step            RMB     1               ; the step rate (0: 6 ms, 3: 30 ms)

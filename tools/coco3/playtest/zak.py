@@ -328,6 +328,8 @@ def annie(r):
 def shuttle(r):
     """on Mars: the CashCards, the boom box and the fuse out of the shuttle"""
     play_as(r, LESLIE)
+    r.until(lambda: r.room() == 185, 3000)       # (the view of Mars, with its music, first)
+    r.settle()
     r.go(452, 30)
     play_as(r, MELISSA)
     r.go(452, 30)

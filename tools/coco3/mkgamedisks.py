@@ -244,6 +244,18 @@ def collect(gamedata, sounds=False, preconverted=False):
             else:
                 chunk = big_endian_size_only(chunk)
             out.append((kind, rid if kind != "room" else r, chunk, r))
+    if sounds and gamesound.PCJR and not any(k == "sound" for k, *_ in out):
+        # the game data is the PC version's, or has no sounds: the DOS version's
+        # own PCjr sounds, all of them, each after its room's other resources
+        last = {o[3]: i for i, o in enumerate(out)}
+        extra = collections.defaultdict(list)
+        for rid, resource in sorted(gamesound.PCJR.items()):
+            room = gamesound.PCJR_ROOM[rid]
+            if rid < gamesound.NUM_SOUNDS and room in last:
+                extra[last[room]].append(("sound", rid, gamesound.pcjr_bank(resource), room))
+        out = [o for i, entry in enumerate(out) for o in [entry] + extra[i]]
+    if sounds and not any(k == "sound" for k, *_ in out):
+        print("WARNING: no sounds: the game will be silent (PCJRDIR= is the PC version's folder)")
     if skipped:
         print("stray index entries left out: " + ", ".join(skipped))
     n_sounds = min(tables["sound"]["count"], gamesound.NUM_SOUNDS) if sounds else 0
@@ -417,8 +429,10 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
     free = {1: capacity(True, raw_start) - used}
     nxt = {1: used}
     disk = 1
+    stored = {}                          # (disk, a sound's bytes): where (many are the same)
     for room, items in groups:
-        need = sum(-(-len(c) // SECTOR) for _k, _r, c in items)
+        new = {c if k == "sound" else (k, r): c for k, r, c in items if (disk, c) not in stored}
+        need = sum(-(-len(c) // SECTOR) for c in new.values())
         if need > capacity(False, raw_start) - data_start:
             raise ValueError(f"room {room} and its resources are larger than a disk")
         # in order: rooms that follow each other in the game files tend to
@@ -431,10 +445,17 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
             free[disk] = capacity(False, raw_start) - data_start
             nxt[disk] = data_start
             target = disk
+        at = nxt[target]
         for kind, rid, chunk in items:
-            placed[entry_number(kind, rid, n_costumes, n_scripts)] = (target, nxt[target], chunk)
+            e = entry_number(kind, rid, n_costumes, n_scripts)
+            if (target, chunk) in stored:
+                placed[e] = (target, stored[target, chunk], chunk)
+                continue
+            if kind == "sound":
+                stored[target, chunk] = nxt[target]
+            placed[e] = (target, nxt[target], chunk)
             nxt[target] += -(-len(chunk) // SECTOR)
-        free[target] -= need
+        free[target] -= nxt[target] - at
     count = disk
     room_disk = {e: dn for e, (dn, _s, _c) in placed.items() if e < ROOM_ENTRIES}
     pairs = [(a, b) for a, t in links.items() for b in t if a and b]
@@ -557,6 +578,7 @@ def main():
     if args.pcjr:
         import pcjrsound
         gamesound.PCJR = pcjrsound.load_sounds(args.pcjr)
+        gamesound.PCJR_ROOM = pcjrsound.load_sounds.rooms
         print(f"PCjr sounds from the DOS version: {len(gamesound.PCJR)}")
     c64 = None
     if args.c64:
