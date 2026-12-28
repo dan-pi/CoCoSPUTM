@@ -423,6 +423,10 @@ E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(E_VC3) $(E_UC3) $(E_PROTO3)
 
 # Start-up/prompts/allocator need not share the crowded graphics bank.
 E_BANK4 = $(E_VC4) $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
+# Tandy's Hi-Res interface for the mouse (input_hires.c)
+E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
+GAMEDEF += -DHIRES_MOUSE
+LWASM_DEFS += --define=HIRES_MOUSE=1 -I$(CURDIR)/$(PLAT)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
 # the C64 version's own 6502 driver, translated from C64DISKS at build time
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
@@ -514,9 +518,7 @@ E_BANK4 += $(LOOM_TO4) $(LOGIC)/v3_fixes.c
 E_LFL += $(PLAT)/obj_mask.asm
 endif
 FONT_IMG = $(M5E)/FONTS.BIN
-# Tandy's Hi-Res interface for the mouse (input_hires.c)
-GAMEDEF += -DHIRES_MOUSE
-LWASM_DEFS += --define=HIRES_MOUSE=1 -I$(CURDIR)/$(PLAT)
+# the Hi-Res interface's files
 ifeq ($(GAME),monkey)
 E_FIXC += $(PLAT)/input_hires.c
 E_BANK5 += $(PLAT)/input_init.c

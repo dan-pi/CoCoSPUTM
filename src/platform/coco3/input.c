@@ -82,7 +82,7 @@ static const uint8_t key_map[7][8] = {
   /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
   /* row 4 */ { 0x1f, 1, 2, 3, 4, 5, K_IGNORE, K_IGNORE },
   /* row 5 */ { 8, K_IGNORE, K_IGNORE, '>', '<', '<', '.', K_IGNORE },  /* as v3 */
-  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, K_IGNORE, 1, 2, K_IGNORE }
+  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, K_IGNORE, 5, KEY_RESTART, K_IGNORE }   /* F1 and F2 as v3: save, restart */
 };
 #endif
 

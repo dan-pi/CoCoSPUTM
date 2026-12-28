@@ -28,6 +28,11 @@
 #include "actor.h"
 #include <stdlib.h>
 
+#ifndef SCUMM_V3
+extern volatile uint8_t frame_counter;
+#include "util_random.inc"      /* (fixed memory has no room for it) */
+#endif
+
 void gfx_cursor_hide(void);
 void gfx_redraw_all(void);
 void irq_wait_vsync(void);
