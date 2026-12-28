@@ -5,7 +5,7 @@ Plays LucasArts' classic SCUMM adventures on a Tandy Color Computer 3 with 512K,
 | Game | Version to use | Played through* |
 |---|---|---|
 | Maniac Mansion | enhanced PC (EGA, 1988) | yes (Dave, Bernard and Razor) |
-| Zak McKracken and the Alien Mindbenders | enhanced PC (EGA, 1988) | not yet |
+| Zak McKracken and the Alien Mindbenders | enhanced PC (EGA, 1988) | yes |
 | Loom | PC EGA floppy | yes |
 | Indiana Jones and the Last Crusade | PC EGA floppy | yes |
 | The Secret of Monkey Island | PC EGA floppy | yes |
@@ -56,7 +56,7 @@ The mouse is what the games start with. When you press `@` for a joystick, leave
 
 Saved games are ordinary files on any `DSKINI`-formatted disk, in drive 0 or 1.
 
-**How fast is it?** The games ask for 10 updates a second. In the emulator Loom and Zak make 5 to 8, Monkey Island and Indy 3 roughly 2 to 5. Changing rooms takes about 3 to 16 seconds.
+**How fast is it?** The games ask for 10 updates a second. In the emulator Zak makes 6 to 10, Loom 5 to 8, Monkey Island and Indy 3 roughly 2 to 5. Changing rooms takes about 3 to 16 seconds.
 
 ## More to read
 

@@ -132,7 +132,7 @@ def make(game, build, folder, verbs, **hardware):
 
         def pockets(self):
             """[number of the thing in each of the four places shown], 0 where there is none"""
-            base = slots + (6 if mm else 4) * SCRIPTS + 2 * SCRIPTS + 4 * SCRIPTS + 7 + 7 * MAX_VERBS + 128 + 1
+            base = slots + (5 if mm else 4) * SCRIPTS + 2 * SCRIPTS + 4 * SCRIPTS + 7 + 7 * MAX_VERBS + 128 + 1
             out = []
             for k in range(min(self.byte("_inv_ui_entries"), 4)):
                 at = base + 2 * self.byte("_inv_ui_entries", 2 + k)
