@@ -26,6 +26,8 @@ import v3data  # noqa: E402
 
 VERBS = {}                          # word: number, read from the screen
 V_CAMERA, V_MESSAGE, V_ROOM = 2, 3, 4
+V_TALK = 115
+DEBUG = "--debug" in sys.argv
 ANSWERS = range(120, 126)
 NOTEBOOK, GYM = 92, 73
 INDY, NOBODY = 1, 15
@@ -341,6 +343,50 @@ def talk(r, over, *wanted):
         raise Stuck("the talk goes on")
 
 
+def persuade(r, *offers):
+    """a guard in the castle: every answer is tried, from a snapshot of the machine, until he
+    lets him pass (variable 115 is 2 then; 1: it comes to blows). Says which answers did it."""
+    todo, tried = [((), None)], 0
+    while todo:
+        said, at = todo.pop()
+        if at:
+            r.restore(at)
+            pictures = len(r.pictures)
+            try:
+                r.say(said[-1].split(": ")[0] if "Offer" in said[-1] else said[-1])
+                if "Offer" in said[-1]:
+                    r.run(200)
+                    thing = said[-1].split(": ")[1]
+                    for arrow in (0, 0, 9, 9, 9):               # (up, or down)
+                        if any(v[2] == thing for v in r.verbs().values()):
+                            break
+                        x, y, _ = next(v for v in r.verbs().values() if v[2].startswith("\1"))
+                        r.tap(x * 8 + 4 + arrow, y * 8 + 4)
+                        r.run(60)
+                    r.tap_verb(thing)
+                    r.run(100)
+            except Stuck:
+                continue
+            del r.pictures[pictures:]
+            tried += 1
+            if DEBUG: print("       ", [t[:22] for t in said], r.variable(V_TALK), flush=True)
+        r.until(lambda: r.variable(V_TALK) in (1, 2) or r.answers() and r.free(), 20000)
+        r.run(60)                               # (they're put up one by one)
+        if DEBUG:
+            print("       ->", r.variable(V_TALK), r.free(), r.variable(V_MESSAGE), r.scripts(), [v[2][:20] for v in r.answers().values()])
+        if r.variable(V_TALK) == 2:
+            print("   ", tried, "answers tried:", " / ".join(said), flush=True)
+            r.keep("talked past him")
+            return said
+        if r.variable(V_TALK) != 1 and len(said) < 9 and r.answers():
+            at = r.snapshot()
+            texts = [v[2] for v in r.answers().values()]
+            if any("Offer" in t for t in texts):
+                todo += [(said + ("Offer an item: " + o,), at) for o in offers]
+            todo += [(said + (t,), at) for t in texts if "punch" not in t and "Offer" not in t and t][::-1]
+    raise Stuck(f"no way to talk past him ({tried} answers)")
+
+
 def college(r):
     """out of the gym, and in among his students"""
     r.go(830, 1)
@@ -619,7 +665,90 @@ def casket(r):
     r.settle()
 
 
-STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket]
+def butler(r):
+    """Castle Brunwald: the butler, a talk and a punch or two"""
+    r.until(lambda: r.room() == 12, 20000)
+    r.settle(90000)
+    maze(r, 153, 22)
+    r.until(lambda: r.answers(), 5000)
+    r.keep("the butler")
+    persuade(r)
+    r.settle()
+
+
+def sneak(r, thing, room, *offers):
+    """across a floor of the castle, past the guards. Where one can't be talked round, he
+    waits a little longer before he sets out, until he meets nobody (or somebody else)"""
+    before = r.snapshot()
+    for wait in range(0, 4000, 250):
+        try:
+            return cross(r, thing, room, *offers)
+        except Stuck as e:
+            print("   ", e, "- waits", wait + 250, flush=True)
+            r.restore(before)
+            r.run(wait + 250)
+    raise Stuck("no way past the guards")
+
+
+def cross(r, thing, room, *offers):
+    """seen from above; the guards stop him, and he talks"""
+    here = r.room()
+    for turn in range(40):
+        if r.room() == here and r.free() and not r.answers():
+            r.tap(*r.spot(thing))
+        r.until(lambda: r.room() not in (here, 0) or r.answers(), 900)
+        if r.answers() or r.room() not in (here, 0):
+            r.settle()                          # (a scene elsewhere, a guard, or he's through)
+            r.until(lambda: r.answers() or r.room() in (here, room), 5000)
+            if r.answers():
+                r.keep("stopped by a guard")
+                persuade(r, *offers)
+                r.until(lambda: r.room() == here and r.free(), 9000)
+            if r.room() not in (here, 0):
+                break
+    r.until(r.lit, 1500, 50)
+    r.settle()
+    r.keep("upstairs" if room in (28, 32) else "inside")
+    if r.room() != room:
+        raise Stuck(f"in room {r.room()}, not {room}")
+
+
+def disguise(r):
+    """a servant's uniform from the cloakroom, past two guards, and up to the first floor"""
+    r.go(318, 20)
+    r.until(lambda: r.room() == 20 and r.free() and r.lit(), 20000)
+    sneak(r, 299, 27)
+    r.take(405)
+    r.go(404, 20)
+    sneak(r, 296, 28)
+    sneak(r, 431, 142)                          # (no verbs on the maps: he changes in a room)
+    r.do("Use", 405)
+    r.go(346, 28)
+
+
+def wall(r):
+    """a loose brick, a window, the whip, and along the ledge to his father's window"""
+    sneak(r, 440, 150, "painting")
+    r.go(347, 156)
+    r.do("Open", 336)
+    r.go(336, 13)
+    r.settle()                                  # (he changes, it's slippery)
+    r.do("Open", 162)
+    r.go(162, 155)
+    r.do("Push", 338)
+    r.settle()
+    r.do("Open", 336)
+    r.go(336, 13)
+    r.settle()
+    r.do("Use", 202, 164)
+    r.settle()
+    cell = r.variable(181)
+    window = {164: 159, 165: 158, 166: 157}[cell]
+    r.go(window, cell, opened=True)
+    r.settle()
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, wall]
 
 
 def main():
