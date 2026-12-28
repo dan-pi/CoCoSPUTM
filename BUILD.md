@@ -170,11 +170,17 @@ disk 3 after booting from disk 1, it gives Monkey Island in German with the
 verbs in English. All four disks go together: they don't mix with a set built
 without `PASS_GERMAN`.
 
-### Zak McKracken, Maniac Mansion (Amiga disks, SCUMM v2)
+### Zak McKracken, Maniac Mansion (Amiga disks or the enhanced PC version, SCUMM v2)
 
 First convert your English Amiga disks, once per game:
 
     python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF /path/to/zakdata
+
+Or the files of the enhanced PC version (EGA, 1988-89), all its disks' `*.LFL` in one folder:
+
+    python3 tools/coco3/gameconv.py dos /path/to/zak-pc /path/to/zakdata
+
+With those, `PCJRDIR=/path/to/zak-pc` below gives the sound as well.
 
 Then build:
 
