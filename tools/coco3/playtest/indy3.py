@@ -746,17 +746,19 @@ def sneak(r, thing, room, *offers):
     """across a floor of the castle, past the guards. Where one can't be talked round, he
     waits a little longer before he sets out, until he meets nobody (or somebody else)"""
     before = r.snapshot()
-    for wait in range(0, 9000, 170):
+    for wait in range(0, 1700, 170):
         try:
-            return cross(r, thing, room, *offers)
+            return cross(r, thing, room, persuade, *offers)
         except Stuck as e:
             print("   ", e, "- waits", wait + 170, flush=True)
             r.restore(before)
             r.run(wait + 170)
-    raise Stuck("no way past the guards")
+    print("    fists, then", flush=True)
+    r.restore(before)
+    cross(r, thing, room, meet, *offers)
 
 
-def cross(r, thing, room, *offers):
+def cross(r, thing, room, pass_by, *offers):
     """seen from above; the guards stop him, and he talks"""
     here = r.room()
     for turn in range(40):
@@ -768,7 +770,7 @@ def cross(r, thing, room, *offers):
             r.until(lambda: r.answers() or r.room() in (here, room), 5000)
             if r.answers():
                 r.keep("stopped by a guard")
-                persuade(r, *offers)
+                pass_by(r, *offers)
                 r.until(lambda: r.room() == here and r.free(), 9000)
             if r.room() not in (here, 0):
                 break
@@ -1171,6 +1173,8 @@ def grail(r):
     for _ in range(12):
         r.run(600)
         r.keep("the end")
+    if r.room() != 94:
+        raise Stuck("not the end")
 
 
 STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle, checkpoints, berlin, biplane, car, trials, grail]
