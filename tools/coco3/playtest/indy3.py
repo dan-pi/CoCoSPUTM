@@ -169,9 +169,13 @@ def make(build, game_dir, codes=None, **hardware):
                 x = self.spot(thing)[0]
                 if 6 <= x <= 313:
                     return
-                self.tap_verb("Walk to")
+                verbs, low = bool(self.verbs()), 138
+                if verbs:
+                    self.tap_verb("Walk to")
+                else:
+                    low = 195                    # (the mazes: the whole screen, and no verbs)
                 y = (self.objects[thing]["walk"][1], 120, 100, 135)[turn % 4]
-                self.tap(316 if x > 310 else 3, min(max(y, 40), 138) + self.byte("_fh_top", bank=3))
+                self.tap(316 if x > 310 else 3, min(max(y, 40), low) + self.byte("_fh_top", bank=3) % 100)
                 self.until(lambda: 6 <= self.spot(thing)[0] <= 313, 900)
                 self.settle(6000)
             raise Stuck(f"can't get near {thing} {self.objects[thing]['name']}")
@@ -191,11 +195,16 @@ def make(build, game_dir, codes=None, **hardware):
                     if self.until(lambda: self.sentence() == f"What is {name}", 24, 4):
                         return x, y
                 raise Stuck(f"{thing} {name} isn't under the pointer")
-            for turn in range(6):                # (in his pockets: the first click only names it)
+            for turn in range(6):                # (in his pockets: the first click only names it,
+                self.tap_verb("What is")         # unless it is named already: so nothing, first)
+                for x in (160, 60, 250, 110, 210):
+                    self.cursor(x, 14 + self.byte("_fh_top", bank=3))
+                    if self.until(lambda: self.sentence() == "What is", 60, 5):
+                        break
                 v = self.verbs()
+                self.tap_verb("Look")            # (once: the same verb again would do it)
                 for n in range(101, 107):
                     x, y = v[n][0] * 8 + 10, v[n][1] * 8 + 4
-                    self.tap_verb("Look")
                     self.tap(x, y, 40)
                     if self.sentence() == f"Look {name}":
                         return x, y
@@ -228,8 +237,9 @@ def make(build, game_dir, codes=None, **hardware):
                     if self.until(lambda: self.objects[t]["name"] in self.sentence(), 60, 5):
                         break
                     self.tap(x, y)
+            named = self.objects[things[-1]]["name"] in self.sentence()
             self.tap(*places[-1], 60)
-            if self.free() and all(self.objects[t]["name"] in self.sentence() for t in things) \
+            if not named and self.free() and all(self.objects[t]["name"] in self.sentence() for t in things) \
                     and self.sentence().startswith(word):
                 self.tap(*places[-1])       # (the first click named it)
             if wait:
@@ -418,7 +428,198 @@ def chest(r):
     travel(r, "To the Plane to Venice", 15, 16)
 
 
-STAGES = [start, college, students, package, donovan, house, jar, chest]
+def piazza(r):
+    """a bottle from the cafe, filled at the fountain"""
+    r.go(208, 15)
+    r.settle()
+    r.do("Look", 203)                       # (a bad year: now they will part with it)
+    r.take(203)
+    r.do("Use", 203, 204)
+    r.go(178, 16)
+    r.settle()
+
+
+WINDOWS = range(179, 184)                   # the rooms with a window; between them, and to the
+V_POST, V_WINDOW, V_SLAB = 120, 121, 122    # hall (16), are rooms full of books (167 to 178)
+
+
+def stacks(r, target):
+    """through the library to a room with a window"""
+    ways = {16: {210: 167, 211: 168, 212: 178, 213: 177}}
+    for k, w in enumerate(WINDOWS):
+        ways[w] = dict(zip((246, 247, 248, 249), (169 + 2 * k, 170 + 2 * k, 168 + 2 * k, 167 + 2 * k)))
+    ways[183][246], ways[183][247] = 177, 178
+    ends = {}
+    for a, exits in ways.items():
+        for b in exits.values():
+            ends.setdefault(b, set()).add(a)
+    for _ in range(14):
+        here = r.room()
+        if here == target:
+            return
+        if here in ways:                        # (the way round, whichever is shorter)
+            seen, todo = {here}, [(here, None)]
+            while todo:
+                at, first = todo.pop(0)
+                if at == target:
+                    break
+                for thing, books in ways[at].items():
+                    for on in ends[books] - seen:
+                        seen.add(on)
+                        todo.append((on, first or (thing, books, on)))
+            thing, books, on = first
+            r.go(thing, books)
+            r.settle()
+        exit = 224 if r.variable(100) == on else 225
+        r.go(exit, on)
+        r.settle()
+    raise Stuck("lost in the library")
+
+
+def library(r):
+    """the post from one window, and the slab at the one in the diary"""
+    post, window, slab = (r.variable(n) for n in (V_POST, V_WINDOW, V_SLAB))
+    print("    the post is in", post, "the window in", window, "the slab is", slab - 252)
+    stacks(r, post)
+    r.take(270)                             # (the cordon)
+    r.objects[270]["name"] = "red cordon"
+    r.take(272)
+    stacks(r, window)
+    r.do("Use", 272, slab, wait=False)
+    if not r.until(lambda: r.room() == 50, 12000):
+        raise Stuck("the slab holds")
+    r.until(r.lit, 3000, 50)
+    r.settle()
+    r.keep("down the hole")
+
+
+def maze(r, thing, room):
+    """along the tunnels, seen from above, to one of their ends"""
+    here = r.room()
+    for turn in range(10):
+        if r.room() == here:
+            r.near(thing)
+            r.tap(*r.spot(thing))
+            r.until(lambda: r.room() not in (here, 0), 2500)
+        if r.room() not in (here, 0):
+            break
+    r.until(r.lit, 1500, 50)
+    r.settle()
+    r.keep("maze")
+    if r.room() != room:
+        raise Stuck(f"in room {r.room()}, not {room}")
+
+
+def torch(r):
+    """a pirate's hook, and water on the torch: a way further down"""
+    r.go(667, 47)
+    r.settle()
+    maze(r, 633, 52)
+    r.take(676)
+    r.go(673, 47)
+    r.settle()
+    maze(r, 631, 51)
+    r.do("Use", 203, 669)
+    r.do("Pull", 669, wait=False)
+    if not r.until(lambda: r.room() == 60, 9000):
+        raise Stuck("the torch holds")
+    r.settle()
+    r.keep("further down")
+
+
+def plug(r):
+    """the hook in a wooden plug, the whip round it: the pool above runs dry"""
+    r.objects[676]["name"] = "hook"
+    maze(r, 728, 61)
+    r.do("Use", 676, 749)
+    r.objects[749]["name"] = "hook"
+    r.do("Use", 202, 749)
+    r.run(300)
+    r.settle()
+    r.keep("dry")
+    r.go(757, 60)
+    r.settle()
+    maze(r, 729, 63)
+    r.go(775, 49)
+    r.settle()
+    r.keep("up again")
+
+
+def machine(r):
+    """over the dry pool to an old machine: the cordon for a belt, and a drawbridge is down"""
+    r.objects[270]["name"] = "red cordon"
+    r.go(664, 47)
+    r.settle()
+    maze(r, 638, 56)
+    r.go(710, 47)
+    r.settle()
+    maze(r, 637, 54)
+    r.do("Use", 270, 695)
+    r.do("Push", 685)
+    if r.variable(125) != 1:
+        raise Stuck("the bridge is still up")
+    r.go(698, 47)
+    r.settle()
+
+
+def statues(r):
+    """three statues, turned as the diary has them: a door, and down again"""
+    maze(r, 624, 48)
+    want = [r.variable(247 + k) for k in range(3)]
+    # (the third turns the first, too, and the first the second: so in this order)
+    for which, thing in ((2, 659), (0, 657), (1, 658)):
+        for _ in range(5):
+            now = [r.variable(127 + k) for k in range(3)]
+            print("   ", now, "->", want)
+            if now[which] == want[which]:
+                break
+            r.do("Push", thing)
+    if not r.state(641):
+        r.run(600)
+        r.settle()
+    r.objects[641]["name"] = "staircase"
+    r.go(641, 60)
+    r.settle()
+
+
+def skulls(r):
+    """over the bridge, and a tune on the skulls, from the diary: another door"""
+    maze(r, 733, 57)
+    r.go(716, 60)
+    r.settle()
+    maze(r, 735, 59)
+    maze(r, 724, 60)
+    maze(r, 730, 62)
+    for k in range(5):
+        r.do("Push", 769 + r.variable(134 + k))
+    r.run(400)
+    r.settle()
+    r.objects[760]["name"] = "doorway"
+    r.go(760, 60)
+    r.settle()
+
+
+def casket(r):
+    """through the dark to a knight's casket, and out by the sewer"""
+    maze(r, 732, 66)
+    maze(r, 777, 58)
+    r.do("Open", 718)
+    r.do("Look", 718, wait=False)
+    r.run(600)
+    r.keep("the shield")
+    r.tap(160, 100)
+    r.settle()
+    r.do("Open", 720)
+    r.objects[719]["name"] = "sewage pipe"
+    r.go(719, 53)
+    r.settle()
+    r.do("Push", 681)
+    r.settle()
+    r.go(679, 15)
+    r.settle()
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket]
 
 
 def main():
