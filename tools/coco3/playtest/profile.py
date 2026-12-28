@@ -80,14 +80,16 @@ def main():
     p.add_argument("--top", type=int, default=25)
     p.add_argument("--game", default="monkey")
     a = p.parse_args()
-    module = __import__("indy3" if a.game == "indy3" else "robot")
     with contextlib.redirect_stdout(io.StringIO()):
-        r = module.make(a.build, a.files)
+        if a.game in ("mm", "zak"):
+            r = __import__("scumm2").make(a.game, a.build, a.files, {})
+        else:
+            r = __import__("indy3" if a.game == "indy3" else "robot").make(a.build, a.files)
     table = functions(r, a.build, a.game)
     for stage in a.stage:
         with open(stage, "rb") as f:
             saved = pickle.load(f)
-        r.restore(saved if a.game == "indy3" else saved[1])
+        r.restore(saved[1] if a.game == "monkey" else saved)
         r.run(300)
         spent, with_calls, rate = measure(r, table, a.frames)
         print(f"{os.path.basename(stage)}: room {r.room()}, {rate:.1f} updates a second")
