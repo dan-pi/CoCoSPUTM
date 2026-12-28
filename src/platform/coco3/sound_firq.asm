@@ -103,14 +103,15 @@ _sound_firq
         BNE     firq_bottom
         LDA     _split_hoff             ; the picture's top
         STA     GIME_HOFF
-        LDB     _split_rows
-        DECB
+        LDB     _split_rows             ; (it starts a line or two early: the text
+        INCB                            ;  above has nothing there, the picture has)
+        INCB
         CLRA
         STB     GIME_TIMER_LO           ; low first: the high byte's write
         STA     GIME_TIMER_HI           ;  starts the count
         INC     split_phase
         IFDEF   HIRES_MOUSE
-        CMPB    #124                    ; (rows, less 1: it takes 7.5 ms, or 118 rows)
+        CMPB    #125                    ; (rows, and 2: it takes 7.5 ms, or 118 rows)
         BLO     firq_top
         LDA     _hires_want             ; the mouse, while the picture is drawn
         BEQ     firq_top

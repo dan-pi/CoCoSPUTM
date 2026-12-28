@@ -76,6 +76,11 @@ def main():
                                 "-Duint8_t=unsigned_byte", "-I" + os.path.dirname(path), "-idirafter", headers,
                                 "-x", "c", "-"], capture_output=True, text=True,
                                input="typedef unsigned int unsigned_byte;\n" + PRELUDE + without_asm(open(path).read()))
+        code = without_asm(open(path).read())
+        for m in re.finditer(r"\(void\)\s*(\w+)\s*;(?:\s|/\*.*?\*/)*\(void\)\s*\w+\s*;", code, re.S):
+            if m[1].isupper():
+                seen.append(f"{path}:{code.count(chr(10), 0, m.start()) + 1}: warning: CMOC drops the first of two "
+                            f"reads whose values aren't used ({m[1]}): asm")
         for line in run.stderr.splitlines() + [n for n in signs.stderr.splitlines() if "-Wsign-compare" in n]:
             if re.search(r": (warning|error):", line):
                 line = re.sub(r"^<stdin>", path, line)

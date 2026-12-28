@@ -140,9 +140,9 @@ _gime_init0     IMPORT
         IMPORT  _video_50hz
         IMPORT  _split_due
 GIME_HOFF       EQU     $FF9F
-BLANK_60        EQU     62-1-3          ; lines from vsync to row 0, less one, and the
-ARM_LATE        EQU     3               ;  lines the sound tick arms after it (sim)
-BLANK_50        EQU     112-1-3
+BLANK_60        EQU     62-ARM_LATE     ; lines from vsync to row 0, less the
+ARM_LATE        EQU     10               ;  lines until the sound tick arms it (4 to 7), and the timer's own 1 or 2
+BLANK_50        EQU     112-ARM_LATE
         ENDC
 
 
@@ -235,9 +235,6 @@ sa_on   LDA     #$7E
         LDA     #1
         STA     split_phase
         STA     timer_on
-        LDA     GIME_FIRQENR            ; drop anything pending
-        LDA     #$20
-        STA     GIME_FIRQENR
         LDB     #BLANK_60
         TST     _video_50hz
         BEQ     sa_top
@@ -247,6 +244,9 @@ sa_top  CLRA
         ADCA    #0
         STB     GIME_TIMER_LO
         STA     GIME_TIMER_HI
+        LDA     GIME_FIRQENR            ; drop anything pending, and enable last:
+        LDA     #$20                    ;  while the timer is 0 (no sound), just
+        STA     GIME_FIRQENR            ;  enabling its interrupt fires it
 sa_out  PULS    CC,PC
         ENDC
 
