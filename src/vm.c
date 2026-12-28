@@ -2760,6 +2760,21 @@ static void handle_input(void)
     return;
   }
 
+#ifdef GAME_LOOM
+  /* Loom's double click is two within 40 jiffies of its variable 12, which
+   * it sets to 0 at the first. A game cycle can take longer: two clicks seen
+   * in cycles one after the other are one, too. */
+  {
+    static uint8_t clicked;
+    if (input_click) {
+      if (clicked && VAR_DIRECT(12) >= 40) vm_write_var(12, 39);
+      clicked = 1;
+    }
+    else {
+      clicked = 0;
+    }
+  }
+#endif
   if (input_click) {
     --input_click;
     if (v3_userput > 0) {

@@ -9,8 +9,7 @@
     make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
     python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
 
-It goes as far as the walkthrough below: so far, through
-Monkey Island and its catacombs to the ghost ship.
+It goes from switching on to the end, credits and all.
 """
 import robot
 
@@ -294,7 +293,7 @@ class Duel:
 
     def fight(self, over):
         """until over() is true"""
-        r = self.r
+        r, now = self.r, {}                      # (now: used in this fight: no one wins with the same few)
         while not over():
             if not r.until(lambda: r.answering() or over(), 9000, 5):
                 raise robot.Stuck("the fight has stopped")
@@ -306,9 +305,10 @@ class Duel:
                 mine = [n for n in self.options(self.MORE_INSULTS) if n < 34]
                 self.insults |= set(mine)
                 # (to hear a comeback he doesn't know; of those, the one used least)
-                pick = min(mine, key=lambda n: (n in self.comebacks, self.tried.get(n, 0), n)) if mine else \
+                pick = min(mine, key=lambda n: (now.get(n, 0) // 2, n in self.comebacks, self.tried.get(n, 0), n)) if mine else \
                     self.options(self.MORE_INSULTS)[0]
                 self.tried[pick] = self.tried.get(pick, 0) + 1
+                now[pick] = now.get(pick, 0) + 1
                 self.choose(pick, self.MORE_INSULTS, self.FROM_INSULT)
             elif self.listed():
                 can = self.options(self.MORE_REPLIES)
@@ -338,8 +338,8 @@ def fencing(r):
 
     r.meet = meet
     r.go(595, 85)
-    for _ in range(60):
-        if len(duel.comebacks) > 13:
+    for turn in range(60):
+        if len(duel.comebacks) > (13 if turn < 25 else 11):   # (some are heard once in a blue moon)
             break
         # (he waits where they come by: the road from the fork to the lookout)
         r.tap(72, 102 + r.byte("_v3_screen_top"))
@@ -348,7 +348,7 @@ def fencing(r):
             meet()
             r.until(lambda: r.room() != robot.ROAD, 3000)
             r.run(200)
-    if len(duel.comebacks) < 14:
+    if len(duel.comebacks) < 12:
         raise robot.Stuck("a slow learner")
     r.keep("a swordfighter")
 
@@ -889,8 +889,12 @@ def catacombs(r):
         r.run(200)
         goal = r.variable(V_GOAL)               # (what the head looks at)
         r.keep(f"to {r.name(goal)} {goal}")
-        r.do("walk", goal, wait=False)
-        at = r.m.frame
+        try:
+            r.do("walk", goal, wait=False)
+        except robot.Stuck:
+            if r.room() == 39:                  # (else he was there already)
+                r.tap(160, 70, 400)             # behind the rock: out of there, and again
+                continue
         r.until(lambda: r.room() != 39, 4000)
         r.until(lambda: r.room() in (39, 65, 70), 3000)
         r.until(lambda: r.free() and r.lit(), 6000)
@@ -900,5 +904,167 @@ def catacombs(r):
     r.keep("the ghost ship")
 
 
+def necklace(r):
+    """asking nicely, and aboard unseen: LeChuck's key"""
+    r.settle()
+    r.do("talk", 311, wait=False)
+    r.talk("necklace", "please")
+    r.settle()
+    r.keep("asked nicely")
+    r.do("use", 312)
+    r.go(746, 77)
+    r.go(801, 72, opened=True)
+    r.do("use", 800, 759)
+    r.keep("the key and the compass")
+    has(r, 759)
+    r.go(754, 77, opened=True)
+
+
+def grease(r):
+    """a feather for a pirate's feet, his grog for the rats, their grease"""
+    r.go(804, 73)
+    r.go(760, 75, opened=True)
+    r.do("pick", 780)
+    has(r, 780)
+    r.do("use", 759, 784)
+    r.go(782, 73, opened=True)
+    while not r.state(762):                     # (the second time he drops it)
+        r.do("use", 780, 764)
+    r.do("pick", 762)
+    r.keep("tickled")
+    has(r, 762)
+    r.go(760, 75, opened=True)
+    r.go(784, 74, opened=True)
+    r.do("use", 762, 767)
+    r.keep("drunken rats")
+    r.do("pick", 766)
+    has(r, 775)
+
+
+def root(r):
+    """a door that doesn't squeak, tools for the crate, and the voodoo root"""
+    r.go(771, 75)
+    r.go(782, 73, opened=True)
+    r.go(761, 77)
+    r.do("use", 775, 803)
+    r.go(803, 71, opened=True)
+    r.do("pick", 749)
+    has(r, 749)
+    r.go(750, 77, opened=True)
+    r.go(804, 73)
+    r.go(760, 75, opened=True)
+    r.do("use", 749, 781)
+    r.keep("the crate")
+    for verb in ("look", "open", "use"):
+        if r.owner(783) == robot.GUYBRUSH or r.room() != 75:
+            break
+        r.do(verb, 781)
+    r.keep("the root")
+    has(r, 783)
+
+
+def seltzer(r):
+    """the root to the cannibals, who make a drink of it; LeChuck is gone"""
+    r.go(782, 73, opened=True)
+    r.go(761, 77)
+    r.go(818, 70)
+    r.go(745, 25)
+    r.talk("root")
+    r.settle(60000)
+    r.keep("a magic seltzer bottle")
+    r.near(308)
+    r.tap_verb(robot.VERBS["walk"])
+    r.point(308)
+    r.until(lambda: r.room() == 70 and r.lit(), 6000)
+    r.run(300)
+    r.keep("the ship has sailed")               # (a ghost left behind tells where to)
+    for _ in range(12):
+        r.until(lambda: r.room() == 83 or r.answering(), 20000)
+        if r.room() == 83:
+            break
+        r.talk()
+    r.settle(90000)
+    r.keep("part four")
+
+
+def haunted(r, thing, room, opened=False):
+    """go, with a word for every ghost that is in the way (the last answers are
+    the ones that work)"""
+    for _ in range(8):
+        try:
+            return r.go(thing, room, opened)
+        except robot.Stuck:
+            if not r.until(r.answering, 3000):
+                raise
+            r.talk("swill", "root beer")
+            r.settle(60000)
+            if r.room() == room:
+                return
+
+
+def wedding(r):
+    """past the ghosts, and just in time at the church"""
+    haunted(r, 863, 35)
+    haunted(r, 459, 34)
+    r.keep("no more ghosts")
+    haunted(r, 447, 78, opened=True)
+    r.until(lambda: r.room() == 45, 30000)
+    r.until(lambda: r.answering(), 60000)
+    r.keep("if any man knows why")
+
+
+def ending(r):
+    """LeChuck's fists, from the church to the ship yard, and the root beer"""
+    seen = 0
+    for _ in range(1200):                       # (a trip all over the island)
+        r.run(100)
+        if r.answering():
+            r.tap(12, r.verbs()[min(r.answers())][1] * 8 + 4, 200)
+        if r.room() != seen and r.lit():
+            seen = r.room()
+            r.keep("")
+        if r.room() == 59 and r.free():
+            break
+    r.settle(60000)
+    r.keep("Stan's")
+    r.do("pick", 907)
+    has(r, 907)
+    runs = lambda n: any(number == n for _, number, _ in r.scripts())
+    for _ in range(20):                         # (between one punch and the next)
+        if not r.until(lambda: r.free() or runs(129), 6000, 5) or runs(129):
+            break
+        r.tap_verb(robot.VERBS["use"])
+        r.item(907)
+        if r.until(lambda: r.variable(robot.V_WITH), 100, 5):
+            r.cursor(*r.spot(924))
+            if r.until(lambda: r.variable(robot.V_SECOND) == 924, 240, 5):
+                r.tap(*r.spot(924))
+                r.until(lambda: runs(129), 400, 5)
+    r.keep("root beer")
+    if not runs(129):
+        raise robot.Stuck("LeChuck still stands")
+    last, page, still, pages = 0, None, 0, 0
+    for turn in range(900):                     # (the fireworks, the credits and after)
+        r.run(100)
+        if r.answering():
+            r.tap(12, r.verbs()[min(r.answers())][1] * 8 + 4, 100)
+        if r.room():
+            if r.room() != last and r.lit():
+                last = r.room()
+                r.keep("")
+            continue
+        now = r.picture().tobytes()
+        still = still + 1 if now == page else 0
+        page = now
+        if still == 1 and r.lit():
+            pages += 1
+            r.keep("credits")
+        if still > 40 and pages:                # (it says: turn your computer off)
+            break
+    if pages < 6:
+        raise robot.Stuck("no credits to be seen")
+    r.keep("the end")
+
+
 if __name__ == "__main__":
-    robot.play([start, leaders, kitchen, fish, dock, circus, town, shop, treasure, prisoner, poodles, idol, under, smirk, fencing, master, kidnapped, grog, chicken, credit, carla, meathook, stan, sail, stores, cook, cannon, fort, dam, oars, catapult, row, village, monkey, idol2, trade, catacombs], __doc__)
+    robot.play([start, leaders, kitchen, fish, dock, circus, town, shop, treasure, prisoner, poodles, idol, under, smirk, fencing, master, kidnapped, grog, chicken, credit, carla, meathook, stan, sail, stores, cook, cannon, fort, dam, oars, catapult, row, village, monkey, idol2, trade, catacombs, necklace, grease, root, seltzer, wedding, ending], __doc__)
