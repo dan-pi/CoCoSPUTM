@@ -115,7 +115,7 @@ def make(build, game_dir, codes=None, **hardware):
                     for k in range(20) if self.vm(SLOTS + 60 + k) & 7]
 
         def free(self):
-            return self.byte("_v3_userput") == 1 and not self.variable(V_MESSAGE)
+            return 0 < self.byte("_v3_userput") < 128 and not self.variable(V_MESSAGE)
 
         # -- waiting -------------------------------------------------------
         def until(self, what, frames, step=10):
@@ -897,9 +897,7 @@ def caught(r):
     """the third door, his father, the alarm, and the two of them tied to chairs"""
     cell = r.variable(181)
     sneak(r, {166: 497, 165: 498, 164: 499}[cell], 295 - cell)
-    r.do("Use", 359, 311)
-    r.settle()
-    r.do("Open", 311, wait=False)
+    r.do("Use", 359, 311)                       # (it opens it, too)
     if not r.until(lambda: r.answers(), 20000):
         raise Stuck("nobody came")
     r.keep("caught")
@@ -911,7 +909,7 @@ def caught(r):
 
 def chairs(r):
     """chairs, hopping to the axe, exactly; and out by the fireplace"""
-    for hop in range(90):
+    for hop in range(250):
         x = r.ego()[0]
         if x == 397:
             break
@@ -923,9 +921,23 @@ def chairs(r):
     r.do("Use", 365)
     r.settle()
     r.keep("free")
+    if r.ego()[0] == 397:
+        raise Stuck("still tied")
 
 
-STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs]
+def motorcycle(r):
+    """a statue's belly, the way behind the fireplace, and a motorcycle"""
+    r.do("Push", 362)
+    r.settle()
+    r.go(363, 77)
+    r.settle()
+    r.do("Use", 847, wait=False)
+    r.until(lambda: r.room() not in (77, 0), 20000)
+    r.settle(90000)
+    r.keep("away")
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle]
 
 
 def main():
