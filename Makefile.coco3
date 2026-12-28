@@ -461,7 +461,7 @@ E_BANK0 = $(LOGIC)/vm.c $(LOGIC)/new_names.c $(PLAT)/objects_v3.c $(PLAT)/engine
           $(LOGIC)/script_v3_fx.c \
           $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_stats.c)
 # 1: the script interpreter
-E_BANK1 = $(LOGIC)/script_v3_data.c $(LOGIC)/script.c $(if $(filter monkey,$(GAME)),,$(PLAT)/savewrite.c) $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_show.c)
+E_BANK1 = $(LOGIC)/script_v3_data.c $(LOGIC)/script.c $(if $(filter monkey indy3,$(GAME)),,$(PLAT)/savewrite.c) $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_show.c)
 # 2: actors and resources
 E_BANK2 = $(LOGIC)/actor.c $(PLAT)/actor_private_v3.c $(PLAT)/actor_level_v3.c $(LOGIC)/resource.c \
           $(PLAT)/gamedisk.c $(PLAT)/v3_window_cache.c \
@@ -502,6 +502,10 @@ E_BANK0 := $(filter-out $(PLAT)/v3_window_job.c,$(E_BANK0))
 E_BANK1 += $(PLAT)/v3_window_job.c
 endif
 # the game's own fonts (its 99.LFL, or 901.LFL and so on), in the object table's block
+# (bank 1 is full)
+ifeq ($(GAME),indy3)
+E_BANK4 += $(PLAT)/savewrite.c
+endif
 ifeq ($(GAME),loom)
 # (bank 3 is full; what these call most is in bank 4)
 LOOM_TO4 = $(PLAT)/v3_fullheight_renderer.c $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c
