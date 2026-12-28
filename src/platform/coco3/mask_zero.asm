@@ -53,6 +53,38 @@ fz_out  PULS    Y,U,PC
 ; void mask_clear(const uint8_t *mask, uint8_t *canvas, uint16_t n, uint8_t bit):
 ; for n rows, the canvas byte goes to 0 where the mask byte has the bit
 _mask_clear
+        IFDEF   V3_FAST_MASK
+        PSHS    U,Y
+        LDU     6,S                     ; mask
+        LDX     8,S                     ; canvas
+        LDA     13,S                    ; bit
+        STA     mk_b1+1
+        STA     mk_b2+1
+        LDB     11,S                    ; n (0..200)
+        BEQ     mk_out
+        LSRB
+        BCC     mk_evn
+        ANDA    ,U+
+        BEQ     mk_o1
+        CLR     ,X
+mk_o1   LEAX    1,X
+        TSTB
+        BEQ     mk_out
+mk_evn  CLRA
+        TFR     D,Y
+mk_lp   LDD     ,U++
+        BEQ     mk_sk2
+mk_b1   BITA    #$00
+        BEQ     mk_b2
+        CLR     ,X
+mk_b2   BITB    #$00
+        BEQ     mk_sk2
+        CLR     1,X
+mk_sk2  LEAX    2,X
+        LEAY    -1,Y
+        BNE     mk_lp
+mk_out  PULS    Y,U,PC
+        ELSE
         PSHS    U,Y
         LDU     6,S                     ; mask
         LDY     8,S                     ; canvas
@@ -69,5 +101,6 @@ mk_k    LEAY    1,Y
         LEAX    -1,X
         BNE     mk_px
 mk_out  PULS    Y,U,PC
+        ENDC
 
         ENDSECTION
