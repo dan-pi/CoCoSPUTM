@@ -370,15 +370,15 @@ def persuade(r, *offers, goal=None):
             del r.pictures[pictures:]
             tried += 1
             if DEBUG: print("       ", [t[:22] for t in said], r.variable(V_TALK), flush=True)
-        r.until(lambda: r.variable(V_TALK) in (1, 2) or r.answers() and r.free(), 20000)
+        r.until(lambda: r.variable(V_TALK) or r.answers() and r.free(), 20000)
         r.run(60)                               # (they're put up one by one)
         if DEBUG:
             print("       ->", r.variable(V_TALK), r.free(), r.variable(V_MESSAGE), r.scripts(), [v[2][:20] for v in r.answers().values()])
-        if goal() if goal else r.variable(V_TALK) == 2:
+        if goal() if goal else r.variable(V_TALK) >= 2:
             print("   ", tried, "answers tried:", " / ".join(said), flush=True)
             r.keep("talked past him")
             return said
-        if r.variable(V_TALK) not in (1, 2) and len(said) < 9 and r.answers():
+        if not r.variable(V_TALK) and len(said) < 9 and r.answers():
             at = r.snapshot()
             texts = [v[2] for v in r.answers().values()]
             if any("Offer" in t for t in texts):
@@ -415,6 +415,18 @@ def fight(r):
         raise Stuck(f"lost the fight ({total(mine)} to {total(his)})")
     print("   ", f"won in {blow + 1} moves, {(r.m.frame - began) // 60} s: health {r.variable(193)}", flush=True)
     r.keep("won")
+
+
+def meet(r, *offers):
+    """talk him round, or else hit him"""
+    before = r.snapshot()
+    try:
+        return persuade(r, *offers)
+    except Stuck as e:
+        print("   ", e, flush=True)
+    r.restore(before)
+    r.say("Throw a punch")
+    fight(r)
 
 
 def college(r):
@@ -937,7 +949,22 @@ def motorcycle(r):
     r.keep("away")
 
 
-STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle]
+def checkpoints(r):
+    """the checkpoints on the road"""
+    while True:
+        r.until(lambda: r.answers() or r.free() and r.lit() and r.room() < 128 and r.verbs(), 30000)
+        if not r.answers():
+            break
+        r.run(60)
+        r.keep(f"checkpoint {r.room() - 184}")
+        meet(r)
+        here = r.room()
+        r.until(lambda: r.room() != here, 20000)
+    r.settle()
+    r.keep("through")
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle, checkpoints]
 
 
 def main():
