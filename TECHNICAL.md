@@ -51,6 +51,8 @@ Every build prints the free bytes in each bank, and `check_banks` and `check_cal
 
 ## Text
 
+Zak and Maniac Mansion have one font of 8x8 letters. It is in the PC game's program file, packed by EXEPACK: `mkfont.py --exe` unpacks it and finds the letters by the shape of A and H. The odd apostrophe is theirs.
+
 Loom, Indy 3, Monkey Island and the Passport sampler all run in 320x200 with their own fonts (`99.LFL` and `98.LFL`, or `901.LFL` to `904.LFL`): letters of their own widths, speech straight over the picture with no box behind it, each letter outlined or shadowed in black as the game asks, and the picture put back when the speech goes. `tools/coco3/mkcharset.py` packs the fonts; `src/script_v3_font.c` and `v3_font.asm` draw them. The build needs the font files, which come with the game.
 
 ## Game disks and the resource check

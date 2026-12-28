@@ -8,6 +8,12 @@
 
     mkfont.py font8x8_basic.h > src/platform/coco3/font_data.asm
     mkfont.py --chargen CHARGEN.ROM > build/coco3/font_cbm.asm
+    mkfont.py --exe ZAK.EXE font_data.asm > build/zak/font/font_data.asm
+
+With --exe, the letters, figures and marks are the game's own, out of the
+enhanced PC version's program file (the DOS packer EXEPACK's coding is undone
+first); the rest stays as in the font file given. They are the game's, and
+stay out of the repository.
 
 With --chargen, the glyphs come instead from a Commodore character ROM
 you supply (a C64 character ROM, 4K: its second half is the upper and
@@ -88,6 +94,51 @@ def from_chargen(path, offset):
     return glyphs
 
 
+def unpacked(exe):
+    """what is in memory once EXEPACK's stub has run: it copies the packed image up from its
+    end, a run (B0, B1) or a copy (B2, B3) at a time; an odd code is the last"""
+    import struct
+    pages, last, header, ip, cs = (struct.unpack_from("<H", exe, at)[0] for at in (4, 2, 8, 20, 22))
+    image = exe[header * 16:pages * 512 - (512 - last if last else 0)]
+    stub = cs * 16
+    if exe[:2] != b"MZ" or image[stub + ip - 2:stub + ip] != b"RB":
+        return image                        # not packed
+    size = struct.unpack_from("<H", image, stub + 12)[0] * 16
+    skip = struct.unpack_from("<H", image, stub + 14)[0] if ip == 18 else 1
+    out = bytearray(image[:stub].ljust(size, b"\0"))
+    source, to, op = stub - (skip - 1) * 16, size, 0
+    while out[source - 1] == 0xFF:
+        source -= 1
+    while not op & 1:
+        source -= 3
+        count, op = struct.unpack_from("<H", out, source)[0], out[source + 2]
+        if op & 0xFE == 0xB0:
+            source -= 1
+            out[to - count:to] = bytes([out[source]]) * count
+            to -= count
+        elif op & 0xFE == 0xB2:
+            for _ in range(count):
+                source, to = source - 1, to - 1
+                out[to] = out[source]
+        else:
+            raise ValueError("not packed as expected")
+    return bytes(out)
+
+
+def from_exe(path, glyphs):
+    data = unpacked(open(path, "rb").read())
+    a, h = bytes.fromhex("183c667e66666600"), bytes.fromhex("6666667e66666600")
+    at = data.find(a)
+    while at >= 0 and (data[at + 56:at + 64] != h or any(data[at - 264:at - 256])):
+        at = data.find(a, at + 1)
+    if at < 0x41 * 8:
+        raise SystemExit(f"{path}: no letters found (not the enhanced English PC version?)")
+    font = at - 0x41 * 8
+    for code in range(0x20, 0x7B):
+        if code not in (0x40, 0x5B, 0x5C, 0x5D):    # ('@' is blank here, the others accents)
+            glyphs[code] = list(data[font + code * 8:font + code * 8 + 8])
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser()
@@ -95,8 +146,15 @@ def main():
     ap.add_argument("--chargen", help="a Commodore character ROM (yours: not in the repository)")
     ap.add_argument("--offset", type=lambda x: int(x, 0), default=0x800,
                     help="where its upper/lower case set starts (default $800, a C64 ROM)")
+    ap.add_argument("--exe", help="the enhanced PC version's ZAK.EXE or MANIAC.EXE (yours)")
     args = ap.parse_args()
-    if args.chargen:
+    if args.exe:                            # (font8x8: our font_data.asm)
+        rows = re.findall(r"FCB\s+(\$[0-9A-F]{2}(?:,\$[0-9A-F]{2}){7})", open(args.font8x8).read())
+        glyphs = [[int(v, 16) for v in r.replace("$", "").split(",")] for r in rows]
+        assert len(glyphs) == 128, len(glyphs)
+        from_exe(args.exe, glyphs)
+        source = "the PC game's own"
+    elif args.chargen:
         glyphs = from_chargen(args.chargen, args.offset)
         source = "a Commodore character ROM supplied at build time"
     else:
@@ -108,10 +166,12 @@ def main():
         for code, g in BOX.items():
             glyphs[code] = g
         source = "font8x8 by Daniel Hepper, public domain"
+    if args.exe:
+        ARROWS.clear()
     glyphs[0x40] = [0] * 8
     for code, g in ARROWS.items():
         glyphs[code] = g
-    for code, g in upstream_chars().items():   # MEGASPUTM's own characters
+    for code, g in ({} if args.exe else upstream_chars()).items():   # MEGASPUTM's own characters
         if code < 0x80 and code not in (0x00,):
             glyphs[code] = g
         elif code >= 0xFC:
