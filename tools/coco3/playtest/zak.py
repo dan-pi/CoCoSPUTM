@@ -828,9 +828,75 @@ def oxygen(r):
         r.go(488, 185)
 
 
+def face(r):
+    """the shaman's dance on three buttons, from a ladder, opens the face on Mars"""
+    play_as(r, MELISSA)
+    r.go(444, 182, opened=False)
+    play_as(r, LESLIE)
+    r.go(444, 182, opened=False)
+    r.do("Use", 530, 70)
+    for k in range(6):
+        r.do("Push", r.variable(131 + k))
+        r.run(60)
+    r.settle()
+    if not r.on(530):
+        raise Stuck("the door stays shut")
+    r.do("Pick up", 537)
+    r.go(538, 32, opened=False)
+    play_as(r, MELISSA)
+    r.go(538, 32, opened=False)
+
+
+def boom_box(r, key):
+    """Turn on, and Play or Record"""
+    r.do("Turn on", 71, wait=False)
+    r.run(120)
+    r.keep("play or record")
+    r.tap(20 if key == "Play" else 220, 8 * 20 + 4)
+    r.run(60)
+
+
+def chamber(r):
+    """a sphere that sings opens a door; where there is none to reach, a recording of it does"""
+    r.go(510, 191, opened=False)
+    play_as(r, LESLIE)
+    r.go(510, 191, opened=False)
+    r.do("Use", 518, 70)
+    play_as(r, MELISSA)
+    boom_box(r, "Record")
+    play_as(r, LESLIE)
+    r.do("Push", 520)
+    if not r.until(lambda: r.on(517) and r.free(), 6000):
+        raise Stuck("no song")
+    r.do("Pick up", 535)
+    r.settle()
+    play_as(r, MELISSA)
+    r.go(515, 32, opened=False)
+    r.go(509, 190, opened=False)
+    boom_box(r, "Play")
+    if not r.until(lambda: r.on(517) and r.free(), 6000):
+        raise Stuck("the recording doesn't open it")
+    r.go(517, 197, opened=False)
+    r.moved[568] = {"x": 8 * 41, "y": 0, "walk": (0, 118)}
+    r.go(568, 192, opened=False)
+    r.take(57)
+    r.go(297, 197, opened=False)
+    r.moved[563] = {"x": 0, "y": 0, "walk": (0, 118)}
+    r.go(563, 190, opened=False)
+    r.go(515, 32, opened=False)
+    r.go(510, 191, opened=False)                # (this one still stands open)
+    r.go(517, 196, opened=False)
+    r.moved[566] = {"x": 8 * 41, "y": 0, "walk": (0, 118)}
+    r.go(566, 195, opened=False)
+    r.do("Use", 549, 57)
+    r.settle()
+    r.take(76)
+    r.keep("a golden key")
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx, candelabra, dolphin, sushi, oxygen]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx, candelabra, dolphin, sushi, oxygen, face, chamber]
 
 
 def main():
