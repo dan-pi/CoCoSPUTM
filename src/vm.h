@@ -107,6 +107,14 @@ enum {
 #else
 #define SCRIPT_IS_LOCAL(slot) 0
 #endif
+/* the scripts of the room and its objects; in v4 not those of things carried
+ * (ScummVM killScriptsAndResources: a page one reads is a room) */
+#ifdef SCUMM_V4
+#define SCRIPT_ENDS_WITH_ROOM(slot) ((vm_state.proc_type[slot] & (PROC_TYPE_GLOBAL | PROC_TYPE_INVENTORY)) == 0 || \
+                                     SCRIPT_IS_LOCAL(slot))
+#else
+#define SCRIPT_ENDS_WITH_ROOM(slot) (script_is_room_object_script(slot) || SCRIPT_IS_LOCAL(slot))
+#endif
 
 enum {
   INPUT_EVENT_VERB_SELECT     = 1,

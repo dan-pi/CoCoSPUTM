@@ -906,8 +906,7 @@ void vm_set_current_room(uint8_t room_no)
 
   struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
 
-  if (script_is_room_object_script(active_script_slot) ||
-      SCRIPT_IS_LOCAL(active_script_slot)) {
+  if (SCRIPT_ENDS_WITH_ROOM(active_script_slot)) {
     script_stop_slot(active_script_slot);
   }
 
@@ -960,7 +959,7 @@ void vm_set_current_room(uint8_t room_no)
     for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
 #ifdef GAME_MM  /* (the v3 games define it too) */
       if (vm_state.proc_state[i] != PROC_STATE_FREE &&
-          (script_is_room_object_script(i) || SCRIPT_IS_LOCAL(i))) {
+          SCRIPT_ENDS_WITH_ROOM(i)) {
 #else
       if (vm_get_proc_state(i) != PROC_STATE_FREE && script_is_room_object_script(i)) {
 #endif

@@ -4,8 +4,8 @@
     make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
     python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
 
-It goes as far as the walkthrough below: so far, to the end of
-the three trials.
+It goes as far as the walkthrough below: so far, to
+the beach of Monkey Island.
 """
 import robot
 
@@ -299,8 +299,8 @@ class Duel:
             if self.listed() and r.variable(self.KIND) == 3 and r.variable(self.WHO) == robot.GUYBRUSH:
                 mine = [n for n in self.options(self.MORE_INSULTS) if n < 34]
                 self.insults |= set(mine)
-                # (the one used least: the reply to it may be new)
-                pick = min(mine, key=lambda n: (self.tried.get(n, 0), n)) if mine else \
+                # (to hear a comeback he doesn't know; of those, the one used least)
+                pick = min(mine, key=lambda n: (n in self.comebacks, self.tried.get(n, 0), n)) if mine else \
                     self.options(self.MORE_INSULTS)[0]
                 self.tried[pick] = self.tried.get(pick, 0) + 1
                 self.choose(pick, self.MORE_INSULTS, self.FROM_INSULT)
@@ -342,6 +342,8 @@ def fencing(r):
             meet()
             r.until(lambda: r.room() != robot.ROAD, 3000)
             r.run(200)
+    if len(duel.comebacks) < 14:
+        raise robot.Stuck("a slow learner")
     r.keep("a swordfighter")
 
 
@@ -353,26 +355,299 @@ def master(r):
         r.go(path, place)
     r.do("push", 662)
     r.go(668, 61)
-    r.do("talk", 720, wait=False)
-    r.until(r.answering, 9000)
-    duel, said = Duel(r), set()
-    while not r.free():
-        if duel.listed():
-            r.keep("en garde")
-            duel.fight(lambda: r.room() == 61)
-            r.settle()
-        elif r.answering():
-            r.run(60)
-            words = next(t for w in ("kill you", "beg your", "") for t in r.answers().values()
-                         if w in t and t not in said)
-            said.add(words)
-            print(f"  {r.m.frame}: \"{words}\"", flush=True)
-            r.tap_answer(words)
-        else:
-            r.run(20)
+    for _ in range(6):                          # (she may win)
+        if r.owner(721) == robot.GUYBRUSH:
+            break
+        if _:
+            r.go(719, 85)
+            r.go(994, 61)
+        r.do("talk", 720, wait=False)
+        r.until(r.answering, 9000)
+        duel, said = Duel(r), set()
+        while not r.free():
+            if duel.listed():
+                r.keep("en garde")
+                duel.fight(lambda: r.room() == 61)
+                r.settle()
+            elif r.answering():
+                r.run(60)
+                words = next(t for w in ("kill you", "beg your", "") for t in r.answers().values()
+                             if w in t and t not in said)
+                said.add(words)
+                print(f"  {r.m.frame}: \"{words}\"", flush=True)
+                r.tap_answer(words)
+            else:
+                r.run(20)
     has(r, 721)
     r.keep("fought")
 
 
+def kidnapped(r):
+    """back to the town, where something has happened"""
+    r.go(719, 85)
+    r.go(872, 83)
+    r.keep("the dock")
+    r.talk("Where did they go", "see her again", "crew and a ship")
+    r.settle(30000)
+    r.keep("after")
+    has(r, 940)
+
+
+TICKLE = 19
+MUGS = (373, 374, 375, 376, 377)
+
+
+def grog(r):
+    """grog for the prisoner's lock, from mug to mug before each melts"""
+    r.go(863, 33)
+    r.go(437, 28, opened=True)
+    for mug in MUGS:
+        r.do("pick", mug)
+    r.keep("mugs")
+    r.go(323, 41, opened=True)
+    r.do("use", MUGS[0], 380)
+    full = 0
+    ways = ((894, 28, True), (322, 33, True), (436, 35, False), (459, 34, False), (443, 31, False))
+    for thing, room, opened in ways:
+        r.go(thing, room, opened=opened)
+        if room in (33, 35, 34) and full < 4:
+            r.do("use", MUGS[full], MUGS[full + 1])
+            full += 1
+            r.keep(f"mug {full}")
+    r.do("use", MUGS[full], 414, wait=False)
+    r.run(600)
+    r.settle(20000)
+    r.keep("free")
+
+
+def chicken(r):
+    """the voodoo lady's rubber chicken with a pulley in the middle"""
+    r.go(413, 34)
+    r.go(442, 35)
+    r.go(452, 29, opened=True)
+    r.do("pick", 391)
+    r.keep("the chicken")
+    has(r, 391)
+    r.go(381, 35, opened=True)
+
+
+def credit(r):
+    """the note of credit in the shopkeeper's safe"""
+    r.go(459, 34)
+    r.go(446, 30, opened=True)
+    try:
+        r.do("talk", 408, wait=False)
+    except robot.Stuck:
+        r.do("push", 932)
+        if not r.answers():
+            r.do("talk", 408, wait=False)
+    r.talk("note of credit", "of course I do", "foul-smelling", "browse")
+    # (he has turned the handle for all to see: that often one way, that often the other)
+    turns = [r.variable(220 + k) for k in range(4)]
+    r.keep("seen")
+    r.do("talk", 408, wait=False)
+    r.talk("Sword Master", "browse")
+    r.until(lambda: r.free(), 9000)
+    r.settle()
+    r.keep("he is away")
+    for k, n in enumerate(turns):
+        for _ in range(n):
+            r.do("push" if k % 2 else "pull", 404)
+    r.until(lambda: r.owner(411) == robot.GUYBRUSH, 3000)
+    r.settle()
+    r.keep("the safe")
+    has(r, 411)
+
+
+def carla(r):
+    """the Sword Master, for the crew"""
+    r.go(401, 34, opened=True)
+    r.go(442, 35)
+    r.go(458, 33)
+    r.go(435, 38)
+    r.go(496, 85)
+    r.go(994, 61)
+    r.do("talk", 720, wait=False)
+    r.talk("KIDNAPPED", "leave you alone")
+    r.keep("Carla")
+
+
+def meathook(r):
+    """down the cable on a chicken, and Meathook's fearsome beast"""
+    r.go(719, 85)
+    r.go(865, 48)
+    r.do("use", 391, 602, wait=False)
+    r.run(600)
+    r.settle()
+    r.keep("across")
+    r.go(596, 37, opened=True)
+    r.talk("crew", "scared", "")
+    r.keep("Meathook")
+    r.do("open", 486, wait=False)
+    # (other verbs for the occasion: he has to touch it)
+    if not r.until(lambda: TICKLE in r.verbs(), 30000):
+        raise robot.Stuck("no beast")
+    r.until(lambda: r.room() == 37 and r.lit(), 3000, 50)
+    r.run(600)
+    r.keep("the beast")
+    r.tap_verb(TICKLE)
+    r.point(486)
+    r.until(lambda: r.room() == 48 and r.free(), 30000)
+    r.settle()
+    r.keep("one of the crew")
+
+
+
+def stan(r):
+    """back over the water, and a ship from Stan, on credit"""
+    r.do("use", 391, 602, wait=False)
+    r.run(600)
+    r.settle()
+    r.go(597, 85)
+    r.go(870, 59)
+    # (what to say, in the order to say it; the numbers: how often)
+    want = [("much to spend", 1), ("see that cheap one", 9), ("credit from the storekeeper", 1),
+            ("Let's talk extras", 1), ("live without that", 7), ("Enough about extras", 1),
+            ("make you an offer", 99), ("like to pay 2000", 1), ("How does 3000", 1),
+            ("Okay, okay.  4000", 1), ("5000!  But that's", 1), ("FINAL final", 9),
+            ("I don't need this boat", 9), ("maybe you're right", 9)]
+    left = dict(want)
+    since = r.m.frame
+    while r.owner(800) != robot.GUYBRUSH:
+        if r.m.frame > since + 60000:
+            raise robot.Stuck("no sale")
+        if not r.until(r.answering, 9000):
+            break
+        r.run(60)
+        offer = r.answers()
+        words = next((w for w, _ in want if left[w] and any(w in t for t in offer.values())),
+                     min(offer.values(), key=len))
+        if words in left:
+            left[words] -= 1
+        # (now and then he makes as if to go, and the price comes down)
+        if words == "make you an offer" and left["5000!  But that's"] == 0 and left[words] % 2:
+            words = "I don't need this boat"
+        print(f"  {r.m.frame}: \"{words}\"; Stan would take {r.variable(201)}", flush=True)
+        r.tap_answer(words)
+    r.settle()
+    r.keep("a ship")
+    has(r, 800)
+
+
+def sail(r):
+    """the crew at the dock, and part two"""
+    r.go(679, 85)
+    r.tap(*r.spot(872))
+    r.until(lambda: r.room() == 83, 6000)
+    since, last = r.m.frame, None
+    while r.m.frame < since + 60000:            # (a long scene, on the dock and at sea)
+        r.run(100)
+        if r.answering():
+            r.talk("")
+        if r.room() != last:
+            last = r.room()
+            r.run(400)
+            r.keep("")
+        if r.free() and r.room() not in (83, 0):
+            break
+    r.settle()
+    r.keep("at sea")
+
+
+def stores(r):
+    """all over the ship, for a recipe and what goes in it"""
+    r.do("open", 89)
+    r.do("pick", 81)
+    r.do("pick", 88)
+    r.go(90, 19, opened=True)
+    r.go(266, 17)
+    r.do("pick", 251)
+    r.go(250, 19)
+    r.go(262, 9, opened=True)
+    r.go(111, 14, opened=True)
+    r.do("open", 181)
+    r.do("pick", 969)                           # (one of the boxes: 182)
+    r.do("open", 182)
+    r.keep("a prize")
+    has(r, 175)
+    r.go(184, 9)
+    r.go(110, 8, opened=True)
+    r.do("open", 94)                            # (the gunpowder in them: 105)
+    r.do("pick", 95)
+    r.do("open", 96)
+    r.do("look", 96)
+    r.keep("the hold")
+    r.go(93, 9)
+    r.go(109, 19)
+    r.go(261, 7, opened=True)
+    r.do("use", 175, 85)
+    r.do("pick", 87)
+    r.do("open", 83)
+    r.do("look", 83, wait=False)
+    r.until(lambda: r.owner(904) == robot.GUYBRUSH, 6000)
+    r.settle()
+    r.do("look", 91, wait=False)
+    r.until(lambda: r.room() == 84 and r.lit(), 3000)
+    r.run(400)
+    r.keep("the recipe")
+    r.tap(160, 80)
+    r.settle()
+    for thing in STEW:
+        has(r, thing)
+
+
+STEW = (904, 409, 251, 88, 108, 391, 105, 182)
+
+
+def cook(r):
+    """the stew, and where it takes them"""
+    r.go(90, 19, opened=True)
+    r.go(262, 9, opened=True)
+    r.go(111, 14, opened=True)
+    for thing in STEW:
+        r.do("use", thing, 176)
+        r.keep(r.objects[thing]["name"])
+    r.until(lambda: r.room() != 14, 20000)
+    last = 14
+    for _ in range(300):
+        r.run(200)
+        if r.room() != last:
+            last = r.room()
+            r.run(300)
+            r.keep("")
+        if r.free() and r.lit():
+            break
+    r.settle(60000)
+    r.keep("Monkey Island")
+
+
+def cannon(r):
+    """out of the ship's cannon, and on to Monkey Island"""
+    r.walk(150, 134, 300)                       # (the first click only gets him up)
+    r.do("pick", 183)
+    has(r, 183)
+    r.do("use", 81, 179)                        # (the feather pen in the fire: 951)
+    has(r, 951)
+    r.go(184, 9)
+    r.go(110, 8, opened=True)
+    r.do("open", 94)
+    has(r, 105)
+    r.go(93, 9)
+    r.go(109, 19)
+    r.do("use", 95, 264)
+    r.do("use", 105, 265)
+    r.keep("loaded")
+    r.do("use", 951, 260, wait=False)
+    r.run(120)
+    r.do("use", 183, wait=False)
+    r.keep("lit")
+    r.until(lambda: r.room() == 87, 20000)
+    r.run(300)
+    r.keep("up")
+    r.until(lambda: r.room() == 20, 40000)
+    r.settle()
+    r.keep("Monkey Island")
+
+
 if __name__ == "__main__":
-    robot.play([start, leaders, kitchen, fish, dock, circus, town, shop, treasure, prisoner, poodles, idol, under, smirk, fencing, master], __doc__)
+    robot.play([start, leaders, kitchen, fish, dock, circus, town, shop, treasure, prisoner, poodles, idol, under, smirk, fencing, master, kidnapped, grog, chicken, credit, carla, meathook, stan, sail, stores, cook, cannon], __doc__)

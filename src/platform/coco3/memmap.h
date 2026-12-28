@@ -126,8 +126,17 @@
  * this in the second block, so an effect can be loaded past them there: every
  * other track is under 4K */
 #define SOUND_TAIL       0x1000u
+#ifdef GAME_PASS
 #define BLK_COSTUME_AREA 0x31  /* 3 blocks */
 #define COSTUME_AREA_PAGES 96
+#else
+/* Monkey Island's have $30 as well, last of all and while no sound plays there:
+ * Stan's 63 pages and Guybrush's 38, beside a room of 155 and Stan's talk of
+ * 64. (COSTUME_SHARED: how many pages that is.) */
+#define BLK_COSTUME_AREA 0x30
+#define COSTUME_AREA_PAGES 128
+#define COSTUME_SHARED   32
+#endif
 /* its pages follow on from the heap's, as map_ds_heap_page counts them */
 #define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #define BLK_V4_VARS      (BLK_SOUND_AREA + 5)  /* $34: variables 256-799 */

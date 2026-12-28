@@ -56,10 +56,17 @@ The Makefile finds CMOC's libraries next to the `cmoc` it runs
 | `py65` | a build with `C64DISKS` (C64 characters and SID music) |
 | `MC6809`, `Pillow` | the tests and the headless emulators |
 
+Ubuntu 23.04 and later (and Debian 12) keep pip out of the system's own Python:
+it stops with `externally-managed-environment`. So give these packages a
+directory of their own, a virtual environment:
+
+    sudo apt install python3-venv
+    python3 -m venv ~/coco-python
+    . ~/coco-python/bin/activate
     pip install py65 MC6809 Pillow
 
-On newer Ubuntu releases pip also needs `--break-system-packages`, or use a
-virtual environment.
+Run the `activate` line again in each new terminal before you build. The builds
+that need none of these packages work without all this.
 
 ## 2. Build a game
 
@@ -81,9 +88,8 @@ spaces.
 | Game | Files to add | Where they come from |
 |---|---|---|
 | Loom | `82.LFL`, `83.LFL`, `84.LFL`, `85.LFL` | LucasArts' Loom Roland upgrade: copy all four in beside the game's files |
-| Indy 3 | `88.LFL`, made for you by `build_indy3.sh` | Darasco's 2026 Amiga CD32 port, `Indy_Last_crusade_CD32.lha` (below) |
+| Indy 3 | `88.LFL`, made for you by `build_indy3.sh` | Darasco's 2026 CD32 port, `Indy_Last_crusade_CD32.lha` (below) |
 | Monkey Island | `DISK09.LEC` | LucasArts' Monkey Island Roland upgrade: copy it in beside the game's files (`unzip Monkeyup.exe` if you have that) |
-
 | Passport to Adventure | all three of the above, from the full games | it had none of its own, but each of its 17 tunes is one of theirs (below) |
 
 **Passport to Adventure**: tell `make` where the full games' files are. Nothing
@@ -248,8 +254,8 @@ one. With `DISK_TRACKS=40` a 40-track drive reads it directly.
 | Loom, Indy 3 | F1 opens the save screen, F2 restarts |
 | Monkey Island | F1: then S save, L load, R restart; slots 1-9 |
 
-In every game `@` switches between a joystick and a Tandy Color Mouse, both in
-the right port.
+Every game starts with the Tandy Color Mouse, in the right port. `@` switches to
+a joystick there, and back.
 
 In the Passport CTRL is the sampler's own help (the "F1 for help" of its
 selection screen; in a game, pages about that game), and / the CoCo's keys.
@@ -298,5 +304,5 @@ Tests:
 | `has neither 901.LFL to 904.LFL nor 99.LFL` | the game's font files are missing from the directory |
 | `no `lha` command` | `sudo apt install lhasa`, or give the `.iso` |
 | `... are required` or `00.LFL is required` | a game file is missing from the directory |
-| `No module named 'py65'` | `C64DISKS` needs `pip install py65` |
+| `No module named 'py65'` | `C64DISKS` needs `py65` (section 1, Optional Python packages) |
 | odd crashes after changing a flag | old objects: use a new `BUILD` directory, or clean |

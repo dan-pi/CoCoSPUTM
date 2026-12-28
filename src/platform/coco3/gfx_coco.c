@@ -1196,6 +1196,9 @@ static void strip_reset(uint8_t i, uint8_t *run)
   if (!v3_view_mask_copy_strip(slot, i) ||
       (y0 < y1 && !v3_composite_copy_strip(slot, slot, y0, y1)))
     fatal_error(ERR_SECTOR_DATA_CORRUPT);
+#ifdef V4_PLANE2
+  if (v4_two_planes) v3_composite_copy_strip(slot, slot, V4_PLANE2_ROW, 200);
+#endif
   if (y1 > ROOM_ROWS) y1 = ROOM_ROWS;
   if (y0 < y1) dirty_column((uint8_t)(view_left + i), y0, (uint8_t)(y1 - y0), run);
 }
@@ -2092,7 +2095,12 @@ void gfx_apply_actor_masking(int16_t xpos, gfx_actor_y_t ypos, uint8_t masking)
   ++act_ver[i];                         /* (screens showing it are stale) */
   if (masking) {
 #ifdef SCUMM_V3_FH_LIVE
-    if (!v3_actor_mask(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i]))
+    if (!v3_actor_mask(act_canvas[i], act_w[i], act_h[i], act_x[i], act_y[i]
+#ifdef V4_PLANE2
+                       , masking >= 2 && v4_two_planes ?
+                           (uint8_t)(v3_live_renderer.composed_left % 48u) + 1 : 0
+#endif
+                       ))
       fatal_error(ERR_SECTOR_DATA_CORRUPT);
 #else
     ACT_DRAW_AS(i);
@@ -2199,7 +2207,7 @@ void gfx_helpscreen(void)
   help_line(y++, 15, "U J I O K L Inventory");
   help_line(y++, 15, "Arrows      Move cursor");
   help_line(y++, 15, "CLEAR       Click (left button)");
-  help_line(y++, 15, "Joystick, mouse (@): right port");
+  help_line(y++, 15, "Mouse (@: joystick): right port");
   ++y;
   help_line(y++, 14, "Press a key");
   input_key_pressed = 0;

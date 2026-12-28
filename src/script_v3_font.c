@@ -41,7 +41,11 @@ uint8_t fnt_draw(uint8_t screen_block, uint16_t x, uint8_t y, uint8_t c, uint8_t
 extern uint8_t split_row0, split_rows;     /* sound_firq.asm: the picture */
 #define PICTURE_END ((uint8_t)(split_row0 + split_rows))
 
+#ifdef GAME_PASS
 #define KEEP_MAX   10                      /* texts that stay (print(254)) */
+#else
+#define KEEP_MAX   20                      /*  (Monkey Island's recipe has 18) */
+#endif
 #ifdef GAME_PASS
 /* the sampler's help pages: up to 520 letters, past the variables in $34
  * (seen at $8000: KEPT_IN and KEPT_OUT round every use) */
@@ -50,7 +54,7 @@ extern uint8_t split_row0, split_rows;     /* sound_firq.asm: the picture */
 #define KEPT_IN    uint8_t was = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F); MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
 #define KEPT_OUT   MAP_MMU(SLOT_DATA0) = was;
 #else
-#define KEEP_CHARS 400                     /*  and their letters */
+#define KEEP_CHARS 480                     /*  and their letters */
 static char      kept_text[KEEP_CHARS];
 #define KEPT_IN
 #define KEPT_OUT

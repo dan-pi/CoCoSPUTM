@@ -164,7 +164,7 @@ def make(build, game_dir, **hardware):
                     return True
             return False
 
-        def settle(self, frames=9000):
+        def settle(self, frames=25000):
             """until nothing goes on: a picture of a room may take a second, so
             free() has to last"""
             last, calm = None, 0

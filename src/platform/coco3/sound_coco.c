@@ -98,7 +98,7 @@ uint8_t v3_native_roland(uint8_t block);
 #ifdef GAME_LOOM
 uint8_t cost_lend(uint8_t first, uint8_t n);   /* costume_heap.c */
 #else
-uint8_t cost_lend(uint8_t on);           /* costume_heap.c */
+uint8_t cost_lend(uint8_t blocks);       /* costume_heap.c */
 #endif
 uint8_t v3_native_priority(uint8_t block);
 #endif
@@ -223,6 +223,10 @@ static uint8_t place(uint8_t n)
 #ifdef GAME_LOOM
     if (ok) {
       ok = cost_lend(start, n);
+    }
+#elif defined(GAME_MONKEY) && !defined(GAME_PASS)
+    if (ok && start + n > 1) {           /* (the second is the costumes' too) */
+      ok = cost_lend(1);
     }
 #endif
     if (ok) {
@@ -380,8 +384,7 @@ static uint8_t tune_loaded;              /* tune_place's: it is there already */
 
 /* Blocks for a tune of `length`, the music stopped: the first, 0 if there are
  * none. Two of Monkey Island's are over 16K (its title's, 23K for an MT-32,
- * 21K for an AdLib): they take the first 8K of the costumes' memory, which
- * follows the sounds'. */
+ * 21K for an AdLib): they go on into the costumes' memory (memmap.h). */
 static uint8_t tune_place(uint8_t id, uint16_t length)
 {
   uint8_t i, n = (uint8_t)((length + 0x1FFF) >> 13), at;
@@ -397,7 +400,7 @@ static uint8_t tune_place(uint8_t id, uint16_t length)
     }
   }
 #ifndef GAME_PASS
-  if (!cost_lend((uint8_t)(n > BLK_SOUND_COUNT))) {
+  if (n > BLK_SOUND_COUNT && !cost_lend(2)) {
     return 0;
   }
 #endif
@@ -658,6 +661,26 @@ static uint8_t v3_play(uint8_t id)
   return 1;
 }
 #endif
+#endif
+
+#if defined(GAME_MONKEY) && !defined(GAME_PASS)
+/* For the costumes (costume_heap.c): how many blocks what is playing goes up
+ * to; and nothing is loaded from `block` on any more */
+uint8_t sound_coco_end(void)
+{
+  uint8_t i, end = 0;
+  for (i = 0; i < LOADED_MAX; ++i) {
+    if (l_id[i] != SOUND_NONE && protected(i) && l_blk[i] + l_n[i] > end) end = (uint8_t)(l_blk[i] + l_n[i]);
+  }
+  return end;
+}
+void sound_coco_forget_from(uint8_t block)
+{
+  uint8_t i;
+  for (i = 0; i < LOADED_MAX; ++i) {
+    if (l_blk[i] + l_n[i] > block) l_id[i] = SOUND_NONE;
+  }
+}
 #endif
 
 #ifndef SCUMM_V4
