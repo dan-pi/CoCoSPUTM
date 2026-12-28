@@ -228,7 +228,14 @@ void actor_walk_pixels_v3(uint8_t actor_id, int16_t x, int16_t y, uint8_t dir)
         a->dest_y == y && local_actors.target_dir[local_id] == dir) return;
   }
   if (a->x == x && a->y == y) {
-    if (dir != 255 && dir != actors.dir[actor_id]) actor_stop_and_turn(actor_id, dir);
+    /* There, but perhaps on the way past, to where the player clicked:
+     * ScummVM lets him go on, and Monkey Island's catacombs then hold him for
+     * good (room 39's script 202 takes where he stops for its edge). */
+    if (dir == 255) dir = actors.dir[actor_id];
+    if (dir != actors.dir[actor_id] || (local_actors.walking[local_id] & WALKING_STATE_RESTART) ||
+        (local_actors.walking[local_id] & 0x0F) == WALKING_STATE_CONTINUE) {
+      actor_stop_and_turn(actor_id, dir);
+    }
     return;
   }
   a->dest_x = x; a->dest_y = y;
