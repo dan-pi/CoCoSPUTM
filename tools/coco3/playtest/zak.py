@@ -793,9 +793,44 @@ def dolphin(r):
     teleport(r, 480, 129)                       # (the aliens would take it all from him)
 
 
+def sushi(r):
+    """home from Seattle, for a helmet: the goldfish may stay in the sink"""
+    r.do("Walk to", 297, wait=False)
+    r.until(lambda: r.room() not in (129, 0), 1500)
+    r.settle()
+    r.go(272, 12)
+    r.go(266, 144)
+    fly(r, 145)
+    leave(r, 191)
+    r.settle()
+    r.go(134, 2, opened=False)
+    r.go(111, 1)
+    r.take(14)
+    r.go(84, 2)
+    r.do("Use", 129, 14)
+    r.do("Use", 36, 14)
+    if not r.locked(14):
+        raise Stuck("the fish bowl isn't taped")
+    r.settle()
+    r.keep("a helmet")
+
+
+def oxygen(r):
+    """on Mars they fill their tanks again"""
+    for who, tank in (MELISSA, 206), (LESLIE, 207):
+        play_as(r, who)
+        r.go(452, 30)
+        r.do("Turn on", 496)
+        if r.variable(tank) < 200:
+            raise Stuck("no oxygen")
+    for who in LESLIE, MELISSA:
+        play_as(r, who)
+        r.go(488, 185)
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx, candelabra, dolphin]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx, candelabra, dolphin, sushi, oxygen]
 
 
 def main():
