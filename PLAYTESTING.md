@@ -207,6 +207,11 @@ this engine, Loom, Indy 3 and the Passport, have it too.) To check it, the view 
 scrolled and then redrawn whole: the depth masks came out the same to the byte, and the pictures
 the same but for the pointer and whoever was moving.
 
+**Double clicks that weren't.** Loom's double click is two clicks less than 40 ticks apart, by the
+time the game sees them. By the waterspout, where an update takes a third of a second and more, one
+double click in three came too late, and the wind's tune couldn't be learnt. Two clicks seen in
+updates one after the other are a double click now: 12 of 12.
+
 ## What is found is checked from then on
 
 A fault that a tool can see should not need a playthrough to be found again:
