@@ -315,8 +315,8 @@ def start(r):
     r.run(300)
     r.tap(160, 100, 400)
     place = r.variable(105), chr(64 + r.variable(103)), r.variable(104)
-    for sign in r.codes[place]:
-        sign -= 1
+    signs = [s - 1 for s in r.codes[place]] if place in r.codes else [r.variable(v) for v in (99, 100, 101, 102)]
+    for sign in signs:
         r.tap(105 + sign % 6 * 25, 158 if sign < 6 else 181, 60)
     r.until(lambda: r.room() == GYM, 9000)
     r.settle()
@@ -1183,7 +1183,8 @@ STAGES = [start, college, students, package, donovan, house, jar, chest, piazza,
 
 
 def main():
-    game, build, codes = sys.argv[1:4]
+    game, build = sys.argv[1:3]
+    codes = sys.argv[3] if len(sys.argv) > 3 and not sys.argv[3].startswith("--") else None
     first = int(sys.argv[sys.argv.index("--from") + 1]) if "--from" in sys.argv else 0
     place = os.path.join("build", "playtest-indy3")
     os.makedirs(place, exist_ok=True)
