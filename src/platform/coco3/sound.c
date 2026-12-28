@@ -1,14 +1,15 @@
-/* SPUTM-CoCo - music and PCjr effects on a sound cartridge (see sound.h)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* music and PCjr effects on a sound cartridge (see sound.h)
  *
  * Bank layout (version 2): "SN", version, rate (u16, not used), count, then
  * one 4-byte entry per sound id: offset (u24 from the bank start) and kind
  * (0 none, 2 music, 4 PCjr effect). Each starts with the sound's priority
  * byte (tools/coco3/gamesound.py).
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "sound.h"

@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Read already XOR-decoded LFL bytes from consecutive CoCo physical blocks.
  * Destination must be in always-mapped RAM outside $8000-$9fff; it must not
  * overlap source physical blocks. Slot 4 is restored, including on failure.

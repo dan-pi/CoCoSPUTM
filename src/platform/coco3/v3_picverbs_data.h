@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* The picture verbs' memory (v3_picverbs.c keeps it, v3_picdraw.c shows it;
  * two files because neither code bank has room for both). */
 #ifndef SPUTM_V3_PICVERBS_DATA_H

@@ -1,10 +1,11 @@
-/* SPUTM-CoCo - where a block of the current v4 room is. Its own file, called
- * from the script interpreter, whose code bank has no room for it.
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* where a block of the current v4 room is. Its own file, called
+ * from the script interpreter, whose code bank has no room for it.
  */
 
 #include <stdint.h>

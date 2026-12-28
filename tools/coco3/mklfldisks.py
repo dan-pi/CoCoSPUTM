@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Prototype data disks containing unchanged original v3 NN.LFL files.
 
 Monkey Island (--game M) has 000.LFL as file 0 and DISK01-04.LEC as files 1-4,

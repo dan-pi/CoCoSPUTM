@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Monkey Island's files (SCUMM v4), read as they are on the disks: 000.LFL
  * (file 0, not scrambled) and DISKnn.LEC (file nn).  Plain C with no engine
  * types, so tests/coco3/test_v4lec.py runs the same code on the PC.
@@ -24,15 +30,12 @@
  *   2n bytes   each object's image offset (high byte first)
  *   2n bytes   each object's code offset (low byte first)
  *   the room's blocks, without "OI" and "OC"
- *   the "OI"s that fit in V4_ROOM_BUDGET (an object without one has its image
+ *   the "OI"s that fit in V4_ROOM_BUDGET, those with the same picture once
+ *   (the catacombs' walls are there twice; an object without one has its image
  *   offset at the first code: no image)
  *   the "OC"s: from their third byte they are v3 object code, so their size,
  *   name offset and verb offsets are made relative to there
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version. */
+ */
 #pragma once
 
 #include <stdint.h>
@@ -54,8 +57,16 @@
 #define V4_MAX_ROOM_OBJECTS 64      /* (MAX_OBJECTS; the most is 63) */
 #endif
 #ifndef V4_ROOM_BUDGET
+#ifdef GAME_PASS
 #define V4_ROOM_BUDGET 0xb000u      /* object images stop here (heap: 64K) */
+#else
+#define V4_ROOM_BUDGET 0xc500u      /* all of Monkey Island's but the SCUMM Bar's */
 #endif
+#endif
+
+/* (a large image leaves this for the small ones after it: the bar's mugs) */
+#define V4_SMALL_IMAGE 256
+#define V4_SMALL_ROOM  0x240
 
 /* the resource v4_find found */
 static struct {
@@ -194,7 +205,41 @@ static struct {
   uint8_t objects;
   uint32_t picture;                 /* "BM" (0: none) */
   uint16_t id[V4_MAX_ROOM_OBJECTS], image[V4_MAX_ROOM_OBJECTS];
+  uint16_t like[V4_MAX_ROOM_OBJECTS];    /* what tells the images apart */
 } v4_room;
+static uint16_t v4_left;                 /* for more images */
+
+static void v4_budget(void)
+{
+  v4_left = 0;
+  if (v4_room.fixed_total < V4_ROOM_BUDGET) v4_left = V4_ROOM_BUDGET - v4_room.fixed_total;
+}
+
+/* What to do with an "OI" of `size` at `at`, the `count`th that is kept: 0 it
+ * doesn't fit, else 1 more than the first with the same picture (itself, or a
+ * large one before it). They are told apart by their size and 32 bytes from
+ * their middle; check_limits.py makes sure that this is enough. */
+static uint8_t v4_image(uint32_t at, uint16_t size, uint8_t count)
+{
+  uint8_t b[32], k;
+  uint16_t like = size, need = size;
+  if (size >= V4_SMALL_IMAGE) {
+    if (!V4_READ(v4_found.file, at + (size >> 1), b, 32)) return 0;
+    for (k = 0; k < 32; ++k) {
+      like += like << 2;
+      like += b[k];
+    }
+    need += V4_SMALL_ROOM;
+  }
+  v4_room.like[count] = like;              /* (a small one's is its size: under 256) */
+  if (like >= V4_SMALL_IMAGE) {
+    for (k = 0; v4_room.like[k] != like; ++k) { }
+    if (k < count) return (uint8_t)(k + 1);
+  }
+  if (need > v4_left) return 0;
+  v4_left -= size;
+  return (uint8_t)(count + 1);
+}
 
 #define V4_IS(h, a, b) ((h)[4] == (a) && (h)[5] == (b))
 
@@ -202,7 +247,7 @@ static struct {
 static uint16_t v4_room_find(uint32_t ro)
 {
   uint8_t h[12], objects = 0, count = 0;
-  uint32_t at, size, other = 0, code = 0, images = 0;
+  uint32_t at, size, other = 0, code = 0;
   size = v4_header(v4_found.file, ro, h, 'R', 'O');
   if (!size) return 0;
   v4_found.at = ro;
@@ -226,17 +271,20 @@ static uint16_t v4_room_find(uint32_t ro)
   objects = count;
   other += V4_ROOM_HEADER + (uint16_t)(objects * 4);
   if (other + code > V4_MAX_LENGTH) return 0;
+  v4_room.fixed_total = (uint16_t)(other + code);
+  v4_budget();
   /* object images, in order, while they fit */
   count = 0;
   for (at = ro + 6; at < v4_found.end; at += size) {
     size = v4_header(v4_found.file, at, h, 0, 0);
     if (!size) return 0;
     if (V4_IS(h, 'O', 'I') && size > 10 && count < V4_MAX_ROOM_OBJECTS &&
-        other + code + images + size <= V4_ROOM_BUDGET) { images += size; ++count; }
+        v4_image(at, (uint16_t)size, count)) ++count;
   }
   v4_room.objects = objects;
-  v4_room.fixed_total = (uint16_t)(other + code);
-  return (uint16_t)(other + code + images);
+  code = v4_left;
+  v4_budget();
+  return (uint16_t)(v4_room.fixed_total + (v4_left - (uint16_t)code));
 }
 
 /* Find a resource: its length as v4_copy will write it, 0 if there is none
@@ -356,7 +404,7 @@ static uint8_t v4_room_copy(void)
   uint8_t h[V4_ROOM_HEADER], b[2], i, n = v4_room.objects, count = 0;
   uint32_t at, size;
   uint16_t to = (uint16_t)(V4_ROOM_HEADER + (uint16_t)(n * 4)), picture = 0;
-  uint16_t images = 0, first_code;
+  uint16_t first_code;
 
   /* the blocks that are neither images nor code */
   for (at = v4_found.at + 6; at < v4_found.end; at += size) {
@@ -369,19 +417,23 @@ static uint8_t v4_room_copy(void)
   }
 
   /* the images that fit, noting each one's object */
+  v4_budget();
   for (i = 0; i < n; ++i) v4_room.id[i] = v4_room.image[i] = 0;
   for (at = v4_found.at + 6; at < v4_found.end; at += size) {
     size = v4_header(v4_found.file, at, h, 0, 0);
     if (!size) return 0;
-    if (!V4_IS(h, 'O', 'I') || size <= 10 ||
-        v4_room.fixed_total + (uint32_t)images + size > V4_ROOM_BUDGET ||
-        count >= V4_MAX_ROOM_OBJECTS) continue;
-    if (!v4_piece(at, to, (uint16_t)size) || !V4_READ(v4_found.file, at + 6, b, 2)) return 0;
+    if (!V4_IS(h, 'O', 'I') || size <= 10 || count >= V4_MAX_ROOM_OBJECTS) continue;
+    i = v4_image(at, (uint16_t)size, count);
+    if (!i) continue;
+    v4_room.image[count] = v4_room.image[(uint8_t)(i - 1)];
+    if (i > count) {
+      if (!v4_piece(at, to, (uint16_t)size)) return 0;
+      v4_room.image[count] = (uint16_t)(to + 8);
+      to = (uint16_t)(to + size);
+    }
+    if (!V4_READ(v4_found.file, at + 6, b, 2)) return 0;
     v4_room.id[count] = (uint16_t)(b[0] | ((uint16_t)b[1] << 8));
-    v4_room.image[count] = (uint16_t)(to + 8);
     ++count;
-    to = (uint16_t)(to + size);
-    images = (uint16_t)(images + size);
   }
 
   /* the code, and the two tables */

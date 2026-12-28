@@ -1,14 +1,15 @@
-/* SPUTM-CoCo - engine start-up (banked part), messages and the small heap
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* engine start-up (banked part), messages and the small heap
  *
  * The banked part of the engine's start-up (engine_coco.c's main() sets up
  * the machine and calls engine_start), the fatal error and disk swap
  * messages, and the small allocator for verb names and interface strings.
  * Inventory objects have their own heap (heap_coco.c).
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "platform.h"
@@ -62,7 +63,11 @@ void __far *memcpy_far(void __far *dest, const void __far *src, size_t n)
 
 /* A small first-fit allocator for the engine's few dynamic strings (verb
  * names, object names). Blocks carry a 2-byte size; bit 15 marks a free one. */
-#ifdef SCUMM_V3
+#if defined(GAME_MONKEY) && !defined(GAME_PASS)
+/* Monkey Island: nine answers of up to 80 letters, beside 30 verbs' names and
+ * the scripts' strings (script_v3_str.c is in a code bank to make room) */
+#define ARENA_SIZE 1856
+#elif defined(SCUMM_V3)
 #define ARENA_SIZE 1152          /* (the v3 builds' low window is full: strings, text) */
 #else
 #define ARENA_SIZE 1536

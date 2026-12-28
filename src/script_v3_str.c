@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - v3 strings (stringOps, getStringWidth, $FF 7 in text):
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* v3 strings (stringOps, getStringWidth, $FF 7 in text):
  * ScummVM's rtString resources, made on demand from the engine's small
  * allocator (engine_bank.c): the games make a string of the length they
  * need (save-game names, the 73 IQ points of Indy 3, what a player types).
@@ -9,11 +15,6 @@
  * ScummVM: ScummEngine_v5::o5_stringOps / o5_getStringWidth. A string of
  * size n has n + 2 bytes it may write ("the safety area": VGA Loom writes
  * one past the end); one more keeps the end 0.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include <stdint.h>

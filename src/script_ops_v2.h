@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* The SCUMM v2 opcode table (Maniac Mansion and Zak McKracken: one table,
  * as ScummVM's ScummEngine_v2::setupOpcodes). Included by script.c's
  * script_init unless SCUMM_V3 is set (then script_ops_v3.h). */

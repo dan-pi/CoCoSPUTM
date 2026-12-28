@@ -1,5 +1,11 @@
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Player_V2 tables (ScummVM engines/scumm/players/player_v2base.cpp,
-GPL v2 or later): note lengths, volume hulls, frequency modulation."""
+GPL v3 or later): note lengths, volume hulls, frequency modulation.
+"""
 
 NOTE_LENGTHS = [
     0, 0, 0, 2, 0, 3, 4, 5, 6, 8, 9, 12,

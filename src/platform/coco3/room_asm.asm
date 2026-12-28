@@ -1,4 +1,9 @@
-; SPUTM-CoCo - room graphics (milestone M4)
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; room graphics (milestone M4)
 ;
 ; A room's picture is kept as 8-pixel strips: 128 rows of 4 bytes (two
 ; pixels a byte, left pixel in the high nibble), 512 bytes a strip, 16
@@ -49,11 +54,7 @@
 ; the caller's interrupt masks unchanged. The fixed IRQ preserves the
 ; actual code-window map around its banked sound call; sound preserves
 ; slots 4-6. Neither handler may call these non-reentrant graphics helpers.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 MMU_SLOT1       EQU     $FFA1
 MMU_SLOT4       EQU     $FFA4

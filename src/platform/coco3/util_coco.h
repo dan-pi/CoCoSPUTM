@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - util.h for CMOC
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* util.h for CMOC
  *
  * MEGASPUTM's util.h leans on Calypsi and GNU extensions (statement
  * expressions, inline 6502 assembly, __typeof__, far and huge pointers,
@@ -10,11 +16,6 @@
  * the CoCo 3 everything outside the CPU view is reached by mapping MMU
  * blocks into the data window (map.h), so the qualifiers are dropped and
  * the few places that used real far addresses are rewritten.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_UTIL_COCO_H

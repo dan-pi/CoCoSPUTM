@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Mapping checks: run build/coco3/m2/MAPTEST.DSK (src/platform/coco3/m2/
 m2_map_test.c) in the headless harness and report its results by name.
 

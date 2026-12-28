@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Fail the build if CMOC dropped the load of an array index.
 
 CMOC 0.1.101 and 0.1.102 at -O2 take `LDB index` out when a later
 instruction writes B, although that instruction is `LDB D,X`, which reads B
 as the index first, so `array[byte_index]` reads whatever B held. The fix is
 a patch to CMOC (cmoc/README.md); this catches a build made without it.
-A second rule, removeUselessOps, does the same to `stack[sp++] = f();` and
-is not patched: write it as two statements.
+Two more, patched too, leave `CMPB D,X` or `SUBB D,X`, with B both the operand
+and the index. Another, removeUselessOps, does the same to `stack[sp++] = f();`
+and is not patched: write it as two statements.
 
     check_lostb.py FILE.s ...
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import re
@@ -22,6 +23,7 @@ import sys
 # the peephole rules that have dropped a load that was still needed: the
 # second, removeUselessOps, on `array[sp++] = function()`
 NOTE = re.compile(r"removeUselessLdaOrLdb|removeUselessOps:\s+LD[BD]\b")
+BOTH = re.compile(r"\S*\t(?:ADD|SUB|AND|OR|EOR|CMP|ADC|SBC)B[ \t]+\[?[BD],[XYUS]")
 LINE = re.compile(r"\* Line (\S+:\d+)")
 INS = re.compile(r"^\S*\t([A-Z][A-Z0-9]*)(?:[ \t]+(\S+))?")
 LABEL = re.compile(r"^(?:\S+\tEQU\b|[^\s*]\S*[ \t]*$)")
@@ -49,6 +51,8 @@ def lost_loads(lines):
         m = LINE.match(line)
         if m:
             src = m.group(1)
+        if BOTH.match(line):             # B is the operand and the index: never meant
+            out.append(src)
         if not NOTE.search(line):
             continue
         for later in lines[i + 1:]:

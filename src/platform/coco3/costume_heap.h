@@ -1,4 +1,10 @@
-/* Monkey Island's costume area (costume_heap.c). GPL v3 or later. */
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* Monkey Island's costume area (costume_heap.c). */
 #ifndef SPUTM_COSTUME_HEAP_H
 #define SPUTM_COSTUME_HEAP_H
 #include "stdint.h"
@@ -11,6 +17,7 @@
 #define COST_UNLOCKED 1      /* costumes not in use or locked */
 #define COST_LOCKED   2      /* costumes not in use */
 
+extern uint8_t cost_tight;       /* (resource.c) all are put in anew: from the end, him too */
 void cost_init(void);
 res_page_t cost_find(uint8_t id);                  /* its page, or COST_NONE */
 res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may);

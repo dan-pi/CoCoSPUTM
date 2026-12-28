@@ -1,4 +1,9 @@
-; SPUTM-CoCo - MIDI note -> OPL2/3 block << 2 | F-number bits 8-9, F-number
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; MIDI note -> OPL2/3 block << 2 | F-number bits 8-9, F-number
 ; low byte (made by tools/coco3/adlibsound.py --tables-opl; 49716 Hz)
 
         SECTION code

@@ -1,13 +1,14 @@
-/* SPUTM-CoCo - software mouse cursor
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* software mouse cursor
  *
  * MEGASPUTM's crosshair (15x15, hotspot at the centre) drawn into the
  * 320x200x16 screen. Only the pixels of the cross are touched: each draw
  * saves the bytes underneath, and cursor_erase puts them back.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_CURSOR_H

@@ -1,15 +1,16 @@
-/* SPUTM-CoCo - room graphics (room_asm.asm)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* room graphics (room_asm.asm)
  *
  * A room's picture lives in 8-pixel strips of 128 rows x 4 bytes from
  * physical block BLK_ROOM_BITMAP (16 strips a block); its mask, 128 bytes
  * per 8-pixel column, from BLK_ROOM_MASK. The screen is 40 columns of 8x8
  * characters by 25 rows: dialog rows 0-1, the room in pixel rows 16-143,
  * the sentence in row 18, verbs and inventory below.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_ROOM_H

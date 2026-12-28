@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Turn a Disk BASIC ML binary into a CoCo cassette image (.cas).
 
 Useful for testing on a CoCo 3 or emulator that has no disk controller ROM:

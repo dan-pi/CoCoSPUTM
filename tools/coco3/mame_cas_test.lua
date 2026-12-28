@@ -1,4 +1,9 @@
--- SPUTM-CoCo: load a cassette image in MAME's coco3 driver, run it, and
+-- SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+-- Copyright (C) 2026 dan-pi and contributors.
+--
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- load a cassette image in MAME's coco3 driver, run it, and
 -- save a snapshot once it has been running for a while. RGB monitor.
 --
 --   mame coco3 -rompath ROMS -ext "" -cass build/coco3/m0/SPUTM.CAS \

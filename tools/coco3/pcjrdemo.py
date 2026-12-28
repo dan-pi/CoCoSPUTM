@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - PCjr music demo disks from the SCUMM games' DOS demos
 
 Takes the PCjr/Tandy sound resources out of a DOS demo (or full game) and
@@ -15,11 +20,6 @@ at least --min seconds in the Python player (pcjrsound.py).
     v4: The Secret of Monkey Island (its .LEC file)
 
 The disks hold the game's data: for the player's own use, not to share.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

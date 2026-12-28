@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """M2 checks: run build/coco3/m2/M2.DSK in the headless harness, drive the
 keyboard, joystick and mouse, and check the cursor, keys and screen.
 
@@ -83,7 +88,7 @@ def main():
     sim.run_frames(60)
     f1 = u16("_m2_frames")
     check(f1 - f0 >= 59, f"main loop keeps up with vsync ({f1 - f0} loops in 60 frames)")
-    check(cursor() == (160, 100), f"cursor starts centred with the joystick centred ({cursor()})")
+    check(cursor() == (160, 100), f"cursor starts centred with the mouse centred ({cursor()})")
 
     x0, y0 = cursor()
     hold(["right"], 20)
@@ -92,6 +97,17 @@ def main():
     hold(["up"], 10)
     x2, y2 = cursor()
     check(y1 - y2 in (18, 20, 22) and x2 == x1, f"UP held 10 frames moves up ({y1 - y2})")
+
+    # The mouse is the default; the arrows' place holds while its port wavers.
+    check(u8("_input_device") == 1, "starts with the mouse")
+    m.analog["rx"], m.analog["ry"] = CENTRE - 1, CENTRE + 1
+    sim.run_frames(6)
+    check(cursor() == (x2, y2), f"a wavering port leaves the cursor where the arrows put it ({cursor()})")
+    m.analog["rx"] = m.analog["ry"] = CENTRE
+    tap("m")
+    check(u8("_input_device") == 0, "M switches to the joystick")
+    sim.run_frames(4)
+    x2, y2 = cursor()
 
     m.analog["rx"] = 60.5                       # pushed right: (60-32)/4 = 7 px/frame
     sim.run_frames(10)
@@ -146,7 +162,7 @@ def main():
 
     # Mouse mode: absolute position from the analog port.
     tap("m")
-    check(u8("_input_device") == 1, "M switches to mouse mode")
+    check(u8("_input_device") == 1, "M switches back to the mouse")
     m.analog["rx"], m.analog["ry"] = 10.5, 20.5
     sim.run_frames(4)
     check(cursor() == (50, 62), f"mouse at (10, 20) puts the cursor at (50, 62) ({cursor()})")
@@ -155,7 +171,6 @@ def main():
     check(cursor() == (315, 196), f"mouse at (63, 63) puts the cursor at (315, 196) ({cursor()})")
     hold(["left"], 5)
     check(cursor() == (305, 196), "arrow keys still move the cursor in mouse mode")
-    tap("m")
     m.analog["rx"], m.analog["ry"] = CENTRE, CENTRE
 
     # Background intact everywhere except the painted dot, the status boxes

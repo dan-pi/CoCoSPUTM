@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Host check of src/script_v3_str.c (v3 strings): compiled with gcc against a
-stub vm.h, so only the table logic is tested."""
+stub vm.h, so only the table logic is tested.
+"""
 import os, shutil, subprocess, sys, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))

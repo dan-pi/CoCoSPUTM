@@ -1,3 +1,10 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ * Derived from MEGASPUTM and ScummVM; see COPYRIGHT for full attributions.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* MEGASPUTM - Graphic Adventure Engine for the MEGA65
  *
  * MEGASPUTM is the legal property of its developers, whose names
@@ -39,7 +46,11 @@
 #else
 #define MAX_OBJECTS          55
 #endif
-#if defined(GAME_MONKEY)
+#if defined(GAME_MONKEY) && !defined(GAME_PASS)
+/* The game makes 50 different verbs and deletes none, the last ("Hypnotize")
+ * in the fight for the idol; slot 0 is unused (check_limits.py counts them) */
+#define MAX_VERBS            51
+#elif defined(GAME_MONKEY)
 /* Monkey's verb script sets up 28 by itself, then inventory and dialogue
  * lines (ScummVM allows 100); slot 0 is unused */
 #define MAX_VERBS            50
@@ -102,6 +113,14 @@ enum {
 #define SCRIPT_IS_LOCAL(slot) (vm_state.proc_type[slot] & PROC_TYPE_LOCAL)
 #else
 #define SCRIPT_IS_LOCAL(slot) 0
+#endif
+/* the scripts of the room and its objects; in v4 not those of things carried
+ * (ScummVM killScriptsAndResources: a page one reads is a room) */
+#ifdef SCUMM_V4
+#define SCRIPT_ENDS_WITH_ROOM(slot) ((vm_state.proc_type[slot] & (PROC_TYPE_GLOBAL | PROC_TYPE_INVENTORY)) == 0 || \
+                                     SCRIPT_IS_LOCAL(slot))
+#else
+#define SCRIPT_ENDS_WITH_ROOM(slot) (script_is_room_object_script(slot) || SCRIPT_IS_LOCAL(slot))
 #endif
 
 enum {
@@ -392,6 +411,7 @@ extern uint8_t room_reload;
 extern int8_t           v3_userput;   /* > 0: clicks and keys count */
 #endif
 extern uint16_t         camera_x;
+extern uint16_t         camera_target;
 extern uint8_t          active_script_slot;
 extern uint8_t          proc_res_slot[NUM_SCRIPT_SLOTS];
 #ifdef GAME_MM
@@ -591,6 +611,13 @@ extern v3_slot_t v3_slot[4];
 /* center: 1 centred, 2 overhead, and the charset in its high half. 2 and 3
  * are what the next print to 0 and 1 starts from: a print with no text sets
  * them, one with text changes its own only (ScummVM saveDefault). */
+/* Texts from the scripts (tools/coco3/check_limits.py holds the games to these) */
+#ifdef SCUMM_V4
+#define VERB_NAME_MAX   120     /* a verb's or an answer's, as it is read */
+#else
+#define VERB_NAME_MAX   80
+#endif
+#define OBJECT_NAME_MAX 48      /* a new name for an object */
 #ifdef GAME_PASS
 #define V3_TEXT_MAX 272
 #else

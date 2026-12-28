@@ -1,15 +1,16 @@
-; SPUTM-CoCo - the sound FIRQ handler (see sound_asm.asm)
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; the sound FIRQ handler (see sound_asm.asm)
 ;
 ; Per GIME timer interrupt: one queued byte to the Speech/Sound Cartridge
 ; when it has been ready long enough; in the v3 builds, one queued MIDI byte
 ; to the MIDI Maestro when its ACIA is ready. In its own file so that, in the
 ; engine, it sits in always-mapped memory while the rest of the player is in a
 ; code bank.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 SSC_PORT        EQU     $FF7E
 SSC_SETTLE      EQU     2               ; ready this many interrupts before a byte

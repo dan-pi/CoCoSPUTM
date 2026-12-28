@@ -1,14 +1,15 @@
-/* SPUTM-CoCo - M2 mapping test program (map.h on the CoCo 3)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* M2 mapping test program (map.h on the CoCo 3)
  *
  * Runs a set of checks on map.h and stores one result byte per check in
  * map_test_result[] (1 = pass), with the count in map_test_count and
  * map_test_done set to 0xA5 at the end. tests/coco3/test_map.py runs it in
  * the headless harness and reports each result by name.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "../platform.h"

@@ -1,12 +1,13 @@
-/* SPUTM-CoCo - the SCUMM v3 script interpreter's data (script_v3.inc): its
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the SCUMM v3 script interpreter's data (script_v3.inc): its
  * own file so the bank linker keeps it in bank 1 with script.c (--bank-bss),
  * out of the fixed and low data windows the v2 engines already fill. Built only for the v3
  * games (GAME=loom, indy3, monkey).
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include <stdint.h>

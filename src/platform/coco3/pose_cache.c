@@ -1,9 +1,10 @@
-/* SPUTM-CoCo - composed character frames kept in RAM past 512K
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* composed character frames kept in RAM past 512K
  */
 
 /* A walking character repeats a few frames: keep each canvas (before the

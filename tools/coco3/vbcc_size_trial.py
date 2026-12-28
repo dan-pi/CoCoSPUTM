@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Size trial: the engine's C files compiled by VBCC's 6809 backend (vbcchc12 -cpu=6809)
 against CMOC's code sizes, from a finished CMOC build (BUILD/m5/eng-GAME/s/*.o).
 

@@ -1,4 +1,9 @@
-; SPUTM-CoCo - read one axis of the right joystick port
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; read one axis of the right joystick port
 ;
 ;   uint8_t input_read_axis(uint8_t vertical);   returns 0-63
 ;
@@ -11,11 +16,7 @@
 ; sound output, and afterwards puts the sound source back (the DAC, or the
 ; cartridge while music plays: sound_mux), writes silence and restores the
 ; mute state.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 PIA0_DA EQU     $FF00
 PIA0_CA EQU     $FF01

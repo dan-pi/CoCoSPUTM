@@ -1,6 +1,12 @@
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A small 6809 interpreter, just enough to run the v3 sound overlays' own code
 under test (no hardware, no emulator): the usual opcodes, the GIME's slots 5
-and 6 ($A000-$DFFF, 8K blocks), and calls to chosen addresses caught as hooks."""
+and 6 ($A000-$DFFF, 8K blocks), and calls to chosen addresses caught as hooks.
+"""
 import struct
 
 

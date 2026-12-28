@@ -1,3 +1,10 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ * Derived from MEGASPUTM and ScummVM; see COPYRIGHT for full attributions.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* MEGASPUTM - Graphic Adventure Engine for the MEGA65
  *
  * MEGASPUTM is the legal property of its developers, whose names
@@ -20,6 +27,9 @@
  */
 
 #include "vm.h"
+#ifdef SCUMM_V3
+#include "platform.h"
+#endif
 #include "new_names.h"
 #ifdef HAS_PICVERBS
 #include "v3_picverbs.h"
@@ -154,7 +164,7 @@ uint8_t use_sid_sounds;
 
 #ifdef SCUMM_V3
 #include "save_v3.h"                    /* the v3 saves carry the game's name (version 1) */
-#ifdef HAS_PICVERBS                        /* (the picture verbs' second block moved) */
+#if defined(HAS_PICVERBS) || defined(GAME_MONKEY)  /* (the picture verbs' second block moved; a 51st verb) */
 #define MM_SAVE_VERSION (SAVE_V3_VERSION + 1)
 #else
 #define MM_SAVE_VERSION SAVE_V3_VERSION
@@ -903,8 +913,7 @@ void vm_set_current_room(uint8_t room_no)
 
   struct room_header * room_hdr = (struct room_header *)RES_MAPPED;
 
-  if (script_is_room_object_script(active_script_slot) ||
-      SCRIPT_IS_LOCAL(active_script_slot)) {
+  if (SCRIPT_ENDS_WITH_ROOM(active_script_slot)) {
     script_stop_slot(active_script_slot);
   }
 
@@ -957,7 +966,7 @@ void vm_set_current_room(uint8_t room_no)
     for (uint8_t i = 0; i < NUM_SCRIPT_SLOTS; ++i) {
 #ifdef GAME_MM  /* (the v3 games define it too) */
       if (vm_state.proc_state[i] != PROC_STATE_FREE &&
-          (script_is_room_object_script(i) || SCRIPT_IS_LOCAL(i))) {
+          SCRIPT_ENDS_WITH_ROOM(i)) {
 #else
       if (vm_get_proc_state(i) != PROC_STATE_FREE && script_is_room_object_script(i)) {
 #endif
@@ -977,6 +986,9 @@ void vm_set_current_room(uint8_t room_no)
   vm_write_var(VAR_CAMERA_MAX, 0xff);
 #endif
   actor_remove_all();
+#ifdef SCUMM_V3
+  platform_reset_colours();    /* (ScummVM startScene: a room's setPalColor is its own) */
+#endif
 
   if (room_no == 0) {
     MAP_CS_GFX
@@ -1496,6 +1508,14 @@ uint8_t vm_get_actor_or_object_room(uint16_t actor_or_object_id)
 static void pixel_position(uint16_t id, uint8_t is_actor, uint8_t x, uint8_t y, int16_t *p)
 {
   uint8_t dir;
+  if (!is_actor && inv_object_available(id)) {
+    /* something carried is where its owner is, even in the room it is from
+     * (the prisoner's cake); unless the room has it back (15, ScummVM
+     * whereIsObject; Loom's whirlwind) */
+    is_actor = vm_state.global_game_objects[id] & 0x0f;
+    if (is_actor == 15) is_actor = 0;
+    else id = is_actor;
+  }
   if (is_actor) {
     p[0] = actors.v3[U8(id)].x;
     p[1] = actors.v3[U8(id)].y;
@@ -3149,6 +3169,14 @@ static void load_room(uint8_t room_no)
   savegames_image_mounted = 0;
 #endif
 
+#ifdef SCUMM_V3
+  /* (GAME_MM is defined too) Monkey Island's forest is 20 rooms, 201 to 220,
+   * with one picture, 58: the scripts tell them apart by variable 4 */
+  if ((room_no & 0x80) && vm_state.pseudo_room_map[room_no & 0x7f]) {
+    room_no = vm_state.pseudo_room_map[room_no & 0x7f];
+  }
+  VAR_DIRECT8(VAR_REAL_SELECTED_ROOM) = room_no;
+#endif
   room_res_slot = res_provide(RES_TYPE_ROOM, room_no, 0);
   res_activate_slot(room_res_slot);
   map_ds_resource(room_res_slot);

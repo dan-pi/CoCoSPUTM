@@ -1,4 +1,9 @@
--- SPUTM-CoCo: boot the engine in MAME and follow the game.
+-- SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+-- Copyright (C) 2026 dan-pi and contributors.
+--
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- boot the engine in MAME and follow the game.
 --
 -- Boots disk 1 of a set made by `make m5disks`, runs LOADM"SPUTM":EXEC,
 -- swaps disks whenever the engine asks, and prints each room change with

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo (branch coco3-v3) - read a SCUMM v3 "old bundle" game (Loom,
 Indiana Jones and the Last Crusade; EGA, and their demos)
 
@@ -14,11 +19,6 @@ their index offsets, each starting with a u16 size (then 2 bytes), as v2.
 
 A script's code starts 4 bytes in (after the size u16 and 2 bytes);
 --scripts wraps it in the 6-byte header descumm (scummvm-tools) expects.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import os

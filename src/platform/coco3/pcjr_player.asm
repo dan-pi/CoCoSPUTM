@@ -1,4 +1,9 @@
-; SPUTM-CoCo - the DOS version's PCjr/Tandy 3-voice music, played as it is
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; the DOS version's PCjr/Tandy 3-voice music, played as it is
 ; and turned into AY-3-8913 writes as it plays
 ;
 ; The enhanced DOS Maniac Mansion has its music as note scripts for the
@@ -27,11 +32,7 @@
 ; Calls (sound_asm.asm, IRQ masked): pcjr_begin (A = first block, X =
 ; offset in it: the resource), pcjr_tick (Z set when the music has ended).
 ; tools/coco3/pcjrsound.py is the same player in Python (the reference).
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6

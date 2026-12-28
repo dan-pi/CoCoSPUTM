@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the SCUMM v3 parts of the script interpreter (Loom, Indiana
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the SCUMM v3 parts of the script interpreter (Loom, Indiana
  * Jones and the Last Crusade; ScummVM's ScummEngine_v3 / v3old as the
  * reference): 16-bit variable references (bit, local, indexed, global),
  * script arguments, positions in pixels, and the v3 handlers that
@@ -6,11 +12,7 @@
  * scope, when SCUMM_V3 is set (GAME=loom, indy3, monkey).
  *
  * (objects_v3.c holds the object table: classes, owner, state.)
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+
  */
 static varref_t read_varref(void)
 {
@@ -359,7 +361,7 @@ HSTATIC void verb_ops_v3(void)
   uint8_t verb_id = resolve_next_param8();
   uint8_t slot = 0xff, i, sub;
   uint16_t x, y;
-  char name[80];
+  char name[VERB_NAME_MAX];
   for (i = 1; i < MAX_VERBS; ++i) {
     if (vm_state.verbs.id[i] == verb_id && !vm_state.verbs.saveid[i]) {
       slot = i;
@@ -392,20 +394,16 @@ HSTATIC void verb_ops_v3(void)
       name[n] = 0;
 #else
       read_name(name, name + sizeof(name) - 8);
-#ifdef SCUMM_V4
+#if defined(SCUMM_V4) && !defined(V3_FONTS)
       /* the inventory's arrows are glyphs 1-10 of the game's verb font,
-       * three rows high: the font's own arrows instead, on the first row and
+       * three rows high: this font's own arrows instead, on the first row and
        * the middle one, clear of the third column of verbs */
       if ((name[0] == 1 || name[0] == 9) && slot != 0xff) {
-#ifdef V3_FONTS                      /* (its own: the head of each arrow) */
-        name[1] = name[0] == 1 ? 2 : 4;
-#else
         name[1] = name[0] == 1 ? 0x1d : 0x1f;
-#endif
         name[0] = (char)(name[1] - 1);
         name[2] = 0;
         vm_state.verbs.x[slot] = 20;
-        if (name[1] == 4 || name[1] == 0x1f) {
+        if (name[1] == 0x1f) {
           ++vm_state.verbs.y[slot];
         }
       }
@@ -935,6 +933,8 @@ static void wait_v3(void)
     break;
   case 3:                                /* a pan under way */
     if (camera_state != (CAMERA_STATE_MOVE_TO_TARGET_POS | CAMERA_STATE_MOVING)) return;
+    /* (a script may ask for the same place every cycle: Monkey Island's bar) */
+    if (camera_x == camera_target) return;
     break;
   case 4:
     if (!sentence_busy_v3()) return;

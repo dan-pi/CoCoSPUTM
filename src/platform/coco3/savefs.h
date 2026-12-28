@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - saved games as files on an RS-DOS disk (savefs.c) */
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* saved games as files on an RS-DOS disk (savefs.c) */
 #ifndef SPUTM_SAVEFS_H
 #define SPUTM_SAVEFS_H
 

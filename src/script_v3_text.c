@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - v3 text on the picture: where print puts the speech and the
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* v3 text on the picture: where print puts the speech and the
  * text that stays (print at / centre / clipped / overhead). Both are drawn
  * over the picture after every redraw (the renderer calls v3_text_draw),
  * like the verbs of the save screen.
@@ -10,11 +16,6 @@
  * rounded to a cell. The speech is not copied: it is drawn from the VM's
  * message buffer for as long as the VM shows it. Built only for the v3 games
  * and kept in bank 1 with script.c, whose bank has the room.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include <stdint.h>

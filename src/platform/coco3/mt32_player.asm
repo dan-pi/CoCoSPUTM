@@ -1,4 +1,9 @@
-; SPUTM-CoCo - Loom's Roland MT-32 music, out of a MIDI cartridge
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; Loom's Roland MT-32 music, out of a MIDI cartridge
 ;
 ; The track is the Roland upgrade's resource as it is (rolandsound.py: one
 ; byte in front, 1 if it loops), played as ScummVM's MidiParser_RO reads it:
@@ -23,11 +28,7 @@
 ; Calls (IRQ masked): midi_init, midi_begin (A = first block, X = offset,
 ; Y = the track's length), midi_tick (Z set when over), midi_drain,
 ; midi_silence (every channel's notes off, sent).
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6

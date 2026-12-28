@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """obj_asm.asm (composite object strip, object mask apply) against Python copies
 of the C they replaced, random slots, y (clipped both ends), heights, transparency.
 
