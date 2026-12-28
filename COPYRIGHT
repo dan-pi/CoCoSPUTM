@@ -1,10 +1,25 @@
-MEGASPUTM - Graphic Adventure Engine for the MEGA65 
+SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
 
-Copyright (C) 2023-2025 by Robert Steffens, Daniel England  
+Copyright (C) 2026 dan-pi and contributors.
 
-This program incorporates portions of source code from the ScummVM project,  
-which is provided under the terms of the GNU General Public License version 3 (GPLv3).  
-For details regarding the copyright and licensing of ScummVM source code,  
-please refer to the files COPYRIGHT.SCUMMVM and COPYING.
+A modified version of MEGASPUTM (https://codeberg.org/kibo/megasputm),
+Copyright (C) 2023-2025 by Robert Steffens, Daniel England. Includes portions
+of ScummVM, Copyright (C) 2001-2026 by the ScummVM contributors named in
+COPYRIGHT.SCUMMVM.
 
-All rights reserved.
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, version 3 of the License.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program (see the file COPYING).  If not, see
+<https://www.gnu.org/licenses/>.
+
+No game data is included. Original game assets belong to their respective
+copyright owners and are not covered by this license, nor are disk images built
+from them.
