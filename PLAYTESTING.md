@@ -272,6 +272,20 @@ among the choices on the screen. It is only offered what Guybrush has heard, so 
 has to lose first. After about 20 fights, an hour and a half of play, it had 14 of the
 16 comebacks, and that was enough for the Sword Master.
 
+## Where the time goes
+
+`profile.py` runs a saved stage in the C emulator and counts the 6809's cycles by function, alone
+and with everything it calls, and how often a second the picture is updated:
+
+    tools/coco3/playtest/profile.py GAME-FILES build/monkey build/playtest/stage-37.sav
+
+The ghost ship's deck spent 35% of its time on one question scripts ask at every turn, how far
+Guybrush is from a thing: each answer measured the way to every walkable area of the deck, in 32
+bits. Now areas that can't be nearer are skipped, the last four answers are kept, and 16 bits do.
+It went from 1.5 updates a second to 2.1. The new code was compared with the old on 3 million
+random cases on a PC, and still sent Guybrush the wrong way on the CoCo: CMOC keeps 8 bits of a
+byte times a byte. `check_lostb.py` stops the build at such a product now.
+
 ## Guards, and fists
 
 Indy 3's guards let a man pass who says the right things, in the right clothes, to the right

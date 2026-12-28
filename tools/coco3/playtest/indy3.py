@@ -543,6 +543,7 @@ def chest(r):
 def piazza(r):
     """a bottle from the cafe, filled at the fountain"""
     r.go(208, 15)
+    r.until(lambda: r.ego()[0] > 400, 6000)     # (the square is up, and he's at the library's door)
     r.settle()
     r.do("Look", 203)                       # (a bad year: now they will part with it)
     r.take(203)
