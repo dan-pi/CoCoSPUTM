@@ -84,7 +84,7 @@ Put the game's files in a folder outside the repository. They are only read. Quo
 
 | Game | Version | Files in the folder |
 |---|---|---|
-| Maniac Mansion, Zak McKracken | enhanced PC version (EGA, 1988) | `00.LFL`, `01.LFL` and all the other `NN.LFL` |
+| Maniac Mansion, Zak McKracken | enhanced PC version (EGA, 1988) | `00.LFL`, `01.LFL` and all the other `NN.LFL`; `MANIAC.EXE` or `ZAK.EXE` for the letters |
 | Loom | PC EGA floppies | the same, with its font `99.LFL` |
 | Indiana Jones and the Last Crusade | PC EGA floppies | the same, with its fonts `98.LFL` and `99.LFL` |
 | The Secret of Monkey Island | PC EGA floppies | `000.LFL`, `DISK01.LEC` to `DISK04.LEC`, `901.LFL` to `904.LFL` |
@@ -122,7 +122,7 @@ Maniac Mansion as sold on GOG and Steam has a crack that spoils its keypads. The
     python3 tools/coco3/gameconv.py dos /path/to/zak build/zakdata
     make -f Makefile.coco3 m5disks GAME=zak BUILD=build/zak GAMEDATA=build/zakdata PCJRDIR=/path/to/zak
 
-For both: `PCJRDIR` is the same folder again, for the sound. The first PC versions (not "enhanced") are another format and are refused. If you also own the C64 version, add:
+For both: `PCJRDIR` is the same folder again, for the sound and the game's own lettering, which is in its `.EXE`. Without the `.EXE` you get our lettering. The first PC versions (not "enhanced") are another format and are refused. If you also own the C64 version, add:
 
 | Add | Gives |
 |---|---|
@@ -289,7 +289,8 @@ Add these to the `make` command.
 | `GMC=0` | 1 | do not use a Games Master Cartridge |
 | `XSID=0` | 1 (Zak and MM) | leave out SID music, giving 16K more cache |
 | `SOUND_EFFECTS=0` | 1 | music only |
-| `CHARGEN=c64.rom` | none | use the font from your Commodore character ROM |
+| `CHARGEN=c64.rom` | none | Zak and MM: letters from your Commodore character ROM |
+| `FONT_EXE=` | the `.EXE` in `PCJRDIR` | Zak and MM: left empty, our own letters |
 | `PERF_STATS=1` | 0 | debug build that shows timing on screen |
 
 ## 7. Checking a build

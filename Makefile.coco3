@@ -87,7 +87,10 @@ SHARE ?= 1
 # font. Empty: the public-domain font8x8 glyphs in font_data.asm. The ROM is
 # never copied into the repository.
 CHARGEN ?=
-FONT_ASM = $(if $(CHARGEN),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
+# The game's own letters are in the enhanced PC version's program, which is looked
+# for beside its sounds (PCJRDIR); FONT_EXE= builds with the engine's own font.
+FONT_EXE ?= $(if $(filter zak mm,$(GAME)),$(if $(PCJRDIR),$(shell find "$(PCJRDIR)" -maxdepth 1 -iname zak.exe -o -maxdepth 1 -iname maniac.exe 2>/dev/null | head -1)))
+FONT_ASM = $(if $(CHARGEN)$(FONT_EXE),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
 SSC_MUSIC ?= 0
 # SSC: 1 (default) looks for a Speech/Sound Cartridge when there is no FM+ and
 # plays the PCjr's three-voice sound on its AY. SSC_SLOT: its Multi-Pak slot
@@ -569,7 +572,7 @@ m5: $(M5E)/engine.bin
 
 $(BUILD)/font/font_data.asm: $(TOOLS)/mkfont.py src/charset.c $(CHARGEN)
 	@mkdir -p $(dir $@)
-	$(PYTHON) $(TOOLS)/mkfont.py --chargen $(CHARGEN) > $@
+	$(PYTHON) $(TOOLS)/mkfont.py $(if $(CHARGEN),--chargen $(CHARGEN),--exe "$(FONT_EXE)" $(PLAT)/font_data.asm) > $@
 
 # Every header, so a changed struct or constant rebuilds everything that
 # might use it (a stale object with an old struct layout corrupts memory).
