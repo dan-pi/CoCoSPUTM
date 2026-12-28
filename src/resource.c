@@ -506,6 +506,15 @@ void res_deactivate_slot(uint8_t slot)
   
   SAVE_CS_AUTO_RESTORE
   MAP_CS_MAIN_PRIV
+  if ((page_res_type[slot] & RES_TYPE_MASK) != RES_TYPE_ROOM) {
+    /* A script's code stays while another copy of the script runs it (Indy 3's
+     * castle guards have a copy each; the next script loaded went over it). */
+    uint8_t i = NUM_SCRIPT_SLOTS;
+    do {
+      --i;
+      if (proc_res_slot[i] == slot && (vm_state.proc_state[i] & 7)) return;
+    } while (i);
+  }
   clear_flags(slot, RES_ACTIVE_MASK);
   if ((page_res_type[slot] & RES_TYPE_MASK) == RES_TYPE_ROOM) {
     //debug_out("free %d", page_res_index[slot]);
