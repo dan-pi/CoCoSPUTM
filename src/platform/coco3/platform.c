@@ -77,37 +77,44 @@ void platform_toggle_composite(void)
 uint8_t cpu_is_6309;           /* 1 on a Hitachi 6309 (in native mode) */
 uint8_t cpu_probe;
 uint8_t video_50hz;            /* 1 on a PAL CoCo 3: 50 frames a second */
-uint16_t video_lines;          /* scan lines a frame, as counted */
 
-/* Scan lines from one vertical sync to the next: HSYNC sets PIA0's CA1
- * flag, VSYNC its CB1 flag, whether or not they interrupt (reading the
- * data port clears each). 262 lines on NTSC, 312 on PAL. With interrupts
- * masked; 0 if there is no VSYNC (an emulator without it). */
-static uint16_t count_lines(void)
+/* 1 if a frame is longer than 289 scan lines: 262 or 263 on NTSC, 312 on PAL.
+ * The GIME's timer, counting lines, is started at one vertical sync (PIA0's CB1
+ * flag, cleared by reading its data port) and has run out by the next, or not.
+ * (Not a count of horizontal syncs: a PAL machine may leave 50 of them out.)
+ * With interrupts masked; 0 if no vertical sync comes. In assembly: CMOC drops
+ * a register's read if its value isn't used and another read follows. */
+static asm uint8_t long_frame(void)
 {
-  uint16_t n = 0, wait = 0;
-  (void)PIA0_DB;
-  while (!(PIA0_CB & 0x80)) {
-    if (++wait == 4000) {            /* (more than a frame) */
-      return 0;
-    }
+  asm {
+        lda     #$20                    ; the timer's flag, to be read here
+        sta     $FF92
+        ldx     #0                      ; (gives up after 65,536 turns)
+        lda     $FF02
+lf_1    lda     $FF03
+        bmi     lf_vs
+        leax    1,x
+        bne     lf_1
+        bra     lf_no
+lf_vs   lda     $FF02
+        ldd     #287                    ; and one or two, by the GIME's year
+        stb     $FF95                   ; the high byte's write starts it
+        sta     $FF94
+        lda     $FF92
+lf_2    lda     $FF03
+        bmi     lf_end
+        leax    1,x
+        bne     lf_2
+lf_end  ldb     $FF92
+        andb    #$20
+        beq     lf_out
+        ldb     #1
+        bra     lf_out
+lf_no   clrb
+lf_out  clr     $FF94
+        clr     $FF95
+        clr     $FF92
   }
-  (void)PIA0_DB;
-  (void)PIA0_DA;
-  for (;;) {
-    if (PIA0_CA & 0x80) {
-      (void)PIA0_DA;
-      ++n;
-    }
-    if (PIA0_CB & 0x80) {
-      break;
-    }
-    if (n > 400 || ++wait == 0) {
-      return 0;                      /* (no HSYNC, or no second VSYNC) */
-    }
-  }
-  (void)PIA0_DB;
-  return n;
 }
 
 void platform_init(void)
@@ -142,15 +149,12 @@ void platform_init(void)
   PIA0_CB &= ~PIA_C_IRQ_EN;
   PIA1_CA &= ~PIA_C_IRQ_EN;
   PIA1_CB &= ~PIA_C_IRQ_EN;
-  (void)PIA0_DA; (void)PIA0_DB; (void)PIA1_DA; (void)PIA1_DB;
-
-  /* 50 or 60 Hz: the lines of a frame, counted twice (the first count may
-   * start mid-frame). */
-  video_lines = count_lines();
-  if (video_lines) {
-    video_lines = count_lines();
+  asm {                      /* (their flags: CMOC would only do the last) */
+        lda     $FF00
+        lda     $FF02
+        lda     $FF20
+        lda     $FF22
   }
-  video_50hz = video_lines > 287;
 
   /* Task 0 = Disk BASIC's map. Writing the slot we are running from with
    * its current value is harmless. The engine, started by its loader with
@@ -171,8 +175,11 @@ void platform_init(void)
   GIME_INIT1   = 0x00;       /* task 0, slow timer source */
   GIME_IRQENR  = 0x00;
   GIME_FIRQENR = 0x00;
-  (void)GIME_IRQENR;         /* ack anything pending */
-  (void)GIME_FIRQENR;
+  video_50hz = long_frame();
+  asm {                      /* ack anything pending */
+        lda     $FF92
+        lda     $FF93
+  }
 }
 
 interrupt void platform_irq(void)

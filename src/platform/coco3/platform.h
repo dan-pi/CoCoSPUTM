@@ -41,7 +41,6 @@ extern uint8_t cpu_is_6309;
 extern uint8_t video_composite;       /* the composite palette in use */
 void platform_toggle_composite(void);  /* RGB <-> composite (ALT) */
 extern uint8_t video_50hz;            /* a PAL CoCo 3: 50 frames a second */
-extern uint16_t video_lines;          /* scan lines a frame, as counted */
 
 /* Install the vsync handler and enable the GIME vertical border IRQ. */
 void platform_start_timer(void);
