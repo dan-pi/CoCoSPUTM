@@ -1067,7 +1067,9 @@ HSTATIC void chain_script_v3(void)
        (PROC_TYPE_FREEZE_RESISTANT | PROC_TYPE_RECURSIVE | PROC_TYPE_DIDEXEC)));
   }
   else if (!(vm_state.proc_type[active_script_slot] & PROC_TYPE_LOCAL)) {
-    res_deactivate_slot(proc_res_slot[active_script_slot]);
+    new_page = proc_res_slot[active_script_slot];
+    proc_res_slot[active_script_slot] = 0xFF;   /* (it's not this slot that keeps it) */
+    res_deactivate_slot(new_page);
   }
   /* As starting it does (ScummVM runScript), unless this slot is recursive:
    * a copy already running stops. Loom's click script (98) is chained to at

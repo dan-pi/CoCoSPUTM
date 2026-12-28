@@ -343,7 +343,7 @@ def talk(r, over, *wanted):
         raise Stuck("the talk goes on")
 
 
-def persuade(r, *offers):
+def persuade(r, *offers, goal=None):
     """a guard in the castle: every answer is tried, from a snapshot of the machine, until he
     lets him pass (variable 115 is 2 then; 1: it comes to blows). Says which answers did it."""
     todo, tried = [((), None)], 0
@@ -374,17 +374,47 @@ def persuade(r, *offers):
         r.run(60)                               # (they're put up one by one)
         if DEBUG:
             print("       ->", r.variable(V_TALK), r.free(), r.variable(V_MESSAGE), r.scripts(), [v[2][:20] for v in r.answers().values()])
-        if r.variable(V_TALK) == 2:
+        if goal() if goal else r.variable(V_TALK) == 2:
             print("   ", tried, "answers tried:", " / ".join(said), flush=True)
             r.keep("talked past him")
             return said
-        if r.variable(V_TALK) != 1 and len(said) < 9 and r.answers():
+        if r.variable(V_TALK) not in (1, 2) and len(said) < 9 and r.answers():
             at = r.snapshot()
             texts = [v[2] for v in r.answers().values()]
             if any("Offer" in t for t in texts):
                 todo += [(said + ("Offer an item: " + o,), at) for o in offers]
             todo += [(said + (t,), at) for t in texts if "punch" not in t and "Offer" not in t and t][::-1]
     raise Stuck(f"no way to talk past him ({tried} answers)")
+
+
+def fight(r):
+    """fists: from a snapshot each blow and each block is tried, and the best one kept"""
+    running = lambda: any(n == 35 for n, _ in r.scripts())
+    if not r.until(running, 20000):
+        raise Stuck("no fight")
+    r.run(300)
+    r.keep("the fight")
+    began, his, mine = r.m.frame, (195, 196), (193, 194)
+    total = lambda v: sum(x - 65536 if x > 32767 else x for x in map(r.variable, v))
+    for blow in range(400):
+        at, best = r.snapshot(), None
+        for k in "963" "852" "7 ":
+            r.restore(at)
+            if k != " ":
+                r.key(k)
+            r.run(50)
+            score = 3 * total(mine) - 2 * total(his) + (100000 if not running() and r.variable(193) else 0)
+            if best is None or score > best[0]:
+                best = score, r.snapshot()
+        r.restore(best[1])
+        if DEBUG:
+            print("       ", blow, total(mine), total(his), flush=True)
+        if not running():
+            break
+    if running() or any(n == 83 for n, _ in r.scripts()):
+        raise Stuck(f"lost the fight ({total(mine)} to {total(his)})")
+    print("   ", f"won in {blow + 1} moves, {(r.m.frame - began) // 60} s: health {r.variable(193)}", flush=True)
+    r.keep("won")
 
 
 def college(r):
@@ -726,6 +756,121 @@ def disguise(r):
     r.go(346, 28)
 
 
+def wear(r, thing):
+    """on the first floor, in the room by the stairs"""
+    sneak(r, 431, 142)
+    r.do("Use", thing)
+    r.settle()
+    r.go(346, 28)
+    r.settle()
+
+
+def halves(r, right):
+    """the ground floor's two halves meet in the hall only"""
+    sneak(r, 309 if right else 310, 22)
+    r.go(317 if right else 318, 20)
+    r.settle()
+
+
+def chest2(r):
+    """an officer's uniform in a chest, too small, with a key in it"""
+    sneak(r, 437, 147)
+    r.do("Open", 350)
+    r.do("Look", 350)
+    r.settle()
+    r.objects[357]["name"] = "uniform"
+    r.do("Look", 357)
+    r.settle()
+    r.objects[357]["name"] = "brass key"
+    r.go(346, 28)
+    wear(r, 403)
+    sneak(r, 428, 20)
+
+
+def stein(r):
+    """a drunk's stein, and a grey uniform behind a lock"""
+    halves(r, True)
+    sneak(r, 308, 140)
+    r.until(lambda: r.answers(), 3000)
+    persuade(r, goal=lambda: r.owner(337) == INDY)
+    r.settle()
+    r.go(328, 20)
+    halves(r, False)
+    sneak(r, 299, 27)
+    r.objects[357]["name"] = "brass key"
+    r.do("Use", 357, 407)
+    r.settle()
+    r.take(406)
+    r.go(404, 20)
+
+
+def boar(r):
+    """ale on the coals, and a roast boar"""
+    halves(r, True)
+    sneak(r, 307, 26)
+    r.do("Use", 337, 395)
+    r.settle()
+    r.do("Use", 337, 401)
+    r.settle()
+    r.run(3000)
+    r.take(402)
+    r.go(373, 20)
+    halves(r, False)
+    sneak(r, 296, 28)
+    wear(r, 406)
+    sneak(r, 429, 32)
+
+
+def dog(r):
+    """the colonel's dog and the colonel's trophy, and what's in his files"""
+    sneak(r, 489, 34)
+    r.do("Open", 518, wait=False)                # (the dog's there first)
+    r.settle()
+    r.keep("the dog")
+    place = r.find(402)
+    r.tap_verb("Give")
+    r.tap(*place)
+    r.run(60)
+    r.person(9, 10)
+    r.run(300)
+    r.keep("the boar")
+    r.settle()
+    r.do("Open", 518)
+    r.take(520)
+    r.go(516, 32)
+
+
+def ale(r):
+    """down to the keg with the trophy, and up again"""
+    sneak(r, 488, 28)
+    wear(r, 403)
+    sneak(r, 428, 20)
+    halves(r, True)
+    sneak(r, 307, 26)
+    r.do("Use", 520, 395)
+    r.settle()
+    r.go(373, 20)
+    halves(r, False)
+    sneak(r, 296, 28)
+    wear(r, 406)
+    sneak(r, 429, 32)
+
+
+def biff(r):
+    """the biggest guard, who drinks it all; and the silver key"""
+    for turn in range(9):
+        r.tap(*r.spot(495))
+        if r.until(lambda: r.answers(), 1500):
+            break
+    persuade(r, "trophy", goal=lambda: r.variable(135) == 6)
+    fight(r)
+    r.settle()
+    r.keep("past Biff")
+    sneak(r, 495, 162)
+    r.take(359)
+    r.go(354, 32)
+
+
 def wall(r):
     """a loose brick, a window, the whip, and along the ledge to his father's window"""
     sneak(r, 440, 150, "painting")
@@ -748,7 +893,39 @@ def wall(r):
     r.settle()
 
 
-STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, wall]
+def caught(r):
+    """the third door, his father, the alarm, and the two of them tied to chairs"""
+    cell = r.variable(181)
+    sneak(r, {166: 497, 165: 498, 164: 499}[cell], 295 - cell)
+    r.do("Use", 359, 311)
+    r.settle()
+    r.do("Open", 311, wait=False)
+    if not r.until(lambda: r.answers(), 20000):
+        raise Stuck("nobody came")
+    r.keep("caught")
+    persuade(r)
+    r.until(lambda: r.room() == 25, 20000)
+    r.settle()
+    r.keep("tied up")
+
+
+def chairs(r):
+    """chairs, hopping to the axe, exactly; and out by the fireplace"""
+    for hop in range(90):
+        x = r.ego()[0]
+        if x == 397:
+            break
+        r.tap_verb("Pull" if x < 397 else "Push")
+        r.tap(x - r.left(), 85)
+        r.until(lambda: r.ego()[0] != x, 300)
+        r.settle()
+    r.keep(f"at {r.ego()[0]}")
+    r.do("Use", 365)
+    r.settle()
+    r.keep("free")
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs]
 
 
 def main():
