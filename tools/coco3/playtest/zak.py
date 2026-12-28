@@ -12,7 +12,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scumm2 import TOP, V_CURSOR, Stuck, make, play  # noqa: E402
+from scumm2 import TOP, V_CURSOR, V_NOUN1, V_NOUN2, Left, Stuck, make, play  # noqa: E402
 
 VERBS = {"Push": (9, 0, 19), "Pull": (10, 0, 20), "Give": (3, 0, 21), "Open": (1, 6, 19), "Close": (2, 6, 20),
          "Read": (12, 6, 21), "Walk to": (13, 13, 19), "Pick up": (14, 13, 20), "What is": (15, 13, 21),
@@ -262,11 +262,12 @@ def cave(r):
     r.keep("the crystal")
 
 CITIES = {141: 659, 142: 660, 143: 661, 144: 662, 145: 663, 146: 664, 147: 665, 148: 666, 149: 667, 131: 668}
+SMALL = 146, 147, 148, 149                      # (these look alike, and the others do)
 
 
 def ticket(r, airport):
     """at the terminal: a city, and yes"""
-    r.do("Use", 194, wait=False)
+    r.do("Use", 220 if r.room() in SMALL else 194, wait=False)
     if not r.until(lambda: r.room() == 45 and r.scripts() and dict(r.scripts()).get(30, 0) > 0xd0, 3000):
         raise Stuck("no terminal")
     r.run(200)
@@ -284,7 +285,7 @@ def ticket(r, airport):
 def fly(r, airport):
     """buy a ticket, go by the gate, and out at the other end"""
     ticket(r, airport)
-    r.do("Walk to", 190, wait=False)
+    r.do("Walk to", 217 if r.room() in SMALL else 190, wait=False)
     if not r.until(lambda: r.room() == airport and r.free(), 9000):
         raise Stuck(f"no flight to {airport}")
     r.settle()
@@ -417,9 +418,71 @@ def guru(r):
     r.keep("he knows")
 
 
+def pole(r):
+    """the flagpole, and away on the yak before the policeman is there"""
+    r.go(375, 17, opened=False)
+    r.walk(230, 116)
+    r.settle()
+    r.find(18)
+    r.do("Pick up", 59, wait=False)
+    r.until(lambda: r.owner(59) == ZAK, 900, 5)
+    r.tap_verb("Walk to")
+    r.tap(300, 106 + TOP, frames=5)             # (the narrow way past the yak: no corner to cut)
+    r.until(lambda: r.spot(352, .15)[0] < 316, 900, 5)
+    r.tap_verb("Use")                           # (no time for What is)
+    r.name(V_NOUN1, 352, lambda: r.spot(352, .15))
+    r.name(V_NOUN2, 18, lambda: r.find(18))
+    r.tap(*r.find(18), frames=5)
+    if not r.until(lambda: r.room() == 148 and r.free(), 6000):
+        raise Stuck("arrested")
+    r.settle()
+    r.keep("away")
+    fly(r, 147)
+
+
+def jungle(r, room):
+    """five times any way but back"""
+    maze = range(168, 176)
+    for _ in range(12):
+        r.settle()
+        if r.room() not in maze:
+            break
+        r.run(100)
+        flags = [r.variable(v) for v in (45, 46, 49, 50)]
+        places = {572: r.variable(47), 573: r.variable(48), 574: r.variable(49), 575: r.variable(50)}
+        back, here = r.variable(58), r.room()
+        print("   in", here, flags, places, "back", back)
+        for path, flag in zip(places, flags):
+            if flag and path != back:
+                r.moved[path] = {"x": 8 * places[path], "y": 0}
+                try:
+                    r.do("Walk to", path, wait=False)
+                    r.until(lambda: r.room() not in (here, 0), 2000)
+                except Left:                    # (he was there before the click)
+                    pass
+                break
+        r.keep(f"path {path}")
+    if r.room() != room:
+        raise Stuck(f"lost in the jungle, in {r.room()}")
+
+
+def shaman(r):
+    """in Zaire: a golf club for a dance, and the dance is the way into the face on Mars"""
+    r.do("Walk to", 218, wait=False)
+    r.until(lambda: r.room() not in (147, 0), 3000)
+    jungle(r, 150)
+    r.go(578, 151, opened=False)
+    r.settle()
+    r.do("Give", GOLF_CLUB, to=10)
+    r.until(lambda: r.room() == 150 and r.free(), 30000, 50)
+    r.settle()
+    print("   the dance:", [r.variable(131 + k) for k in range(6)])
+    r.keep("the dance")
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman]
 
 
 def main():

@@ -190,6 +190,14 @@ def make(game, build, folder, verbs, **hardware):
                     return
             raise Stuck(f"{word}: the verb isn't taken: {self.sentence()}")
 
+        def name(self, noun, thing, where):
+            """click until the sentence has it"""
+            for _ in range(5):
+                self.tap(*where(), frames=2)
+                if self.until(lambda: self.variable(noun) == thing, 60, 5):
+                    return
+            raise Stuck(f"{thing} doesn't come into the sentence: {self.sentence()}")
+
         moved = {}                      # thing: {"x":, "y":}, of what a script has drawn elsewhere
 
         def spot(self, thing, across=.5, down=.5):
@@ -288,9 +296,10 @@ def make(game, build, folder, verbs, **hardware):
                     raise Stuck(f"can't take {t} {self.objects[t]['name']}")
 
         @again
-        def go(self, thing, room, opened=False):
+        def go(self, thing, room, opened=None):
             """through a door (which is opened first), until in that room"""
-            opened = opened or self.objects[thing]["name"].endswith("door")
+            if opened is None:
+                opened = self.objects[thing]["name"].endswith("door")
             for turn in range(6):
                 if self.room() == room:          # (he was already on his way when a scene came)
                     break
