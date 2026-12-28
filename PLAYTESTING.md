@@ -260,6 +260,19 @@ above them, too, and the next one was written over it: "Walk to upckage".
   mended before, Zak and Maniac Mansion not.
 - The copy sold today has cracked keypads: `gameconv.py` mends the script.
 
+**Zak McKracken** (`zak.py`, 38 stages, about three hours of the game's time) stopped nowhere for the engine's sake.
+It did run out of time: a bird that Zak sends for a scroll in Peru was caught by the aliens every
+time, a few seconds short. The profiler said why. The game made 2.3 updates a second there, drawing
+the whole picture afresh for a waterfall nobody could see:
+
+    int16_t w = left - 12;                        /* below 0 at a room's left end */
+    if (w > room_strip_count - 64) w = ...        /* a byte: CMOC compares unsigned, so -12 is large */
+
+So the drawing window lay in the wrong place, and every change was a new picture, at the left end of
+every wide room of Zak and Maniac Mansion. With the two lines the other way round it makes the full
+10 updates. In C the comparison is signed, and in the compiler we use it isn't: `lint16.py` now
+looks for it, and at once found two more, for things partly off the left edge.
+
 ## What is found is checked from then on
 
 A fault that a tool can see should not need a playthrough to be found again:
@@ -268,6 +281,9 @@ A fault that a tool can see should not need a playthrough to be found again:
 |---|---|---|
 | `check_limits.py` | the cut answer, the short recipe, half a pirate, the holes in Hell, errors 14 and 17 | reads all of Monkey Island's or the sampler's scripts and compares the longest texts, the names, the verbs, the lines that stay on a page, the depth planes, the pictures and the answers on show together with the sizes in the engine's source |
 | `check_lostb.py` | the pot that couldn't be given | the compiler's output, for an array read or compared without its index |
+
+And by hand, on a build's log: `lint16.py`, which has clang read the source as 16-bit code and takes
+a byte for unsigned as CMOC does. It finds a number below zero compared with a byte (the bird that was too slow).
 
 The first found, in a second, eleven more answers that would have been cut, in
 rooms the robot has yet to see, and three in the sampler. They can't see what
@@ -352,11 +368,31 @@ people. What `maniac.py` had to learn:
   and Dr. Fred's score. They are there only once the game has made them up: the lab's not
   before the wires are mended and Dr. Fred has played.
 
+## Around the world, and to Mars
+
+Zak McKracken is four people, nine airports, two planets and a bird. What `zak.py` had to learn:
+
+- Money is real. Every flight costs, so the way round the world is planned: he ends with $548.
+- So is air. The girls on Mars use up their oxygen while Zak is flying about on Earth, so before
+  the long part they go back to the van and fill their tanks. Zak puts his oxygen on before the
+  fish bowl: the other way round is short, and the last thing he does.
+- Things that must be quick are not looked at first. The robot otherwise asks "What is" before
+  each click. Not with a policeman coming (the flagpole, then the yak), a stewardess who mops for
+  half a minute (an egg in the microwave), a tram that leaves in twenty seconds with three
+  people to put on it, or the aliens, who come about 75 seconds after the blue crystal is used.
+- Who stands where is half of the puzzle. Up in the pyramid on Mars nobody gets past the open
+  stairs, so Leslie, who holds them open from below, has to let go once the others are up.
+- A maze is a list of doors read from the rooms' own scripts, and the jungle is "any way but
+  back", five times.
+- It takes some things from the game's variables that a player sees: the shaman's dance, the
+  wall drawings, and what the hieroglyphs say. Each has its place in the story, and the robot goes by
+  most of them, but in Mexico and on the Sphinx it draws what it would see on Mars only later, or not at all.
+
 ## How far each game has been played
 
 `BUILD_PLAN.md`, "Where it stands", has the table. Loom and the Passport's demos
 were played through with earlier scripts, which are not in the repository; the
-robot knows Monkey Island. `maniac.py` plays Maniac Mansion to its end. `indy3.py` plays Indy 3
+robot knows Monkey Island. `maniac.py` plays Maniac Mansion to its end, and `zak.py` Zak McKracken to his. `indy3.py` plays Indy 3
 from the gym to THE END, by the biplane, the three trials and the Grail, in 33 stages (it asks for the manual's translation table as a file, because the
 game does). Another game needs its own numbers at the top of
 `robot.py`: the verbs, and the script variables that say what is under the pointer
