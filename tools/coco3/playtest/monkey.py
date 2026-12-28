@@ -4,8 +4,8 @@
     make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
     python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
 
-It goes as far as the walkthrough below: so far, to
-the beach of Monkey Island.
+It goes as far as the walkthrough below: so far, into
+part three: the fort, the dam and the oars on Monkey Island.
 """
 import robot
 
@@ -649,5 +649,57 @@ def cannon(r):
     r.keep("Monkey Island")
 
 
+def fort(r):
+    """the fort, for a rope, a spyglass, gunpowder and a cannon ball"""
+    r.walk(r.left() + 200, 110, 400)            # (the first click only gets him up)
+    r.settle()
+    r.go(269, 2)
+    r.go(24, 3)
+    r.go(44, 80)
+    r.do("pick", 842)
+    r.do("pick", 843)
+    r.do("push", 844)
+    r.do("pick", 848)                           # (a handful of it: 845)
+    r.do("pick", 846)
+    r.keep("what was in the cannon")
+    for thing in (842, 843, 845, 846):
+        has(r, thing)
+    r.go(847, 3)
+
+
+def dam(r):
+    """a flint, a cannon ball and gunpowder: the dam breaks, and gives a rope"""
+    r.go(36, 4)
+    r.go(52, 15)
+    r.do("look", 163)
+    r.do("pick", 163)
+    has(r, 163)
+    r.do("use", 845, 192)
+    r.keep("powder on the dam")
+    r.do("use", 163, 846, wait=False)
+    r.until(lambda: r.room() == 4, 20000)
+    r.settle()
+    r.keep("the river runs again")
+    r.go(61, 40)
+    r.do("pick", 582)
+    has(r, 582)
+    r.go(575, 4)
+
+
+def oars(r):
+    """down two ropes into the crack"""
+    r.go(47, 2)
+    r.go(32, 18)
+    r.do("use", 842, 256)
+    r.keep("one rope")
+    r.walk(129, 80)
+    r.settle()
+    r.do("use", 582, 257)
+    r.keep("two ropes")
+    r.do("pick", 253)
+    has(r, 253)
+    r.go(252, 2)
+
+
 if __name__ == "__main__":
-    robot.play([start, leaders, kitchen, fish, dock, circus, town, shop, treasure, prisoner, poodles, idol, under, smirk, fencing, master, kidnapped, grog, chicken, credit, carla, meathook, stan, sail, stores, cook, cannon], __doc__)
+    robot.play([start, leaders, kitchen, fish, dock, circus, town, shop, treasure, prisoner, poodles, idol, under, smirk, fencing, master, kidnapped, grog, chicken, credit, carla, meathook, stan, sail, stores, cook, cannon, fort, dam, oars], __doc__)
