@@ -33,6 +33,15 @@ typedef uint8_t varref_t;
 static varref_t read_varref(void) { return 0; }
 #define READ_VAR(r) vm_read_var(r)
 static uint16_t vm_read_var(uint8_t var) { (void)var; return variable_value; }
+static uint8_t vm_timer_next(uint8_t slot, uint8_t elapsed, uint8_t *state, int32_t *timers) {
+  for (; slot < NUM_SCRIPT_SLOTS; ++slot) {
+    if (state[slot] == PROC_STATE_WAITING_FOR_TIMER) {
+      timers[slot] += elapsed;
+      if (timers[slot] >= 0) return slot;
+    }
+  }
+  return 0xff;
+}
 '''
 
 WRAPPER = r'''

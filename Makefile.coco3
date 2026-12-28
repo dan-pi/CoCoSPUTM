@@ -429,13 +429,19 @@ E_BANK4 = $(E_VC4) $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROT
 # Tandy's Hi-Res interface for the mouse (input_hires.c)
 E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
 GAMEDEF += -DHIRES_MOUSE
-LWASM_DEFS += --define=HIRES_MOUSE=1 -I$(CURDIR)/$(PLAT)
+LWASM_DEFS += -I$(CURDIR)/$(PLAT)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
 # the C64 version's own 6502 driver, translated from C64DISKS at build time
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
 E_BANK5 =
 SID_DRV = $(M5E)/sid_drv.asm
 E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c $(E_V3F) $(E_V3_SCALE) $(E_V3_STR)
+ifeq ($(filter loom indy3 monkey,$(GAME)),)
+ifneq ($(strip $(C64DISKS)),)
+E_FIXC := $(filter-out $(PLAT)/input.c,$(E_FIXC))
+E_BANK4 += $(PLAT)/input.c
+endif
+endif
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
           $(PLAT)/sound_firq.asm $(PLAT)/fastcopy.asm
@@ -636,6 +642,7 @@ $(M5E)/engine.bin: LWASM_DEFS += --define=GAME_LOOM=1
 endif
 endif
 $(M5E)/engine.bin: LWASM_DEFS += --define=MAP_HEAP_ASM
+$(M5E)/engine.bin: LWASM_DEFS += --define=HIRES_MOUSE=1
 $(M5E)/engine.bin: LWASM_DEFS += $(if $(SPLIT),--define=SPLIT_SCROLL $(if $(filter loom indy3,$(GAME)),--define=Q_IN_DATA))
 $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMPA3) $(E_COMPA0) $(E_COMPA2) $(E_COMPA5) $(E_COMPA6) $(PLAT)/fastcopy.asm $(PLAT)/sound_firq.asm $(PLAT)/sound_asm.asm $(E_LFL) $(E_PJA) $(E_COMPA1) $(TOOLS)/banklink.py $(TOOLS)/check_engine_map.py $(TOOLS)/check_banks.py $(TOOLS)/check_calls.py $(TOOLS)/check_lostb.py $(TOOLS)/listings.py \
                    $(if $(filter 1,$(XSID)),$(SID_DRV) $(PLAT)/sid_glue.asm)

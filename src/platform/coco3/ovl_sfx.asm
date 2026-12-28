@@ -15,6 +15,7 @@ OPL_BASE        EQU     $FF50
 _sfx_entry      IMPORT
 _sfx_reg        EXPORT
 _sfx_opll       IMPORT
+_sfx_vinst      IMPORT
 
 ovl_start
         LBRA    _sfx_entry              ; +0: the one entry
@@ -86,7 +87,7 @@ N_SIZE          EQU     19
 _sfx_update
         PSHS    Y,U
         LDU     #_sfx_slots
-        LDA     #3
+        LDA     #2
         STA     up_i
 up_slot LDA     ,U
         CMPA    #$FF
@@ -236,7 +237,11 @@ wp_reg  ADDB    ,X
         LBRA    sr_opl
 
 ym      LDA     w_p
-        BEQ     ym_f
+        LBEQ    ym_f
+        LDX     #_sfx_vinst
+        LDB     pl_hw
+        LDA     B,X                     ; 0 = user instrument, 1..15 = ROM
+        BNE     ym_rom
         LDX     _sfx_shared_at
         LDA     #1
         STA     3,X                     ; the user instrument is changed
@@ -244,9 +249,43 @@ ym      LDA     w_p
         CMPA    #2
         BLO     ym_3
         BEQ     ym_vol
+        CMPA    #4                      ; mod TL: clamp in additive mode (CNT=1)
+        BNE     ym_uop
+        LDX     #_sfx_regs+$C0
+        LDB     pl_hw
+        LDA     B,X
+        BITA    #1
+        BEQ     ym_uop
+        LDB     w_v
+        ANDB    #$3F
+        CMPB    #$24
+        BHS     ym_uop
+        LDA     w_v
+        ANDA    #$C0
+        ORA     #$24
+        TFR     A,B
+ym_uop  LDA     w_p
         LDX     #t_ymreg-3
         LDA     A,X
         JMP     fm_write_AT
+ym_rom  LDA     w_p
+        CMPA    #2
+        BNE     ym_rts                  ; ROM instrument: only volume ($30+v)
+        LDA     B,X                     ; (re-read inst << 4)
+        ASLA
+        ASLA
+        ASLA
+        ASLA
+        PSHS    A
+        LDB     w_v
+        ANDB    #$3F
+        LSRB
+        LSRB
+        ORB     ,S+
+        LDA     #$30
+        ADDA    pl_hw
+        JMP     fm_write_AT
+ym_rts  RTS
 ym_vol  ANDB    #$3F                    ; the carrier's level: the voice's volume
         LSRB
         LSRB

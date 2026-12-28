@@ -104,7 +104,9 @@ class FastEngine:
     FM+ (1) or an OPL2 (2) (fm_writes)."""
 
     def __init__(self, disks, save_disk=None, midi=False, fm=0, pal=False, sid=False,
-                 cpu6309=False, gmc=False, fdc_timing=False, fdc_step_ms=6, fdc_fail_once=False):
+                 cpu6309=None, gmc=False, fdc_timing=False, fdc_step_ms=6, fdc_fail_once=False):
+        if cpu6309 is None:
+            cpu6309 = os.environ.get("FASTSIM_6309", "0") == "1"
         self.core = load_core()
         self.core.fs_pal(int(pal))
         self.core.fs_sid(int(sid))

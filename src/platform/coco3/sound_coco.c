@@ -399,6 +399,10 @@ static uint8_t v3_fx(uint8_t id, uint8_t blk, uint8_t old)
   if (sound_midi || sound_fm_here) {
     return old;
   }
+#elif defined(GAME_INDY3)
+  if (sound_fm_here) {
+    return old;
+  }
 #endif
   if (pcjr_effect(id, blk, v3_native_priority(blk), 0, 0)) {
     effect_id = id;

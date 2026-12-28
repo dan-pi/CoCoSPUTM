@@ -12,6 +12,11 @@ import os, shutil, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(os.path.dirname(here))
 with tempfile.TemporaryDirectory() as d:
+    with open(os.path.join(d, "save_v3.h"), "w") as f:
+        f.write('#include <stdint.h>\n'
+                '#define V3_STR_N 14\n'
+                'typedef struct { uint8_t id, size; char *p; } v3_str_t;\n'
+                'extern v3_str_t v3_str_tab[V3_STR_N];\n')
     with open(os.path.join(d, "vm.h"), "w") as f:
         f.write('#include <stdint.h>\n'
                 'char *v3_str(uint8_t id);\nchar *v3_str_cat(char *dest, char *end, uint8_t id);\n'

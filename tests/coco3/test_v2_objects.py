@@ -37,6 +37,16 @@ static int bg,actors;
 static void map_ds_resource(uint8_t page){mapped=(uint8_t *)&objects[page];}
 static void vm_update_bg(void){++bg;}
 static void vm_update_actors(void){++actors;}
+static uint8_t vm_same_place(uint8_t i, uint8_t count, const uint8_t *like, uint16_t id){
+ for(; i < count; ++i){
+  map_ds_resource(obj_page[i]);
+  struct object_code *p = (struct object_code *)(RES_MAPPED + obj_offset[i]);
+  if(p->pos_x==like[0] && (p->pos_y_and_parent_state&0x7f)==like[1] &&
+     p->width==like[2] && (p->height_and_actor_dir>>3)==like[3] && OBJ_ID(p)!=id)
+   return i;
+ }
+ return 0xff;
+}
 '''
         main = r'''
 int main(void){

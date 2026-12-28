@@ -131,7 +131,7 @@ def main():
     tap("1")
     check(u8("_m2_last_key") == 1, "1 gives function key code 1")
     tap("f2")
-    check(u8("_m2_last_key") == 2, "F2 gives function key code 2")
+    check(u8("_m2_last_key") == 8, "F2 gives restart key code 8")
     tap(",")
     check(u8("_m2_last_key") == ord("<"), "comma gives '<'")
     hold(["a"], 10)

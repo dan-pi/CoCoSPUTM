@@ -21,7 +21,7 @@
  */
 #include <stdint.h>
 
-#define SFX_SLOTS   3
+#define SFX_SLOTS   2
 #define SFX_RES_MAX 144
 #define NONE        0xFF
 
@@ -67,6 +67,8 @@ struct sfx_share *sfx_shared_at;
 #define shared sfx_shared_at
 uint8_t sfx_opll;                        /* 1: the YM2413 (ovl_sfx.asm too) */
 #define opll sfx_opll
+uint8_t sfx_vinst[9];                    /* YM2413 instrument per voice (0 = user, 1-15 ROM) */
+static uint8_t sfx_user_hw;              /* voice owning YM2413 user instrument 0 */
 static uint8_t rnd_seed;
 static uint8_t quarter;
 
@@ -101,18 +103,27 @@ static void opll_pitch(uint8_t v)
 static void opll_operator(uint8_t r, uint8_t v, uint8_t op, uint8_t value)
 {
   uint8_t group = r & 0xE0, m = op_offset[(uint8_t)(v << 1)];
+  uint8_t inst = sfx_vinst[v];
   if (group == 0x40 && op) {
-    sfx_reg((uint8_t)(0x30 + v), (uint8_t)((value & 0x3F) >> 2));
-    sfx_reg(3, (uint8_t)((regs[3 + 0x40 + m] & 0xC0) | ((regs[0xE0 + 3 + m] & 1) << 4)
-                         | ((regs[0xE0 + m] & 1) << 3) | ((regs[0xC0 + v] >> 1) & 7)));
-    shared->dirty = 1;
+    sfx_reg((uint8_t)(0x30 + v), (uint8_t)((inst << 4) | ((value & 0x3F) >> 2)));
+    if (!inst) {
+      sfx_reg(3, (uint8_t)((regs[3 + 0x40 + m] & 0xC0) | ((regs[0xE0 + 3 + m] & 1) << 4)
+                           | ((regs[0xE0 + m] & 1) << 3) | ((regs[0xC0 + v] >> 1) & 7)));
+      shared->dirty = 1;
+    }
     return;
+  }
+  if (inst) {
+    return;                              /* ROM instrument: leave user patch 0..7 alone */
   }
   shared->dirty = 1;
   if (group == 0x20) {
     sfx_reg(op, value);
   }
   else if (group == 0x40) {
+    if ((regs[0xC0 + v] & 1) && (value & 0x3F) < 0x24) {
+      value = (uint8_t)((value & 0xC0) | 0x24);
+    }
     sfx_reg(2, value);
   }
   else if (group == 0x60) {
@@ -155,6 +166,10 @@ static void clear_channel(struct chan *c)
 static void free_voice(uint8_t v)
 {
   voice_slot[v] = NONE;
+  sfx_vinst[v] = 0;
+  if (sfx_user_hw == v) {
+    sfx_user_hw = NONE;
+  }
   shared->voices &= (uint16_t)~(1u << v);
 }
 
@@ -396,6 +411,15 @@ static void first_note(struct note *n, struct chan *c, const uint8_t *p)
 static void instrument(struct chan *c, const uint8_t *p)
 {
   uint8_t v = c->hw, k, r;
+  if (opll) {
+    if (sfx_user_hw == NONE || sfx_user_hw == v) {
+      sfx_user_hw = v;
+      sfx_vinst[v] = 0;
+    }
+    else {
+      sfx_vinst[v] = (p[2] & 1) ? 4 : ((p[3] & 15) > (p[8] & 15) ? 11 : 3);
+    }
+  }
   c->instr[0] = p[0];
   c->instr[1] = p[2];
   c->instr[2] = p[9];
@@ -527,6 +551,7 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
     shared->voices = 0;
     shared->top = 8;
     shared->dirty = 0;
+    sfx_user_hw = NONE;
     rnd_seed = 1;
     quarter = 0;
     for (i = 0; i < SFX_SLOTS; ++i) {
@@ -534,6 +559,7 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
     }
     for (i = 0; i < 9; ++i) {
       voice_slot[i] = NONE;
+      sfx_vinst[i] = 0;
     }
     i = 0;
     do {
