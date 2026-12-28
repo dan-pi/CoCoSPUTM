@@ -650,7 +650,7 @@ void script_stop_slot(uint8_t slot)
   if ((vm_state.proc_state[slot] & 7) == PROC_STATE_FREE) return;
   vm_state.proc_state[slot] = PROC_STATE_FREE;
   if (!script_is_room_object_script(slot) && !SCRIPT_IS_LOCAL(slot))
-    res_deactivate_slot(proc_res_slot[slot]);
+    res_deactivate_slot(proc_res_slot[slot]);   /* (not if another copy runs) */
 }
 
 void script_stop(uint8_t script_id)
