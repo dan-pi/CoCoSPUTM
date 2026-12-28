@@ -13,7 +13,8 @@
  * here is numbered from COSTUME_PAGE_FIRST, so map_ds_resource maps it like
  * a heap page.
  *
- * Loom's is 56K, 48K of it shared with the sounds (memmap.h).
+ * Loom's is 56K, 48K of it shared with the sounds (memmap.h). Indy 3's
+ * 16K and the sampler's 24K are theirs alone.
  *
  * The two tables are in this file's bank: nothing outside reads them.
  */
@@ -59,7 +60,7 @@ uint8_t cost_in_block(uint8_t block)
   } while (--n);
   return 0;
 }
-#elif !defined(GAME_PASS)
+#elif !defined(COSTUME_AREA_OWN)
 /* The sounds' second block is the first here, and a tune over 16K goes on
  * into the next (sound_coco.c, whose blocks are numbered from one before). */
 uint8_t sound_coco_end(void);           /* past the last block playing */
@@ -83,11 +84,13 @@ uint8_t cost_lend(uint8_t blocks)
 #define IS_LENT(p) 0
 #endif
 
+#ifndef cost_init
 void cost_init(void)
 {
   memset(owner, 0, sizeof owner);
   memset(use, 0, sizeof use);
 }
+#endif
 
 res_page_t cost_find(uint8_t id)
 {
@@ -123,7 +126,7 @@ static void evict(uint8_t id)
   }
 }
 
-#if !defined(GAME_LOOM) && !defined(GAME_PASS)
+#if !defined(GAME_LOOM) && !defined(COSTUME_AREA_OWN)
 /* may costume pages p to p + n - 1 be used? */
 static uint8_t fits(uint8_t p, uint8_t n, uint8_t may, uint8_t keep)
 {
@@ -144,7 +147,7 @@ static uint8_t fits(uint8_t p, uint8_t n, uint8_t may, uint8_t keep)
 res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
 {
   uint8_t p, q, run = 0;
-#if !defined(GAME_LOOM) && !defined(GAME_PASS)
+#if !defined(GAME_LOOM) && !defined(COSTUME_AREA_OWN)
   uint8_t all = 0;
 #endif
   uint8_t keep = may == COST_UNLOCKED ? (RES_ACTIVE_MASK | RES_LOCKED_MASK)
@@ -174,7 +177,7 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
     }
   }
 #else
-#ifndef GAME_PASS
+#ifndef COSTUME_AREA_OWN
   sounds = sound_coco_end();
   sounds = sounds < 2 ? 0 : (uint8_t)((sounds - 1) << 5);
   p = (uint8_t)((id == 1 || cost_tight ? COSTUME_AREA_PAGES : EGO_AT) - pages);
@@ -197,13 +200,13 @@ again:
         }
         owner[q] = id;
       }
-#ifndef GAME_PASS
+#ifndef COSTUME_AREA_OWN
       if (p < COSTUME_SHARED) sound_coco_forget_from((uint8_t)((p >> 5) + 1));
 #endif
       return COSTUME_PAGE_FIRST + p;
     }
   }
-#ifndef GAME_PASS
+#ifndef COSTUME_AREA_OWN
   if (may != COST_FREE && !all) {      /* the shared block too */
     all = 1;
     p = run = 0;
@@ -257,25 +260,7 @@ uint8_t cost_locked(uint16_t *list, uint8_t max)
   return n;
 }
 
+#ifndef GAME_INDY3                      /* (there it is in resource.c, whose bank has the table) */
 extern uint8_t page_res_type[];          /* resource.c */
-
-/* The lowest run of num_pages past the first 32 (or, `top`, the highest)
- * that is free or holds only what nothing uses or locks: its first page, or
- * 0. */
-uint8_t end_run(uint8_t num_pages, uint8_t top)
-{
-  uint8_t i = top ? 255 : 32, run = 0, t;
-  do {
-    t = page_res_type[i];
-    if (t == RES_TYPE_NONE || !(t & (RES_ACTIVE_MASK | RES_LOCKED_MASK))) {
-      if (++run == num_pages) {
-        return top ? i : (uint8_t)(i + 1 - num_pages);
-      }
-    }
-    else {
-      run = 0;
-    }
-    i = top ? (uint8_t)(i - 1) : (uint8_t)(i + 1);
-  } while (i != (uint8_t)(top ? 31 : 0));
-  return 0;
-}
+#include "heap_run.inc"
+#endif

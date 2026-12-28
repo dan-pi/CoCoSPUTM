@@ -592,8 +592,15 @@ static uint8_t v3_play(uint8_t id)
     }
 #else
     /* The length isn't known yet, so take the longest run not playing (the
-     * music keeps its blocks, and an effect still has room beside it). */
-    for (n = BLK_SOUND_COUNT; (at = place(n)) == 0xFF; ) {
+     * music keeps its blocks, and an effect still has room beside it).
+     * Indy 3's all fit in one: with more, each pushed the others out, and
+     * the biplane's switches were read off the disk at every click. */
+#ifdef GAME_INDY3
+#define SOUND_TAKES 1
+#else
+#define SOUND_TAKES BLK_SOUND_COUNT
+#endif
+    for (n = SOUND_TAKES; (at = place(n)) == 0xFF; ) {
       if (!--n) {
 #ifdef GAME_MONKEY
         /* A long tune holds both blocks: the effect goes in the end of the

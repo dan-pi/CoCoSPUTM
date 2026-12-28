@@ -746,13 +746,13 @@ def sneak(r, thing, room, *offers):
     """across a floor of the castle, past the guards. Where one can't be talked round, he
     waits a little longer before he sets out, until he meets nobody (or somebody else)"""
     before = r.snapshot()
-    for wait in range(0, 4000, 250):
+    for wait in range(0, 9000, 170):
         try:
             return cross(r, thing, room, *offers)
         except Stuck as e:
-            print("   ", e, "- waits", wait + 250, flush=True)
+            print("   ", e, "- waits", wait + 170, flush=True)
             r.restore(before)
-            r.run(wait + 250)
+            r.run(wait + 170)
     raise Stuck("no way past the guards")
 
 
@@ -781,6 +781,8 @@ def cross(r, thing, room, *offers):
 
 def disguise(r):
     """a servant's uniform from the cloakroom, past two guards, and up to the first floor"""
+    r.until(lambda: r.free() and any(v[2] == "What is" for v in r.verbs().values()), 9000)
+    r.settle()
     r.go(318, 20)
     r.until(lambda: r.room() == 20 and r.free() and r.lit(), 20000)
     sneak(r, 299, 27)
@@ -1053,7 +1055,103 @@ def car(r):
     checkpoints(r)
 
 
-STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle, checkpoints, berlin, biplane, car]
+def trials(r):
+    """kneel; the name of God, letter by letter; and a step off the ledge"""
+    r.go(858, 82)
+    r.settle()
+    r.keep("the hall")
+    for step in range(12):                      # (further in, until Donovan speaks)
+        if r.ego()[0] > 350 or r.room() != 82:
+            break
+        r.tap_verb("Walk to")
+        r.tap(300, 118)
+        r.settle()
+    if not r.until(lambda: r.room() == 83, 40000):
+        raise Stuck("no way to the trials")
+    r.until(r.lit, 3000, 50)
+    r.settle()
+    r.keep("only the penitent man")
+    while r.ego()[0] < 240:                     # (to the edge, and no further: it would be the end)
+        was = r.ego()
+        r.tap(min(300, 270 - r.left()), 108)
+        r.settle()
+        if r.ego() == was:
+            raise Stuck(f"at {was}")
+    r.keep("kneel")
+    at = r.objects[878]
+    print("   ", "kneels at", at["x"] + at["width"] // 2, at["y"] + at["height"] // 2, "from", r.ego(), r.left())
+    r.tap(at["x"] + at["width"] // 2 - r.left(), at["y"] + at["height"] // 2 + r.byte("_fh_top", bank=3))
+    if not r.until(lambda: r.room() == 84, 9000):
+        raise Stuck("he didn't kneel")
+    r.until(r.lit, 3000, 50)
+    r.run(200)
+    r.keep("the name of God")
+    name = ["JEHOVA", "IEHOVA", "JEHOVU", "GEHOVA", "JEHOBA", "JEHUVA"][r.variable(116)]
+    rows = ("....RGVFJA DRJONES....", "..  OJ H R JME H H  ..", ".I HUX HUNEIH  AT B U.", ".JE ABPE E G KC ETOEX.",
+            ".GZD IH QHE DBFU VHKA.", "..     AO  HH E Q J ..", "....O NF LJ  V SRP....")
+    path, seen = [[(0, 4)]], {(0, 4)}
+    while path[0][-1][0] < 21:
+        way = path.pop(0)
+        x, y = way[-1]
+        for a in (1, 0, -1):
+            for b in (0, 1, -1):
+                q = x + a, y + b
+                if q not in seen and 0 <= q[0] < 22 and 1 <= q[1] <= 7 and rows[q[1] - 1][q[0]] in name + ".":
+                    seen.add(q)
+                    path.append(way + [q])
+    print("   ", name, "".join(rows[y - 1][x] for x, y in path[0]), path[0][1:], flush=True)
+    for x, y in path[0][1:]:
+        for turn in range(6):
+            if (r.variable(100), r.variable(101)) == (x, y):
+                break
+            r.settle()                          # (the view may still be moving: a wrong stone)
+            if r.room() != 84:
+                raise Stuck(f"he fell at {x, y}")
+            r.tap(120 + 24 * x + 12 - r.left(), 24 * y + 12)
+            r.until(lambda: (r.variable(100), r.variable(101)) == (x, y), 400)
+        else:
+            raise Stuck(f"no jump to {x, y}")
+        r.run(60)
+    if not r.until(lambda: r.room() == 85, 5000):
+        raise Stuck(f"in room {r.room()}, not over the letters")
+    r.until(r.lit, 3000, 50)
+    r.settle()
+    r.keep("a leap of faith")
+    if r.ego()[1] != 94:
+        raise Stuck(f"at {r.ego()}, he'd fall")
+    at = r.objects[880]
+    r.tap(at["x"] + at["width"] // 2 - r.left(), at["y"] + at["height"] // 2 + r.byte("_fh_top", bank=3))
+    if not r.until(lambda: r.room() == 86, 9000):
+        raise Stuck("he didn't get across")
+    r.settle(90000)
+    r.keep("the last knight")
+
+
+def grail(r):
+    """the cup of a carpenter; his father; and the Grail stays where it belongs"""
+    cup = 887 + r.variable(253)                 # (the one the diary describes)
+    print("   ", r.objects[cup]["name"])
+    r.take(cup)
+    r.objects[cup]["name"] = "Grail"
+    r.do("Use", cup, 898)
+    if not r.until(lambda: r.room() == 82, 30000):
+        raise Stuck("he hasn't drunk")
+    r.until(lambda: r.free() and r.verbs(), 90000)
+    r.keep("healed")
+    r.take(873)
+    place = r.find(873)
+    r.tap_verb("Give")
+    r.tap(*place)
+    r.run(40)
+    r.person(10)
+    r.keep("to the Knight")
+    r.until(lambda: r.room() != 82, 60000)
+    for _ in range(12):
+        r.run(600)
+        r.keep("the end")
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle, checkpoints, berlin, biplane, car, trials, grail]
 
 
 def main():
