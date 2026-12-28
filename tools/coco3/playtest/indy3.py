@@ -346,6 +346,8 @@ def talk(r, over, *wanted):
 def persuade(r, *offers, goal=None):
     """a guard in the castle: every answer is tried, from a snapshot of the machine, until he
     lets him pass (variable 115 is 2 then; 1: it comes to blows). Says which answers did it."""
+    met = r.variable(V_TALK)                    # (left from the last one, where it isn't used)
+    over = lambda: r.variable(V_TALK) if r.variable(V_TALK) != met else 0
     todo, tried = [((), None)], 0
     while todo:
         said, at = todo.pop()
@@ -370,15 +372,15 @@ def persuade(r, *offers, goal=None):
             del r.pictures[pictures:]
             tried += 1
             if DEBUG: print("       ", [t[:22] for t in said], r.variable(V_TALK), flush=True)
-        r.until(lambda: r.variable(V_TALK) or r.answers() and r.free(), 20000)
+        r.until(lambda: goal and goal() or over() or r.answers() and r.free(), 20000)
         r.run(60)                               # (they're put up one by one)
         if DEBUG:
             print("       ->", r.variable(V_TALK), r.free(), r.variable(V_MESSAGE), r.scripts(), [v[2][:20] for v in r.answers().values()])
-        if goal() if goal else r.variable(V_TALK) >= 2:
+        if goal() if goal else over() >= 2:
             print("   ", tried, "answers tried:", " / ".join(said), flush=True)
             r.keep("talked past him")
             return said
-        if not r.variable(V_TALK) and len(said) < 9 and r.answers():
+        if not over() and len(said) < 9 and r.answers():
             at = r.snapshot()
             texts = [v[2] for v in r.answers().values()]
             if any("Offer" in t for t in texts):
@@ -964,7 +966,49 @@ def checkpoints(r):
     r.keep("through")
 
 
-STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle, checkpoints]
+def berlin(r):
+    """the diary back from Elsa, and an autograph from the last man he'd want to meet"""
+    r.until(lambda: r.answers(), 20000)
+    r.run(60)
+    persuade(r, "old book", "painting", "grail diary", goal=lambda: r.room() not in (46, 0))
+    r.settle(90000)
+    r.keep("the airport")
+
+
+def biplane(r):
+    """past the zeppelin to a biplane: its dashboard, before the mechanics come"""
+    r.settle(90000)
+    r.go(522, 36)
+    r.settle()
+    r.go(537, 37)
+    r.until(r.lit, 3000)
+    r.run(60)
+
+    def press(thing, what, *state):
+        for _ in range(12):
+            if what():
+                return
+            r.tap(*r.spot(thing), 12)
+            r.until(what, 30, 5)
+        r.keep(f"{thing}")
+        raise Stuck(f"{thing} {r.objects[thing]['name']} does nothing")
+
+    on = lambda k: lambda: r.state(k) & 8
+    press(553, lambda: r.variable(99) == 556)   # fuel
+    for k in (565, 560, 566, 569, 570):
+        press(k, on(k))
+    press(574, on(563))                         # the mixture
+    if not r.until(lambda: r.state(559) & 8, 900):
+        raise Stuck("no oil pressure")
+    r.keep("the dashboard")
+    print("   ", {k: r.state(k) for k in (559, 560, 563, 565, 572)}, r.variable(99))
+    r.tap(*r.spot(573), 12)
+    if not r.until(lambda: r.room() == 70, 5000):
+        raise Stuck("it doesn't start")
+    r.keep("off")
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle, checkpoints, berlin, biplane]
 
 
 def main():
