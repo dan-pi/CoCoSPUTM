@@ -32,6 +32,7 @@ ITEMS, UP, DOWN = 101, 107, 108     # the inventory's six places and its arrows
 ANSWERS = range(120, 128)
 WOODS = 200                         # rooms from here on are places in the forest
 MAPS = {2, 3, 4, 5, 6, 85}          # the islands from above: no verbs, only places
+ROAD = 49                           # where pirates are met
 V_CAMERA, V_MESSAGE, V_ROOM = 2, 3, 4
 V_OBJECT, V_SECOND, V_WITH = 108, 109, 110       # what is under the pointer
 V_ITEMS = 134                       # the objects in the inventory's places
@@ -40,7 +41,8 @@ PEOPLE = range(1, 13)               # numbers for people, where the rest are thi
 
 # struct vm (vm.h) in these builds: 1000 objects, 512 bytes of variables, 3 more,
 # 20 script slots, 7 bytes of cutscene, then the verbs' arrays
-MAX_VERBS = 50
+V4_VARS = 0x34 * 0x2000 + 0x1800
+MAX_VERBS = 51
 SLOTS = 1000 + 512 + 3
 VERB = SLOTS + 6 * 20 + 40 + 80 + 7
 VERB_ID, VERB_ON, VERB_X, VERB_Y = (VERB + MAX_VERBS * k for k in (8, 9, 10, 11))
@@ -79,6 +81,12 @@ def make(build, game_dir, **hardware):
                             w=b[11] * 8, h=b[17] & 0xF8, walk_y=struct.unpack_from("<h", b, 15)[0])
 
         # -- what there is to see ------------------------------------------
+        def variable(self, n):
+            if n < 256:
+                return super().variable(n)
+            at = V4_VARS + (n - 256) * 2             # (memmap.h)
+            return self.m.ram[at] << 8 | self.m.ram[at + 1]
+
         def vm(self, off):
             return self.m.ram[self.at("_vm_state", off=off)]
 
@@ -124,6 +132,9 @@ def make(build, game_dir, **hardware):
             if thing in PEOPLE:
                 return NOBODY
             return self.m.ram[0x3E * 0x2000 + thing * 4 + 3] & 15
+
+        def state(self, thing):
+            return self.m.ram[0x3E * 0x2000 + thing * 4 + 3] >> 4
 
         def carried(self):
             return [o for o in self.objects if self.owner(o) == GUYBRUSH]
@@ -256,8 +267,13 @@ def make(build, game_dir, **hardware):
             for it in (thing, other):            # (before the verb: walking there ends an order)
                 if it is not None and self.owner(it) == NOBODY:
                     self.near(it)
-            self.tap_verb(VERBS[verb])
-            self.point(thing)
+            for _ in range(4):
+                self.tap_verb(VERBS[verb])
+                self.point(thing)
+                # (the troll's shouting can swallow a click)
+                if other is None or self.until(lambda: self.variable(V_OBJECT) == thing
+                                               and self.variable(V_WITH), 60, 3):
+                    break
             if other is not None:
                 self.point(other)
             if wait:
@@ -269,15 +285,22 @@ def make(build, game_dir, **hardware):
             self.tap(max(2, min(317, x - self.left())), y + self.byte("_v3_screen_top"), frames)
 
         def go(self, thing, room, opened=False):
-            """through a door or along a path, to `room`; opened: open it first"""
+            """through a door or along a path, to `room`; opened: open it first
+            (each time: the townspeople shut doors behind them)"""
             here = self.room()
-            for turn in range(6):
-                if opened and turn < 3 and self.room() == here:
-                    self.do("open", thing)
+            for turn in range(8):
+                if opened and self.room() == here:
+                    self.do("open", thing, wait=turn < 1)
+                    self.until(lambda: self.state(thing) & 1, 600)
                 if self.room() != here:
                     break
                 if here in MAPS:
-                    self.tap(*self.spot(thing))
+                    # (at once, till he goes: who stands still is stopped by pirates)
+                    for _ in range(8):
+                        at = self.ego()
+                        self.tap(*self.spot(thing, *((.5, .5), (.3, .3), (.7, .7))[_ % 3]))
+                        if self.until(lambda: self.ego() != at or self.room() != here, 60):
+                            break
                 else:
                     self.near(thing)
                     self.tap_verb(VERBS["walk"])
@@ -288,8 +311,25 @@ def make(build, game_dir, **hardware):
             self.until(lambda: self.lit(), 1500, 50)       # (it has loaded)
             self.settle()
             self.keep("arrived")
+            if self.room() == ROAD != room:        # a pirate on the way
+                self.meet()
+                self.until(lambda: self.room() != ROAD, 6000)
+                if self.room() == room:            # (he had just come to the map)
+                    return
+                return self.go(thing, room, opened)
             if self.room() != room:
                 raise Stuck(f"in room {self.room()}, not {room}")
+
+        def tap_answer(self, words):
+            if not self.until(lambda: any(words in t for t in self.answers().values()), 300):
+                raise Stuck(f"no \"{words}\" among {self.answers()}")
+            x, y, _ = next(v for n, v in self.verbs().items() if n in ANSWERS and words in v[2])
+            self.tap(x * 8 + 12, y * 8 + 4, 0)
+            self.until(lambda: not self.answers(), 600)
+
+        def meet(self):
+            """a pirate on the road: politely, unless a walkthrough has another idea"""
+            self.talk("on my way")
 
         def talk(self, *wanted, turns=30):
             """Answer till the talk is over: of the answers on offer, the first
@@ -298,8 +338,10 @@ def make(build, game_dir, **hardware):
             given = {}
             self.until(lambda: not self.free() or self.answers(), 2500, 20)
             for _ in range(turns):
-                calm = 0
+                calm, since = 0, self.m.frame
                 while not self.answering():
+                    if self.m.frame > since + 20000:
+                        raise Stuck("nobody says a thing")
                     self.run(20)
                     calm = calm + 1 if self.free() else 0
                     if calm > 45:

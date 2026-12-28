@@ -39,7 +39,11 @@
 #else
 #define MAX_OBJECTS          55
 #endif
-#if defined(GAME_MONKEY)
+#if defined(GAME_MONKEY) && !defined(GAME_PASS)
+/* The game makes 50 different verbs and deletes none, the last ("Hypnotize")
+ * in the fight for the idol; slot 0 is unused (check_limits.py counts them) */
+#define MAX_VERBS            51
+#elif defined(GAME_MONKEY)
 /* Monkey's verb script sets up 28 by itself, then inventory and dialogue
  * lines (ScummVM allows 100); slot 0 is unused */
 #define MAX_VERBS            50

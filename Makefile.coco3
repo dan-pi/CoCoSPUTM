@@ -484,6 +484,11 @@ ifeq ($(GAME)$(PASS),monkey0)
 E_FIXC := $(filter-out $(E_V3_STR),$(E_FIXC))
 E_BANK5 += $(E_V3_STR)
 endif
+# (Indy 3's bank 0 has no room for this)
+ifeq ($(GAME),indy3)
+E_BANK0 := $(filter-out $(PLAT)/v3_window_job.c,$(E_BANK0))
+E_BANK4 += $(PLAT)/v3_window_job.c
+endif
 # (the sampler's Loom demo has the distaff: its picture verbs go in bank 5 too)
 ifeq ($(GAME)$(PASS),monkey1)
 E_BANK5 += $(PLAT)/v3_picverbs.c $(PLAT)/v3_picdraw.c

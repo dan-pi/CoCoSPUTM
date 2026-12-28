@@ -177,6 +177,7 @@ void actor_place_pixels_v3(uint8_t actor_id, int16_t x, int16_t y)
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id != 0xff) {
     uint8_t box = walkbox_correct_pixels(actor_id, &x, &y);
+    a->y = y;                          /* (his size goes by it, below) */
     local_actors.cur_box[local_id] = box;
     local_actors.next_box[local_id] = box;
     local_actors.walk_to_box[local_id] = box;

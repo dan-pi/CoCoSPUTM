@@ -8,7 +8,7 @@ is wrong. This page says how it works, how to run it and how to add to it.
     python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
 
 plays *The Secret of Monkey Island* from switching on, as far as the walkthrough
-goes. The first hour and more of play takes about 20 seconds.
+goes. The four hours or so to the end of the trials take a little over a minute.
 
 ## The parts
 
@@ -84,7 +84,7 @@ Then, with `robot.make(build, game_dir)` from Python:
 
 ### What it has found so far (28 December 2026)
 
-Monkey Island's first nine stages, from switching on to the treasure of Mêlée Island. None of these
+Monkey Island's first sixteen stages, from switching on to the end of the three trials. None of these
 had shown in months of building, as nobody had got that far.
 
 **A crash.** The first thing the game wants is that you talk to the pirate leaders.
@@ -130,6 +130,27 @@ Toothrot's didn't fit on either side. Guybrush has the far end now.
 letter 1 is half of the inventory's arrow. The robot didn't mind; the pictures of its
 stages showed it. They are there to be looked at.
 
+**The wrong colours.** The Governor's hall was yellow. In EGA a room can swap colours
+for its own mood; the original takes that back on leaving, and here it stayed for all the
+rooms after it (another `#ifndef`). It had looked right for months, as a tester starts
+in a different place than a player comes from. The verbs are green now, and the
+inventory magenta, as in the EGA game.
+
+**A cake out of reach.** *I can't reach it,* said Guybrush of the cake in his pocket.
+Something carried is where its owner is, but in the room it came from the engine
+measured the way to where it had been.
+
+**One verb too many.** *Engine error 17*, in the fight for the idol: the game makes a
+verb for the occasion, its 50th, and there was room for 49. It only happened if there had been
+enough talking before, so two runs had gone through.
+
+**Arrows under the words.** With more than six insults to choose from there are arrows to
+scroll them. They were in the middle of the screen, under the text, so the best answers
+couldn't be reached. The game's own arrows are three rows high, and are drawn so now.
+
+**Smaller things.** Guybrush at a far door in the size he had close by; a column
+of dots left of a long sentence.
+
 **A slow room.** Not a fault, but a number: while the bar scrolls it is drawn less
 than once a second, where Loom manages about five.
 
@@ -141,13 +162,23 @@ A fault that a tool can see should not need a playthrough to be found again:
 
 | Check, in every build | From | What it looks for |
 |---|---|---|
-| `check_limits.py` | the cut answer, error 14 | reads all of Monkey Island's or the sampler's scripts and compares the longest texts, the names and the answers on show together with the sizes in the engine's source |
+| `check_limits.py` | the cut answer, errors 14 and 17 | reads all of Monkey Island's or the sampler's scripts and compares the longest texts, the names, the verbs and the answers on show together with the sizes in the engine's source |
 | `check_lostb.py` | the pot that couldn't be given | the compiler's output, for an array read or compared without its index |
 
 The first found, in a second, eleven more answers that would have been cut, in
 rooms the robot has yet to see, and three in the sampler. They can't see what
 depends on the moment: which characters are in a room together (error 7), or a script
 that waits for ever. Those need playing.
+
+## Insult sword fighting
+
+The third trial can't be played from a list of clicks: the pirates come when they
+come, and say what they like. The robot waits on the road between the fork and the
+lookout, and fights whoever passes. The game numbers its insults, and the comebacks have
+the same numbers; the robot reads the number of what was said, and looks for the comeback
+among the choices on the screen. It is only offered what Guybrush has heard, so it
+has to lose first. After about 20 fights, an hour and a half of play, it had 14 of the
+16 comebacks, and that was enough for the Sword Master.
 
 ## The tour
 
