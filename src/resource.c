@@ -756,7 +756,13 @@ static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
      * scene with Loom's elders needs 273 pages of the 320 there are, one of
      * its costumes 56 together. */
     {
+#if defined(GAME_MONKEY) && !defined(GAME_PASS)
+      /* (the largest rooms at the top too, the scripts next to them: the rest
+       * is in one piece, for a costume in the cannibals' farewell) */
+      uint8_t at = end_run(num_pages, (type & RES_TYPE_MASK) != RES_TYPE_ROOM || num_pages >= 185);
+#else
       uint8_t at = end_run(num_pages, (type & RES_TYPE_MASK) != RES_TYPE_ROOM);
+#endif
       if (at) {
         start_page = at;
         end_page = (uint8_t)(at + num_pages);

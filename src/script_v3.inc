@@ -492,6 +492,18 @@ HSTATIC void verb_ops_v3(void)
           }
         }
       }
+#if defined(GAME_MONKEY) && !defined(GAME_PASS)
+      /* Full (the closing scene makes new answers while old ones are put
+       * away): the last that is off, but no command, item or answer */
+      for (i = MAX_VERBS; slot == 0xff && --i; ) {
+        uint8_t id = vm_state.verbs.id[i];
+        if (!vm_state.verbs.state[i] && id > 13 && (id < 100 || id > 108) &&
+            (id < 120 || id > 128)) {
+          vm_verb_delete(i);
+          slot = i;
+        }
+      }
+#endif
       if (slot == 0xff) {
         fatal_error(ERR_UNKNOWN_VERB);
         return;

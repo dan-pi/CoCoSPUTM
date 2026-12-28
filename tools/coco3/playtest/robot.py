@@ -33,6 +33,7 @@ ANSWERS = range(120, 128)
 WOODS = 200                         # rooms from here on are places in the forest
 MAPS = {2, 3, 4, 5, 6, 85}          # the islands from above: no verbs, only places
 BEACHES = {130, 131, 132}           # three places with the picture of room 1
+BRIG = 71                           # its guard snores all the time
 ROAD = 49                           # where pirates are met
 V_CAMERA, V_MESSAGE, V_ROOM = 2, 3, 4
 V_OBJECT, V_SECOND, V_WITH = 108, 109, 110       # what is under the pointer
@@ -145,7 +146,7 @@ def make(build, game_dir, **hardware):
             """can the player give an order now?"""
             # (on a map the name under the pointer is a message that stays)
             return self.byte("_v3_userput") == 1 and (self.room() in MAPS or
-                not self.variable(V_MESSAGE) and VERBS["open"] in self.verbs())
+                (not self.variable(V_MESSAGE) or self.room() == BRIG) and VERBS["open"] in self.verbs())
 
         def answering(self):
             return self.answers() and self.byte("_v3_userput") and not self.variable(V_MESSAGE)
@@ -336,7 +337,11 @@ def make(build, game_dir, **hardware):
             here = self.room()
             for turn in range(8):
                 if opened and self.room() == here:
-                    self.do("open", thing, wait=turn < 1)
+                    try:
+                        self.do("open", thing, wait=turn < 1)
+                    except Stuck:
+                        if self.room() == here:      # (else he was on his way through)
+                            raise
                     self.until(lambda: self.state(thing) & 1, 600)
                 if self.room() != here:
                     break

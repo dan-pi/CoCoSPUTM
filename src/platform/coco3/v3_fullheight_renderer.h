@@ -17,7 +17,8 @@ typedef struct {
   uint16_t composed_left;
   uint8_t ready, build_column;
 #ifdef V3_PARTIAL
-  uint8_t part, only[40];   /* part: objects draw only the strips in only[] */
+  uint8_t part, only[40];   /* part 1: objects draw only the strips in only[];
+                               2: step decodes the view's strips, no more */
 #endif
 } v3_fullheight_renderer;
 

@@ -502,6 +502,13 @@ E_BANK0 := $(filter-out $(PLAT)/v3_window_job.c,$(E_BANK0))
 E_BANK1 += $(PLAT)/v3_window_job.c
 endif
 # the game's own fonts (its 99.LFL, or 901.LFL and so on), in the object table's block
+ifeq ($(GAME),loom)
+# (bank 3 is full; what these call most is in bank 4)
+LOOM_TO4 = $(PLAT)/v3_fullheight_renderer.c $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c
+E_BANK3 := $(filter-out $(LOOM_TO4),$(E_BANK3))
+E_BANK4 += $(LOOM_TO4)
+E_LFL += $(PLAT)/obj_mask.asm
+endif
 FONT_IMG = $(M5E)/FONTS.BIN
 ifeq ($(GAME),monkey)
 E_BANK6 += $(LOGIC)/script_v3_font.c
@@ -530,7 +537,7 @@ E_BANK5 = $(LOGIC)/script_v3_font.c
 E_COMPA5 = $(PLAT)/v3_font.asm
 endif
 E_COMPA0 = $(PLAT)/mask_zero.asm
-E_COMPA3 = $(PLAT)/comp_rows.asm $(PLAT)/obj_mask.asm
+E_COMPA3 = $(PLAT)/comp_rows.asm $(if $(filter loom,$(GAME)),,$(PLAT)/obj_mask.asm)
 endif
 # vm.c's and script.c's small loops in assembly, every game
 E_COMPA0 += $(PLAT)/vm_asm.asm
@@ -550,6 +557,7 @@ E_HDRS  = $(wildcard $(PLAT)/*.h $(PLAT)/include/*.h src/*.h)
 
 $(M5E)/s/walk_box.s: $(LOGIC)/walk_box_v3.inc
 $(M5E)/s/script.s: $(wildcard $(LOGIC)/script*.inc $(LOGIC)/script*.h)
+$(M5E)/s/script_v3_font.s $(M5E)/s/script_v3_text.s: $(LOGIC)/script_v3_box.inc
 
 $(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)
 	@mkdir -p $(dir $@)
