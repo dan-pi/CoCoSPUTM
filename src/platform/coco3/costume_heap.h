@@ -18,7 +18,11 @@
 #define COST_LOCKED   2      /* costumes not in use */
 
 extern uint8_t cost_tight;       /* (resource.c) all are put in anew: from the end, him too */
+#ifdef GAME_INDY3               /* (its tables start as zeros, and a thunk is 6 bytes too many) */
+#define cost_init cost_release_all
+#else
 void cost_init(void);
+#endif
 res_page_t cost_find(uint8_t id);                  /* its page, or COST_NONE */
 res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may);
 void cost_lock(uint8_t id, uint8_t on);
