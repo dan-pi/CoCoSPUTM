@@ -2450,6 +2450,7 @@ HSTATIC void subtract(void)
 HS_INDY void wait_for_actor(void)
 {
   //debug_msg("Wait for actor");
+  uint8_t *from = pc - 1;           /* (the actor takes 1 byte, or as a v3 variable 2 or 4) */
   uint8_t actor_id = resolve_next_param8();
   uint8_t local_id = actors.local_id[actor_id];
   if (local_id == 0xff) {
@@ -2461,7 +2462,7 @@ HS_INDY void wait_for_actor(void)
     // if actor is still moving, we break the script for one cycle
     // but need to make sure we execute this opcode again
     // so we set the pc back to the opcode
-    pc -= 2;
+    pc = from;
     break_script = 1;
   }
 }
