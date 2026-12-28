@@ -26,6 +26,8 @@ import v3data  # noqa: E402
 
 VERBS = {}                          # word: number, read from the screen
 V_CAMERA, V_MESSAGE, V_ROOM = 2, 3, 4
+V_TALK = 115
+DEBUG = "--debug" in sys.argv
 ANSWERS = range(120, 126)
 NOTEBOOK, GYM = 92, 73
 INDY, NOBODY = 1, 15
@@ -113,7 +115,7 @@ def make(build, game_dir, codes=None, **hardware):
                     for k in range(20) if self.vm(SLOTS + 60 + k) & 7]
 
         def free(self):
-            return self.byte("_v3_userput") == 1 and not self.variable(V_MESSAGE)
+            return 0 < self.byte("_v3_userput") < 128 and not self.variable(V_MESSAGE)
 
         # -- waiting -------------------------------------------------------
         def until(self, what, frames, step=10):
@@ -169,9 +171,13 @@ def make(build, game_dir, codes=None, **hardware):
                 x = self.spot(thing)[0]
                 if 6 <= x <= 313:
                     return
-                self.tap_verb("Walk to")
+                verbs, low = bool(self.verbs()), 138
+                if verbs:
+                    self.tap_verb("Walk to")
+                else:
+                    low = 195                    # (the mazes: the whole screen, and no verbs)
                 y = (self.objects[thing]["walk"][1], 120, 100, 135)[turn % 4]
-                self.tap(316 if x > 310 else 3, min(max(y, 40), 138) + self.byte("_fh_top", bank=3))
+                self.tap(316 if x > 310 else 3, min(max(y, 40), low) + self.byte("_fh_top", bank=3) % 100)
                 self.until(lambda: 6 <= self.spot(thing)[0] <= 313, 900)
                 self.settle(6000)
             raise Stuck(f"can't get near {thing} {self.objects[thing]['name']}")
@@ -191,11 +197,16 @@ def make(build, game_dir, codes=None, **hardware):
                     if self.until(lambda: self.sentence() == f"What is {name}", 24, 4):
                         return x, y
                 raise Stuck(f"{thing} {name} isn't under the pointer")
-            for turn in range(6):                # (in his pockets: the first click only names it)
+            for turn in range(6):                # (in his pockets: the first click only names it,
+                self.tap_verb("What is")         # unless it is named already: so nothing, first)
+                for x in (160, 60, 250, 110, 210):
+                    self.cursor(x, 14 + self.byte("_fh_top", bank=3))
+                    if self.until(lambda: self.sentence() == "What is", 60, 5):
+                        break
                 v = self.verbs()
+                self.tap_verb("Look")            # (once: the same verb again would do it)
                 for n in range(101, 107):
                     x, y = v[n][0] * 8 + 10, v[n][1] * 8 + 4
-                    self.tap_verb("Look")
                     self.tap(x, y, 40)
                     if self.sentence() == f"Look {name}":
                         return x, y
@@ -228,8 +239,9 @@ def make(build, game_dir, codes=None, **hardware):
                     if self.until(lambda: self.objects[t]["name"] in self.sentence(), 60, 5):
                         break
                     self.tap(x, y)
+            named = self.objects[things[-1]]["name"] in self.sentence()
             self.tap(*places[-1], 60)
-            if self.free() and all(self.objects[t]["name"] in self.sentence() for t in things) \
+            if not named and self.free() and all(self.objects[t]["name"] in self.sentence() for t in things) \
                     and self.sentence().startswith(word):
                 self.tap(*places[-1])       # (the first click named it)
             if wait:
@@ -331,6 +343,94 @@ def talk(r, over, *wanted):
         raise Stuck("the talk goes on")
 
 
+def persuade(r, *offers, goal=None):
+    """a guard in the castle: every answer is tried, from a snapshot of the machine, until he
+    lets him pass (variable 115 is 2 then; 1: it comes to blows). Says which answers did it."""
+    met = r.variable(V_TALK)                    # (left from the last one, where it isn't used)
+    over = lambda: r.variable(V_TALK) if r.variable(V_TALK) != met else 0
+    todo, tried = [((), None)], 0
+    while todo:
+        said, at = todo.pop()
+        if at:
+            r.restore(at)
+            pictures = len(r.pictures)
+            try:
+                r.say(said[-1].split(": ")[0] if "Offer" in said[-1] else said[-1])
+                if "Offer" in said[-1]:
+                    r.run(200)
+                    thing = said[-1].split(": ")[1]
+                    for arrow in (0, 0, 9, 9, 9):               # (up, or down)
+                        if any(v[2] == thing for v in r.verbs().values()):
+                            break
+                        x, y, _ = next(v for v in r.verbs().values() if v[2].startswith("\1"))
+                        r.tap(x * 8 + 4 + arrow, y * 8 + 4)
+                        r.run(60)
+                    r.tap_verb(thing)
+                    r.run(100)
+            except Stuck:
+                continue
+            del r.pictures[pictures:]
+            tried += 1
+            if DEBUG: print("       ", [t[:22] for t in said], r.variable(V_TALK), flush=True)
+        r.until(lambda: goal and goal() or over() or r.answers() and r.free(), 20000)
+        r.run(60)                               # (they're put up one by one)
+        if DEBUG:
+            print("       ->", r.variable(V_TALK), r.free(), r.variable(V_MESSAGE), r.scripts(), [v[2][:20] for v in r.answers().values()])
+        if goal() if goal else over() >= 2:
+            print("   ", tried, "answers tried:", " / ".join(said), flush=True)
+            r.keep("talked past him")
+            return said
+        if not over() and len(said) < 9 and r.answers():
+            at = r.snapshot()
+            texts = [v[2] for v in r.answers().values()]
+            if any("Offer" in t for t in texts):
+                todo += [(said + ("Offer an item: " + o,), at) for o in offers]
+            todo += [(said + (t,), at) for t in texts if "punch" not in t and "Offer" not in t and t][::-1]
+    raise Stuck(f"no way to talk past him ({tried} answers)")
+
+
+def fight(r):
+    """fists: from a snapshot each blow and each block is tried, and the best one kept"""
+    running = lambda: any(n == 35 for n, _ in r.scripts())
+    if not r.until(running, 20000):
+        raise Stuck("no fight")
+    r.run(300)
+    r.keep("the fight")
+    began, his, mine = r.m.frame, (195, 196), (193, 194)
+    total = lambda v: sum(x - 65536 if x > 32767 else x for x in map(r.variable, v))
+    for blow in range(400):
+        at, best = r.snapshot(), None
+        for k in "963" "852" "7 ":
+            r.restore(at)
+            if k != " ":
+                r.key(k)
+            r.run(50)
+            score = 3 * total(mine) - 2 * total(his) + (100000 if not running() and r.variable(193) else 0)
+            if best is None or score > best[0]:
+                best = score, r.snapshot()
+        r.restore(best[1])
+        if DEBUG:
+            print("       ", blow, total(mine), total(his), flush=True)
+        if not running():
+            break
+    if running() or any(n == 83 for n, _ in r.scripts()):
+        raise Stuck(f"lost the fight ({total(mine)} to {total(his)})")
+    print("   ", f"won in {blow + 1} moves, {(r.m.frame - began) // 60} s: health {r.variable(193)}", flush=True)
+    r.keep("won")
+
+
+def meet(r, *offers):
+    """talk him round, or else hit him"""
+    before = r.snapshot()
+    try:
+        return persuade(r, *offers)
+    except Stuck as e:
+        print("   ", e, flush=True)
+    r.restore(before)
+    r.say("Throw a punch")
+    fight(r)
+
+
 def college(r):
     """out of the gym, and in among his students"""
     r.go(830, 1)
@@ -418,7 +518,507 @@ def chest(r):
     travel(r, "To the Plane to Venice", 15, 16)
 
 
-STAGES = [start, college, students, package, donovan, house, jar, chest]
+def piazza(r):
+    """a bottle from the cafe, filled at the fountain"""
+    r.go(208, 15)
+    r.settle()
+    r.do("Look", 203)                       # (a bad year: now they will part with it)
+    r.take(203)
+    r.do("Use", 203, 204)
+    r.go(178, 16)
+    r.settle()
+
+
+WINDOWS = range(179, 184)                   # the rooms with a window; between them, and to the
+V_POST, V_WINDOW, V_SLAB = 120, 121, 122    # hall (16), are rooms full of books (167 to 178)
+
+
+def stacks(r, target):
+    """through the library to a room with a window"""
+    ways = {16: {210: 167, 211: 168, 212: 178, 213: 177}}
+    for k, w in enumerate(WINDOWS):
+        ways[w] = dict(zip((246, 247, 248, 249), (169 + 2 * k, 170 + 2 * k, 168 + 2 * k, 167 + 2 * k)))
+    ways[183][246], ways[183][247] = 177, 178
+    ends = {}
+    for a, exits in ways.items():
+        for b in exits.values():
+            ends.setdefault(b, set()).add(a)
+    for _ in range(14):
+        here = r.room()
+        if here == target:
+            return
+        if here in ways:                        # (the way round, whichever is shorter)
+            seen, todo = {here}, [(here, None)]
+            while todo:
+                at, first = todo.pop(0)
+                if at == target:
+                    break
+                for thing, books in ways[at].items():
+                    for on in ends[books] - seen:
+                        seen.add(on)
+                        todo.append((on, first or (thing, books, on)))
+            thing, books, on = first
+            r.go(thing, books)
+            r.settle()
+        exit = 224 if r.variable(100) == on else 225
+        r.go(exit, on)
+        r.settle()
+    raise Stuck("lost in the library")
+
+
+def library(r):
+    """the post from one window, and the slab at the one in the diary"""
+    post, window, slab = (r.variable(n) for n in (V_POST, V_WINDOW, V_SLAB))
+    print("    the post is in", post, "the window in", window, "the slab is", slab - 252)
+    stacks(r, post)
+    r.take(270)                             # (the cordon)
+    r.objects[270]["name"] = "red cordon"
+    r.take(272)
+    stacks(r, window)
+    r.do("Use", 272, slab, wait=False)
+    if not r.until(lambda: r.room() == 50, 12000):
+        raise Stuck("the slab holds")
+    r.until(r.lit, 3000, 50)
+    r.settle()
+    r.keep("down the hole")
+
+
+def maze(r, thing, room):
+    """along the tunnels, seen from above, to one of their ends"""
+    here = r.room()
+    for turn in range(10):
+        if r.room() == here:
+            r.near(thing)
+            r.tap(*r.spot(thing))
+            r.until(lambda: r.room() not in (here, 0), 2500)
+        if r.room() not in (here, 0):
+            break
+    r.until(r.lit, 1500, 50)
+    r.settle()
+    r.keep("maze")
+    if r.room() != room:
+        raise Stuck(f"in room {r.room()}, not {room}")
+
+
+def torch(r):
+    """a pirate's hook, and water on the torch: a way further down"""
+    r.go(667, 47)
+    r.settle()
+    maze(r, 633, 52)
+    r.take(676)
+    r.go(673, 47)
+    r.settle()
+    maze(r, 631, 51)
+    r.do("Use", 203, 669)
+    r.do("Pull", 669, wait=False)
+    if not r.until(lambda: r.room() == 60, 9000):
+        raise Stuck("the torch holds")
+    r.settle()
+    r.keep("further down")
+
+
+def plug(r):
+    """the hook in a wooden plug, the whip round it: the pool above runs dry"""
+    r.objects[676]["name"] = "hook"
+    maze(r, 728, 61)
+    r.do("Use", 676, 749)
+    r.objects[749]["name"] = "hook"
+    r.do("Use", 202, 749)
+    r.run(300)
+    r.settle()
+    r.keep("dry")
+    r.go(757, 60)
+    r.settle()
+    maze(r, 729, 63)
+    r.go(775, 49)
+    r.settle()
+    r.keep("up again")
+
+
+def machine(r):
+    """over the dry pool to an old machine: the cordon for a belt, and a drawbridge is down"""
+    r.objects[270]["name"] = "red cordon"
+    r.go(664, 47)
+    r.settle()
+    maze(r, 638, 56)
+    r.go(710, 47)
+    r.settle()
+    maze(r, 637, 54)
+    r.do("Use", 270, 695)
+    r.do("Push", 685)
+    if r.variable(125) != 1:
+        raise Stuck("the bridge is still up")
+    r.go(698, 47)
+    r.settle()
+
+
+def statues(r):
+    """three statues, turned as the diary has them: a door, and down again"""
+    maze(r, 624, 48)
+    want = [r.variable(247 + k) for k in range(3)]
+    # (the third turns the first, too, and the first the second: so in this order)
+    for which, thing in ((2, 659), (0, 657), (1, 658)):
+        for _ in range(5):
+            now = [r.variable(127 + k) for k in range(3)]
+            print("   ", now, "->", want)
+            if now[which] == want[which]:
+                break
+            r.do("Push", thing)
+    if not r.state(641):
+        r.run(600)
+        r.settle()
+    r.objects[641]["name"] = "staircase"
+    r.go(641, 60)
+    r.settle()
+
+
+def skulls(r):
+    """over the bridge, and a tune on the skulls, from the diary: another door"""
+    maze(r, 733, 57)
+    r.go(716, 60)
+    r.settle()
+    maze(r, 735, 59)
+    maze(r, 724, 60)
+    maze(r, 730, 62)
+    for k in range(5):
+        r.do("Push", 769 + r.variable(134 + k))
+    r.run(400)
+    r.settle()
+    r.objects[760]["name"] = "doorway"
+    r.go(760, 60)
+    r.settle()
+
+
+def casket(r):
+    """through the dark to a knight's casket, and out by the sewer"""
+    maze(r, 732, 66)
+    maze(r, 777, 58)
+    r.do("Open", 718)
+    r.do("Look", 718, wait=False)
+    r.run(600)
+    r.keep("the shield")
+    r.tap(160, 100)
+    r.settle()
+    r.do("Open", 720)
+    r.objects[719]["name"] = "sewage pipe"
+    r.go(719, 53)
+    r.settle()
+    r.do("Push", 681)
+    r.settle()
+    r.go(679, 15)
+    r.settle()
+
+
+def butler(r):
+    """Castle Brunwald: the butler, a talk and a punch or two"""
+    r.until(lambda: r.room() == 12, 20000)
+    r.settle(90000)
+    maze(r, 153, 22)
+    r.until(lambda: r.answers(), 5000)
+    r.keep("the butler")
+    persuade(r)
+    r.settle()
+
+
+def sneak(r, thing, room, *offers):
+    """across a floor of the castle, past the guards. Where one can't be talked round, he
+    waits a little longer before he sets out, until he meets nobody (or somebody else)"""
+    before = r.snapshot()
+    for wait in range(0, 4000, 250):
+        try:
+            return cross(r, thing, room, *offers)
+        except Stuck as e:
+            print("   ", e, "- waits", wait + 250, flush=True)
+            r.restore(before)
+            r.run(wait + 250)
+    raise Stuck("no way past the guards")
+
+
+def cross(r, thing, room, *offers):
+    """seen from above; the guards stop him, and he talks"""
+    here = r.room()
+    for turn in range(40):
+        if r.room() == here and r.free() and not r.answers():
+            r.tap(*r.spot(thing))
+        r.until(lambda: r.room() not in (here, 0) or r.answers(), 900)
+        if r.answers() or r.room() not in (here, 0):
+            r.settle()                          # (a scene elsewhere, a guard, or he's through)
+            r.until(lambda: r.answers() or r.room() in (here, room), 5000)
+            if r.answers():
+                r.keep("stopped by a guard")
+                persuade(r, *offers)
+                r.until(lambda: r.room() == here and r.free(), 9000)
+            if r.room() not in (here, 0):
+                break
+    r.until(r.lit, 1500, 50)
+    r.settle()
+    r.keep("upstairs" if room in (28, 32) else "inside")
+    if r.room() != room:
+        raise Stuck(f"in room {r.room()}, not {room}")
+
+
+def disguise(r):
+    """a servant's uniform from the cloakroom, past two guards, and up to the first floor"""
+    r.go(318, 20)
+    r.until(lambda: r.room() == 20 and r.free() and r.lit(), 20000)
+    sneak(r, 299, 27)
+    r.take(405)
+    r.go(404, 20)
+    sneak(r, 296, 28)
+    sneak(r, 431, 142)                          # (no verbs on the maps: he changes in a room)
+    r.do("Use", 405)
+    r.go(346, 28)
+
+
+def wear(r, thing):
+    """on the first floor, in the room by the stairs"""
+    sneak(r, 431, 142)
+    r.do("Use", thing)
+    r.settle()
+    r.go(346, 28)
+    r.settle()
+
+
+def halves(r, right):
+    """the ground floor's two halves meet in the hall only"""
+    sneak(r, 309 if right else 310, 22)
+    r.go(317 if right else 318, 20)
+    r.settle()
+
+
+def chest2(r):
+    """an officer's uniform in a chest, too small, with a key in it"""
+    sneak(r, 437, 147)
+    r.do("Open", 350)
+    r.do("Look", 350)
+    r.settle()
+    r.objects[357]["name"] = "uniform"
+    r.do("Look", 357)
+    r.settle()
+    r.objects[357]["name"] = "brass key"
+    r.go(346, 28)
+    wear(r, 403)
+    sneak(r, 428, 20)
+
+
+def stein(r):
+    """a drunk's stein, and a grey uniform behind a lock"""
+    halves(r, True)
+    sneak(r, 308, 140)
+    r.until(lambda: r.answers(), 3000)
+    persuade(r, goal=lambda: r.owner(337) == INDY)
+    r.settle()
+    r.go(328, 20)
+    halves(r, False)
+    sneak(r, 299, 27)
+    r.objects[357]["name"] = "brass key"
+    r.do("Use", 357, 407)
+    r.settle()
+    r.take(406)
+    r.go(404, 20)
+
+
+def boar(r):
+    """ale on the coals, and a roast boar"""
+    halves(r, True)
+    sneak(r, 307, 26)
+    r.do("Use", 337, 395)
+    r.settle()
+    r.do("Use", 337, 401)
+    r.settle()
+    r.run(3000)
+    r.take(402)
+    r.go(373, 20)
+    halves(r, False)
+    sneak(r, 296, 28)
+    wear(r, 406)
+    sneak(r, 429, 32)
+
+
+def dog(r):
+    """the colonel's dog and the colonel's trophy, and what's in his files"""
+    sneak(r, 489, 34)
+    r.do("Open", 518, wait=False)                # (the dog's there first)
+    r.settle()
+    r.keep("the dog")
+    place = r.find(402)
+    r.tap_verb("Give")
+    r.tap(*place)
+    r.run(60)
+    r.person(9, 10)
+    r.run(300)
+    r.keep("the boar")
+    r.settle()
+    r.do("Open", 518)
+    r.take(520)
+    r.go(516, 32)
+
+
+def ale(r):
+    """down to the keg with the trophy, and up again"""
+    sneak(r, 488, 28)
+    wear(r, 403)
+    sneak(r, 428, 20)
+    halves(r, True)
+    sneak(r, 307, 26)
+    r.do("Use", 520, 395)
+    r.settle()
+    r.go(373, 20)
+    halves(r, False)
+    sneak(r, 296, 28)
+    wear(r, 406)
+    sneak(r, 429, 32)
+
+
+def biff(r):
+    """the biggest guard, who drinks it all; and the silver key"""
+    for turn in range(9):
+        r.tap(*r.spot(495))
+        if r.until(lambda: r.answers(), 1500):
+            break
+    persuade(r, "trophy", goal=lambda: r.variable(135) == 6)
+    fight(r)
+    r.settle()
+    r.keep("past Biff")
+    sneak(r, 495, 162)
+    r.take(359)
+    r.go(354, 32)
+
+
+def wall(r):
+    """a loose brick, a window, the whip, and along the ledge to his father's window"""
+    sneak(r, 440, 150, "painting")
+    r.go(347, 156)
+    r.do("Open", 336)
+    r.go(336, 13)
+    r.settle()                                  # (he changes, it's slippery)
+    r.do("Open", 162)
+    r.go(162, 155)
+    r.do("Push", 338)
+    r.settle()
+    r.do("Open", 336)
+    r.go(336, 13)
+    r.settle()
+    r.do("Use", 202, 164)
+    r.settle()
+    cell = r.variable(181)
+    window = {164: 159, 165: 158, 166: 157}[cell]
+    r.go(window, cell, opened=True)
+    r.settle()
+
+
+def caught(r):
+    """the third door, his father, the alarm, and the two of them tied to chairs"""
+    cell = r.variable(181)
+    sneak(r, {166: 497, 165: 498, 164: 499}[cell], 295 - cell)
+    r.do("Use", 359, 311)                       # (it opens it, too)
+    if not r.until(lambda: r.answers(), 20000):
+        raise Stuck("nobody came")
+    r.keep("caught")
+    persuade(r)
+    r.until(lambda: r.room() == 25, 20000)
+    r.settle()
+    r.keep("tied up")
+
+
+def chairs(r):
+    """chairs, hopping to the axe, exactly; and out by the fireplace"""
+    for hop in range(250):
+        x = r.ego()[0]
+        if x == 397:
+            break
+        r.tap_verb("Pull" if x < 397 else "Push")
+        r.tap(x - r.left(), 85)
+        r.until(lambda: r.ego()[0] != x, 300)
+        r.settle()
+    r.keep(f"at {r.ego()[0]}")
+    r.do("Use", 365)
+    r.settle()
+    r.keep("free")
+    if r.ego()[0] == 397:
+        raise Stuck("still tied")
+
+
+def motorcycle(r):
+    """a statue's belly, the way behind the fireplace, and a motorcycle"""
+    r.do("Push", 362)
+    r.settle()
+    r.go(363, 77)
+    r.settle()
+    r.do("Use", 847, wait=False)
+    r.until(lambda: r.room() not in (77, 0), 20000)
+    r.settle(90000)
+    r.keep("away")
+
+
+def checkpoints(r):
+    """the checkpoints on the road"""
+    while True:
+        r.until(lambda: r.answers() or r.free() and r.lit() and 0 < r.room() < 128 and r.room() != 67 and r.verbs(), 30000)
+        if not r.answers():
+            break
+        r.run(60)
+        r.keep(f"checkpoint {r.room() - 184}")
+        meet(r)
+        here = r.room()
+        r.until(lambda: r.room() != here, 20000)
+    r.settle()
+    r.keep("through")
+
+
+def berlin(r):
+    """the diary back from Elsa, and an autograph from the last man he'd want to meet"""
+    r.until(lambda: r.answers(), 20000)
+    r.run(60)
+    persuade(r, "old book", "painting", "grail diary", goal=lambda: r.room() not in (46, 0))
+    r.settle(90000)
+    r.keep("the airport")
+
+
+def biplane(r):
+    """past the zeppelin to a biplane: its dashboard, before the mechanics come"""
+    r.settle(90000)
+    r.go(522, 36)
+    r.settle()
+    r.go(537, 37)
+    r.until(r.lit, 3000)
+    r.run(60)
+
+    def press(thing, what, *state):
+        for _ in range(12):
+            if what():
+                return
+            r.tap(*r.spot(thing), 12)
+            r.until(what, 30, 5)
+        r.keep(f"{thing}")
+        raise Stuck(f"{thing} {r.objects[thing]['name']} does nothing")
+
+    on = lambda k: lambda: r.state(k) & 8
+    press(553, lambda: r.variable(99) == 556)   # fuel
+    for k in (565, 560, 566, 569, 570):
+        press(k, on(k))
+    press(574, on(563))                         # the mixture
+    if not r.until(lambda: r.state(559) & 8, 900):
+        raise Stuck("no oil pressure")
+    r.keep("the dashboard")
+    print("   ", {k: r.state(k) for k in (559, 560, 563, 565, 572)}, r.variable(99))
+    r.tap(*r.spot(573), 12)
+    if not r.until(lambda: r.room() == 70, 5000):
+        raise Stuck("it doesn't start")
+    r.keep("off")
+
+
+def car(r):
+    """shot down, and on by car"""
+    r.until(lambda: r.room() == 71, 60000)
+    r.settle(90000)
+    r.keep("a barn")
+    r.do("Use", 793, wait=False)
+    r.until(lambda: r.room() not in (71, 0), 20000)
+    checkpoints(r)
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle, checkpoints, berlin, biplane, car]
 
 
 def main():
