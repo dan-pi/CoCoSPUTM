@@ -46,8 +46,9 @@ Put the boot disk in drive 0 and type `DOS`. Point and click as on a PC; the gam
 | BREAK, or the second button | skips a scene (in Loom the second button clicks) |
 | `.` | skips a line of speech |
 | `,` and `;` | slower and faster text |
-| F1 | save and load (5 in Zak and Maniac Mansion) |
-| F2 | start again, in Loom and Indy 3 |
+| F1 | save and load |
+| F2 | start again (Monkey Island: F1, then R) |
+| 1, 2, 3 | Zak and Maniac Mansion: play that person |
 | CTRL (0 in Zak and Maniac Mansion) | help |
 | `i` | Indy 3: your IQ points |
 

@@ -191,13 +191,13 @@ See "Fast emulator" in [TECHNICAL.md](TECHNICAL.md).
 
 | Game | Keys |
 |---|---|
-| Zak, Maniac Mansion | 5 opens the save screen |
+| Zak, Maniac Mansion | F1 (or 5) opens the save screen, F2 (or 8) restarts |
 | Loom, Indy 3 | F1 opens the save screen, F2 restarts |
 | Monkey Island | F1: then S save, L load, R restart; slots 1-9 |
 
 Every game starts with the Tandy Color Mouse, in the right port. `@` switches to
-a joystick there, and back. In Loom, Indy 3, Monkey Island and the Passport there is a
-third setting, so `@` twice from the start: the mouse through Tandy's Hi-Res Joystick
+a joystick there, and back. There is a third
+setting, so `@` twice from the start: the mouse through Tandy's Hi-Res Joystick
 Interface (26-3028, in the right port and the cassette port). Move the mouse to all four
 edges once: that is how its range is learnt. If the pointer doesn't follow, press `@` again.
 
