@@ -475,7 +475,7 @@ E_LFL = $(if $(E_V3),$(PLAT)/lfl_copy.asm)
 E_BANK4 = $(PLAT)/sound_coco.c $(PLAT)/sound.c $(PLAT)/v3_renderer_restore.c $(PLAT)/v3_strip_composite.c \
           $(PLAT)/actor_scale_layout.c $(LOGIC)/script_v3_text.c $(PLAT)/v3_live_state.c \
           $(PLAT)/v3_object_strip.c $(if $(filter monkey,$(GAME)),,$(LOGIC)/script_v3_obj.c) $(PLAT)/v3_lfl_disk.c \
-          $(if $(filter indy3,$(GAME)),$(LOGIC)/inventory.c) \
+          $(if $(filter indy3,$(GAME)),$(LOGIC)/inventory.c $(PLAT)/costume_heap.c) \
           $(if $(filter monkey,$(GAME)),$(PLAT)/v4_lec.c,$(PLAT)/v3_lfl_index_load.c $(LOGIC)/script_v3_save.c $(LOGIC)/script_v3_state.c) $(if $(filter loom,$(GAME)),$(PLAT)/costume_heap.c $(PLAT)/savefs.c) \
           $(if $(filter indy3 monkey,$(GAME)),$(PLAT)/v3_objcache.c) $(if $(filter loom,$(GAME)),$(PLAT)/v3_picverbs.c)
 # 5 (Monkey only, $36, half of the inventory's 16K; 8K at most: memmap.h): saved games and their menu
@@ -522,6 +522,11 @@ E_FIXC += $(PLAT)/input_hires.c
 E_BANK5 += $(PLAT)/input_init.c
 else
 E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
+endif
+ifeq ($(GAME),indy3)
+# (bank 2 needs the room for the costumes' area: resource.c)
+E_BANK2 := $(filter-out $(PLAT)/v3_window_cache.c,$(E_BANK2))
+E_BANK4 += $(PLAT)/v3_window_cache.c
 endif
 ifeq ($(GAME),monkey)
 E_BANK6 += $(LOGIC)/script_v3_font.c
@@ -572,6 +577,8 @@ $(M5E)/s/walk_box.s: $(LOGIC)/walk_box_v3.inc
 $(M5E)/s/script.s: $(wildcard $(LOGIC)/script*.inc $(LOGIC)/script*.h)
 $(M5E)/engine.bin: $(PLAT)/hires_count.inc
 $(M5E)/s/script_v3_font.s $(M5E)/s/script_v3_text.s: $(LOGIC)/script_v3_box.inc
+# (heap_run.inc: where page_res_type is, resource.c or costume_heap.c)
+$(M5E)/s/resource.s $(M5E)/s/costume_heap.s: $(PLAT)/heap_run.inc
 
 $(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)
 	@mkdir -p $(dir $@)
@@ -640,7 +647,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
 	    --low-bss $(M5E)/s/savefs.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_state.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/v3_lfl_disk.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s $(M5E)/s/costume_heap.s) $(if $(FONTS),$(M5E)/s/script_v3_font.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/costume_heap.s $(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
+	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_state.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s $(M5E)/s/costume_heap.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/v3_lfl_disk.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s $(M5E)/s/costume_heap.s) $(if $(FONTS),$(M5E)/s/script_v3_font.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/costume_heap.s $(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
 	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(if $(filter monkey0,$(GAME)$(PASS)),,$(M5E)/s/script_v3_str.s) $(E_NATIVE_LOW)) \
 	    --bank-rodata $(M5E)/s/savefs.s $(M5E)/s/savewrite.s $(if $(E_V3),$(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_state.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s $(if $(filter monkey,$(GAME)),$(M5E)/s/script_v4_menu.s $(M5E)/s/sound_coco.s))
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \

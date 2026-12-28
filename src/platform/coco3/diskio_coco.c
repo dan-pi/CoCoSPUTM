@@ -206,7 +206,7 @@ uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max)
   return v4_lec_sound(id,block,max);           /* (v4_lec.h) */
 #else
   uint16_t len, limit=(uint16_t)max<<13;
-#ifndef GAME_LOOM
+#if !defined(GAME_LOOM) && !defined(GAME_INDY3)   /* (theirs: costumes come next) */
   if (block + max == BLK_SOUND_AREA + BLK_SOUND_COUNT) limit+=SOUND_SPILL;
 #endif
 #ifdef GAME_INDY3
@@ -399,18 +399,12 @@ static const uint8_t seg_blk[] = {
   BLK_SCREEN_A + SCREEN_BLOCKS - 1,
 #endif
   BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2
-#ifndef GAME_MONKEY                       /* (there: code bank 5 from $32) */
-  , BLK_SOUND_AREA + 3, BLK_SOUND_AREA + 4
-#endif
 };
 static const uint8_t seg_first[] = {
 #ifndef GAME_INDY3
   8,
 #endif
   0, 0, 0
-#ifndef GAME_MONKEY
-  , 0, 0
-#endif
 };
 #ifdef GAME_INDY3
 #define SEG_SOUND 0

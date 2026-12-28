@@ -44,6 +44,8 @@ extern uint8_t split_row0, split_rows;     /* sound_firq.asm: the picture */
 
 #ifdef GAME_PASS
 #define KEEP_MAX   10                      /* texts that stay (print(254)) */
+#elif defined(GAME_INDY3)
+#define KEEP_MAX   29                      /*  (a page of its credits has as many, and 440 letters) */
 #else
 #define KEEP_MAX   20                      /*  (Monkey Island's recipe has 18) */
 #endif
@@ -243,6 +245,13 @@ void v3_text_put(const char *text)
   const v3_slot_t *s = v3_slot + 1;
   uint8_t i, n;
   uint16_t at = 0;
+#ifdef GAME_INDY3
+  if (!text) {                             /* (a new page: script_v3.inc) */
+    kept_n = 0;
+    gfx_overlay_dirty(2, 1);
+    return;
+  }
+#endif
 #ifdef GAME_PASS
   /* (without the spaces before a line's end: the longest page of its help is
    * 258 letters with them) */

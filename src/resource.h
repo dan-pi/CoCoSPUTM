@@ -58,12 +58,16 @@ void res_load_sound(uint8_t id, uint8_t __huge *dest);
 void res_deactivate_and_unlock_all(void);
 uint8_t __huge *res_get_huge_ptr(uint8_t slot);
 
-/* Where a loaded resource is, for map_ds_resource. Monkey Island's and Loom's costumes
+/* Where a loaded resource is, for map_ds_resource. The v3 and v4 games' costumes
  * may be past the heap's 256 pages, in their own area (costume_heap.c), so
  * theirs is 16 bits: only these calls give or take such a page. res_provide
  * of a costume loads it, and its result means nothing. */
-#if defined(GAME_MONKEY) || defined(GAME_LOOM)
+#if defined(GAME_MONKEY) || defined(GAME_LOOM) || defined(GAME_INDY3)
 #define COSTUME_AREA
+#endif
+/* the area is only the costumes', none of it lent to sounds */
+#if defined(GAME_PASS) || defined(GAME_INDY3)
+#define COSTUME_AREA_OWN
 #endif
 #ifdef COSTUME_AREA
 typedef uint16_t res_page_t;
