@@ -954,7 +954,7 @@ def motorcycle(r):
 def checkpoints(r):
     """the checkpoints on the road"""
     while True:
-        r.until(lambda: r.answers() or r.free() and r.lit() and r.room() < 128 and r.verbs(), 30000)
+        r.until(lambda: r.answers() or r.free() and r.lit() and 0 < r.room() < 128 and r.room() != 67 and r.verbs(), 30000)
         if not r.answers():
             break
         r.run(60)
@@ -1008,7 +1008,17 @@ def biplane(r):
     r.keep("off")
 
 
-STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle, checkpoints, berlin, biplane]
+def car(r):
+    """shot down, and on by car"""
+    r.until(lambda: r.room() == 71, 60000)
+    r.settle(90000)
+    r.keep("a barn")
+    r.do("Use", 793, wait=False)
+    r.until(lambda: r.room() not in (71, 0), 20000)
+    checkpoints(r)
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest, piazza, library, torch, plug, machine, statues, skulls, casket, butler, disguise, chest2, stein, boar, dog, ale, biff, caught, chairs, motorcycle, checkpoints, berlin, biplane, car]
 
 
 def main():

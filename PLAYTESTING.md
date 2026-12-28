@@ -221,6 +221,15 @@ The gym's opening never ended. It does now, and Indy can be moved.
 for Zak and Maniac Mansion, and never ran the game's own script for it, which is what a click
 asks. It runs now, as in Monkey Island.
 
+**A walk without end.** In the Venice tunnels Indy, sent to a place no way leads to, walked off
+and never stopped: the engine had stopped him, and in the same turn made one more step of the
+walk before. That step took him off his place, so he was walking again. (All four games.)
+
+**One script over another.** The big guard in Castle Brunwald drank his ale and then stood there
+for good. Each guard on a floor has a copy of the same script, with the code in memory once. When
+the first copy ended, the engine took the code to be free, and the next script loaded was put
+over the one still running. Code stays now while any copy runs. (Every game.)
+
 **One sentence over another.** Clearing the inventory's lines made the engine forget the sentence
 above them, too, and the next one was written over it: "Walk to upckage".
 
@@ -248,6 +257,15 @@ among the choices on the screen. It is only offered what Guybrush has heard, so 
 has to lose first. After about 20 fights, an hour and a half of play, it had 14 of the
 16 comebacks, and that was enough for the Sword Master.
 
+## Guards, and fists
+
+Indy 3's guards let a man pass who says the right things, in the right clothes, to the right
+guard. The robot has no list of answers. At each choice it keeps a snapshot of the whole machine,
+tries every answer from it, and stays with the first that gets him past. Most take 5 to 20
+answers, about a second. If nothing works, he waits a little and crosses when the guard is
+elsewhere. Fights are played the same way: each blow and each block is tried, and the best kept.
+That looks one blow ahead only, which beat the drunken guard and loses to a sober one.
+
 ## The tour
 
     python3 tools/coco3/playtest/rooms.py /path/to/monkey build/monkey --out tour.png
@@ -271,7 +289,7 @@ hours later.
 `BUILD_PLAN.md`, "Where it stands", has the table. Loom and the Passport's demos
 were played through with earlier scripts, which are not in the repository; the
 robot knows Monkey Island. `indy3.py` is one for Indy 3, which has come from switching on to
-the library in Venice so far (it asks for the manual's translation table as a file, because the
+the third checkpoint on the road so far, by Venice, Castle Brunwald, Berlin and the biplane (it asks for the manual's translation table as a file, because the
 game does). Another game needs its own numbers at the top of
 `robot.py`: the verbs, and the script variables that say what is under the pointer
 and what is carried.
