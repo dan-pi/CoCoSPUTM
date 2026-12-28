@@ -281,9 +281,28 @@ def home(r):
     fly(r, 145)
 
 
+def annie(r):
+    """the crystal through the slot of the Society for Ancient Wisdom: that brings Annie"""
+    r.do("Walk to", 191, wait=False)
+    r.until(lambda: r.room() in (3, 5), 9000)
+    r.settle()
+    r.keep("home")
+    if r.room() == 3:
+        r.do("Walk to", 141, wait=False)
+        r.until(lambda: r.room() == 5, 3000)
+        r.settle()
+    r.do("Use", 31, WIRE_CUTTERS)
+    r.do("Open", 169)
+    r.do("Use", 169, 55, wait=False)
+    r.until(lambda: r.on(178) and r.free(), 30000, 50)
+    r.settle()
+    r.keep("Annie")
+
+
+WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
 ZAK, ANNIE, MELISSA, LESLIE = 1, 2, 3, 4
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie]
 
 
 def main():
