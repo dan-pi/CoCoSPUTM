@@ -514,6 +514,15 @@ E_BANK4 += $(LOOM_TO4)
 E_LFL += $(PLAT)/obj_mask.asm
 endif
 FONT_IMG = $(M5E)/FONTS.BIN
+# Tandy's Hi-Res interface for the mouse (input_hires.c)
+GAMEDEF += -DHIRES_MOUSE
+LWASM_DEFS += --define=HIRES_MOUSE=1 -I$(CURDIR)/$(PLAT)
+ifeq ($(GAME),monkey)
+E_FIXC += $(PLAT)/input_hires.c
+E_BANK5 += $(PLAT)/input_init.c
+else
+E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
+endif
 ifeq ($(GAME),monkey)
 E_BANK6 += $(LOGIC)/script_v3_font.c
 E_COMPA6 += $(PLAT)/v3_font.asm
@@ -561,6 +570,7 @@ E_HDRS  = $(wildcard $(PLAT)/*.h $(PLAT)/include/*.h src/*.h)
 
 $(M5E)/s/walk_box.s: $(LOGIC)/walk_box_v3.inc
 $(M5E)/s/script.s: $(wildcard $(LOGIC)/script*.inc $(LOGIC)/script*.h)
+$(M5E)/engine.bin: $(PLAT)/hires_count.inc
 $(M5E)/s/script_v3_font.s $(M5E)/s/script_v3_text.s: $(LOGIC)/script_v3_box.inc
 
 $(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)
