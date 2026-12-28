@@ -57,7 +57,8 @@ class Machine(ct.Structure):
         ("cc", ct.c_uint8), ("init0", ct.c_uint8), ("irqm", ct.c_uint8), ("irqp", ct.c_uint8),
         ("firqm", ct.c_uint8), ("firqp", ct.c_uint8), ("fast", ct.c_uint8),
         ("pal", ct.c_uint8 * 16), ("keys", ct.c_uint8 * 8), ("buttons", ct.c_uint8),
-        ("an", ct.c_uint8 * 4), ("bad", ct.c_int)]
+        ("an", ct.c_uint8 * 4), ("bad", ct.c_int),
+        ("w", ct.c_uint16), ("md", ct.c_uint8), ("cpu6309", ct.c_uint8)]
 
 
 def load_core():
@@ -80,6 +81,8 @@ def load_core():
     core.fs_watch.argtypes = [ct.c_uint32, ct.c_uint32]
     core.fs_midi_log.restype = ct.POINTER(ct.c_uint32 * 65536)
     core.fs_fm_log.restype = ct.POINTER(ct.c_uint32 * 2 * (1 << 20))
+    core.fs_ssc_log.restype = ct.POINTER(ct.c_uint32 * 2 * (1 << 18))
+    core.fs_gmc_log.restype = ct.POINTER(ct.c_uint32 * 2 * (1 << 18))
     if core.fs_size() != ct.sizeof(Machine):
         raise RuntimeError("fastsim.py's Machine is not fastsim.c's")
     return core
@@ -100,12 +103,20 @@ class FastEngine:
     MIDI Maestro (midi_bytes: what was sent to it). `fm`: with a SuperSprite
     FM+ (1) or an OPL2 (2) (fm_writes)."""
 
-    def __init__(self, disks, save_disk=None, midi=False, fm=0, pal=False, sid=False):
+    def __init__(self, disks, save_disk=None, midi=False, fm=0, pal=False, sid=False,
+                 cpu6309=False, gmc=False, fdc_timing=False, fdc_step_ms=6, fdc_fail_once=False):
         self.core = load_core()
         self.core.fs_pal(int(pal))
         self.core.fs_sid(int(sid))
         self.core.fs_midi(int(midi))
         self.core.fs_fm(int(fm))
+        self.core.fs_gmc(int(gmc))
+        self.pal = pal
+        self.fdc_timing = fdc_timing
+        self.fdc_step_ms = fdc_step_ms
+        self.fdc_fail_once = fdc_fail_once
+        self.fdc_track = 0
+        self.fdc_ms = 0.0
         engine = simengine.Engine(disks)           # (the images, in place)
         self.disks, self.sym = engine.disks, engine.sym
         self.current = self.reads = 0
@@ -115,6 +126,7 @@ class FastEngine:
         m = self.m = self.core.fs_machine().contents
         cpu = engine.sim.cpu
         ct.memset(ct.byref(m), 0, ct.sizeof(m))
+        self.core.fs_cpu6309(int(cpu6309))
         ct.memmove(m.ram, bytes(engine.m.ram), len(m.ram))
         m.mmu[:] = engine.m.mmu
         m.io[:] = list(engine.m.io)
@@ -219,6 +231,18 @@ class FastEngine:
         return [(log[i & 0xFFFFF][0], log[i & 0xFFFFF][1] >> 8, log[i & 0xFFFFF][1] & 0xFF)
                 for i in range(max(0, n - (1 << 20)), n)]
 
+    def ssc_writes(self):
+        """[(frame, byte)] written to the Speech/Sound Cartridge $FF7E."""
+        n, log = self.core.fs_ssc_count(), self.core.fs_ssc_log().contents
+        return [(log[i & 0x3FFFF][0], log[i & 0x3FFFF][1] & 0xFF)
+                for i in range(max(0, n - (1 << 18)), n)]
+
+    def gmc_writes(self):
+        """[(frame, byte)] written to the Games Master Cartridge $FF41."""
+        n, log = self.core.fs_gmc_count(), self.core.fs_gmc_log().contents
+        return [(log[i & 0x3FFFF][0], log[i & 0x3FFFF][1] & 0xFF)
+                for i in range(max(0, n - (1 << 18)), n)]
+
     def split_lines(self):
         """({line: times} the picture's sideways offset came on, the same for off): picture() has
         them where they should be, a monitor where they are."""
@@ -226,13 +250,35 @@ class FastEngine:
         return {k: n for k, n in enumerate(on) if n}, {k: n for k, n in enumerate(off) if n}
 
     # -- the floppy ----------------------------------------------------------
+    def _advance_fdc_time(self, track, count):
+        ms = 100.0 + count * (200.0 / 18.0)  # ~1/2 rev latency + sector transfer (300 RPM)
+        if track != self.fdc_track:
+            ms += abs(track - self.fdc_track) * self.fdc_step_ms + 15.0
+            self.fdc_track = track
+        self.fdc_ms += ms
+        cpf = 114 * 312 if self.pal else coco3sim.CYCLES_PER_FRAME
+        self.m.cyc += int(ms * 1789.773)
+        if self.m.cyc >= self.m.next_vsync:
+            frames = (self.m.cyc - self.m.next_vsync) // cpf + 1
+            self.m.frame += frames
+            self.m.next_vsync += frames * cpf
+
     def _read_run(self):
         track, side, sector, count, block = (self.argument(k) & 0xFF for k in range(5))
+        if self.fdc_fail_once:
+            self.fdc_fail_once = False
+            self.fdc_step_ms = 30
+            if self.fdc_timing:
+                self._advance_fdc_time(0, 1)
+            self.fdc_track = 0
+            return self.ret(0x10)
         disk = self.disks[self.current]
         at = len(disk) % 256 + ((track * 2 + side) * 18 + sector - 1) * 256
         data = disk[at:at + count * 256].ljust(count * 256, b"\0")
         ct.memmove(ct.addressof(self.m.ram) + block * 0x2000 + self.argument(5), data, len(data))
         self.reads += count
+        if self.fdc_timing:
+            self._advance_fdc_time(track, count)
         self.ret(0)
 
     def _save_sector(self, write):
@@ -365,11 +411,16 @@ def main():
         def __call__(self, parser, args, value, option=None):
             args.steps.append((option[2:], value))
 
+    ap.add_argument("--6309", dest="cpu6309", action="store_true", help="emulate an HD6309")
+    ap.add_argument("--gmc", action="store_true", help="fit a Games Master Cartridge")
+    ap.add_argument("--fm", type=int, default=0, help="fit SuperSprite FM+ (1) or OPL2 (2)")
+    ap.add_argument("--fdc-timing", action="store_true", help="simulate realistic floppy seek/transfer delays")
+    ap.add_argument("--wav", help="render logged audio to a WAV file at exit")
     ap.set_defaults(steps=[])
     for name in ("run", "click", "cursor", "key", "png", "every", "sheet", "save", "load"):
         ap.add_argument("--" + name, action=Step)
     a = ap.parse_args()
-    e = FastEngine(a.disks)
+    e = FastEngine(a.disks, cpu6309=a.cpu6309, gmc=a.gmc, fm=a.fm, fdc_timing=a.fdc_timing)
     try:
         for name, value in a.steps:
             if name in ("click", "cursor"):
@@ -394,6 +445,16 @@ def main():
     except RuntimeError as error:
         print(error)
         return 1
+    if a.wav:
+        import audiowav
+        if a.gmc:
+            audiowav.render_gmc(e.gmc_writes(), a.wav)
+        elif a.fm == 1:
+            audiowav.render_ym2413(e.fm_writes(), a.wav)
+        elif a.fm == 2:
+            audiowav.render_opl2(e.fm_writes(), a.wav)
+        else:
+            audiowav.render_ssc(e.ssc_writes(), a.wav)
     print(f"frame {e.m.frame}, room {e.variable(4)}, {e.reads} sectors read")
     return 0
 

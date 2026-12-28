@@ -48,6 +48,9 @@ typedef struct {
   u8 buttons;
   u8 an[4]; /* rx ry lx ly */
   int bad;
+  u16 w;      /* 6309 W (E:F) */
+  u8 md;      /* 6309 mode register (bit 0 = native mode) */
+  u8 cpu6309; /* 1 = HD6309, 0 = MC6809 */
 } M;
 static M m;
 static u8 hook[65536];
@@ -89,14 +92,24 @@ void fs_watch(u32 lo, u32 hi) {
 int fs_watched(void) { return wn; }
 /* fit (1) or remove a MIDI Maestro, its log emptied */
 /* an xSID in Multi-Pak slot 1 (and no Speech/Sound Cartridge): what is written, counted */
-static int sid, mpak_set;
-static u32 sid_n, sid_lfsr = 0x7FFFF8, ssc_n;
+static int sid, mpak_set, gmc;
+static u32 sid_n, sid_lfsr = 0x7FFFF8, ssc_n, gmc_n;
+static u32 ssc_log[1 << 18][2]; /* frame, byte */
+static u32 gmc_log[1 << 18][2]; /* frame, byte */
+void fs_cpu6309(int on) { m.cpu6309 = !!on; }
 void fs_sid(int on) {
   sid = on;
   mpak_set = 0;
 }
+void fs_gmc(int on) {
+  gmc = on;
+  gmc_n = 0;
+}
 u32 fs_sid_count(void) { return sid_n; }
 u32 fs_ssc_count(void) { return ssc_n; }
+u32 *fs_ssc_log(void) { return (u32 *)ssc_log; }
+u32 fs_gmc_count(void) { return gmc_n; }
+u32 *fs_gmc_log(void) { return (u32 *)gmc_log; }
 void fs_midi(int on) {
   midi_on = on;
   midi_n = 0;
@@ -195,6 +208,11 @@ static void wio(u16 a, u8 v) {
     mpak_set = 1;
   if (sid && a >= 0xFF40 && a <= 0xFF58 && !(m.io[0x7F] & 3))
     ++sid_n;
+  if (gmc && a == 0xFF41 && !(m.io[0x7F] & 3)) {
+    u32 *e = gmc_log[gmc_n++ & ((1 << 18) - 1)];
+    e[0] = (u32)m.frame;
+    e[1] = v;
+  }
   switch (a) {
   case 0xFF90: m.init0 = v; break;
   case 0xFF91: m.fast = (v & 0x20) != 0; break;
@@ -230,7 +248,14 @@ static void wio(u16 a, u8 v) {
     break;
   case 0xFF7C: ssg_reg = v; break;
   case 0xFF7D: ssg[ssg_reg] = v; break;
-  case 0xFF7E: m.ssc_until = m.cyc + 470; ++ssc_n; break;
+  case 0xFF7E:
+    m.ssc_until = m.cyc + 470;
+    {
+      u32 *e = ssc_log[ssc_n++ & ((1 << 18) - 1)];
+      e[0] = (u32)m.frame;
+      e[1] = v;
+    }
+    break;
   default:
     if (a >= 0xFFA0 && a <= 0xFFA7)
       m.mmu[a - 0xFFA0] = v & 0x3f;
@@ -315,6 +340,14 @@ static inline void sd(u16 v) {
   m.a = v >> 8;
   m.b = v;
 }
+#define E_REG ((u8)(m.w >> 8))
+#define F_REG ((u8)(m.w & 0xff))
+static inline void se(u8 v) { m.w = (m.w & 0x00ff) | ((u16)v << 8); }
+static inline void sf(u8 v) { m.w = (m.w & 0xff00) | v; }
+#define Q ((u32)((u32)D << 16 | m.w))
+static inline void sq(u32 v) { sd(v >> 16); m.w = v; }
+static inline u8 nz32(u32 v) { return (v & 0x80000000u ? N : 0) | (v ? 0 : Z); }
+static inline u32 lg32(u32 v) { SF(N | Z | V, nz32(v)); return v; }
 static int ex;
 static u16 idx(void) {
   u8 p = im();
@@ -329,6 +362,17 @@ static u16 idx(void) {
     return *R + o;
   }
   int in = p & 16;
+  if (m.cpu6309 && ((p & 0x9F) == 0x8F || (p & 0x9F) == 0x90)) {
+    in = (p & 0x9F) == 0x90;
+    switch ((p >> 5) & 3) {
+    case 0: a = m.w; ex += in ? 3 : 0; break;
+    case 1: a = m.w + im16(); ex += in ? 7 : 4; break;
+    case 2: a = m.w; m.w += 2; ex += in ? 6 : 3; break;
+    case 3: m.w -= 2; a = m.w; ex += in ? 6 : 3; break;
+    }
+    if (in) a = rw(a);
+    return a;
+  }
   switch (p & 15) {
   case 0:
     a = *R;
@@ -362,6 +406,11 @@ static u16 idx(void) {
     a = *R + (int8_t)m.a;
     ex += in ? 4 : 1;
     break;
+  case 7:
+    if (!m.cpu6309) { m.bad = 1; break; }
+    a = *R + (int8_t)E_REG;
+    ex += in ? 4 : 1;
+    break;
   case 8: {
     int8_t o = im();
     a = *R + o;
@@ -374,6 +423,11 @@ static u16 idx(void) {
     ex += in ? 7 : 4;
     break;
   }
+  case 10:
+    if (!m.cpu6309) { m.bad = 1; break; }
+    a = *R + (int8_t)F_REG;
+    ex += in ? 4 : 1;
+    break;
   case 11:
     a = *R + D;
     ex += in ? 7 : 4;
@@ -390,6 +444,11 @@ static u16 idx(void) {
     ex += in ? 8 : 5;
     break;
   }
+  case 14:
+    if (!m.cpu6309) { m.bad = 1; break; }
+    a = *R + m.w;
+    ex += in ? 7 : 4;
+    break;
   case 15:
     a = im16();
     ex += 5;
@@ -468,10 +527,16 @@ static u16 gr(int r) {
   case 3: return m.u;
   case 4: return m.s;
   case 5: return m.pc;
+  case 6: return m.cpu6309 ? m.w : 0xffff;
+  case 7: return m.cpu6309 ? 0 : 0xffff;
   case 8: return 0xff00 | m.a;
   case 9: return 0xff00 | m.b;
   case 10: return 0xff00 | m.cc;
   case 11: return 0xff00 | m.dp;
+  case 12:
+  case 13: return m.cpu6309 ? 0 : 0xffff;
+  case 14: return m.cpu6309 ? (0xff00 | E_REG) : 0xffff;
+  case 15: return m.cpu6309 ? (0xff00 | F_REG) : 0xffff;
   }
   return 0xffff;
 }
@@ -483,10 +548,13 @@ static void srg(int r, u16 v) {
   case 3: m.u = v; break;
   case 4: m.s = v; break;
   case 5: m.pc = v; break;
+  case 6: if (m.cpu6309) m.w = v; break;
   case 8: m.a = v; break;
   case 9: m.b = v; break;
   case 10: m.cc = v; break;
   case 11: m.dp = v; break;
+  case 14: if (m.cpu6309) se(v); break;
+  case 15: if (m.cpu6309) sf(v); break;
   }
 }
 static int cond(int c) {
@@ -588,6 +656,209 @@ static void timer(int c) {
     m.irqp |= 0x20;
   }
 }
+static u16 rmw16(int o, u16 v) {
+  u16 r, c = m.cc & C;
+  switch (o) {
+  case 0:
+    r = -v;
+    SF(N | Z | V | C, nz16(r) | (v == 0x8000 ? V : 0) | (v ? C : 0));
+    return r;
+  case 3:
+    r = ~v;
+    SF(N | Z | V | C, nz16(r) | C);
+    return r;
+  case 4:
+    r = v >> 1;
+    SF(N | Z | C, nz16(r) | (v & 1));
+    return r;
+  case 6:
+    r = v >> 1 | c << 15;
+    SF(N | Z | C, nz16(r) | (v & 1));
+    return r;
+  case 7:
+    r = v >> 1 | (v & 0x8000);
+    SF(N | Z | C, nz16(r) | (v & 1));
+    return r;
+  case 8:
+    r = v << 1;
+    SF(N | Z | V | C, nz16(r) | ((v ^ r) & 0x8000 ? V : 0) | (v >> 15));
+    return r;
+  case 9:
+    r = v << 1 | c;
+    SF(N | Z | V | C, nz16(r) | ((v ^ r) & 0x8000 ? V : 0) | (v >> 15));
+    return r;
+  case 10:
+    r = v - 1;
+    SF(N | Z | V, nz16(r) | (v == 0x8000 ? V : 0));
+    return r;
+  case 12:
+    r = v + 1;
+    SF(N | Z | V, nz16(r) | (v == 0x7fff ? V : 0));
+    return r;
+  case 13: SF(N | Z | V, nz16(v)); return v;
+  case 15: SF(N | Z | V | C, Z); return 0;
+  }
+  m.bad = 2;
+  return v;
+}
+static int step6309(int pg, u8 op, int *cyc) {
+  int hi = op >> 4, lo = op & 15;
+  if (pg == 0) {
+    if ((hi == 0 || hi == 6 || hi == 7) && (lo == 1 || lo == 2 || lo == 5 || lo == 11)) {
+      u8 imm = im();
+      u16 a = ea(hi == 0 ? 1 : hi == 6 ? 2 : 3);
+      u8 v = rd(a);
+      if (lo == 1) wr(a, lg(v | imm));
+      else if (lo == 2) wr(a, lg(v & imm));
+      else if (lo == 5) wr(a, lg(v ^ imm));
+      else lg(v & imm);
+      *cyc = (hi == 0 ? 6 : hi == 6 ? 7 : 7);
+      return 1;
+    }
+    if (op == 0x14) { /* SEXW */
+      sd((m.w & 0x8000) ? 0xffff : 0);
+      SF(N | Z, nz32(Q));
+      *cyc = 4;
+      return 1;
+    }
+    if (op == 0xCD) { /* LDQ #imm32 */
+      u32 v = ((u32)im16() << 16) | im16();
+      sq(lg32(v));
+      *cyc = 5;
+      return 1;
+    }
+    return 0;
+  }
+  if (pg == 1) {
+    if (op >= 0x30 && op <= 0x37) { /* ADDR..CMPR */
+      u8 p = im();
+      int r1 = p >> 4, r2 = p & 15;
+      u16 v1 = gr(r1), v2 = gr(r2);
+      if (r2 < 8) {
+        u16 r = v2;
+        switch (op & 7) {
+        case 0: r = add16(v2, v1); break;
+        case 1: { u32 t = (u32)v2 + v1 + (m.cc & C); r = t; SF(N|Z|V|C, nz16(r) | (((v2^r)&(v1^r)&0x8000)?V:0) | (t>65535?C:0)); break; }
+        case 2: r = sub16(v2, v1); break;
+        case 3: { int t = (int)v2 - (int)v1 - (m.cc & C); r = t; SF(N|Z|V|C, nz16(r) | (((v2^v1)&(v2^r)&0x8000)?V:0) | (t<0?C:0)); break; }
+        case 4: r = lg16(v2 & v1); break;
+        case 5: r = lg16(v2 | v1); break;
+        case 6: r = lg16(v2 ^ v1); break;
+        case 7: sub16(v2, v1); break;
+        }
+        if ((op & 7) != 7) srg(r2, r);
+      } else {
+        u8 b1 = v1 & 0xff, b2 = v2 & 0xff, r = b2;
+        switch (op & 7) {
+        case 0: r = add8(b2, b1, 0); break;
+        case 1: r = add8(b2, b1, m.cc & C); break;
+        case 2: r = sub8(b2, b1, 0); break;
+        case 3: r = sub8(b2, b1, m.cc & C); break;
+        case 4: r = lg(b2 & b1); break;
+        case 5: r = lg(b2 | b1); break;
+        case 6: r = lg(b2 ^ b1); break;
+        case 7: sub8(b2, b1, 0); break;
+        }
+        if ((op & 7) != 7) srg(r2, r);
+      }
+      *cyc = 4;
+      return 1;
+    }
+    if (op == 0x38) { wr(--m.s, F_REG); wr(--m.s, E_REG); *cyc = 6; return 1; } /* PSHSW */
+    if (op == 0x39) { se(rd(m.s++)); sf(rd(m.s++)); *cyc = 6; return 1; } /* PULSW */
+    if (op == 0x3A) { wr(--m.u, F_REG); wr(--m.u, E_REG); *cyc = 6; return 1; } /* PSHUW */
+    if (op == 0x3B) { se(rd(m.u++)); sf(rd(m.u++)); *cyc = 6; return 1; } /* PULUW */
+    if (hi == 4) { sd(rmw16(lo, D)); *cyc = 3; return 1; }
+    if (hi == 5) { m.w = rmw16(lo, m.w); *cyc = 3; return 1; }
+    if (hi >= 8 && hi <= 11 && (lo == 0 || lo == 1 || lo == 6 || lo == 7 || lo == 11)) {
+      int mode = hi & 3;
+      if (mode == 0 && lo == 7) return 0;
+      u16 a = 0, w = 0;
+      if (mode == 0) w = im16();
+      else { a = ea(mode); if (lo != 7) w = rw(a); }
+      switch (lo) {
+      case 0: m.w = sub16(m.w, w); break;
+      case 1: sub16(m.w, w); break;
+      case 6: m.w = lg16(w); break;
+      case 7: ww(a, lg16(m.w)); break;
+      case 11: m.w = add16(m.w, w); break;
+      }
+      *cyc = mode == 0 ? 5 : 6;
+      return 1;
+    }
+    if ((hi == 13 || hi == 14 || hi == 15) && (lo == 12 || lo == 13)) { /* LDQ / STQ */
+      int mode = hi - 12;
+      u16 a = ea(mode);
+      if (lo == 12) {
+        u32 v = ((u32)rw(a) << 16) | rw(a + 2);
+        sq(lg32(v));
+        *cyc = 8;
+      } else {
+        ww(a, D);
+        ww(a + 2, m.w);
+        lg32(Q);
+        *cyc = 8;
+      }
+      return 1;
+    }
+    return 0;
+  }
+  if (pg == 2) {
+    if (op >= 0x38 && op <= 0x3B) { /* TFM */
+      u8 p = im();
+      int r0 = p >> 4, r1 = p & 15;
+      u16 src = gr(r0), dst = gr(r1), n = m.w;
+      int ds = (op == 0x39) ? -1 : 1;
+      int dd = (op == 0x39) ? -1 : (op == 0x3A) ? 0 : 1;
+      if (op == 0x3B) ds = 0;
+      u32 count = n;
+      while (n--) {
+        wr(dst, rd(src));
+        src += ds;
+        dst += dd;
+      }
+      m.w = 0;
+      srg(r0, src);
+      srg(r1, dst);
+      *cyc = 6 + 3 * (int)count;
+      return 1;
+    }
+    if (op == 0x3C) { /* BITMD */
+      u8 v = im() & (m.md & 0xC0);
+      SF(Z, v ? 0 : Z);
+      m.md &= ~0xC0;
+      *cyc = 4;
+      return 1;
+    }
+    if (op == 0x3D) { /* LDMD */
+      m.md = (m.md & 0x02) | (im() & 0xC1);
+      *cyc = 5;
+      return 1;
+    }
+    if (hi == 4) { se(rmw(lo, E_REG)); *cyc = 3; return 1; }
+    if (hi == 5) { sf(rmw(lo, F_REG)); *cyc = 3; return 1; }
+    if (hi >= 8 && hi <= 15 && (lo == 0 || lo == 1 || lo == 6 || lo == 7 || lo == 11)) {
+      int mode = hi & 3, is_f = hi >= 12;
+      if (mode == 0 && lo == 7) return 0;
+      u16 a = 0;
+      u8 v = 0, r = is_f ? F_REG : E_REG;
+      if (mode == 0) v = im();
+      else { a = ea(mode); if (lo != 7) v = rd(a); }
+      switch (lo) {
+      case 0: r = sub8(r, v, 0); break;
+      case 1: sub8(r, v, 0); break;
+      case 6: r = lg(v); break;
+      case 7: wr(a, lg(r)); break;
+      case 11: r = add8(r, v, 0); break;
+      }
+      if (lo != 1 && lo != 7) { if (is_f) sf(r); else se(r); }
+      *cyc = mode == 0 ? 3 : 4;
+      return 1;
+    }
+    return 0;
+  }
+  return 0;
+}
 static void step(void) {
   u16 pc0 = m.pc;
   u8 op = im();
@@ -595,7 +866,18 @@ static void step(void) {
   ex = 0;
   if (op == 0x10 || op == 0x11) {
     int pp = op == 0x10 ? 1 : 2;
-    if (base_[pp * 256 + rd(m.pc)] == 0) {
+    u8 next = rd(m.pc);
+    if (base_[pp * 256 + next] == 0) {
+      if (m.cpu6309) {
+        int cyc = 0;
+        im();
+        if (step6309(pp, next, &cyc)) {
+          m.cyc += cyc + ex;
+          timer(cyc + ex);
+          return;
+        }
+        m.pc = pc0 + 1;
+      }
       step();
       m.cyc += 1;
       timer(1);
@@ -603,6 +885,14 @@ static void step(void) {
     }
     pg = pp;
     op = im();
+  }
+  if (m.cpu6309) {
+    int cyc = 0;
+    if (step6309(pg, op, &cyc)) {
+      m.cyc += cyc + ex;
+      timer(cyc + ex);
+      return;
+    }
   }
   int b = base_[pg * 256 + op];
   if (!b) {
@@ -722,8 +1012,13 @@ static void step(void) {
     case 11: {
       pul(&m.s, &m.u, 1);
       if (m.cc & E) {
-        pul(&m.s, &m.u, 0xfe);
-        b = 15;
+        pul(&m.s, &m.u, 0x06); /* A, B */
+        if (m.cpu6309 && (m.md & 1)) {
+          se(rd(m.s++));
+          sf(rd(m.s++));
+        }
+        pul(&m.s, &m.u, 0xf8); /* DP, X, Y, U, PC */
+        b = (m.cpu6309 && (m.md & 1)) ? 17 : 15;
       } else
         pul(&m.s, &m.u, 0x80);
       break;
@@ -893,10 +1188,18 @@ int fs_run(int skip) {
       m.cyc += 10;
     } else if ((m.irqp & m.irqm & 8) && (m.init0 & 0x20) && !(m.cc & I)) {
       m.cc |= E;
-      psh(&m.s, m.u, 0xff);
+      if (m.cpu6309 && (m.md & 1)) {
+        psh(&m.s, m.u, 0xf8); /* PC, U, Y, X, DP */
+        wr(--m.s, F_REG);
+        wr(--m.s, E_REG);
+        psh(&m.s, m.u, 0x07); /* B, A, CC */
+        m.cyc += 21;
+      } else {
+        psh(&m.s, m.u, 0xff);
+        m.cyc += 19;
+      }
       m.cc |= I;
       m.pc = rw(0xFFF8);
-      m.cyc += 19;
     }
   }
   m.next_vsync += CPF;
