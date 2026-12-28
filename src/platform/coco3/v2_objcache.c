@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Zak and MM: unpacked object images, kept while the room is loaded.
  * Scripts swap the same few scenery poses over and over, and unpacking one
  * costs about ten times what copying it does. They live in screen B's tail

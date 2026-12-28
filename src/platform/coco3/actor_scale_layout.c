@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* ScummVM-style scale geometry; v3 bank 6, no MMU borrowing. */
 #include "actor_scale.h"
 

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo music converter: Amiga music tracks to AY-3-8913 register streams.
 
 The Tandy Speech/Sound Cartridge has an AY-3-8913 sound chip: three square-
@@ -22,11 +27,6 @@ Stream format (inside the sound bank, see gamesound.py):
         n (1-14), then n pairs (register, value)  writes for this tick
         $80 + k (k = 1-127)                         k ticks with no writes
         $FF                                         end (or back to the loop)
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import math

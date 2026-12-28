@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The boot track (tools/coco3/mkdsk.py) as Disk BASIC's DOS runs it: its 18
 sectors at $2600, OS first, then a jump to $2602. No game files needed.
 
     python3 tests/coco3/test_dos_boot.py
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 import os
 import random

@@ -1,10 +1,11 @@
-/* SPUTM-CoCo - saved games on an RS-DOS disk, the second half of savefs.c:
- * the disk's sectors, making the written data the file, and the messages.
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* saved games on an RS-DOS disk, the second half of savefs.c:
+ * the disk's sectors, making the written data the file, and the messages.
  */
 
 #include "savefs.h"

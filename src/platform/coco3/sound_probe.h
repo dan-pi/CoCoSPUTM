@@ -1,12 +1,13 @@
-/* SPUTM-CoCo - looking for the sound chips at start-up: the Speech/Sound
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* looking for the sound chips at start-up: the Speech/Sound
  * Cartridge, the SuperSprite FM+ and an OPL2/3. Included by sound.c (the v2
  * games) and by probe_ovl.c (the v3 and v4 games: in an overlay, as it runs
  * once). The includer has `ssc_sel` and, with SOUND_PROBE_OPL, `opl_mpi`.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SSC_SLOT

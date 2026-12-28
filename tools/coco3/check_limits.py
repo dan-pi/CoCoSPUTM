@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Does the game fit the engine? Compares what a SCUMM v4 game's scripts ask for
 with the sizes the engine is built with, read from its source: texts that would be
 cut, names that would be lost, memory that would run out. Each rule stands for a
@@ -8,11 +13,6 @@ fault that playing the games through has found (PLAYTESTING.md).
 
 The build runs it for Monkey Island and the Passport. It can't see what depends on
 the moment, such as which characters are in a room together.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 import argparse
 import os
@@ -60,6 +60,32 @@ def depth_planes(picture):
         n += 1
         at += struct.unpack_from("<H", picture, at)[0]
     return n
+
+
+def pictures(room, budget, small=256, spare=0x240):
+    """The object pictures the loader leaves out for want of room, and pairs it
+    would take for the same: as v4_lec_core.h does it."""
+    codes = sum(tag == "OC" for tag, q, m in v4data.blocks(room["core"]))
+    left = budget - 29 - 4 * codes - len(room["core"]) - len(room["picture"]) - sum(
+        map(len, room["scripts"].values()))
+    lost, mixed, seen = [], [], {}
+    for thing, b in room["images"].items():
+        if len(b) <= 10:
+            continue
+        like = len(b)
+        if like >= small:
+            for c in b[len(b) // 2:][:32]:
+                like = (like * 5 + c) & 0xffff
+            if like in seen and seen[like][1][8:] != b[8:]:
+                mixed.append((thing, seen[like][0]))
+            if like in seen:
+                continue
+            seen[like] = thing, b
+        if len(b) + spare * (len(b) >= small) > left:
+            lost.append(thing)
+        else:
+            left -= len(b)
+    return lost, mixed
 
 
 class Reader(v4script.Script):
@@ -158,6 +184,7 @@ def main():
     a = ap.parse_args()
     game = v4data.Game(a.game_dir)
     size = {n: define(p, n, a.sampler) for n, p in (
+        ("V4_ROOM_BUDGET", "platform/coco3/v4_lec_core.h"),
         ("VERB_NAME_MAX", "vm.h"), ("V3_TEXT_MAX", "vm.h"), ("NEW_NAME_LEN", "new_names.h"),
         ("OBJECT_NAME_MAX", "vm.h"), ("V4_NAMES_SIZE", "platform/coco3/memmap.h"),
         ("ARENA_SIZE", "platform/coco3/engine_bank.c"), ("MAX_VERBS", "vm.h"),
@@ -203,6 +230,11 @@ def main():
                 for tag, q, m in v4data.blocks(r["core"]) if tag == "HD"][0]
         limit("depth planes", depth_planes(r["picture"]),
               2 if rows == 144 and not a.sampler else 1, f"room {room}, {rows} rows high")
+        lost, mixed = pictures(r, size["V4_ROOM_BUDGET"])
+        limit("object pictures taken for another", len(mixed), 0, f"room {room}: {mixed}")
+        if lost:                        # (known: a warning, not an error)
+            print(f"check_limits: room {room} is too large: no picture for {len(lost)} "
+                  f"of its {len(r['images'])} objects ({', '.join(map(str, lost))})")
     if not verbs_go:                    # (else how many there are at once depends)
         limit("verbs", len(new_verbs), size["MAX_VERBS"] - 1, "slot 0 isn't used")
     limit("all new names together", sum(n + 3 for n in names.values()) + 2,

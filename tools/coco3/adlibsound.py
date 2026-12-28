@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - SCUMM v3 AdLib music: extract, and map to the YM2413
 
 Loom and Indiana Jones and the Last Crusade (DOS, EGA) keep each sound as a
@@ -23,11 +28,6 @@ worst takes the user slot.
   python3 adlibsound.py DIR        (a v3 game or demo: 00.LFL ...)
   python3 adlibsound.py --tables src/platform/coco3/opll_notes.asm
   python3 adlibsound.py --disk DIR[,DIR...] TITLE OUT.DSK   (make adlibdemo first)
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import os

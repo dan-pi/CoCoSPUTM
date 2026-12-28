@@ -1,4 +1,9 @@
-; SPUTM-CoCo - SCUMM v3 AdLib music on the SuperSprite FM+ (YM2413),
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; SCUMM v3 AdLib music on the SuperSprite FM+ (YM2413),
 ; played from the game's own track as it goes
 ;
 ; The SCUMM games' AdLib music is one MIDI-style track. adlibsound.py
@@ -32,11 +37,7 @@
 ; passes $C000, so a track may be any length.
 ; Calls (IRQ masked): adlib_begin (A = first block, X = offset in it),
 ; adlib_tick (Z set when it has ended), adlib_silence.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6

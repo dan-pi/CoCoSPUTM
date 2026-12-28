@@ -1,4 +1,9 @@
--- SPUTM-CoCo: drive the M2 input test in MAME and report what it saw.
+-- SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+-- Copyright (C) 2026 dan-pi and contributors.
+--
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- drive the M2 input test in MAME and report what it saw.
 --
 -- STATUS: not yet verified. An earlier version of this script ran in MAME
 -- and confirmed keys, joystick, buttons and mouse mode; this version adds

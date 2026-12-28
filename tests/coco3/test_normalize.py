@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """res_normalize.asm (v2_normalize, v3_normalize) against mkgamedisks.py's
 conversion, run by sim6809 on made-up resources, and on real ones if given.
 

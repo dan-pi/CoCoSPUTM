@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - milestone M2 test program: input and software cursor
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* milestone M2 test program: input and software cursor
  *
  * Shows colour bars with MEGASPUTM's crosshair cursor on top, moved by the
  * arrow keys and by a joystick or Tandy mouse in the right port.
@@ -9,11 +15,6 @@
  *     shows which (blue = joystick, green = mouse).
  * The cursor is erased and redrawn once per frame, so the bars must come
  * back intact wherever it has been.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "../platform.h"

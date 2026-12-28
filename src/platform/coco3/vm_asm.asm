@@ -1,12 +1,13 @@
-; SPUTM-CoCo - small loops of vm.c in 6809 assembly: script timers, finding a
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; small loops of vm.c in 6809 assembly: script timers, finding a
 ; script's slot, finding objects that share a place. Bank of vm.c
 ; (Makefile.coco3: E_COMPA0). CMOC calls: arguments as words from 2,S;
 ; byte results in B; U and Y kept.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 SLOTS           EQU     20              ; vm.h: NUM_SCRIPT_SLOTS
         IFDEF   SCUMM_V3

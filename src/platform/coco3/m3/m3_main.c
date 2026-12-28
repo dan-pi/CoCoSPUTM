@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - milestone M3 test program: load every room from the game disks
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* milestone M3 test program: load every room from the game disks
  *
  * Reads the boot disk's directory, then loads the index and every room of
  * the game into the resource heap, disk by disk, and checks each one's
@@ -10,11 +16,6 @@
  *
  * Status for test scripts: m3_state (0 starting, 1 loading, 2 done,
  * 3 no boot disk), m3_ok and m3_bad counts, gamedisk_wanted.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "../platform.h"

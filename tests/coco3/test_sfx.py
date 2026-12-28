@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The AdLib effects overlay (sfx_ovl.c, DRV_SFX.BIN), run by sim6809, against
 ScummVM's own player_ad.cpp built for this machine: the same effects, starts
 and stops must give the same OPL register writes. Then its YM2413 mapping.

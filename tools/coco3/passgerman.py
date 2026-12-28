@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A German Monkey Island (and menu) for the Passport to Adventure sampler.
 
     passgerman.py PASSPORT GERMAN_DEMO TEXT OUT
@@ -24,11 +29,6 @@ OC306 room 51, EN room 2), then a line for each of its strings, by number:
 
 and `## names`: an object's number and its name (@ keeps room for a longer one).
 What it leaves out stays English.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 import pathlib
 import re

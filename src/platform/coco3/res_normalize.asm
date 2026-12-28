@@ -1,11 +1,12 @@
-; SPUTM-CoCo - load-time resource conversion (6809).
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; load-time resource conversion (6809).
 ; The disks hold each resource's bytes as the original game has them, so
 ; they are converted here, after a resource has been read into the heap.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 ;
 ; v3 (the LFL reader has already undone the files' XOR):
 ; uint8_t v3_normalize(uint8_t block, uint16_t offset, uint16_t length,

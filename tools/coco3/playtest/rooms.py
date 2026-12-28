@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A tour of Monkey Island: every place its scripts can send Guybrush to, looked at
 for half a minute each, for the engine's own errors (PLAYTESTING.md).
 
@@ -7,11 +12,6 @@ for half a minute each, for the engine's own errors (PLAYTESTING.md).
 It stands at the dock, puts another place in the script of the way up to the
 lookout, and walks there. The rest of the game's state is that of the start, so a
 place meant for later can look odd; but it must not stop the engine.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 import argparse
 import os

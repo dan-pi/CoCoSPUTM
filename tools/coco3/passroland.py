@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - MT-32 music for the Passport to Adventure sampler
 
 The sampler has AdLib and PCjr music only. Every tune in it is one of the full
@@ -38,11 +43,6 @@ LOOMDIR has Loom's 00.LFL and 82.LFL to 85.LFL; MONKEYDIR Monkey Island's
 000.LFL and DISK09.LEC; INDY3 is Darasco's port (as mkindymt32.py takes it) or
 an 88.LFL made from it. The output is the games' data: for the player's own
 use, not to share.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import os

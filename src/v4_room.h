@@ -1,11 +1,13 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* SCUMM v4 (Monkey Island) room blocks and box scaling.  Plain C with no
  * engine types, so tests/coco3/test_v4room.py runs the same code on the PC
  * over the game's own rooms.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version. */
+ */
 #pragma once
 
 #include <stdint.h>

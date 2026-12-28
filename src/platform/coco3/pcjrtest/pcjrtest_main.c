@@ -1,11 +1,12 @@
-/* SPUTM-CoCo - test program for pcjr_player.asm: tests/coco3/test_pcjr.py
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* test program for pcjr_player.asm: tests/coco3/test_pcjr.py
  * puts a PCjr resource in memory and calls these, checking the AY writes
  * against tools/coco3/pcjrsound.py.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 #include <coco.h>
 

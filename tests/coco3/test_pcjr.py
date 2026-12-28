@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The PCjr music player on the 6809 (pcjr_player.asm) against the Python
 one (tools/coco3/pcjrsound.py: ScummVM's Player_V2 in PCjr mode, and the
 same SN76489 -> AY mapping).

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Play a built SPUTM-CoCo game without a CoCo, hundreds of times faster than
 simengine.py: the same harness with its 6809 and GIME in C (fastsim.c).
 
@@ -25,11 +30,6 @@ The steps are done in the order given:
 From Python, FastEngine has the same steps as methods, the engine's symbols
 (byte, put), hooks at any address, and watch() for who writes to a piece of
 RAM. Build with CPU=6809, or as usual: only the 6809 paths run.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

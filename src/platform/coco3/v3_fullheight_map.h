@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 #ifndef SPUTM_V3_FULLHEIGHT_MAP_H
 #define SPUTM_V3_FULLHEIGHT_MAP_H
 /* Proposed physical layout for v3 full-height renderer. These reservations

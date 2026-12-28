@@ -1,4 +1,9 @@
--- SPUTM-CoCo: boot a disk image in MAME's coco3 driver with Disk BASIC,
+-- SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+-- Copyright (C) 2026 dan-pi and contributors.
+--
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- boot a disk image in MAME's coco3 driver with Disk BASIC,
 -- list the directory, LOADM and EXEC SPUTM.BIN, and save snapshots.
 --
 --   mame coco3 -rompath ROMS -flop1 build/coco3/m0/M0.DSK \

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - translate the C64 version's 6502 sound driver to 6809 code
 
 The C64 releases of Maniac Mansion play their sound with a 6502 driver in
@@ -41,11 +46,6 @@ Entry points (all with the SID's slot picked and the blob mapped by the
 caller, src/platform/coco3/sid_glue.asm): sd_tick, sd_reset_sid,
 sd_reset_player, sd_init_sound (A = id), sd_stop_sound (A = id),
 sd_stop_music, sd_init_music (A = id); sd_setup fills the tables.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

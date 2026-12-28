@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - milestone M0 test program
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* milestone M0 test program
  *
  * Proves the toolchain and the platform basics on a 512K CoCo 3:
  *   - takes over the machine (1.79 MHz, all-RAM, MMU, GIME CoCo 3 mode)
@@ -11,11 +17,6 @@
  * Expected screen: 16 colour bars, a white-framed box drawn by the module
  * with a 4x4 grid of every palette colour inside, and a yellow marker
  * sliding along the bottom strip.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "../platform.h"

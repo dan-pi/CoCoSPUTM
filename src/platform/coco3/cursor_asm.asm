@@ -1,4 +1,9 @@
-; SPUTM-CoCo - software cursor drawing in 6809 assembly
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; software cursor drawing in 6809 assembly
 ;
 ; C interface (cursor.h):
 ;   void cursor_draw(uint8_t screen_block, uint16_t x, uint8_t y, uint8_t colour);
@@ -13,11 +18,7 @@
 ;
 ; CMOC calling convention: arguments on the stack, each byte argument
 ; widened to 16 bits (value in the low byte); U and Y must be preserved.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 MMU_SLOT4       EQU     $FFA4
 MMU_SLOT5       EQU     $FFA5

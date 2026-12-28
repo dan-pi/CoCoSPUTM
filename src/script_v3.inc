@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the SCUMM v3 parts of the script interpreter (Loom, Indiana
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the SCUMM v3 parts of the script interpreter (Loom, Indiana
  * Jones and the Last Crusade; ScummVM's ScummEngine_v3 / v3old as the
  * reference): 16-bit variable references (bit, local, indexed, global),
  * script arguments, positions in pixels, and the v3 handlers that
@@ -6,11 +12,7 @@
  * scope, when SCUMM_V3 is set (GAME=loom, indy3, monkey).
  *
  * (objects_v3.c holds the object table: classes, owner, state.)
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+
  */
 static varref_t read_varref(void)
 {

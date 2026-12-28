@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The Secret of Monkey Island, played by the robot (robot.py, PLAYTESTING.md).
 
     make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
     python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
 
-It goes as far as the walkthrough below: so far, into
-part three: the fort, the dam and the oars on Monkey Island.
+It goes as far as the walkthrough below: so far, through
+Monkey Island and its catacombs to the ghost ship.
 """
 import robot
 
 V_MONEY = 194
+V_GOAL, V_LOOKS = 163, 273                     # the navigator's head: at what, and which way
 
 
 def start(r):
@@ -624,10 +630,10 @@ def cook(r):
 def cannon(r):
     """out of the ship's cannon, and on to Monkey Island"""
     r.walk(150, 134, 300)                       # (the first click only gets him up)
-    r.do("pick", 183)
-    has(r, 183)
     r.do("use", 81, 179)                        # (the feather pen in the fire: 951)
     has(r, 951)
+    r.do("pick", 183)
+    has(r, 183)
     r.go(184, 9)
     r.go(110, 8, opened=True)
     r.do("open", 94)
@@ -637,11 +643,16 @@ def cannon(r):
     r.do("use", 95, 264)
     r.do("use", 105, 265)
     r.keep("loaded")
-    r.do("use", 951, 260, wait=False)
-    r.run(120)
-    r.do("use", 183, wait=False)
+    runs = lambda n: any(number == n for _, number, _ in r.scripts())
+    r.do("use", 951, 260, wait=False)           # (scripts: 251 the fuse, 104 into the
+    r.until(lambda: runs(251), 3000, 5)         #  cannon, 2, 4, 9 and 12 the last order's)
+    r.until(lambda: not any(map(runs, (2, 4, 9, 12))), 600, 5)
+    while runs(251) and r.free():
+        r.do("use", 265, wait=False)            # (he has a pot for his head: 183)
+        r.until(lambda: not r.free(), 600, 5)
     r.keep("lit")
-    r.until(lambda: r.room() == 87, 20000)
+    if not r.until(lambda: r.room() == 87, 20000):
+        raise robot.Stuck("still on the ship")
     r.run(300)
     r.keep("up")
     r.until(lambda: r.room() == 20, 40000)
@@ -701,5 +712,193 @@ def oars(r):
     r.go(252, 2)
 
 
+def catapult(r):
+    """a rock from the lookout, into the banana tree"""
+    r.go(25, 4)
+    r.go(52, 15)
+    r.go(185, 16)
+    r.do("push", 248)
+    r.do("push", 248)
+    r.keep("aimed")
+    r.go(246, 11)
+    r.do("push", 123)
+    r.settle()
+    r.keep("one in a zillion")
+    r.go(122, 16)
+    r.go(247, 15)
+    r.go(186, 4)
+    r.go(47, 2)
+    r.go(26, 20)
+    r.do("pick", 278)
+    for thing in (273, 274, 275):
+        has(r, thing)
+
+
+def row(r):
+    """round the island in the rowboat"""
+    r.do("use", 253, 271, wait=False)
+    r.until(lambda: r.room() == 2, 6000)
+    r.settle()
+    r.keep("afloat")
+    r.go(30, 5)
+    r.go(65, 6)
+    r.go(77, 132)
+    r.go(17, 6)
+    r.go(78, 25)
+    r.keep("the village")
+
+
+def village(r):
+    """the cannibals' bananas, their guest hut, and out through the floor"""
+    r.do("pick", 309)
+    has(r, 298)
+    has(r, 299)
+    for _ in range(4):                          # (they wait on the way out)
+        r.walk(r.left() + 310, 130)
+        if r.until(lambda: not r.free(), 900):
+            break
+    r.talk("mighty")
+    r.keep("caught")
+    r.until(lambda: r.room() == 27 and r.free(), 30000)
+    r.settle()
+    r.keep("the guest hut")
+    r.do("pick", 317)
+    r.do("open", 316)
+    r.go(316, 6)
+    r.go(77, 132)
+    r.do("use", 18, wait=False)
+    r.until(lambda: r.room() == 6, 3000)
+    r.settle()
+    r.go(76, 5)
+    r.go(66, 2)
+    r.go(26, 20)
+    r.go(269, 2)
+
+
+def monkey(r):
+    """five bananas for a friend, and the second biggest monkey head ever seen"""
+    for _ in range(12):
+        x, y = r.ego(2)
+        r.tap(x, y - 3)
+        if r.until(lambda: r.room() == 21, 600):
+            break
+    r.settle()
+    r.keep("the monkey")
+    for thing in (273, 274, 275, 298, 299):
+        r.until(lambda: r.free(), 3000)
+        r.do("give", thing, 2)
+        if r.owner(thing) == robot.GUYBRUSH:
+            r.run(1200)
+            r.do("give", thing, 2)
+    r.keep("fed")
+    r.go(279, 2)
+    r.go(25, 4)
+    r.go(48, 5)
+    r.go(64, 12)
+    r.keep("the clearing")
+
+
+def idol2(r):
+    """the monkey holds the nose; the wimpiest of the idols"""
+    r.do("pull", 149, wait=False)
+    r.run(1500)
+    r.settle()
+    r.keep("the gate is open")
+    r.go(160, 69)
+    r.do("pick", 738)
+    has(r, 738)
+    r.go(733, 12)
+
+
+def trade(r):
+    """an idol for the natives, a picker for Herman, a leaflet for a head"""
+    r.go(139, 5)
+    r.go(69, 40)
+    r.go(575, 4)
+    r.go(47, 2)
+    r.go(26, 20)
+    r.go(271, 2)
+    r.go(30, 5)
+    r.go(65, 6)
+    r.go(77, 132)
+    r.go(17, 6)
+    r.go(78, 25)
+    # (they wait till he has been to the left, and comes back)
+    for x in (100, 230):
+        r.walk(x, 140)
+        r.settle()
+    for _ in range(4):
+        r.walk(r.left() + 310, 140)
+        if r.until(lambda: not r.free(), 900):
+            break
+    r.talk("mighty")
+    r.keep("caught again")
+    r.do("give", 738, 972)
+    r.settle(60000)
+    r.keep("friends")
+    r.go(303, 27, opened=True)
+    r.do("pick", 321)
+    has(r, 321)
+    r.go(314, 25, opened=True)
+    r.keep("Herman")
+    r.do("give", 321, 164)
+    has(r, 277)
+    r.talk()
+    r.settle(60000)
+    r.go(308, 6)                                # (they are back when he comes back)
+    r.go(78, 25)
+    r.until(lambda: not r.free(), 3000)
+    r.talk()
+    r.settle(60000)
+    r.keep("a serious discussion")
+    r.do("give", 860, 310)
+    r.until(lambda: r.owner(311) == robot.GUYBRUSH, 20000)
+    r.settle(60000)
+    r.keep("a head")
+    has(r, 311)
+
+
+def catacombs(r):
+    """through the monkey's mouth, and where the head looks, to the ghost ship"""
+    r.go(308, 6)
+    r.go(77, 132)
+    r.do("use", 18, wait=False)
+    r.until(lambda: r.room() == 6, 3000)
+    r.settle()
+    r.go(76, 5)
+    r.go(42, 131)
+    r.go(17, 5)
+    r.go(64, 12)
+    if not r.state(147):
+        r.do("pull", 149, wait=False)
+        r.run(1500)
+        r.settle()
+    r.go(160, 69)
+    r.do("use", 277, 744, wait=False)
+    r.until(lambda: r.room() == 12 and r.free(), 20000)
+    r.settle()
+    r.keep("open wide")
+    r.go(138, 65)
+    r.go(732, 39)
+    for turn in range(40):
+        if r.room() != 39:
+            break
+        if not any(n == 109 for _, n, _ in r.scripts()):       # (the head isn't out)
+            r.do("use", 311, wait=False)
+        r.until(lambda: r.variable(V_GOAL) and r.variable(V_LOOKS) < 4, 6000)
+        r.run(200)
+        goal = r.variable(V_GOAL)               # (what the head looks at)
+        r.keep(f"to {r.name(goal)} {goal}")
+        r.do("walk", goal, wait=False)
+        at = r.m.frame
+        r.until(lambda: r.room() != 39, 4000)
+        r.until(lambda: r.room() in (39, 65, 70), 3000)
+        r.until(lambda: r.free() and r.lit(), 6000)
+        r.settle()
+    if r.room() != 70:
+        raise robot.Stuck("lost in the catacombs")
+    r.keep("the ghost ship")
+
+
 if __name__ == "__main__":
-    robot.play([start, leaders, kitchen, fish, dock, circus, town, shop, treasure, prisoner, poodles, idol, under, smirk, fencing, master, kidnapped, grog, chicken, credit, carla, meathook, stan, sail, stores, cook, cannon, fort, dam, oars], __doc__)
+    robot.play([start, leaders, kitchen, fish, dock, circus, town, shop, treasure, prisoner, poodles, idol, under, smirk, fencing, master, kidnapped, grog, chicken, credit, carla, meathook, stan, sail, stores, cook, cannon, fort, dam, oars, catapult, row, village, monkey, idol2, trade, catacombs], __doc__)

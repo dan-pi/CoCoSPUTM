@@ -1,11 +1,12 @@
-; SPUTM-CoCo - the screen helpers cursor_asm.asm uses, for the test programs
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; the screen helpers cursor_asm.asm uses, for the test programs
 ; that draw the cursor without the engine's room and actor code
 ; (actor_asm.asm, room_asm.asm): screens there never scroll.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
         SECTION code
 

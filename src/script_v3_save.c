@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - v3 saveLoadVars' string ranges (ScummVM
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* v3 saveLoadVars' string ranges (ScummVM
  * ScummEngine_v4::saveVars / loadVars): the saved games' names for the save
  * screen, and Indy 3's IQ points. Built for the v3 games and kept in bank 5,
  * which has the room (script.c's bank has not).
@@ -7,11 +13,6 @@
  * of their own: here the slot after the games' (IQ_SLOT) on the save disk.
  * A load of strings a..b that is not that fills them with the names of saved
  * games 1.. (an empty string for a slot with no game).
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include <stdint.h>

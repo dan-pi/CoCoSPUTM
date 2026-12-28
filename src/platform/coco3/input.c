@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - keyboard, joystick and mouse input (see input.h)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* keyboard, joystick and mouse input (see input.h)
  *
  * Hardware notes (checked against Color BASIC's JOYSTK routine at $A9E9 in
  * the CoCo 3 ROM):
@@ -11,11 +17,6 @@
  *     $FF03 bit 3 selects right (0) / left (1) port. The 6-bit DAC at
  *     $FF20 bits 7-2 is compared with the axis; $FF00 bit 7 = 1 when the
  *     axis voltage is above the DAC. $FF20 bit 1 (RS-232 out) is kept high.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "input.h"

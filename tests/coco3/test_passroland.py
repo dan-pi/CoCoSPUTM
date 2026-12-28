@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """passroland.py's cutting and rewriting of Roland tracks, on made-up ones
-(no game data): what the reference player sends must say the same."""
+(no game data): what the reference player sends must say the same.
+"""
 import os
 import random
 import sys

@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the rest of a SCUMM v3 or v4 saved game (ScummVM saveload.cpp,
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the rest of a SCUMM v3 or v4 saved game (ScummVM saveload.cpp,
  * saveLoadWithSerializer). vm.c writes what v2 has: vm_state (globals 0-255,
  * the object mirror, script slots, verbs), inventory, actors, locked
  * resources, palettes, box classes and new names. Here, after those:
@@ -14,11 +20,6 @@
  *
  * It starts with a mark, so an older save (zeros past its end) still loads.
  * In bank 4, or Monkey's bank 5.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include <stdint.h>

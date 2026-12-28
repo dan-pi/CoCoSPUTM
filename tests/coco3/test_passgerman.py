@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """passgerman.py's parts: other strings in a script (v4script.py), an object's
-verbs and name, and a strip of the menu's picture. No game files needed."""
+verbs and name, and a strip of the menu's picture. No game files needed.
+"""
 import os
 import struct
 import sys

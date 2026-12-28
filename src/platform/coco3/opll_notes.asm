@@ -1,4 +1,9 @@
-; SPUTM-CoCo - MIDI note -> YM2413 block << 1 | F-number bit 8, F-number
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; MIDI note -> YM2413 block << 1 | F-number bit 8, F-number
 ; (made by tools/coco3/adlibsound.py --tables; YM2413 at 3.579545 MHz)
 
         SECTION code

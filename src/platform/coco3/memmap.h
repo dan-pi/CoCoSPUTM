@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - 512K memory map
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* 512K memory map
  *
  * The CoCo 3 MMU maps 8K physical blocks ($00-$3F on a 512K machine) into
  * eight 8K CPU slots. At power-on Disk BASIC uses blocks $38-$3F for the
@@ -13,11 +19,6 @@
  * the three blocks holding the start of a resource and reads its address
  * from res_mapped (see map.h), which keeps MEGASPUTM's guarantee that at
  * least 16K from the start of the resource is visible.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_MEMMAP_H

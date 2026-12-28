@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the headless CoCo 3 harness's fast core (used by fastsim.py)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the headless CoCo 3 harness's fast core (used by fastsim.py)
  *
  * The same machine as coco3sim.py's Machine and Sim: a 6809 with the
  * datasheet's cycle counts, 512K behind the GIME's MMU, its timer, vertical
@@ -14,11 +20,6 @@
  *
  * One machine, in `m`: fastsim.py reads and writes it, and copies it whole
  * for a snapshot, so its struct there must match.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 #include <stdint.h>
 #include <string.h>

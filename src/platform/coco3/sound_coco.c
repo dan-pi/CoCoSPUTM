@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the game's sound calls (src/sound.h) on the CoCo's player
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the game's sound calls (src/sound.h) on the CoCo's player
  *
  * Each sound is stored on the game disks as a bank of its own holding one
  * entry (gamesound.single_bank, placed by mkgamedisks.py --sounds next to
@@ -15,11 +21,6 @@
  * itself (sound.c, sound_asm.asm) lives in this bank (bank 4) with this
  * file; only its FIRQ handler (sound_firq.asm) and the bytes it reads are
  * in always-mapped memory. The 60 Hz interrupt calls sound_coco_tick.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "sound.h"

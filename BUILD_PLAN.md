@@ -18,7 +18,7 @@ Everything below has run only in the project's own emulators, on the 6809 paths;
 | Passport to Adventure | its three demos to their ends; Monkey Island in German too |
 | Loom | from the title to "The End", by one route (Standard mode) |
 | Indiana Jones and the Last Crusade | starts and plays; not to the end |
-| The Secret of Monkey Island | from switching on, through the three trials, the crew, Stan and the voyage, into part three on Monkey Island (the fort, the dam, the oars); not to the end. The beach there takes about 7 seconds to appear, disks not counted All 94 places open without an engine error |
+| The Secret of Monkey Island | from switching on, through the three trials, the crew, Stan and the voyage, through part three on Monkey Island to LeChuck's ghost ship; not to the end. The beach there takes about 7 seconds to appear, disks not counted All 94 places open without an engine error |
 | Zak McKracken, Maniac Mansion | playable; not to the end |
 
 How: [PLAYTESTING.md](PLAYTESTING.md).

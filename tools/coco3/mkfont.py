@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo 8x8 font builder (milestone M4).
 
     mkfont.py font8x8_basic.h > src/platform/coco3/font_data.asm
@@ -29,11 +34,6 @@ in MEGASPUTM's charset.c:
     $60 shows a quotation mark
     $FC-$FF inventory scroll arrows, stored at $1C-$1F (the text drawer maps
             codes $FC-$FF there)
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import re

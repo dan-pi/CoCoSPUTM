@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - Monkey Island's and Loom's costumes' own memory
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* Monkey Island's and Loom's costumes' own memory
  *
  * The resource heap is 64K and can't grow (resource.c counts its pages in a
  * byte), and a big room with two actors' costumes can need more. So costumes
@@ -10,11 +16,6 @@
  * Loom's is 56K, 48K of it shared with the sounds (memmap.h).
  *
  * The two tables are in this file's bank: nothing outside reads them.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 #include <string.h>
 #include "costume_heap.h"
@@ -132,11 +133,11 @@ static uint8_t fits(uint8_t p, uint8_t n, uint8_t may, uint8_t keep)
   return 1;
 }
 
-/* Guybrush, who is nearly always there, has the far end, and the small ones
- * are put next to him from there down: in the middle they would leave no room
- * for another large one (Herman Toothrot, 45 pages, on Monkey Island). */
+/* Guybrush, who is nearly always there, has the far end, and the others are
+ * put next to him from there down: in the middle they would leave no room for
+ * another large one (Herman Toothrot, 45 pages, on Monkey Island), and what is
+ * free stays in one piece with the shared block (the SCUMM Bar's pirates). */
 #define EGO_AT     (COSTUME_AREA_PAGES - 38)
-#define SMALL      12
 #endif
 
 /* the first run of pages that are free, or may be freed */
@@ -176,16 +177,9 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
 #ifndef GAME_PASS
   sounds = sound_coco_end();
   sounds = sounds < 2 ? 0 : (uint8_t)((sounds - 1) << 5);
-  p = 0xff;
-  if (id == 1) {
-    p = (uint8_t)(COSTUME_AREA_PAGES - pages);
-    if (!fits(p, pages, may, keep)) p = 0xff;
-  }
-  else if (pages <= SMALL) {
-    for (p = (uint8_t)(EGO_AT - pages); p >= COSTUME_SHARED && !fits(p, pages, may, keep); --p) { }
-    if (p < COSTUME_SHARED) p = 0xff;
-  }
-  if (p == 0xff) p = COSTUME_SHARED;
+  p = (uint8_t)((id == 1 || cost_tight ? COSTUME_AREA_PAGES : EGO_AT) - pages);
+  while (p >= COSTUME_SHARED && !fits(p, pages, may, keep)) --p;
+  if (p < COSTUME_SHARED) p = COSTUME_SHARED;
 again:
 #else
   p = 0;

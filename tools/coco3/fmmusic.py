@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo music converter: Amiga music tracks to YM2413 (OPLL) streams for
 the SuperSprite FM+ cartridge.
 
@@ -22,11 +27,6 @@ in rhythm mode, which is how the tracks are played here:
 
 The stream format is aymusic.py's (register/value pairs per tick, waits,
 end), with YM2413 register numbers.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import math

@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - engine start-up and the small platform services
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* engine start-up and the small platform services
  *
  * main() sets up the machine the way MEGASPUTM's global_init() does and
  * runs vm_mainloop(). Also here: the jiffy timer (src/irq.h), utilities
@@ -10,11 +16,6 @@
  * must never find a banked function behind a pointer. Everything that need
  * not be fixed is in engine_bank.c (the fixed block is the tightest part
  * of the memory map).
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "platform.h"

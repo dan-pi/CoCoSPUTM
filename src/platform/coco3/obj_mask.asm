@@ -1,4 +1,9 @@
-; SPUTM-CoCo - v3: an object's mask strip onto the view mask (6809)
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; v3: an object's mask strip onto the view mask (6809)
 ;
 ; C interface (v3_object_mask.h):
 ;   uint8_t v3_object_mask_apply(int16_t strip, int16_t y, uint8_t height,
@@ -8,11 +13,7 @@
 ; about 500). CMOC calling convention: arguments on the stack, bytes widened to
 ; 16 bits; U and Y are kept. Slot 4 is restored. (Split from obj_asm.asm so the
 ; two fit their banks.)
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 VIEW_MASK       EQU     $2C             ; V3_FH_VIEW_MASK
 MMU_SLOT4       EQU     $FFA4

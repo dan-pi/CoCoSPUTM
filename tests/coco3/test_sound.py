@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """M9 sound checks, with made-up sounds (no game data needed).
 
 1. Music: aymusic.py's pitch finding and stream encoding, and a made-up

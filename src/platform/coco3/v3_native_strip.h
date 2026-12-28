@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Native SCUMM v3 EGA strip decoding. Source is an XOR-decoded LFL stream.
  * Destination: height rows of four packed pixels (high nibble first),
  * or one mask byte per row. Returns bytes consumed, or 0 on malformed data.

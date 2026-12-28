@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - milestone M9 test program: the game's music on a cartridge
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* milestone M9 test program: the game's music on a cartridge
  *
  * A grid of all 120 SCUMM sound ids, 12 across and 10 down. Green cells have
  * a music track on this demo disk (played on the SuperSprite FM+ or the
@@ -9,11 +15,6 @@
  *
  * The sound bank (tools/coco3/gamesound.py) is copied into blocks from
  * BLK_SOUND_DEMO by the loader (PLAY.BAS and the SNDn chunk files).
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "../platform.h"

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """fastsim.c's 6809 against coco3sim.py's: every opcode, with random registers
 and operands, must leave the same registers, memory and cycle count. Needs a C
 compiler and the MC6809 package; no build and no game.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 
 The MC6809 package is wrong in two places, which are left out of the
 comparison: SEX of a negative B leaves A alone (checked by itself here), and
