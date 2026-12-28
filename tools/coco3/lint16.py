@@ -7,6 +7,8 @@
 """Lint the engine's C as a 16-bit program: clang's warnings with int and
 pointers 16 bits wide (its MSP430 target), as CMOC has them, so that overflows,
 truncations and always-true comparisons show. 6809 `asm` blocks are dropped.
+A second pass takes a byte for an unsigned int: to CMOC a sum with a byte in it is unsigned,
+in C it is an int, so `w > count - 64` goes another way once w is below zero.
 
     make -f Makefile.coco3 GAME=g BUILD=<dir> m5 > build.log
     lint16.py build.log
@@ -70,7 +72,11 @@ def main():
         run = subprocess.run(["clang", *FLAGS, *options, "-I" + os.path.dirname(path), "-idirafter", headers,
                               "-x", "c", "-"], input=PRELUDE + without_asm(open(path).read()),
                              capture_output=True, text=True)
-        for line in run.stderr.splitlines():
+        signs = subprocess.run(["clang", *FLAGS[:4], "-Wno-everything", "-Wsign-compare", *FLAGS[-2:], *options,
+                                "-Duint8_t=unsigned_byte", "-I" + os.path.dirname(path), "-idirafter", headers,
+                                "-x", "c", "-"], capture_output=True, text=True,
+                               input="typedef unsigned int unsigned_byte;\n" + PRELUDE + without_asm(open(path).read()))
+        for line in run.stderr.splitlines() + [n for n in signs.stderr.splitlines() if "-Wsign-compare" in n]:
             if re.search(r": (warning|error):", line):
                 line = re.sub(r"^<stdin>", path, line)
                 if line not in seen:

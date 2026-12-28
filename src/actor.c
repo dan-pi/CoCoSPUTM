@@ -1896,7 +1896,7 @@ static void do_step_v3(uint8_t actor_id, uint8_t local_id)
   walk_v3_t *w = &walk_v3[local_id];
   if (!a->speed_x || !a->speed_y) return;
   if (a->x >= w->next_x - (int16_t)w->step_x && a->x <= w->next_x + (int16_t)w->step_x) a->x = w->next_x;
-  if (a->y >= w->next_y - a->speed_y && a->y <= w->next_y + a->speed_y) a->y = w->next_y;
+  if (a->y >= w->next_y - (int16_t)a->speed_y && a->y <= w->next_y + (int16_t)a->speed_y) a->y = w->next_y;
   if (w->threshold) {
     w->xfrac += w->xadd;
     w->yfrac += w->yadd;

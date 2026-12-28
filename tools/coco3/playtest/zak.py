@@ -161,19 +161,23 @@ def bill(r):
     r.do("Take off", HAT)
 
 
+def ride(r, card):
+    r.do("Use", 150, card, wait=False)
+    if not r.until(lambda: r.room() not in (3, 0), 9000):
+        raise Stuck("the bus doesn't go")
+    r.settle()
+    r.keep("the airport")
+
+
 def bus(r):
-    """the kazoo wakes the bus driver; to the airport, and on the plane to Seattle"""
+    """the kazoo wakes the bus driver; to the airport"""
     r.near(142)
     r.walk(740, 112)
     r.do("Use", 16)
     r.run(600)
     r.settle()
     r.keep("awake")
-    r.do("Use", 150, 18, wait=False)
-    if not r.until(lambda: r.room() not in (3, 0), 9000):
-        raise Stuck("the bus doesn't go")
-    r.settle()
-    r.keep("the airport")
+    ride(r, 18)
 
 
 def plane(r):
@@ -273,7 +277,6 @@ def ticket(r, airport):
     r.run(200)
     r.keep("the terminal")
     offered = [r.variable(68 + k) for k in range(r.variable(46) + 1)]
-    print("   offered:", offered, "credit:", r.variable(61 + r.ego()))
     r.tap(100, 8 * (3 + 2 * offered.index(CITIES[airport])) + 4 + TOP)
     r.run(200)
     r.keep("a city")
@@ -393,6 +396,7 @@ def hostel(r):
 def book(r):
     """back to the airport; a book from the dancer there; by way of London to Nepal"""
     play_as(r, ZAK)
+    r.do("Give", 26, to=ANNIE)                  # (she has a bus to wake up later)
     r.go(172, 5)
     r.go(160, 3)
     bus(r)
@@ -462,7 +466,6 @@ def jungle(r, room):
         flags = [r.variable(v) for v in (45, 46, 49, 50)]
         places = {572: r.variable(47), 573: r.variable(48), 574: r.variable(49), 575: r.variable(50)}
         back, here = r.variable(58), r.room()
-        print("   in", here, flags, places, "back", back)
         for path, flag in zip(places, flags):
             if flag and path != back:
                 r.moved[path] = {"x": 8 * places[path], "y": 0}
@@ -616,9 +619,58 @@ def bird(r):
     r.keep("the scroll")
 
 
+def london(r):
+    """Zak and Annie, one after the other, to Stonehenge"""
+    leave(r, 619)
+    jungle(r, 149)
+    fly(r, 142)
+    fly(r, 141)
+    leave(r, 191)
+    r.settle()
+    play_as(r, ANNIE)
+    r.take(32)
+    r.go(172, 5)
+    r.go(160, 3)
+    r.near(142)
+    r.do("Use", 142, 26)
+    r.run(600)
+    r.settle()
+    ride(r, 32)
+    fly(r, 141)
+    leave(r, 191)
+    r.settle()
+    r.keep("both")
+
+
+def stonehenge(r):
+    """whiskey for the sentry, a hole in the fence, and lightning for the two halves of a crystal"""
+    play_as(r, ZAK)
+    r.do("Give", 46, to=ANNIE)
+    r.do("Give", 79, to=ANNIE)
+    play_as(r, ANNIE)
+    r.do("Give", 46, to=10)
+    r.settle()
+    r.do("Turn off", 642, check=False)
+    play_as(r, ZAK)
+    r.do("Use", 643, WIRE_CUTTERS)
+    if not r.on(643):
+        raise Stuck("no hole in the fence")
+    r.go(644, 134, opened=False)
+    r.do("Use", 648, 59)
+    r.do("Use", 648, 33)
+    r.do("Use", 648, 56)
+    play_as(r, ANNIE)
+    r.go(644, 134, opened=False)
+    r.do("Read", 79, wait=False)
+    if not r.until(lambda: r.owner(79) == 0 and r.free(), 20000, 50):
+        raise Stuck("no crystal")
+    r.settle()
+    r.keep("the yellow crystal")
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge]
 
 
 def main():

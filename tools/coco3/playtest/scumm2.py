@@ -256,16 +256,25 @@ def make(game, build, folder, verbs, **hardware):
                 x, y = self.place(to)
                 nouns.append(to)
                 places.append((x - self.left() + 4, y - 24 + TOP))
+            tapped = False
             for t, at, noun in zip(nouns, places, (V_NOUN1, V_NOUN2)):
                 for _ in range(4):               # (the first click names it, one more does it)
                     if t != to and self.owner(t) == self.ego():
                         at = places[nouns.index(t)] = self.find(t)      # (others may show by now)
-                    if self.variable(noun) == t:
-                        break
+                    if self.variable(noun) == t or tapped and self.variable(V_VERB) != verbs[word][0]:
+                        break                        # (or it is being done already)
                     self.tap(*at)
+                    tapped = True
                 else:
                     raise Stuck(f"{word} {t}: it isn't taken: {self.sentence()}")
-            self.tap(*places[-1], frames=5)
+            for _ in range(4 if word != "Walk to" else 1):
+                if self.variable(V_VERB) != verbs[word][0]:
+                    break
+                if to is not None:                   # (he walks about)
+                    x, y = self.place(to)
+                    places[-1] = x - self.left() + 4, y - 24 + TOP
+                self.tap(*places[-1], frames=5)
+                self.until(lambda: self.variable(V_VERB) != verbs[word][0], 40, 5)
             if wait:
                 self.run(40)
                 self.settle()
