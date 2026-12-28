@@ -440,6 +440,17 @@ def pole(r):
     fly(r, 147)
 
 
+def leave(r, thing, frames=3000):
+    """walk out by it, wherever that leads"""
+    here = r.room()
+    try:
+        r.do("Walk to", thing, wait=False)
+    except Left:
+        pass
+    if not r.until(lambda: r.room() not in (here, 0), frames):
+        raise Stuck(f"still in {here}, by {thing}")
+
+
 def jungle(r, room):
     """five times any way but back"""
     maze = range(168, 176)
@@ -468,8 +479,7 @@ def jungle(r, room):
 
 def shaman(r):
     """in Zaire: a golf club for a dance, and the dance is the way into the face on Mars"""
-    r.do("Walk to", 218, wait=False)
-    r.until(lambda: r.room() not in (147, 0), 3000)
+    leave(r, 218)
     jungle(r, 150)
     r.go(578, 151, opened=False)
     r.settle()
@@ -480,9 +490,73 @@ def shaman(r):
     r.keep("the dance")
 
 
+def bum(r):
+    """in Miami somebody swaps his whiskey for the book"""
+    leave(r, 576)
+    jungle(r, 147)
+    fly(r, 146)
+    fly(r, 143)
+    r.do("Give", 45, to=10, wait=False)
+    if not r.until(lambda: r.owner(46) == ZAK and r.free(), 9000):
+        raise Stuck("no whiskey")
+    r.settle()
+    r.keep("whiskey")
+    fly(r, 142)
+
+
+def draw(r, wall):
+    """with the yellow crayon on a wall, what is to be seen on another (in Mexico, from Mars; at the
+    Sphinx, from Mars; on Mars, from below the Sphinx: the robot has it from the game's variables)"""
+    r.do("Use", wall, 25, wait=False)
+    if not r.until(lambda: r.room() == 48 and r.variable(V_CURSOR) == 3, 3000):
+        raise Stuck(f"no drawing: {r.room()} {r.variable(V_CURSOR)}")
+    r.run(120)
+    want = r.variable(119) | r.variable(120) << 16
+    for k in range(24):
+        want_it = r.variable(119 + k // 16) >> k % 16 & 1
+        for _ in range(4):
+            if r.on(672 + k) == bool(want_it):
+                break
+            r.tap(*r.spot(672 + k))
+    r.keep(f"drawn {want:x}")
+    r.tap(8 * 24 + 12, 8 * 21 + 4)
+    r.until(lambda: r.room() != 48 and r.free(), 6000)
+    r.settle()
+
+
+def temple(r):
+    """in Mexico: through the dark to the other half of the yellow crystal"""
+    leave(r, 191)
+    jungle(r, 39)
+    r.go(594, 156, opened=False)
+    big = {747: (104, 1), 741: (30, 4), 742: (52, 4), 743: (74, 4), 744: (0, 0), 745: (115, 0)}
+    end = {747: (5, 1), 741: (30, 4), 745: (38, 0)}
+    for places, door, room in (big, 747, 159), (big, 745, 164), (end, 747, 165), (end, 747, 166), (end, 741, 130):
+        r.moved.update({t: {"x": 8 * x, "y": 8 * y} for t, (x, y) in places.items()})
+        r.go(door, room, opened=False)
+    draw(r, 294)
+    r.take(56)
+    r.settle()
+
+
+def bird(r):
+    """in Peru: into a bird's head, and through the eyes of a carving for a scroll and a candelabra"""
+    leave(r, 191)
+    jungle(r, 42)
+    r.do("Use", 621, 23)
+    r.until(lambda: r.on(630) or any(n == 1629 for n, _ in r.scripts()), 9000)
+    r.settle()
+    r.keep("the bird comes")
+    r.do("Use", 55, 630, wait=False)
+    if not r.until(lambda: r.ego() == 6 and r.free(), 9000):
+        raise Stuck("no bird")
+    r.settle()
+    r.keep("as a bird")
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, bird]
 
 
 def main():
