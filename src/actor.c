@@ -736,6 +736,11 @@ void actor_next_step(uint8_t local_id)
   }
 
 #ifdef SCUMM_V3
+  /* No way there: start_walking stopped him where he is. (A step here would
+   * be one of his last walk's, off that place, and he'd go on for good.) */
+  if (is_walk_to_done(actor_id, local_id)) {
+    return;
+  }
   if (local_actors.walk_dir[local_id] != old_walk_dir) {
     return;
   }
