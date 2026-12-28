@@ -263,8 +263,17 @@ Indy 3's guards let a man pass who says the right things, in the right clothes, 
 guard. The robot has no list of answers. At each choice it keeps a snapshot of the whole machine,
 tries every answer from it, and stays with the first that gets him past. Most take 5 to 20
 answers, about a second. If nothing works, he waits a little and crosses when the guard is
-elsewhere. Fights are played the same way: each blow and each block is tried, and the best kept.
-That looks one blow ahead only, which beat the drunken guard and loses to a sober one.
+elsewhere.
+
+Fights need planning. Trying each blow and keeping the best one beat the drunken guard and lost to
+a sober one, because the good moves look bad at first: waiting while the strength of a punch
+comes back, or taking one to land a better one. So the robot keeps the twelve best positions at
+once, each a snapshot. From each it tries every blow, block and step, and waiting, for 24 frames,
+and keeps the best twelve of all that comes of it. What counts most is health, then stamina, then
+the strength of the next punch. Three things had to be learnt: without stamina a blow costs
+health, and a man is out only when both are gone; a blow on its way is not the same position as
+standing still, though no number has changed; and a third of the places must go to lines that are
+hitting, or he waits for ever. A fight takes 50 to 230 such turns, 10 to 60 seconds here.
 
 ## The tour
 
@@ -289,7 +298,7 @@ hours later.
 `BUILD_PLAN.md`, "Where it stands", has the table. Loom and the Passport's demos
 were played through with earlier scripts, which are not in the repository; the
 robot knows Monkey Island. `indy3.py` is one for Indy 3, which has come from switching on to
-the third checkpoint on the road so far, by Venice, Castle Brunwald, Berlin and the biplane (it asks for the manual's translation table as a file, because the
+the end of the road so far, by Venice, Castle Brunwald, Berlin, the biplane and all the checkpoints (it asks for the manual's translation table as a file, because the
 game does). Another game needs its own numbers at the top of
 `robot.py`: the verbs, and the script variables that say what is under the pointer
 and what is carried.
