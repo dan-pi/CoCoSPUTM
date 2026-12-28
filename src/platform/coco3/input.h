@@ -16,6 +16,8 @@
  *     speed set by how far it is pushed.
  *   - INPUT_DEVICE_MOUSE: the Tandy Color Mouse reports an absolute position
  *     (0-63 per axis), mapped onto the 320x200 screen.
+ *   - INPUT_DEVICE_HIRES: the same mouse through Tandy's Hi-Res Joystick
+ *     Interface, to the pixel (input_hires.c; the v3 and v4 games).
  * The arrow keys always move the cursor too, so the game is playable from
  * the keyboard alone.
  *
@@ -49,7 +51,8 @@ enum {
 
 enum {
   INPUT_DEVICE_JOYSTICK = 0,
-  INPUT_DEVICE_MOUSE    = 1
+  INPUT_DEVICE_MOUSE    = 1,
+  INPUT_DEVICE_HIRES    = 2       /* the mouse through Tandy's Hi-Res interface */
 };
 
 #define HOTSPOT_OFFSET_X 7
@@ -77,6 +80,13 @@ extern uint8_t  input_key_pressed;     /* 0 = none; the engine clears it */
 extern uint8_t  input_override_key;
 extern uint8_t  input_cursor_enabled;
 
+#ifdef HIRES_MOUSE
+extern uint8_t  hires_want;
+extern uint16_t hires_count;
+extern struct hires_axis { uint16_t least, most, at; } hires[2];
+uint8_t hires_step(void);
+void hires_sample(void);
+#endif
 extern uint8_t  input_device;          /* INPUT_DEVICE_* */
 
 /* Raw analog readings of the right port, 0-63, from the last update. */

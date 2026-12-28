@@ -1727,9 +1727,12 @@ static void jump_or_restart(void)
   }
 }
 
-#ifdef SCUMM_V4
+#if defined(SCUMM_V4) || defined(GAME_INDY3)
+#define INV_SCRIPT
+#endif
+#ifdef INV_SCRIPT
 /* ScummVM runInventoryScript: the game draws its inventory (as verbs) with
- * the script variable 34 names */
+ * the script variable 34 names. (Indy 3 too; Loom has none.) */
 static void inventory_script_v4(uint16_t arg)
 {
   script_start_args_v3((uint8_t)VAR_DIRECT8(34), arg, 0, 0);
@@ -1956,7 +1959,7 @@ static void come_out_door(void)
   actor_stop_and_turn(actor_id, dir);
   vm_set_camera_to(actors.x[actor_id]);
   vm_set_camera_follow_actor(actor_id);
-#ifdef SCUMM_V4
+#ifdef INV_SCRIPT
   inventory_script_v4(0);        /* (ScummVM setCameraFollows) */
 #endif
   vm_revert_sentence();
@@ -2030,7 +2033,7 @@ HSTATIC void set_owner_of(void)
         (uint8_t)((v3_obj_byte(obj_id, V3_OBJ_OWNER_STATE) & 0xf0) | (owner_id & 0x0f)));
   }
 #endif
-#ifdef SCUMM_V4
+#ifdef INV_SCRIPT
   inventory_script_v4(0);
 #endif
 }
@@ -2828,7 +2831,7 @@ pickup_finished:
     v3_obj_set_byte(obj_id, V3_OBJ_OWNER_STATE,
                     (uint8_t)((1 << 4) | (VAR_DIRECT8(VAR_SELECTED_ACTOR) & 0x0f)));
     v3_obj_put_class(obj_id, 24, 1);
-#ifdef SCUMM_V4
+#ifdef INV_SCRIPT
     inventory_script_v4(1);
 #endif
   }
@@ -2841,7 +2844,7 @@ HSTATIC void camera_follows_actor(void)
   //debug_msg("Camera follows actor");
   uint8_t actor_id = resolve_next_param8();
   vm_set_camera_follow_actor(actor_id);
-#ifdef SCUMM_V4
+#ifdef INV_SCRIPT
   inventory_script_v4(0);
 #endif
 }
@@ -2862,7 +2865,7 @@ HSTATIC void new_name_of(void)
 
   vm_set_object_name(obj_id, new_name);
   vm_update_inventory();
-#ifdef SCUMM_V4
+#ifdef INV_SCRIPT
   inventory_script_v4(0);
 #endif
 }

@@ -51,6 +51,17 @@ static u32 wlo = 1, whi = 0;
 static u32 wlog[4096][3];
 static int wn;
 static int midi_on;
+/* Tandy's Hi-Res Joystick Interface in the right port: the cassette output
+ * (the DAC) going low starts a ramp that passes the mouse's voltage after so
+ * many cycles for each axis. */
+static int hires_on;
+static u32 hires_cycles[2];
+static unsigned long long hires_start;
+void fs_hires(int on, u32 x, u32 y) {
+  hires_on = on;
+  hires_cycles[0] = x;
+  hires_cycles[1] = y;
+}
 static u32 midi_log[65536]; /* frame << 8 | byte, the last 65,536 */
 static u32 midi_n;
 static int fm; /* 1: a SuperSprite FM+, 2: an OPL2 */
@@ -124,6 +135,8 @@ static u8 rio(u16 a) {
         r &= ~m.keys[c];
     r &= ~m.buttons & 0x7f;
     int ax = ((m.io[3] & 8) ? 2 : 0) + ((m.io[1] & 8) ? 1 : 0);
+    if (hires_on && ax < 2)
+      return r | (m.io[0x20] < 0x80 && m.cyc - hires_start >= hires_cycles[ax] ? 0x80 : 0);
     return r | (m.an[ax] > (m.io[0x20] >> 2) ? 0x80 : 0);
   }
   if (a == 0xFF20 || a == 0xFF22)
@@ -142,6 +155,8 @@ static u8 rio(u16 a) {
 }
 static inline u8 rd(u16 a) { return a >= 0xFF00 ? rio(a) : m.ram[ph(a)]; }
 static void wio(u16 a, u8 v) {
+  if (a == 0xFF20 && v < 0x80 && m.io[0x20] >= 0x80)
+    hires_start = m.cyc;
   m.io[a & 0xff] = v;
   switch (a) {
   case 0xFF90: m.init0 = v; break;

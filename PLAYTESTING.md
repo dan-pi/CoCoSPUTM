@@ -217,6 +217,13 @@ again each turn. In Indy 3 it went back one byte too few when the actor was a va
 bytes, where Zak and Maniac Mansion have one), so the script went on in the middle of a command.
 The gym's opening never ended. It does now, and Indy can be moved.
 
+**Indy 3's pockets.** What he carried could be seen and not used: the engine drew the list itself, as
+for Zak and Maniac Mansion, and never ran the game's own script for it, which is what a click
+asks. It runs now, as in Monkey Island.
+
+**One sentence over another.** Clearing the inventory's lines made the engine forget the sentence
+above them, too, and the next one was written over it: "Walk to upckage".
+
 ## What is found is checked from then on
 
 A fault that a tool can see should not need a playthrough to be found again:
@@ -263,6 +270,8 @@ hours later.
 
 `BUILD_PLAN.md`, "Where it stands", has the table. Loom and the Passport's demos
 were played through with earlier scripts, which are not in the repository; the
-robot knows Monkey Island so far. Another game needs its own numbers at the top of
+robot knows Monkey Island. `indy3.py` is one for Indy 3, which has come from switching on to
+the library in Venice so far (it asks for the manual's translation table as a file, because the
+game does). Another game needs its own numbers at the top of
 `robot.py`: the verbs, and the script variables that say what is under the pointer
 and what is carried.

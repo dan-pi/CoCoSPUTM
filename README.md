@@ -147,6 +147,8 @@ Loom, Indy 3, Monkey Island and the Passport sampler all run in 320x200 with the
 
 The right port. The games start with the Tandy Color Mouse: the pointer goes where the mouse is. For a joystick press `@`, with the stick at rest: its centre is wherever it rests then, so one that doesn't rest at the middle doesn't creep. `@` again goes back to the mouse. The two can't be told apart by the hardware. The arrow keys move the pointer either way, and it stays where they put it until the mouse moves.
 
+`@` once more, in Loom, Indy 3, Monkey Island and the Passport, is for the mouse through Tandy's Hi-Res Joystick Interface (26-3028). The plain port tells 64 places across the screen; the interface makes a ramp and the time it takes to reach the mouse's voltage tells several hundred. A reading takes up to 7 ms, so one axis is read a frame, while the picture is being drawn: between the interrupts that move the picture under still text (`input_hires.c`). It has been tried in the emulator only, not with the real interface. Sound that comes through the cartridge port shares the port's selector and is cut while the interface is read: every frame while the mouse moves, one in four while it lies still. An MT-32, or anything with its own audio out, is not touched.
+
 ### Speed
 
 Measured in the headless emulator (`tools/coco3`), not on hardware or MAME. The games ask for about 10 updates a second.

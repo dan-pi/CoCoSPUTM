@@ -300,10 +300,20 @@ void v3_text_put(const char *text)
 static struct { uint8_t x, y; uint16_t w, sum; uint8_t color; } verb[VERBS];   /* w 0: not there */
 #define LINES(v) ((uint8_t)(((v).color >> 4 & 3) + 1))   /* (in its colour, less 1) */
 
-/* the screens' lower rows were wiped */
-void v3_verbs_forget(void)
+/* The screens' rows from `first` were wiped. (The sentence line above them
+ * wasn't: forgotten, it would stay under the next one.) */
+#ifdef SCUMM_V4
+void v3_verbs_forget_all(void)          /* (no room to tell, and v4's scripts write it anew) */
 {
   memset(verb, 0, sizeof verb);
+#else
+void v3_verbs_forget(uint8_t first)
+{
+  uint8_t i;
+  for (i = 0; i < VERBS; ++i) {
+    if (verb[i].y >= first) verb[i].w = 0;
+  }
+#endif
 #ifdef HAS_PICVERBS
   v3_picdraw(PV_FORGET, 0, 0, 0);
 #endif
