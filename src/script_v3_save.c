@@ -284,7 +284,11 @@ char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end)
       ++depth;
       while (*q && dest < end) {
         uint8_t c = (uint8_t)*q++;
+#ifdef SCUMM_V4
+        if (c >= 0xFE && *q) {
+#else
         if (c == 0xFF && *q) {
+#endif
           c = (uint8_t)*q++;
           if (c > 3 && c != 8) {
             uint16_t ref = (uint8_t)q[0] | ((uint16_t)(uint8_t)q[1] << 8);
@@ -307,6 +311,12 @@ char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end)
           vm_state.verbs.name[i]) {
         const char *t = vm_state.verbs.name[i];
         for (; *t && dest < end; ++t) {
+#ifdef SCUMM_V4
+          /* a long answer's new line: 1 is one in speech too, 8 isn't */
+          if ((uint8_t)*t >= 0xFE && t[1]) {
+            if (*++t == 8) continue;
+          }
+#endif
           if (*t != '@') {
             *dest++ = *t;
           }

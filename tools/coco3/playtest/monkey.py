@@ -4,10 +4,12 @@
     make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
     python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
 
-It goes as far as the walkthrough below: so far, to the 478 pieces of eight from
-the circus.
+It goes as far as the walkthrough below: so far, to the treasure of
+Mêlée Island, the first of the three trials.
 """
 import robot
+
+V_MONEY = 194
 
 
 def start(r):
@@ -89,5 +91,58 @@ def circus(r):
         raise robot.Stuck("no money")
 
 
+def town(r):
+    """back to the town, for the map to the treasure"""
+    r.go(623, 85)
+    r.go(872, 33)
+    r.go(436, 35)
+    r.do("talk", 448, wait=False)
+    r.talk("cousin Sven", "a barber named", "take it")
+    r.keep("the map")
+    if r.owner(449) != robot.GUYBRUSH:
+        raise robot.Stuck("no map")
+
+
+def shop(r):
+    """the shop: a sword and a shovel, paid for"""
+    r.go(459, 34)
+    r.go(446, 30, opened=True)
+    r.do("pick", 402)
+    r.do("pick", 410)
+    try:
+        r.do("talk", 408, wait=False)
+    except robot.Stuck:                         # (he's in the back, or not)
+        r.do("push", 932)
+        if not r.answers():
+            r.do("talk", 408, wait=False)
+    r.talk("about this sword", "take it", "I want it", "about this shovel", "browse")
+    r.keep("paid")
+    if r.variable(V_MONEY) != 478 - 100 - 100 - 75:
+        raise robot.Stuck(f"{r.variable(V_MONEY)} pieces of eight left")
+
+
+def treasure(r):
+    """through the forest by the map's dance steps, for a petal and the treasure"""
+    r.go(401, 34, opened=True)
+    r.go(442, 35)
+    r.go(458, 33)
+    r.go(435, 38)
+    r.go(496, 85)
+    r.go(866, 218)
+    r.go(666, 215)
+    r.do("pick", 659)
+    r.keep("a petal")
+    # (207 has a ravine through it: it has to be entered from 219)
+    for path, place in ((669, 220), (666, 210), (669, 214), (666, 208), (669, 219), (666, 207),
+                        (666, 211), (668, 216), (669, 201), (666, 64)):
+        r.go(path, place)
+    r.do("use", 410, 726, wait=False)
+    r.until(lambda: r.owner(729) == robot.GUYBRUSH, 9000)
+    r.settle()
+    r.keep("dug")
+    if r.owner(729) != robot.GUYBRUSH:
+        raise robot.Stuck("no treasure")
+
+
 if __name__ == "__main__":
-    robot.play([start, leaders, kitchen, fish, dock, circus], __doc__)
+    robot.play([start, leaders, kitchen, fish, dock, circus, town, shop, treasure], __doc__)

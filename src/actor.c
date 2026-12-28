@@ -234,12 +234,16 @@ void actor_walk_pixels_v3(uint8_t actor_id, int16_t x, int16_t y, uint8_t dir)
 
 void actor_speed_v3(uint8_t actor_id, uint8_t x, uint8_t y)
 {
-  uint8_t local_id = actors.local_id[actor_id];
-  actors.v3[actor_id].speed_x = x;
-  actors.v3[actor_id].speed_y = y;
-  if (local_id != 0xff && local_actors.walking[local_id] == WALKING_STATE_CONTINUE) {
-    calculate_step_v3(local_id);
-  }
+  uint8_t local_id = actors.local_id[actor_id], state;
+  actor_v3_t *a = &actors.v3[actor_id];
+  if (a->speed_x == x && a->speed_y == y) return;
+  a->speed_x = x;
+  a->speed_y = y;
+  if (local_id == 0xff) return;
+  /* (turning towards the next point too: its step was made for the old speed,
+   * and would pass the point by) */
+  state = local_actors.walking[local_id] & 0x0F;
+  if (state == WALKING_STATE_CONTINUE || state == WALKING_STATE_TURNING) calculate_step_v3(local_id);
 }
 
 static uint8_t actor_position_box_v3(uint8_t actor_id, uint8_t *x, uint8_t *y)

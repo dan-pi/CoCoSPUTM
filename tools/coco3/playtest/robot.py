@@ -30,6 +30,7 @@ VERBS = dict(open=1, close=2, give=3, on=4, off=5, push=6, pull=7, use=8, look=9
 SENTENCE = 100                      # the verb that is the sentence line
 ITEMS, UP, DOWN = 101, 107, 108     # the inventory's six places and its arrows
 ANSWERS = range(120, 128)
+WOODS = 200                         # rooms from here on are places in the forest
 MAPS = {2, 3, 4, 5, 6, 85}          # the islands from above: no verbs, only places
 V_CAMERA, V_MESSAGE, V_ROOM = 2, 3, 4
 V_OBJECT, V_SECOND, V_WITH = 108, 109, 110       # what is under the pointer
@@ -93,6 +94,11 @@ def make(build, game_dir, **hardware):
         def left(self):
             """the room's column at the screen's left edge"""
             return self.variable(V_CAMERA) - 160
+
+        def lit(self):
+            """is there a picture yet, more than the pointer?"""
+            grey = self.picture().crop((0, 0, 320, 120)).convert("L").histogram()
+            return sum(grey[1:]) > 400
 
         def verbs(self):
             """{number: (column, row, text)} of what is on the screen's lower part"""
@@ -191,6 +197,8 @@ def make(build, game_dir, **hardware):
 
         def near(self, thing):
             """walk until it is on the screen"""
+            if self.room() >= WOODS:         # one picture for all, on one screen
+                return
             if thing not in PEOPLE and self.objects[thing]["room"] != self.room():
                 raise Stuck(f"{thing} {self.objects[thing]['name']} is in room "
                             f"{self.objects[thing]['room']}, not in {self.room()}")
@@ -221,6 +229,12 @@ def make(build, game_dir, **hardware):
                 if self.variable(slot) == thing or \
                         self.until(lambda: self.variable(slot) == thing, 60, 5):
                     return self.tap(x, y)
+            # scripts put the forest's paths where they want them: look all over
+            for x in [4, 315] + list(range(12, 312, 12)) if self.room() >= WOODS else ():
+                for y in range(8, 140, 11):
+                    self.cursor(x, y + self.byte("_v3_screen_top"))
+                    if self.until(lambda: self.variable(slot) == thing, 12, 4):
+                        return self.tap(x, y + self.byte("_v3_screen_top"))
             raise Stuck(f"{self.name(thing)} isn't under the pointer")
 
         def item(self, thing):
@@ -239,8 +253,9 @@ def make(build, game_dir, **hardware):
         # -- orders -----------------------------------------------------------
         def do(self, verb, thing, other=None, wait=True):
             """do("pick", 378); do("use", 331, 670)"""
-            if self.owner(thing) == NOBODY:
-                self.near(thing)
+            for it in (thing, other):            # (before the verb: walking there ends an order)
+                if it is not None and self.owner(it) == NOBODY:
+                    self.near(it)
             self.tap_verb(VERBS[verb])
             self.point(thing)
             if other is not None:
@@ -270,6 +285,7 @@ def make(build, game_dir, **hardware):
                 self.until(lambda: self.room() != here, 4000 if not turn else 2000)
             self.until(lambda: self.room() != 0, 4000)
             self.run(200)
+            self.until(lambda: self.lit(), 1500, 50)       # (it has loaded)
             self.settle()
             self.keep("arrived")
             if self.room() != room:

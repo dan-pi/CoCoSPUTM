@@ -8,7 +8,7 @@ is wrong. This page says how it works, how to run it and how to add to it.
     python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
 
 plays *The Secret of Monkey Island* from switching on, as far as the walkthrough
-goes. The first half hour of play takes about 12 seconds.
+goes. The first hour and more of play takes about 20 seconds.
 
 ## The parts
 
@@ -82,9 +82,9 @@ Then, with `robot.make(build, game_dir)` from Python:
    where each of them is.
 4. **Compare with ScummVM**: what does it do at that instruction?
 
-### What the first half hour found (28 December 2026)
+### What it has found so far (28 December 2026)
 
-Monkey Island's first six stages, from switching on to the circus. None of these
+Monkey Island's first nine stages, from switching on to the treasure of Mêlée Island. None of these
 had shown in months of building, as nobody had got that far.
 
 **A crash.** The first thing the game wants is that you talk to the pirate leaders.
@@ -113,6 +113,23 @@ it leaves (`tools/coco3/cmoc`, `check_lostb.py`).
 ended: the original breaks its long answers into two lines, and the engine drew one,
 of 60 letters. Both lines are there now, and both can be clicked.
 
+**Off the top of the world.** Leaving the circus, Guybrush walked up out of the
+picture and on, without end. The clearing's script slows him down where the path
+narrows; if that came while he was turning, his step stayed as long as before, and
+stepped over the point where he should have turned off.
+
+**No forest.** *Engine error 5* on its edge. The forest is twenty rooms with one
+picture; the table that says so was left out of the build for these games, by an
+`#ifndef` meant for Maniac Mansion.
+
+**Room, but not in one piece.** The tour (below) stopped in two places on Monkey
+Island: Guybrush's artwork was in the middle of the characters' memory, and Herman
+Toothrot's didn't fit on either side. Guybrush has the far end now.
+
+**One of its own making.** The two-line answers used letter 1 for a new line, and
+letter 1 is half of the inventory's arrow. The robot didn't mind; the pictures of its
+stages showed it. They are there to be looked at.
+
 **A slow room.** Not a fault, but a number: while the bar scrolls it is drawn less
 than once a second, where Loom manages about five.
 
@@ -128,9 +145,19 @@ A fault that a tool can see should not need a playthrough to be found again:
 | `check_lostb.py` | the pot that couldn't be given | the compiler's output, for an array read or compared without its index |
 
 The first found, in a second, eleven more answers that would have been cut, in
-rooms the robot has yet to see, and three in the sampler. Neither can see what
+rooms the robot has yet to see, and three in the sampler. They can't see what
 depends on the moment: which characters are in a room together (error 7), or a script
 that waits for ever. Those need playing.
+
+## The tour
+
+    python3 tools/coco3/playtest/rooms.py /path/to/monkey build/monkey --out tour.png
+
+reads from the scripts every place Guybrush can be sent to, 94 of them, sends him to
+each from the dock, stays for half a minute and notes the engine's errors. It takes
+about a minute, and makes one picture of the whole game. It doesn't show that the
+game can be played through, but it finds in that minute what a playthrough would come to
+hours later.
 
 ## What it doesn't show
 

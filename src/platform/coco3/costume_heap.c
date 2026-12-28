@@ -124,6 +124,23 @@ static void evict(uint8_t id)
   }
 }
 
+#if !defined(GAME_LOOM) && !defined(GAME_PASS)
+/* may costume pages p to p + n - 1 be used? */
+static uint8_t fits(uint8_t p, uint8_t n, uint8_t may, uint8_t keep)
+{
+  for (; n; ++p, --n) {
+    if (owner[p] && (may == COST_FREE || (use[p] & keep) || IS_LENT(p))) return 0;
+  }
+  return 1;
+}
+
+/* Guybrush, who is nearly always there, has the far end, and the small ones
+ * are put next to him from there down: in the middle they would leave no room
+ * for another large one (Herman Toothrot, 45 pages, on Monkey Island). */
+#define EGO_AT     (COSTUME_AREA_PAGES - 38)
+#define SMALL      12
+#endif
+
 /* the first run of pages that are free, or may be freed */
 res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
 {
@@ -155,7 +172,20 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
     }
   }
 #else
-  for (p = 0; p < COSTUME_AREA_PAGES; ++p) {
+#ifndef GAME_PASS
+  p = 0xff;
+  if (id == 1) {
+    p = (uint8_t)(COSTUME_AREA_PAGES - pages);
+    if (!fits(p, pages, may, keep)) p = 0xff;
+  }
+  else if (pages <= SMALL) {
+    for (p = (uint8_t)(EGO_AT - pages); p != 0xff && !fits(p, pages, may, keep); --p) { }
+  }
+  if (p == 0xff) p = 0;
+#else
+  p = 0;
+#endif
+  for (; p < COSTUME_AREA_PAGES; ++p) {
     if (owner[p] && (may == COST_FREE || (use[p] & keep) || IS_LENT(p))) {
       run = 0;
       continue;
