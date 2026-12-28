@@ -409,4 +409,21 @@ goes on and off on both:
 
     python3 tests/coco3/test_split_scroll.py /path/to/maniac build/mm
 
-The rule for the engine: load the timer first, acknowledge, then enable the interrupt.
+Rules for the engine, learnt there and in MAME:
+
+- Load the timer first, acknowledge, then enable its interrupt.
+- The split counts from the vsync's own FIRQ, locked to the end of a line (HBORD): a sound tick can
+  hold the FIRQ up for most of a line, and the IRQ's work for several. The GIME takes an offset at a
+  line's start, so a switch must fall inside the line before.
+- While the disk is read the split goes on (`fdc_asm.asm`, `xfer_split`): else the text or the picture
+  jumped sideways at every read in a scrolled room.
+
+## Sound cards, and an MT-32
+
+The fast emulator has a Speech/Sound Cartridge, or `sid=True` an xSID, `fm=1` an FM+, `fm=2` an OPL,
+`midi=True` a MIDI Maestro. `tests/coco3/test_v2_sound.py` checks that Zak and Maniac Mansion have
+their sounds on the disks and that the chip gets them. `tools/coco3/mt32.py` is an MT-32 that listens:
+it checks the SysEx checksums and the messages, and saves what was played as a MIDI file, for an MT-32
+or for Munt (which needs Roland's ROMs):
+
+    python3 tests/coco3/test_mt32_sim.py /path/to/monkey build/monkey monkey.mid

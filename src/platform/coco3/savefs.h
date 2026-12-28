@@ -22,7 +22,9 @@
 #define SV_DIR_FULL     3
 #define SV_PROTECTED    4
 
-extern uint8_t  diskio_sbuf[256];  /* the sector buffer (diskio_coco.c) */
+/* The sector buffer: the far end of the stack's 1.5K, which only the
+ * drawing gets near (never past $0400), and no save happens in there. */
+extern uint8_t diskio_sbuf[256];   /* (fdc_asm.asm: $0010) */
 extern uint8_t  sv_granules;       /* granules of the open file, or free to write */
 extern uint16_t sv_length;         /* reading: the file's length, 0 none */
 extern uint8_t  sv_dir_sector;     /* the file's (or a free) entry, 0 none */

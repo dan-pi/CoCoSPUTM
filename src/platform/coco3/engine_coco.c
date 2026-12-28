@@ -60,7 +60,7 @@ volatile uint8_t perf_vsync_lo, perf_vsync_hi;
 uint16_t flip_addr8;
 uint8_t flip_hoff;                    /* its horizontal offset, with HVEN */
 
-/* On a 50 Hz (PAL) CoCo 3 (platform.c video_50hz) every 5th frame counts
+/* On a 50 Hz (PAL) CoCo 3 (sound_coco.c: video_50hz) every 5th frame counts
  * twice: 6 ticks in 5 frames, so the game's timers and the music run at
  * their 60 Hz speed. */
 static uint8_t pal_phase;

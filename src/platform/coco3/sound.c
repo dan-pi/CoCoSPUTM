@@ -143,6 +143,7 @@ static void sid_init(void)
 #define PCJR_MUSIC 1
 #endif
 uint8_t sound_gmc;                      /* a Games Master Cartridge: slot + 1 */
+uint8_t gime_found;                     /* sound_found.h */
 static uint8_t sound_ssc_here;          /* a Speech/Sound Cartridge answered */
 #if PCJR_MUSIC
 static uint8_t fx_priority;             /* the PCjr effect playing's priority */
@@ -193,6 +194,7 @@ uint8_t sound_init(uint8_t bank_block)
     if (gamedisk_load(2, BLK_MUSIC_DRV, MUSIC_DRV_AT) == GAMEDISK_OK) {
       v3_probe(&found);
     }
+    gime_found = found.gime;
     sound_ssc_here = found.ssc;
     ssc_sel = found.ssc_sel;
     sound_opl = found.opl;
@@ -206,6 +208,7 @@ uint8_t sound_init(uint8_t bank_block)
     }
   }
 #else
+  gime_found = gime_probe();
 #if SUPERSPRITE_VM
   if (fm_detect()) {
     sound_music_device = MUSIC_FM;

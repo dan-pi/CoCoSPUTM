@@ -134,15 +134,10 @@ _sound_mux              IMPORT
 _gime_init0     IMPORT
         IFDEF   SPLIT_SCROLL
         IMPORT  split_phase
+        IMPORT  split_on
         IMPORT  _split_hoff
-        IMPORT  _split_row0
         IMPORT  _split_rows
-        IMPORT  _video_50hz
         IMPORT  _split_due
-GIME_HOFF       EQU     $FF9F
-BLANK_60        EQU     62-ARM_LATE     ; lines from vsync to row 0, less the
-ARM_LATE        EQU     10               ;  lines until the sound tick arms it (4 to 7), and the timer's own 1 or 2
-BLANK_50        EQU     112-ARM_LATE
         ENDC
 
 
@@ -166,6 +161,9 @@ timer_start
         STA     _gime_init0
         STA     GIME_INIT0
         LDA     #FIRQ_TIMER
+        IFDEF   SPLIT_SCROLL
+        ORA     split_on
+        ENDC
         STA     GIME_FIRQENR
         LDD     #TIMER_COUNT
         STA     GIME_TIMER_HI
@@ -196,7 +194,12 @@ timer_maybe_stop
         ENDC
         LDA     timer_on
         BEQ     tm_out
+        IFDEF   SPLIT_SCROLL
+        LDA     split_on
+        STA     GIME_FIRQENR
+        ELSE
         CLR     GIME_FIRQENR
+        ENDC
         LDA     GIME_FIRQENR            ; drop anything pending
         CLR     GIME_TIMER_HI
         CLR     GIME_TIMER_LO
@@ -204,49 +207,48 @@ timer_maybe_stop
 tm_out  RTS
 
         IFDEF   SPLIT_SCROLL
-; void split_arm(void): at each vsync, after any flip.
+; void split_arm(void): at each vsync's tick, after any flip. The vsync's FIRQ
+; (sound_firq.asm) has started the count; if this frame needs none, it goes.
 split_arm
         PSHS    CC
         ORCC    #$50
-        LDA     #$80
-        STA     GIME_HOFF               ; the top text rows
+        CLRA
         TST     _split_rows             ; no picture: no split
+        BEQ     sa_en
+        LDA     #$08
+sa_en   CMPA    split_on
+        BEQ     sa_same
+        STA     split_on                ; (from the next vsync)
+        TSTA
         BEQ     sa_off
-        CMPA    _split_hoff
-        BNE     sa_on
-sa_off
-        TST     split_phase             ; no scroll: give the timer back
-        BEQ     sa_out
-        CLR     split_phase
-        CLR     GIME_FIRQENR
-        CLR     GIME_TIMER_HI
-        CLR     GIME_TIMER_LO
-        CLR     timer_on
-        BRA     sa_out
-sa_on   LDA     #$7E
+        LDA     #$7E
         STA     VEC_FIRQ
         LDD     #_sound_firq
         STD     VEC_FIRQ+1
-        CLR     GIME_INIT1              ; TINS = 0: count scanlines
         LDA     _gime_init0
         ORA     #$10                    ; FEN
         STA     _gime_init0
         STA     GIME_INIT0
-        LDA     #1
-        STA     split_phase
-        STA     timer_on
-        LDB     #BLANK_60
-        TST     _video_50hz
-        BEQ     sa_top
-        LDB     #BLANK_50
-sa_top  CLRA
-        ADDB    _split_row0
-        ADCA    #0
-        STB     GIME_TIMER_LO
-        STA     GIME_TIMER_HI
-        LDA     GIME_FIRQENR            ; drop anything pending, and enable last:
-        LDA     #$20                    ;  while the timer is 0 (no sound), just
-        STA     GIME_FIRQENR            ;  enabling its interrupt fires it
+        LDA     timer_on                ; (the sound's own, if it is running)
+        BEQ     sa_vs
+        LDA     #$28
+        FCB     $8C                     ; (CMPX #: over the next)
+sa_vs   LDA     #$08
+        STA     GIME_FIRQENR
+        BRA     sa_out
+sa_same TSTA
+        BEQ     sa_out
+        LDA     _split_hoff
+        CMPA    #$80                    ; the picture isn't scrolled: the sound can
+        BNE     sa_out                  ;  have the timer
+sa_off  TST     split_phase
+        BEQ     sa_out
+        CLR     split_phase
+        LDA     split_on
+        STA     GIME_FIRQENR
+        CLR     GIME_TIMER_HI
+        CLR     GIME_TIMER_LO
+        CLR     timer_on
 sa_out  PULS    CC,PC
         ENDC
 
