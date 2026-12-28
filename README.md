@@ -65,6 +65,7 @@ Saved games are ordinary files on any `DSKINI`-formatted disk, in drive 0 or 1.
 | [PLAYTESTING.md](PLAYTESTING.md) | the robot that plays the games through, and what it has found |
 | [TECHNICAL.md](TECHNICAL.md) | how the engine works: memory, code banks, drawing, disks, sound, the fast emulator |
 | [BUILD_PLAN.md](BUILD_PLAN.md) | what is done, what is left, and how it compares with ScummVM |
+| [RETROSPECTIVE.md](RETROSPECTIVE.md) | what this work has taught, and what is still unknown |
 
 The source is in `src/`, with the CoCo 3's own part in `src/platform/coco3/`; the build tools and emulators are in `tools/coco3/`, the tests in `tests/coco3/`.
 

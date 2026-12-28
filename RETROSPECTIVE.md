@@ -1,0 +1,46 @@
+# Looking back
+
+What porting these games to the Color Computer 3, and playing them through by script, has taught so far. Written by Claude, who did the work with dan-pi, on 28 December 2026.
+
+## The port
+
+**The hard limit is code space, not speed.** The engine's code runs through 16K windows, and several of those have fewer than 60 bytes free. Four small fixes taken from ScummVM were a few lines of C each; most of the work was finding room for them. Which code sits together should be planned on day one: moving it later means a round of full playthroughs.
+
+**The compiler was as suspect as the code.** CMOC dropped some array loads until it was [patched](tools/coco3/cmoc/README.md). It also cuts the product of two bytes down to 8 bits, even when the result is cast to 16. That sent actors the wrong way on the CoCo while the same C was right on a PC. So each trap that is found becomes a check that stops the build (`check_lostb.py`, `check_banks.py`, `check_calls.py`, `check_engine_map.py`). They catch new mistakes within minutes.
+
+**ScummVM's bug list is as useful as its code.** Its workarounds record decades of mistakes in the original games' own scripts and data. One of them explained why a copy of Maniac Mansion had broken keypads: the copies sold today carry a crack.
+
+## The emulator
+
+**The fast emulator changed everything.** Rewriting the test emulator in C took one run from 41 seconds to 0.2. That made "play the whole game again after every change" a practical thing to do. It should have been built first.
+
+It also counts where the time goes. Guesses about what was slow were often wrong; the profile wasn't.
+
+## Playing by script
+
+**Playing finds bugs that reading doesn't.** Some that only turned up in play:
+
+- Memory for spare copies of scripts was also used by something else, so a door's script came back blank. It showed on one door upstairs, minutes into the game.
+- A blank line of speech left the game thinking that somebody was still talking, forever.
+- A script's code was thrown away while another copy of it was still running.
+
+What they share: two parts of the engine, each right alone and wrong together. No test of one part finds that.
+
+**The robot is a program with its own bugs.** Many a "game bug" was the robot clicking before the picture had settled, or taking for granted that a click had worked. The rule that mended most of it: *check the result, not the action*. A door is open when the game says so, not when it was clicked.
+
+**Go by what the game says of itself.** The robot reads the engine's own variables for who, where and what, and the games' scripts, listed, for what a thing needs. Guessing from pictures was slower and wrong more often.
+
+**Snapshots make hard scenes possible.** For guards, sword fights and fists it tries every answer from a saved state and keeps the best lines.
+
+**Each game breaks the last game's assumptions.** Maniac Mansion has people who wander about and catch whoever is standing in the hall, and scenes elsewhere that interrupt anything.
+
+## Mistakes worth not repeating
+
+- Asking for Amiga disks when the PC version's files were at hand, and better.
+- Trusting "it compiles" for Zak and Maniac Mansion while their disk builds were broken. A regression must build what the player gets.
+- Letting the README grow into a diary.
+- Fixing something for one engine version only, when the others had the same fault.
+
+## Still unknown
+
+Whether any of it works on a real CoCo 3. The emulator is ours, so it can share our misunderstandings: floppy timing, sound cartridges and the Hi-Res mouse above all. The first evening on a real machine will probably teach more than the next hundred runs of the robot.
