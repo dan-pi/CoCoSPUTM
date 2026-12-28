@@ -3534,8 +3534,8 @@ static const char *get_preposition_name(uint8_t preposition)
 
 static void update_inventory_interface()
 {
-#if !defined(SCUMM_V4) && !defined(GAME_LOOM)
-  /* (v4's inventory is verbs that its script draws; Loom has none, and its
+#ifndef SCUMM_V3
+  /* (v4's and Indy 3's inventory is verbs that its script draws; Loom has none, and its
    * staff's notes are where it would be) */
   UNMAP_DS
 

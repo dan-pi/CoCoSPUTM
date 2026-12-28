@@ -261,6 +261,11 @@ class FastEngine:
         if wanted and wanted <= len(self.disks):
             self.current, self.save_in = wanted - 1, False
             self.key(13)
+            self.answered = True
+        elif getattr(self, "answered", False):
+            self.answered = False
+            if self.byte("_input_key_pressed") == 13:
+                self.key(0)                      # (one too many: not a key for the game)
         error = self.byte("_engine_error")
         if error:
             raise RuntimeError(f"engine error {error} at frame {self.m.frame}")

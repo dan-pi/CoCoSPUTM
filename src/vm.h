@@ -634,7 +634,12 @@ void v3_text_set(uint8_t slot, uint8_t op, int16_t a, int16_t b);
 void v3_text_charset(uint8_t n);
 void v3_verb_print(uint8_t slot, uint8_t lit);
 uint8_t v3_verb_at(uint16_t px, uint8_t py);
-void v3_verbs_forget(void);
+#ifdef SCUMM_V4
+void v3_verbs_forget_all(void);
+#define v3_verbs_forget(first) v3_verbs_forget_all()
+#else
+void v3_verbs_forget(uint8_t first);
+#endif
 void v3_font_line(uint8_t scr, uint8_t x, uint8_t y, const char *s, uint8_t color);
 extern uint8_t v3_text_y0, v3_text_y1, v3_text_room;
 void gfx_clear_overlays(void);
