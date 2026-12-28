@@ -283,7 +283,8 @@ void v3_text_put(const char *text)
 /* ---- verbs ---------------------------------------------------------------
  * In charset 1. A verb's place is a cell of 8 pixels (vm_state.verbs.x, y),
  * its letters narrower than that: the box it takes is what it is long. Long
- * answers in v4 have two or three lines, in the text as a 1 here. */
+ * answers in v4 have two or three lines, $FF between them here (the letters
+ * 1 to 4 are the inventory's arrows). */
 #ifdef SCUMM_V4
 #define VERB_FONT 1
 #else
@@ -307,7 +308,7 @@ static void line(uint8_t scr, uint16_t x0, uint8_t y, const char *s, uint8_t col
   uint16_t x = x0;
   for (; *s; ++s) {
 #ifdef SCUMM_V4
-    if (*s == 1) {
+    if ((uint8_t)*s == 0xff) {
       x = x0;
       if ((y += 8) >= SCREEN_HEIGHT) return;
       continue;
@@ -333,7 +334,7 @@ void v3_verb_text(uint8_t slot, const char *text, uint8_t x, uint8_t y, uint8_t 
   for (s = text; s && *s; ++s) {
     sum = (uint16_t)((sum << 3) + (sum >> 13) + (uint8_t)*s);
 #ifdef SCUMM_V4
-    if (*s == 1) {
+    if ((uint8_t)*s == 0xff) {
       if (w > longest) longest = w;
       w = 0;
       color += 0x10;
@@ -395,7 +396,7 @@ void v3_verb_print(uint8_t slot, uint8_t lit)
     }
 #ifdef SCUMM_V4
     else if ((uint8_t)*s >= 0xfe && s[1]) {      /* a new line: 1, or 8, which speech skips */
-      *d++ = 1;
+      *d++ = (char)0xff;
       s += 2;
     }
 #endif

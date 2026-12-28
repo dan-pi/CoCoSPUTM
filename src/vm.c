@@ -3149,6 +3149,14 @@ static void load_room(uint8_t room_no)
   savegames_image_mounted = 0;
 #endif
 
+#ifdef SCUMM_V3
+  /* (GAME_MM is defined too) Monkey Island's forest is 20 rooms, 201 to 220,
+   * with one picture, 58: the scripts tell them apart by variable 4 */
+  if ((room_no & 0x80) && vm_state.pseudo_room_map[room_no & 0x7f]) {
+    room_no = vm_state.pseudo_room_map[room_no & 0x7f];
+  }
+  VAR_DIRECT8(VAR_REAL_SELECTED_ROOM) = room_no;
+#endif
   room_res_slot = res_provide(RES_TYPE_ROOM, room_no, 0);
   res_activate_slot(room_res_slot);
   map_ds_resource(room_res_slot);
