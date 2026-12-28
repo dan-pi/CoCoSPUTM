@@ -1,4 +1,9 @@
--- SPUTM-CoCo: play a music track from an M9 demo disk in MAME, with the
+-- SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+-- Copyright (C) 2026 dan-pi and contributors.
+--
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- play a music track from an M9 demo disk in MAME, with the
 -- Speech/Sound Cartridge, and record it (verified 9 Nov 2026, MAME 0.264).
 --
 -- MAME needs coco3.rom and disk11.rom (coco3), and pic-7040-510.bin and

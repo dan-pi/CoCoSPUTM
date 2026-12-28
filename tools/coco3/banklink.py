@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo bank linker (milestone M5).
 
 The engine is about 60K of 6809 code; the CPU sees 64K. Code is split
@@ -39,11 +44,6 @@ table), and stay direct for speed.
 Outputs in DIR: the rewritten sources and objects, thunks.asm, engine.link
 (the link script), and after `lwlink` (run by the Makefile), split.py-ready
 information in banks.json.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

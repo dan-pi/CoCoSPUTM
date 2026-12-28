@@ -1,12 +1,13 @@
-/* SPUTM-CoCo - M0 banked test module
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* M0 banked test module
  *
  * Runs from the $2000 code window and calls back into the main program
  * (video_fill_rect), which proves symbols resolve across the two links.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "m0_module.h"

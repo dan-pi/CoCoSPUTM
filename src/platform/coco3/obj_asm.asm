@@ -1,4 +1,9 @@
-; SPUTM-CoCo - v3: object strips onto the composite and the view mask (6809)
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; v3: object strips onto the composite and the view mask (6809)
 ;
 ; C interface (v3_strip_composite.h, v3_object_mask.h), as the C they replace:
 ;   uint8_t v3_composite_object_strip(uint8_t slot, int16_t y, uint8_t height,
@@ -11,11 +16,7 @@
 ; (0-15, 255 for none) takes about 140 a byte. CMOC calling convention: the
 ; arguments on the stack, bytes widened to 16 bits; U and Y are kept.
 ; Slot 5 ($A000) is the composite's, slot 4 ($8000) the mask's, both restored.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 COMP_FIRST      EQU     $0E             ; V3_FH_COMPOSITE_FIRST
 MMU_SLOT5       EQU     $FFA5

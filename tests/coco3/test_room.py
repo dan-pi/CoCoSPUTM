@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """M4: the 6809 room decoders against tools/coco3/roomgfx.py.
 
 Calls room_decode, room_decode_mask, room_blit and text_draw from

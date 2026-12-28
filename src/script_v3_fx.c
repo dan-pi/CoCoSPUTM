@@ -1,13 +1,14 @@
-/* SPUTM-CoCo - v3 room-change effects (oldRoomEffect), after ScummVM's
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* v3 room-change effects (oldRoomEffect), after ScummVM's
  * transitionEffect and dissolveEffect: effects 1-4 are box and iris wipes over
  * 8x8 blocks, 128 a dissolve of 8x4 blocks; the rest (129...) are a cut.
  * The new picture comes in (comp_restore) or the old one goes out to black.
  * Kept in bank 5, which has the room (bank 3's gfx_coco.c has not).
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include <stdint.h>

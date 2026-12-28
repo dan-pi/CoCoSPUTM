@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The floppy routines (src/platform/coco3/fdc_asm.asm) on a small model of the
 WD1773 and a drive: runs of sectors come in right, the head steps fast in a
 drive that can, and in one that can't the read falls back to the slow rate.
 Needs lwasm and lwlink; no game files.
 
     python3 tests/coco3/test_fdc.py
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 import os
 import random

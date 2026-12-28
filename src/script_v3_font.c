@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - text in the game's own fonts (V3_FONTS), in place of the 8x8
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* text in the game's own fonts (V3_FONTS), in place of the 8x8
  * one of script_v3_text.c: letters of their own widths, at any pixel, over
  * the picture with no box, the fonts that have one with a black outline.
  *
@@ -11,11 +17,6 @@
  * As ScummVM's CHARSET_1 and drawString: a line is broken at a newline code
  * (1) or at the last space before the right edge, and centred on x if asked;
  * one that is centred has as much room as the nearer side has twice.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifdef V3_FONTS

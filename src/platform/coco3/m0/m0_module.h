@@ -1,14 +1,15 @@
-/* SPUTM-CoCo - interface of the M0 banked test module
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* interface of the M0 banked test module
  *
  * A banked module is linked at $2000 and starts with a jump table, three
  * bytes (LBRA) per entry. Entry 0 is the module's init routine, which must
  * be called once after the module is loaded into its block. Callers map the
  * module's block into the code window and call through the table.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_M0_MODULE_H

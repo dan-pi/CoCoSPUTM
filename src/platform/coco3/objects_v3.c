@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the SCUMM v3 games' object table (Loom, Indy 3)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the SCUMM v3 games' object table (Loom, Indy 3)
  *
  * As the game's index has it (ScummVM ScummEngine_v3old::readGlobalObjects):
  * 4 bytes an object, 3 of class bits (classes 1-24, little-endian) and the
@@ -6,11 +12,6 @@
  * block of its own (BLK_V3_OBJECTS), mapped into slot 4 for each access, as
  * gamedisk.c reads its directory, so the script running from the data
  * window is undisturbed. Fixed code: any bank may call it. v3 builds only.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include <stdint.h>

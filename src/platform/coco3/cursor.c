@@ -1,14 +1,15 @@
-/* SPUTM-CoCo - software mouse cursor (see cursor.h)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* software mouse cursor (see cursor.h)
  *
  * cursor_init and the colour cycle live here; cursor_draw and cursor_erase
  * are in cursor_asm.asm, which walks the pixel list built below. The C
  * versions ran at about 860 cycles per pixel, nearly a whole frame for the
  * 33-pixel cross; see the M2 notes in the porting plan.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "cursor.h"

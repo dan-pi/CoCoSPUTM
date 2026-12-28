@@ -1,4 +1,9 @@
-# SPUTM-CoCo - build for the Tandy Color Computer 3 (512K)
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
+# build for the Tandy Color Computer 3 (512K)
 #
 #   make -f Makefile.coco3          build build/coco3/m0/M0.DSK
 #   make -f Makefile.coco3 test     run the M0 harness checks and converter tests
@@ -513,6 +518,8 @@ E_BANK3 += $(PLAT)/v3_renderer_room_slot.c
 ifneq ($(PASS),1)
 # (six of its rooms have a second depth plane: v3_lfl_room.h)
 GAMEDEF += -DV4_PLANE2
+E_BANK4 := $(filter-out $(PLAT)/v3_renderer_restore.c,$(E_BANK4))
+E_BANK5 += $(PLAT)/v3_renderer_restore.c
 E_BANK6 := $(filter-out $(LOGIC)/inventory.c,$(E_BANK6))
 E_BANK4 += $(LOGIC)/inventory.c
 E_BANK4 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK4))

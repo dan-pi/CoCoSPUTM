@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """mt32_player.asm against rolandsound.py's Player, byte for byte, in sim6809:
 the SysEx at init, then each track (made-up ones, and the game's when a
 directory with its Roland files is given).

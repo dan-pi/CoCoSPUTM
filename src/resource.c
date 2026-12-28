@@ -1,3 +1,10 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ * Derived from MEGASPUTM and ScummVM; see COPYRIGHT for full attributions.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* MEGASPUTM - Graphic Adventure Engine for the MEGA65
  *
  * MEGASPUTM is the legal property of its developers, whose names
@@ -841,6 +848,11 @@ static res_page_t make_room(uint8_t id, uint8_t num_pages)
 #define PLACE(c, n) make_room(c, n)
 #define left length
 #endif
+#ifndef GAME_LOOM
+#ifndef GAME_PASS
+uint8_t cost_tight;
+#endif
+#endif
 static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
 {
   uint8_t length[MAX_LOCAL_ACTORS], i, best, c;
@@ -848,6 +860,11 @@ static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
   uint8_t left[MAX_LOCAL_ACTORS], again;
 #endif
   res_page_t at, page;
+#ifndef GAME_LOOM
+#ifndef GAME_PASS
+  cost_tight = 1;
+#endif
+#endif
   for (i = 0; i < MAX_LOCAL_ACTORS; ++i) {
     length[i] = 0;
     if (local_actors.global_id[i] != 0xff) {
@@ -889,6 +906,11 @@ static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
         if (left[i] && (best == 0xff || left[i] > left[best])) best = i;
       }
       if (best == 0xff) {
+#ifndef GAME_LOOM
+#ifndef GAME_PASS
+        cost_tight = 0;
+#endif
+#endif
         return at;
       }
       c = actors.costume[local_actors.global_id[best]];

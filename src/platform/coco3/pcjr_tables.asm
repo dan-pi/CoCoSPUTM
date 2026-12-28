@@ -1,5 +1,10 @@
-; SPUTM-CoCo - Player_V2's tables (PCjr), for pcjr_player.asm
-; From ScummVM engines/scumm/players/player_v2base.cpp (GPL v2 or later),
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; Player_V2's tables (PCjr), for pcjr_player.asm
+; From ScummVM engines/scumm/players/player_v2base.cpp (GPL v3 or later),
 ; via tools/coco3/pcjr_tables.py. Words big-endian (the 6809's).
         SECTION code
 pj_note_lengths EXPORT

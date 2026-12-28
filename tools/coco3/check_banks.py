@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Static check of a linked engine build for missing bank switches.
 
 Banked code shares one 16K window ($2000-$5FFF), so an instruction that names
@@ -14,11 +19,6 @@ map, and reports every direct reference into a bank that isn't the caller's:
 Not seen: calls through pointers, addresses worked out at run time, pointers
 into a bank passed to code in another, and code that maps a bank by hand
 (reported, to be looked at).
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import glob

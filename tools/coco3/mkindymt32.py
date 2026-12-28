@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - Indiana Jones and the Last Crusade's MT-32 music as LFL files
 
 Credit: the MT-32 music is Darasco's. His 2026 homebrew Amiga CD32 port of
@@ -31,11 +36,6 @@ needs the `lha` command: on Debian or Ubuntu, `sudo apt install lhasa`), the
 CD image in it (indy_cd32.iso), or a directory with monkey2.000 and
 monkey2.001. tools/coco3/build_indy3.sh does this and makes the disks.
 The output is the game's data: for the player's own use, not to share.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import os

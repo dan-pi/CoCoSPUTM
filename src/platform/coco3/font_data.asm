@@ -1,4 +1,9 @@
-; SPUTM-CoCo 8x8 font, made by tools/coco3/mkfont.py; do not edit.
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; 8x8 font, made by tools/coco3/mkfont.py; do not edit.
 ; ASCII glyphs: font8x8 by Daniel Hepper, public domain; special characters: MEGASPUTM's charset.c.
         SECTION rodata
 _font_data      EXPORT

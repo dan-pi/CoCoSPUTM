@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo room graphics reference (milestone M4).
 
 Decodes a SCUMM v2 (Amiga) room file the way the CoCo 3 engine does, so the
@@ -20,11 +25,6 @@ byte RLE: b & 0x80 -> next byte repeated (b & 0x7f) times, else b bytes.
 
 The CoCo keeps a room as 8-pixel strips of 128 rows x 4 bytes (two pixels a
 byte, left pixel in the high nibble), 16 strips to an 8K block.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

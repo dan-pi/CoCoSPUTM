@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Verbs shown as pictures (Loom's distaff): verbOps sub-op 1 gives a verb
  * an object's image. They are kept apart from the text verbs' slots, one
  * entry per verb id, with a copy of the image (ScummVM's setVerbObject): the

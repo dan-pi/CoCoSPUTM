@@ -1,3 +1,8 @@
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A player for the built games, for playing them through by script: it works in
 the fast emulator (fastsim.py) by the pointer and the button, sees which object
 is where and which verbs and answers are on the screen, and is told what to do
@@ -5,11 +10,6 @@ in words. PLAYTESTING.md explains it; monkey.py is a walkthrough.
 
 It knows Monkey Island (SCUMM v4) so far: the other games keep their verbs,
 objects and script variables in other places.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 import argparse
 import glob
@@ -32,6 +32,7 @@ ITEMS, UP, DOWN = 101, 107, 108     # the inventory's six places and its arrows
 ANSWERS = range(120, 128)
 WOODS = 200                         # rooms from here on are places in the forest
 MAPS = {2, 3, 4, 5, 6, 85}          # the islands from above: no verbs, only places
+BEACHES = {130, 131, 132}           # three places with the picture of room 1
 ROAD = 49                           # where pirates are met
 V_CAMERA, V_MESSAGE, V_ROOM = 2, 3, 4
 V_OBJECT, V_SECOND, V_WITH = 108, 109, 110       # what is under the pointer
@@ -41,6 +42,7 @@ PEOPLE = range(1, 13)               # numbers for people, where the rest are thi
 
 # struct vm (vm.h) in these builds: 1000 objects, 512 bytes of variables, 3 more,
 # 20 script slots, 7 bytes of cutscene, then the verbs' arrays
+HEAP = 0x22 * 0x2000                # (memmap.h: the rooms, in pages of 256)
 V4_VARS = 0x34 * 0x2000 + 0x1800
 MAX_VERBS = 51
 SLOTS = 1000 + 512 + 3
@@ -171,7 +173,7 @@ def make(build, game_dir, **hardware):
             last, calm = None, 0
             for _ in range(0, frames, 20):
                 self.run(20)
-                now = self.ego(), self.room()
+                now = self.ego(), self.room(), self.left()
                 calm = calm + 1 if now == last and self.free() else 0
                 last = now
                 if calm >= 14 or self.answering():
@@ -197,12 +199,23 @@ def make(build, game_dir, **hardware):
             x, y, _ = verbs[number]
             self.tap(x * 8 + 8, y * 8 + 4, frames)
 
+        def place(self, thing):
+            """where a thing is; scripts move some (the catacombs' walls and caves)"""
+            o = self.objects[thing]
+            r = self.m.ram
+            for k in range(self.byte("_num_objects")):
+                at = self.at("_obj_id", off=2 * k)
+                if r[at] << 8 | r[at + 1] == thing:
+                    at = HEAP + self.byte("_obj_page", k) * 256 + self.byte("_obj_offset", k) + 7
+                    return dict(o, x=r[at] * 8, y=(r[at + 1] & 127) * 8)
+            return o
+
         def spot(self, thing, across=.5, down=.5):
             if thing in PEOPLE:                      # (they stand on their point)
                 x, y = self.ego(thing)
                 return (x - self.left() + int(16 * (across - .5)),
                         y - 8 - int(32 * (1 - down)) + self.byte("_v3_screen_top"))
-            o = self.objects[thing]
+            o = self.place(thing)
             y = o["y"] + int(o["h"] * down)
             return (o["x"] + int(o["w"] * across) - self.left(),
                     min(y, 197 if o["room"] in MAPS else 141) + self.byte("_v3_screen_top"))
@@ -211,20 +224,34 @@ def make(build, game_dir, **hardware):
             """walk until it is on the screen"""
             if self.room() >= WOODS:         # one picture for all, on one screen
                 return
-            if thing not in PEOPLE and self.objects[thing]["room"] != self.room():
+            here = 1 if self.room() in BEACHES else self.room()
+            if thing not in PEOPLE and self.objects[thing]["room"] != here:
                 raise Stuck(f"{thing} {self.objects[thing]['name']} is in room "
                             f"{self.objects[thing]['room']}, not in {self.room()}")
-            for _ in range(16):
+            for turn in range(16):
                 x = self.spot(thing)[0]
                 if 6 <= x <= 313:
                     return
                 self.tap_verb(VERBS["walk"])
-                self.tap(316 if x > 310 else 3, min(max(self.ego(thing)[1] if thing in PEOPLE
-                                                             else self.objects[thing]["walk_y"], 60), 138)
-                         + self.byte("_v3_screen_top"), 0)
-                if self.until(lambda: 6 <= self.spot(thing)[0] <= 313, 640, 40):
+                y = self.ego(thing)[1] if thing in PEOPLE else self.objects[thing]["walk_y"]
+                y = (y, 138, 100, 120)[turn % 4]         # (if there is no way so)
+                self.tap(316 if x > 310 else 3, min(max(y, 60), 138) + self.byte("_v3_screen_top"), 0)
+                still, at = 0, None
+                for _ in range(50):
+                    if still == 8 or 6 <= self.spot(thing)[0] <= 313:
+                        break
+                    self.run(40)
+                    still = still + 1 if (self.ego(), self.left()) == at and self.free() else 0
+                    at = self.ego(), self.left()
+                if 6 <= self.spot(thing)[0] <= 313:
                     self.run(60)
-                    return
+                    for _ in range(20):                  # (the camera may go on)
+                        was = self.left()
+                        self.run(40)
+                        if self.left() == was and self.free():
+                            break
+                    if 6 <= self.spot(thing)[0] <= 313:
+                        return
             raise Stuck(f"can't get near {thing}")
 
         def point(self, thing):
@@ -250,14 +277,23 @@ def make(build, game_dir, **hardware):
             raise Stuck(f"{self.name(thing)} isn't under the pointer")
 
         def item(self, thing):
-            """click on something carried, scrolling to it"""
+            """click on something carried"""
+            self.tap_verb(self.show(thing))
+
+        def show(self, thing):
+            """scroll to something carried: its place in the inventory"""
+            arrow, seen = DOWN, None
             for turn in range(24):
-                for k in range(6):
-                    if self.variable(V_ITEMS + k) == thing and ITEMS + k in self.verbs():
-                        return self.tap_verb(ITEMS + k)
-                arrow = DOWN if turn < 12 else UP
+                shown = [self.variable(V_ITEMS + k) for k in range(6)]
+                if thing in shown and ITEMS + shown.index(thing) in self.verbs():
+                    return ITEMS + shown.index(thing)
+                if shown == seen or arrow not in self.verbs():      # (the end)
+                    arrow, seen = UP if arrow == DOWN else DOWN, None
+                else:
+                    seen = shown
                 if arrow in self.verbs():
-                    self.tap_verb(arrow, 40)
+                    self.tap_verb(arrow)
+                    self.until(lambda: self.variable(V_ITEMS) != shown[0], 40, 5)
                 else:
                     self.run(40)
             raise Stuck(f"{self.name(thing)} isn't in the inventory")
@@ -275,6 +311,8 @@ def make(build, game_dir, **hardware):
                 if it is not None and self.owner(it) == NOBODY:
                     self.near(it)
             for _ in range(4):
+                if self.owner(thing) == GUYBRUSH:    # (first: it takes a while)
+                    self.show(thing)
                 self.tap_verb(VERBS[verb])
                 self.point(thing)
                 # (the troll's shouting can swallow a click)
@@ -310,9 +348,13 @@ def make(build, game_dir, **hardware):
                         if self.until(lambda: self.ego() != at or self.room() != here, 60):
                             break
                 else:
-                    self.near(thing)
-                    self.tap_verb(VERBS["walk"])
-                    self.point(thing)
+                    try:
+                        self.near(thing)
+                        self.tap_verb(VERBS["walk"])
+                        self.point(thing)
+                    except Stuck:
+                        if self.room() == here:      # (else he went on the way there)
+                            raise
                 self.until(lambda: self.room() != here, 4000 if not turn else 2000)
             self.until(lambda: self.room() != 0, 4000)
             self.run(200)

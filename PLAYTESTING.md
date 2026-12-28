@@ -163,6 +163,14 @@ whether it counts. Six of Monkey Island's rooms have *two* of those, for near an
 and the engine read one. The other is kept in the rows below the picture, which are
 in memory anyway. No run would have stopped for this one either.
 
+**Hell with holes in it.** The catacombs under the monkey head had flat red where there
+should be walls. A room and all the pictures of its things are loaded in one piece, and
+past 44K the rest of the pictures were left out, without a word. Six rooms are larger.
+So nobody had seen the monkey's mouth open, the mugs in the SCUMM Bar, or some of the
+forest's stumps. The caves have 17 pictures twice; now they are loaded once, the limit is
+higher, and the characters are packed closer to make up for it. Only the bar still
+goes without: some of its regulars and two of its five mugs don't fit.
+
 **Smaller things.** Guybrush at a far door in the size he had close by; a column
 of dots left of a long sentence.
 
@@ -177,7 +185,7 @@ A fault that a tool can see should not need a playthrough to be found again:
 
 | Check, in every build | From | What it looks for |
 |---|---|---|
-| `check_limits.py` | the cut answer, the short recipe, half a pirate, errors 14 and 17 | reads all of Monkey Island's or the sampler's scripts and compares the longest texts, the names, the verbs, the lines that stay on a page, the depth planes and the answers on show together with the sizes in the engine's source |
+| `check_limits.py` | the cut answer, the short recipe, half a pirate, the holes in Hell, errors 14 and 17 | reads all of Monkey Island's or the sampler's scripts and compares the longest texts, the names, the verbs, the lines that stay on a page, the depth planes, the pictures and the answers on show together with the sizes in the engine's source |
 | `check_lostb.py` | the pot that couldn't be given | the compiler's output, for an array read or compared without its index |
 
 The first found, in a second, eleven more answers that would have been cut, in

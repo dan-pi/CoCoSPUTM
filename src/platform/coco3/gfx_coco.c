@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the engine's graphics calls (src/gfx.h) on the CoCo 3
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the engine's graphics calls (src/gfx.h) on the CoCo 3
  *
  * MEGASPUTM draws with the MEGA65's character modes; this file keeps its
  * function names and does the same jobs with the room graphics routines
@@ -29,11 +35,6 @@
  *
  * A "huge pointer" from the engine is an offset into the resource heap
  * (see memory.h), turned into a block and an offset here.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "gfx.h"

@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the SCUMM v3 games' object table (objects_v3.c) */
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the SCUMM v3 games' object table (objects_v3.c) */
 #pragma once
 #include <stdint.h>
 

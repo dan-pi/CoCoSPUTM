@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo game disk packer (format 2, milestone M5).
 
 Turns the room files from gameconv.py into a set of 40-track double-sided
@@ -66,11 +71,6 @@ keep the original order either way (some object images run on into them)
 and are read with OBJ_ID and OBJ_SIZE (src/vm.h).
 
 All numbers in the label and directory are big-endian.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

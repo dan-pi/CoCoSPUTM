@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - saved games as files on an RS-DOS (Disk BASIC) disk
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* saved games as files on an RS-DOS (Disk BASIC) disk
  *
  * The player's own DSKINI'd disk: 35 tracks, side 0, 18 sectors of 256
  * bytes; on track 17 the FAT (sector 2: a byte for each of 68 granules of
@@ -20,11 +26,6 @@
  * in savewrite.c (two files so that each fits a code bank: see the Makefile).
  * Their constants are in their own banks (--bank-rodata): none may be passed
  * to another.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "savefs.h"

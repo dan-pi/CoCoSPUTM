@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Host check of src/script_v3_fx.c (v3 room effects): compiled with gcc against
-stubs for the drawing calls; each effect has to reach the whole picture."""
+stubs for the drawing calls; each effect has to reach the whole picture.
+"""
 import os, subprocess, sys, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))

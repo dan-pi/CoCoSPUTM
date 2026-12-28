@@ -1,12 +1,13 @@
-; SPUTM-CoCo - the script interpreter's byte and parameter reading, and the
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; the script interpreter's byte and parameter reading, and the
 ; v2 games' opcode loop, in 6809 assembly (script.c keeps the variable forms).
 ; Bank of script.c (Makefile.coco3: E_COMPA1). CMOC calls: arguments as
 ; words from 2,S; byte results in B, words in D; U and Y kept.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
         SECTION code
 

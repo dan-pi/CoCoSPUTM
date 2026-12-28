@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Merge a Zak and a Maniac Mansion copy of an engine file into one, with
 #ifdef GAME_MM around the top-level units (a function with its comment, a
 block of declarations) that differ. Units split at blank lines outside

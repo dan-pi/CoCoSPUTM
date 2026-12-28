@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - the C64 SCUMM v1 sound driver, in Python
 
 A line-by-line port of ScummVM's Player_SID (engines/scumm/players/
@@ -11,11 +16,6 @@ Pointers into a resource are (key, offset) pairs: key is a sound id, or
 3, 4, 5 for the driver's three channel buffers.
 
   python3 sidplayer.py DISK1.d64 DISK2.d64 SOUND [--ticks N]
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

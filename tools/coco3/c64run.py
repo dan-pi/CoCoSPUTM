@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - run the C64 version's own 6502 sound driver in py65
 
 The reference for the 6809 translation (sid6502.py): the game's driver
@@ -9,11 +14,6 @@ $57BC startSound, $57A5 startMusic, the IRQ's $1345 tick. Needs py65
 (pip install py65) and the player's own disks.
 
   python3 c64run.py DISK1.d64 DISK2.d64 ID [ID ...] [--engine-disk ZAK1A.d64]
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

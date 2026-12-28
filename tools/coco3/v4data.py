@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The PC EGA Monkey Island's files (SCUMM v4: 000.LFL, DISKnn.LEC).
 
 Reads the index and every resource, and splits each room into the pieces the
@@ -7,11 +12,6 @@ the core (header, boxes, palette, object code, entry and exit scripts), the
 background picture, each object's image and each local script.
 
     v4data.py GAMEDIR            check the data and print the piece sizes
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import os

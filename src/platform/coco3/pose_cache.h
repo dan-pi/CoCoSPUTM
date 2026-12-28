@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - see pose_cache.c. GPL v3 or later. */
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* see pose_cache.c */
 #ifndef SPUTM_POSE_CACHE_H
 #define SPUTM_POSE_CACHE_H
 #include "stdint.h"

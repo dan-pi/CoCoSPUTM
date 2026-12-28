@@ -1,4 +1,9 @@
-; SPUTM-CoCo - pcjr_player.asm's calls for the test program, and a q_pair
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; pcjr_player.asm's calls for the test program, and a q_pair
 ; that logs each AY write (register, value) instead of queueing it.
         SECTION code
 _pjt_begin      EXPORT

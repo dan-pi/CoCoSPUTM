@@ -1,12 +1,13 @@
-/* SPUTM-CoCo - drawing on the screens from C
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* drawing on the screens from C
  *
  * The engine builds this into its graphics bank (Makefile.coco3, E_BANK3);
  * the test programs get it through platform.c.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "platform.h"

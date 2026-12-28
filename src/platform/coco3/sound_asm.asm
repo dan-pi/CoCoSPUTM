@@ -1,4 +1,9 @@
-; SPUTM-CoCo - sound: music and PCjr effects on a cartridge: the
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; sound: music and PCjr effects on a cartridge: the
 ; Speech/Sound Cartridge's AY-3-8913, the SuperSprite FM+'s YM2413 and the
 ; others below. (The CoCo's own DAC plays nothing.)
 ;
@@ -27,11 +32,7 @@
 ;                                    (XSID=1: a SID at XSID_BASE); set by
 ;                                    sound.c before music_hw_start)
 ;   extern uint8_t sound_mux;        0 DAC (silent) to the speaker, 1 cartridge
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 PIA0_CA         EQU     $FF01
 PIA0_CB         EQU     $FF03

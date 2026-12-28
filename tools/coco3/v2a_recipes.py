@@ -1,3 +1,8 @@
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """How each Amiga SCUMM v2 sound (Zak McKracken, Maniac Mansion) is played.
 
 The Amiga sound resources carry their own 68000 player code. ScummVM's

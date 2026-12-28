@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Run-time check of bank switching in the headless harness, for what
 check_banks.py can't see: calls through pointers, pointers into one bank used
 while another is mapped. While the engine runs:
@@ -10,11 +15,6 @@ while another is mapped. While the engine runs:
 
 It also notes the deepest the stack has been. Reads of the wrong bank's data
 are not seen. Use: simengine.py --guard BUILD/m5/eng-GAME ...
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import os

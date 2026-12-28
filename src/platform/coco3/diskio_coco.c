@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the engine's disk calls (src/diskio.h) on the CoCo 3
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the engine's disk calls (src/diskio.h) on the CoCo 3
  *
  * MEGASPUTM reads its LFL files from D81 images through the MEGA65's
  * floppy controller. Here every resource is a directory entry on the
@@ -12,11 +18,6 @@
  * always-mapped data block.
  *
  * Whatever the caller has mapped stays mapped.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "diskio.h"

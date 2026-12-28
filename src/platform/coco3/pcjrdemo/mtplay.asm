@@ -1,4 +1,9 @@
-; SPUTM-CoCo - Roland MT-32 music demo disks: Loom's tracks out of a MIDI
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; Roland MT-32 music demo disks: Loom's tracks out of a MIDI
 ; Maestro, from Disk BASIC (rolandsound.py --disk makes the disk)
 ;
 ; LOADM"MTPLAY" once. A track is loaded in 16K parts at $4000 (each:
@@ -8,11 +13,7 @@
 ;
 ; Interrupts stay masked while it plays; ticks come from the vertical sync
 ; flag (PIA0 CB1), polled, the MIDI queue drained while it waits.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 PIA0_DA         EQU     $FF00
 PIA0_DB         EQU     $FF02

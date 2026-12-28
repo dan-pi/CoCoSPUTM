@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Fail the build if CMOC dropped the load of an array index.
 
 CMOC 0.1.101 and 0.1.102 at -O2 take `LDB index` out when a later
@@ -10,11 +15,6 @@ and the index. Another, removeUselessOps, does the same to `stack[sp++] = f();`
 and is not patched: write it as two statements.
 
     check_lostb.py FILE.s ...
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import re

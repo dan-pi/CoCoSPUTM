@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """M2 checks: run build/coco3/m2/M2.DSK in the headless harness, drive the
 keyboard, joystick and mouse, and check the cursor, keys and screen.
 

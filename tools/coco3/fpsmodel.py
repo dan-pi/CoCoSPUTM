@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Static frame-time model for tools/coco3/PERF_ESTIMATE.md (hand-counted 6809 cycles; no emulator)."""
 F=1789773/60          # cycles per 1/60 s frame (CoCo 3, fast)
 def fr(c): return c/F

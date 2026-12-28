@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - SCUMM v3 (EGA) pictures in the CoCo engine's own picture form.
 
 The v3 games store a picture as 8-pixel strips, each its own column-major
@@ -20,11 +25,6 @@ room_asm.asm decodes it when built for SCUMM_V3. The height is the call's
                                   the original and as converted, and a check
                                   that decoding the conversion gives the
                                   same pixels
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import sys

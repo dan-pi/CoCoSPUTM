@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The PCjr player's SID output (pcjr_player.asm, v3 and v4 games) against
 tools/coco3/pcjrsound.py: the frequency word of every divider, the probe,
 the noise voice's choice and the levels, and the envelope's gating.

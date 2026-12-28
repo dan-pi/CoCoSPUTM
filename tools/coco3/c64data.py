@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - read the C64 versions of Zak McKracken and Maniac Mansion
 
 The C64 releases (SCUMM v1) keep their data on two disk sides in raw
@@ -15,11 +20,6 @@ Only the sound resources are used here (for the xSID music, sidmusic.py).
 
 The disk images are the player's own; nothing from them goes into the
 repository.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

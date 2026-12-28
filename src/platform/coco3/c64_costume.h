@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - C64 characters in the DOS game (c64_costume.c, gfx_coco.c,
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* C64 characters in the DOS game (c64_costume.c, gfx_coco.c,
  * actor_asm.asm; Makefile C64DISKS). */
 #ifndef SPUTM_C64_COSTUME_H
 #define SPUTM_C64_COSTUME_H
