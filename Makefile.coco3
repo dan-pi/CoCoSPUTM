@@ -461,7 +461,7 @@ E_BANK0 = $(LOGIC)/vm.c $(LOGIC)/new_names.c $(PLAT)/objects_v3.c $(PLAT)/engine
           $(LOGIC)/script_v3_fx.c \
           $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_stats.c)
 # 1: the script interpreter
-E_BANK1 = $(LOGIC)/script_v3_data.c $(LOGIC)/script.c $(if $(filter monkey,$(GAME)),,$(PLAT)/savewrite.c) $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_show.c)
+E_BANK1 = $(LOGIC)/script_v3_data.c $(LOGIC)/script.c $(if $(filter monkey indy3,$(GAME)),,$(PLAT)/savewrite.c) $(if $(filter 1,$(PERF_STATS)),$(PLAT)/perf_show.c)
 # 2: actors and resources
 E_BANK2 = $(LOGIC)/actor.c $(PLAT)/actor_private_v3.c $(PLAT)/actor_level_v3.c $(LOGIC)/resource.c \
           $(PLAT)/gamedisk.c $(PLAT)/v3_window_cache.c \
@@ -502,6 +502,10 @@ E_BANK0 := $(filter-out $(PLAT)/v3_window_job.c,$(E_BANK0))
 E_BANK1 += $(PLAT)/v3_window_job.c
 endif
 # the game's own fonts (its 99.LFL, or 901.LFL and so on), in the object table's block
+# (bank 1 is full)
+ifeq ($(GAME),indy3)
+E_BANK4 += $(PLAT)/savewrite.c
+endif
 ifeq ($(GAME),loom)
 # (bank 3 is full; what these call most is in bank 4)
 LOOM_TO4 = $(PLAT)/v3_fullheight_renderer.c $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c
@@ -510,6 +514,15 @@ E_BANK4 += $(LOOM_TO4)
 E_LFL += $(PLAT)/obj_mask.asm
 endif
 FONT_IMG = $(M5E)/FONTS.BIN
+# Tandy's Hi-Res interface for the mouse (input_hires.c)
+GAMEDEF += -DHIRES_MOUSE
+LWASM_DEFS += --define=HIRES_MOUSE=1 -I$(CURDIR)/$(PLAT)
+ifeq ($(GAME),monkey)
+E_FIXC += $(PLAT)/input_hires.c
+E_BANK5 += $(PLAT)/input_init.c
+else
+E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
+endif
 ifeq ($(GAME),monkey)
 E_BANK6 += $(LOGIC)/script_v3_font.c
 E_COMPA6 += $(PLAT)/v3_font.asm
@@ -557,6 +570,7 @@ E_HDRS  = $(wildcard $(PLAT)/*.h $(PLAT)/include/*.h src/*.h)
 
 $(M5E)/s/walk_box.s: $(LOGIC)/walk_box_v3.inc
 $(M5E)/s/script.s: $(wildcard $(LOGIC)/script*.inc $(LOGIC)/script*.h)
+$(M5E)/engine.bin: $(PLAT)/hires_count.inc
 $(M5E)/s/script_v3_font.s $(M5E)/s/script_v3_text.s: $(LOGIC)/script_v3_box.inc
 
 $(M5E)/s/%.s: $(PLAT)/%.c Makefile.coco3 $(E_HDRS)

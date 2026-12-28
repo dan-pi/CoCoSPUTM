@@ -369,7 +369,7 @@ static void clear_rows(uint8_t first, uint8_t count)
   uint16_t y1 = (uint16_t)TROW(first + count - 1) * 8 + 8;
   gfx_cursor_hide();
 #ifdef V3_FONTS
-  if (first >= 18 || first + count > 18) v3_verbs_forget();
+  if (first >= 18 || first + count > 18) v3_verbs_forget(first);
 #endif
 #ifdef SCUMM_V3_FH_LIVE
   /* a tall picture (Indy 3's notes, 0..200) reaches under the panel: leave
@@ -456,7 +456,7 @@ void gfx_set_screen(uint8_t top, uint8_t bottom)
   blank_left(fh_top, top < was_end ? top : was_end);
   blank_left(bottom > fh_top ? bottom : fh_top, was_end);
 #ifdef V3_FONTS
-  v3_verbs_forget();
+  v3_verbs_forget(0);
   vm_update_verbs();
   txt_new[0] = txt_new[1] = 1;
 #endif

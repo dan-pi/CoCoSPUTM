@@ -80,6 +80,47 @@ src_dac STA     PIA0_CB
         STA     PIA1_CB                 ; mute state as it was
         PULS    CC,PC
 
+        IFDEF   HIRES_MOUSE
+; void hires_sample(void): one axis through Tandy's Hi-Res Joystick Interface
+; (input_hires.c), from the FIRQ at the picture's top (sound_firq.asm), so
+; with interrupts masked and only A, B and X to use. The cassette output is
+; the DAC's: high empties the ramp's capacitor, low starts the ramp, and
+; $FF00 bit 7 comes on as it passes the mouse's voltage. 13 cycles a count.
+HS_X    EQU     $FF11
+_hires_sample   EXPORT
+_hires_want     IMPORT
+        IFDEF   GAME_LOOM
+_hires_count    IMPORT
+        ELSE
+hires_count_up  IMPORT
+        ENDC
+_hires_sample
+        LDX     #HS_X                   ; (near $FF01, $FF03 and $FF20: short offsets)
+        LDA     PIA0_CA-HS_X,X                  ; which axis, which port: as they were
+        LDB     PIA0_CB-HS_X,X
+        PSHS    A,B
+        ANDB    #$F7                    ; the right port
+        STB     PIA0_CB-HS_X,X
+        LDB     PIA1_CB-HS_X,X
+        PSHS    B
+        ANDB    #$F7                    ; no sound out meanwhile
+        STB     PIA1_CB-HS_X,X
+        ANDA    #$F7
+        LDB     _hires_want
+        LSRB
+        BCC     hs_ax
+        ORA     #$08
+hs_ax   STA     PIA0_CA-HS_X,X
+        LDD     #$FE8C                  ; empty it (140 x 5 cycles)
+        STA     DAC-HS_X,X
+hs_dis  DECB
+        BNE     hs_dis
+        IFDEF   GAME_LOOM
+        INCLUDE "hires_count.inc"
+        ELSE
+        LBRA    hires_count_up          ; (sound_firq.asm: there is no room for all of it here)
+        ENDC
+        ENDC
         ENDSECTION
 
         SECTION bss

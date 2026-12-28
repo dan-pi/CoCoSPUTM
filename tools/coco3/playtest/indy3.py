@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Indiana Jones and the Last Crusade, played by a robot (PLAYTESTING.md).
+
+    python3 tools/coco3/playtest/indy3.py /path/to/indy3 build/indy3 codes.txt [--from N]
+
+codes.txt is the manual's translation table, which the game asks for: a line for
+each place, "section row column" and the numbers of its four signs as the notebook
+shows them (1 to 12), like "4 V 6 7 11 7 2". It is yours to type in, and stays out
+of the repository.
+"""
+import glob
+import os
+import pickle
+import struct
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import v3data  # noqa: E402
+
+VERBS = {}                          # word: number, read from the screen
+V_CAMERA, V_MESSAGE, V_ROOM = 2, 3, 4
+ANSWERS = range(120, 126)
+NOTEBOOK, GYM = 92, 73
+INDY, NOBODY = 1, 15
+MAX_VERBS = 44                      # (vm.h)
+SLOTS = 1000 + 512 + 3
+VERB = SLOTS + 6 * 20 + 40 + 80 + 7
+
+
+class Stuck(Exception):
+    """The game didn't do what the walkthrough expects."""
+
+
+def make(build, game_dir, codes=None, **hardware):
+    os.environ["GAME"] = "indy3"
+    os.environ["SPUTM_BUILD"] = build
+    import fastsim
+
+    class Robot(fastsim.FastEngine):
+        def __init__(self):
+            place = os.path.join(build, "m5", "indy3")
+            super().__init__([os.path.join(place, "lfl-boot.dsk")]
+                             + sorted(glob.glob(os.path.join(place, "lfl-data-*.dsk"))), **hardware)
+            self.pictures, self.objects = [], {}
+            game = v3data.V3Game(game_dir)
+            for room in range(1, 99):
+                data = game.has_room(room) and game.resource("room", room)
+                if not data:
+                    continue
+                for o in v3data.room_objects(game, room):
+                    c, name = o["code"], ""
+                    if c + 18 < len(data):
+                        q = c + data[c + 16]
+                        name = data[q:data.find(b"\0", q)].decode("latin1").strip("@") if data[c + 16] else ""
+                        o = dict(o, walk=struct.unpack_from("<hh", data, c + 11))
+                    self.objects[o["number"]] = dict(o, room=room, name=name)
+            self.codes = {}
+            for line in open(codes) if codes else ():
+                f = line.split()
+                if len(f) == 7:
+                    self.codes[int(f[0]), f[1], int(f[2])] = list(map(int, f[3:]))
+
+        # -- what there is to see ------------------------------------------
+        def vm(self, off):
+            return self.m.ram[self.at("_vm_state", off=off)]
+
+        def room(self):
+            return self.variable(V_ROOM)
+
+        def ego(self, actor=INDY):
+            a, r = self.at("_actors") + 26 * actor + 12, self.m.ram
+            return r[a] << 8 | r[a + 1], r[a + 2] << 8 | r[a + 3]
+
+        def left(self):
+            return self.variable(V_CAMERA) - 160
+
+        def lit(self):
+            return sum(self.picture().crop((0, 0, 320, 120)).convert("L").histogram()[1:]) > 400
+
+        def verbs(self):
+            """{number: (column, row, text)} of what can be clicked under the picture"""
+            out = {}
+            for k in range(MAX_VERBS):
+                n, on, x, y = (self.vm(VERB + MAX_VERBS * j + k) for j in (8, 9, 10, 11))
+                if n in (0, 255) or not on & 1:
+                    continue
+                at = VERB + MAX_VERBS * 13 + 2 * k
+                at = self.vm(at) << 8 | self.vm(at + 1)
+                text = bytearray()
+                while at and self.m.ram[0x39 * 0x2000 + at + len(text)] and len(text) < 90:
+                    text.append(self.m.ram[0x39 * 0x2000 + at + len(text)])
+                out[n] = x, y, text.decode("latin1").replace("@", "").strip()
+            return out
+
+        def answers(self):
+            return {n: v for n, v in self.verbs().items() if n in ANSWERS}
+
+        def owner(self, thing):
+            return self.vm(thing) & 15
+
+        def state(self, thing):
+            return self.vm(thing) >> 4
+
+        def scripts(self):
+            return [(self.vm(SLOTS + 20 + k), (self.vm(SLOTS + 120 + 2 * k) << 8 | self.vm(SLOTS + 121 + 2 * k)) - 4)
+                    for k in range(20) if self.vm(SLOTS + 60 + k) & 7]
+
+        def free(self):
+            return self.byte("_v3_userput") == 1 and not self.variable(V_MESSAGE)
+
+        # -- waiting -------------------------------------------------------
+        def until(self, what, frames, step=10):
+            for _ in range(0, frames, step):
+                self.run(step)
+                if what():
+                    return True
+            return False
+
+        def settle(self, frames=30000):
+            """until he may act, and stands still (or there is an answer to give)"""
+            still, was = 0, None
+            for _ in range(0, frames, 20):
+                self.run(20)
+                now = self.ego(), self.room(), self.left()
+                ready = self.free() and self.room()
+                still = still + 1 if ready and now == was else 0
+                was = now
+                if still >= 5:
+                    return
+            raise Stuck("he never gets to act")
+
+        # -- doing ---------------------------------------------------------
+        def tap(self, x, y, frames=10):
+            self.cursor(x, y)
+            self.run(15)
+            self.cursor(x, y)
+            self.m.buttons = 1
+            self.run(6)
+            self.m.buttons = 0
+            self.until(lambda: not self.byte("_input_click"), 400, 3)
+            self.run(frames)
+
+        def tap_verb(self, word):
+            for n, (x, y, text) in self.verbs().items():
+                if text.lower() == word.lower() and n != 100:
+                    for _ in range(4):
+                        self.tap(x * 8 + 8, y * 8 + 4, 5)
+                        if n > 13 or word == "Travel" or self.until(
+                                lambda: self.sentence().startswith(word), 150, 5):
+                            self.run(10)
+                            return              # (a click as he finishes something is lost)
+                    return
+            raise Stuck(f"no {word} in {[v[2] for v in self.verbs().values()]}")
+
+        def spot(self, thing, across=.5, down=.5):
+            o = self.objects[thing]
+            return (int(o["x"] + o["width"] * across) - self.left(),
+                    int(o["y"] + o["height"] * down) + self.byte("_fh_top", bank=3))
+
+        def near(self, thing):
+            for turn in range(12):
+                x = self.spot(thing)[0]
+                if 6 <= x <= 313:
+                    return
+                self.tap_verb("Walk to")
+                y = (self.objects[thing]["walk"][1], 120, 100, 135)[turn % 4]
+                self.tap(316 if x > 310 else 3, min(max(y, 40), 138) + self.byte("_fh_top", bank=3))
+                self.until(lambda: 6 <= self.spot(thing)[0] <= 313, 900)
+                self.settle(6000)
+            raise Stuck(f"can't get near {thing} {self.objects[thing]['name']}")
+
+        def find(self, thing):
+            """where to click for it: "What is" names what is under the pointer"""
+            name = self.objects[thing]["name"]
+            if self.owner(thing) != INDY:
+                self.near(thing)
+                self.tap_verb("What is")
+                for a, d in 2 * ([(.5, .5)] + [(a, d) for d in (.5, .25, .75, .1, .9) for a in (.5, .25, .75, .1, .9)]):
+                    x, y = self.spot(thing, a, d)
+                    if not 2 <= x <= 317:
+                        continue
+                    self.cursor(x, y)
+                    self.run(8)
+                    if self.until(lambda: self.sentence() == f"What is {name}", 24, 4):
+                        return x, y
+                raise Stuck(f"{thing} {name} isn't under the pointer")
+            for turn in range(6):                # (in his pockets: the first click only names it)
+                v = self.verbs()
+                for n in range(101, 107):
+                    x, y = v[n][0] * 8 + 10, v[n][1] * 8 + 4
+                    self.tap_verb("Look")
+                    self.tap(x, y, 40)
+                    if self.sentence() == f"Look {name}":
+                        return x, y
+                arrow = 108 if 108 in v and turn < 3 else 107
+                if arrow in v:
+                    self.tap(v[arrow][0] * 8 + 4, v[arrow][1] * 8 + 4, 100)
+            raise Stuck(f"{thing} {name} isn't under the pointer")
+
+        def sentence(self):
+            return self.verbs().get(100, (0, 0, ""))[2]
+
+        def twice(self, x, y):
+            """the first click names a thing in the sentence line, and one more on it does it"""
+            was = self.sentence()
+            self.tap(x, y, 40)
+            if self.sentence() != was and self.free():
+                self.tap(x, y)
+
+        def person(self, actor, up=22):
+            """click on somebody"""
+            x, y = self.ego(actor)
+            self.twice(x - self.left(), y - up + self.byte("_fh_top", bank=3))
+
+        def do(self, word, *things, wait=True):
+            # (what was named last goes into the next sentence: so the first thing last)
+            places = [self.find(t) for t in reversed(things)][::-1]
+            self.tap_verb(word)
+            for t, (x, y) in zip(things, places[:-1]):
+                for _ in range(3):
+                    if self.until(lambda: self.objects[t]["name"] in self.sentence(), 60, 5):
+                        break
+                    self.tap(x, y)
+            self.tap(*places[-1], 60)
+            if self.free() and all(self.objects[t]["name"] in self.sentence() for t in things) \
+                    and self.sentence().startswith(word):
+                self.tap(*places[-1])       # (the first click named it)
+            if wait:
+                self.run(60)
+                self.settle()
+            self.keep(f"{word} {' '.join(self.objects[t]['name'] for t in things)}")
+
+        def take(self, *things):
+            for t in things:
+                for _ in range(4):
+                    self.do("Pick up", t)
+                    if self.owner(t) == INDY:
+                        break
+                else:
+                    raise Stuck(f"can't take {t} {self.objects[t]['name']}")
+
+        def go(self, thing, room, opened=False):
+            here = self.room()
+            for turn in range(6):
+                if opened:
+                    self.do("Open", thing)
+                if self.room() == here:
+                    place = self.find(thing)
+                    self.tap_verb("Walk to")
+                    self.tap(*place)
+                if self.until(lambda: self.room() not in (here, 0), 2500):
+                    break
+            self.until(self.lit, 1500, 50)
+            self.run(150)
+            self.keep(f"by {self.objects[thing]['name']}")
+            if self.room() != room:
+                raise Stuck(f"in room {self.room()}, not {room}")
+
+        def say(self, words, frames=20000):
+            """wait for a choice of answers, and give the one with these words"""
+            if not self.until(lambda: self.answers() and self.free(), frames):
+                raise Stuck("nothing to answer")
+            self.run(30)
+            for x, y, text in self.answers().values():
+                if words in text:
+                    self.keep(f"say {text[:30]}")
+                    self.tap(x * 8 + 12, y * 8 + 4)
+                    self.until(lambda: not self.answers(), 600)
+                    return
+            raise Stuck(f"no '{words}' in {[v[2] for v in self.answers().values()]}")
+
+        # -- pictures --------------------------------------------------------
+        def keep(self, text):
+            self.pictures.append((f"{self.m.frame}: room {self.room()} {text}", self.picture()))
+
+        def sheet(self, path, columns=5, scale=.6):
+            from PIL import Image, ImageDraw
+            w, h = int(320 * scale), int(200 * scale)
+            rows = (len(self.pictures) + columns - 1) // columns
+            out = Image.new("RGB", (columns * (w + 4), rows * (h + 14)), (60, 60, 60))
+            draw = ImageDraw.Draw(out)
+            for i, (text, p) in enumerate(self.pictures):
+                x, y = i % columns * (w + 4), i // columns * (h + 14)
+                out.paste(p.crop((0, 0, 320, 200)).resize((w, h)), (x, y + 12))
+                draw.text((x, y), text[:int(w / 5.6)], fill=(255, 255, 0))
+            out.save(path)
+
+    return Robot()
+
+
+def start(r):
+    """from switching on, past the notebook, to the gym"""
+    if not r.until(lambda: r.room() == NOTEBOOK, 20000, 50):
+        raise Stuck("no notebook")
+    r.until(r.lit, 9000, 50)
+    r.run(300)
+    r.tap(160, 100, 400)
+    place = r.variable(105), chr(64 + r.variable(103)), r.variable(104)
+    for sign in r.codes[place]:
+        sign -= 1
+        r.tap(105 + sign % 6 * 25, 158 if sign < 6 else 181, 60)
+    r.until(lambda: r.room() == GYM, 9000)
+    r.settle()
+    r.keep("the gym")
+
+
+def has(r, *things):
+    for t in things:
+        if r.owner(t) != INDY:
+            raise Stuck(f"no {t} {r.objects[t]['name']}")
+
+
+def talk(r, over, *wanted):
+    """answer with the first of these words that is on offer, or else the first answer, until over()"""
+    for _ in range(40):
+        if not r.until(lambda: over() or r.answers() and r.free(), 20000) or over():
+            break
+        r.run(30)
+        texts = [v[2] for v in r.answers().values()]
+        pick = next((w for w in wanted if any(w in t for t in texts)), texts[0][:20])
+        print("   ", texts, "->", pick, flush=True)
+        r.say(pick)
+    if not over():
+        raise Stuck("the talk goes on")
+
+
+def college(r):
+    """out of the gym, and in among his students"""
+    r.go(830, 1)
+    r.settle()
+    r.go(23, 3, opened=True)
+    r.keep("students")
+
+
+def students(r):
+    """promises for everyone, and into the office"""
+    r.settle()
+    if r.room() == 3:
+        r.tap_verb("Talk")
+        r.twice(*r.spot(114))
+        talk(r, lambda: r.room() != 3, "Irene, take down", "Please relax", "Just a moment", "Hey, take it easy")
+    r.settle()
+    r.keep("past them")
+    if r.room() == 4:
+        r.go(116, 2, opened=True)
+
+
+def package(r):
+    """the package under the papers on his desk, and out by the window"""
+    r.settle()
+    r.take(65, 66, 67, 68)
+    r.do("Open", 68)                        # (there's a diary in it)
+    r.go(64, 6, opened=True)
+
+
+def donovan(r):
+    """two men with a car, and Mr Donovan's story of the Grail"""
+    r.settle(90000)
+    r.keep("back")
+
+
+def travel(r, where, *room):
+    if not r.until(lambda: any(v[2] == "Travel" for v in r.verbs().values()), 20000):
+        raise Stuck("nowhere to travel to")
+    r.settle()
+    r.keep("off")
+    r.tap_verb("Travel")
+    r.run(100)
+    print("   ", [v[2] for n, v in r.verbs().items() if n in range(90, 100)])
+    r.tap_verb(where)
+    r.until(lambda: r.room() in room, 9000)
+    r.until(r.lit, 3000, 50)
+    r.settle(90000)
+    r.keep(where)
+
+
+def house(r):
+    """Henry's house: a painting, and sticky tape with something in it"""
+    travel(r, "To Henry's House", 7)
+    r.take(128)
+    r.do("Pull", 129)                       # (the bookcase, and what is behind it)
+    r.take(133)
+    r.do("Pick up", 131)                    # (the plant: he puts it on the floor)
+    r.do("Pull", 134)                       # (off a chest, which is locked)
+    r.go(130, 6)
+
+
+def jar(r):
+    """back to the office: the tape in the jar, which leaves a key"""
+    r.settle()
+    r.go(123, 1, opened=True)
+    r.settle()
+    r.go(23, 3, opened=True)                # (they haven't gone away)
+    students(r)
+    r.settle()
+    r.do("Open", 71)
+    r.do("Use", 133, 71)
+    r.objects[133]["name"] = "small key"
+    r.find(133)
+    r.go(64, 6)
+
+
+def chest(r):
+    """the old book in the chest, and the plane to Venice"""
+    r.objects[133]["name"] = "small key"
+    travel(r, "To Henry's House", 7)
+    r.do("Use", 133, 135)
+    r.do("Open", 135)
+    r.take(136)
+    r.go(130, 6)
+    travel(r, "To the Plane to Venice", 15, 16)
+
+
+STAGES = [start, college, students, package, donovan, house, jar, chest]
+
+
+def main():
+    game, build, codes = sys.argv[1:4]
+    first = int(sys.argv[sys.argv.index("--from") + 1]) if "--from" in sys.argv else 0
+    place = os.path.join("build", "playtest-indy3")
+    os.makedirs(place, exist_ok=True)
+    r = make(build, game, codes)
+    if first:
+        with open(os.path.join(place, f"stage-{first - 1}.sav"), "rb") as f:
+            r.restore(pickle.load(f))
+    for n, stage in enumerate(STAGES[first:], first):
+        r.pictures, clock, at = [], time.time(), r.m.frame
+        try:
+            stage(r)
+            verdict, why = "ok    ", ""
+        except (Stuck, RuntimeError, KeyError) as e:
+            verdict, why = "FAILED", f"\n       {type(e).__name__}: {e}"
+            r.keep(str(e)[:40])
+        if r.pictures:
+            r.sheet(os.path.join(place, f"stage-{n}.png"))
+        print(f"{verdict} {n:2} {stage.__doc__}: room {r.room()}, {(r.m.frame - at) // 60} s of play in "
+              f"{time.time() - clock:.0f} s{why}", flush=True)
+        if why:
+            print("      ", r.ego(), r.left(), r.byte("_v3_userput"), r.scripts(), [v[2] for v in r.verbs().values()])
+            return 1
+        with open(os.path.join(place, f"stage-{n}.sav"), "wb") as f:
+            pickle.dump(r.snapshot(), f)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

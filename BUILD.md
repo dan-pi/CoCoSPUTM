@@ -255,7 +255,10 @@ one. With `DISK_TRACKS=40` a 40-track drive reads it directly.
 | Monkey Island | F1: then S save, L load, R restart; slots 1-9 |
 
 Every game starts with the Tandy Color Mouse, in the right port. `@` switches to
-a joystick there, and back.
+a joystick there, and back. In Loom, Indy 3, Monkey Island and the Passport there is a
+third setting, so `@` twice from the start: the mouse through Tandy's Hi-Res Joystick
+Interface (26-3028, in the right port and the cassette port). Move the mouse to all four
+edges once: that is how its range is learnt. If the pointer doesn't follow, press `@` again.
 
 In the Passport CTRL is the sampler's own help (the "F1 for help" of its
 selection screen; in a game, pages about that game), and / the CoCo's keys.
