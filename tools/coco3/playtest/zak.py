@@ -19,6 +19,7 @@ VERBS = {"Push": (9, 0, 19), "Pull": (10, 0, 20), "Give": (3, 0, 21), "Open": (1
          "Put on": (6, 22, 19), "Take off": (7, 22, 20), "Use": (11, 22, 21), "Turn on": (4, 32, 19),
          "Turn off": (5, 32, 20), "Switch": (45, 32, 21), "Buy": (17, 13, 20), "Sell": (18, 0, 21)}
 BREAK = 27
+ZAK, ANNIE, MELISSA, LESLIE = 1, 2, 3, 4
 
 
 def start(r):
@@ -36,6 +37,25 @@ def gone(r, script, frames=20000):
     """a scene that is on its way: until it has been"""
     r.until(lambda: not any(n == script for n, _ in r.scripts()), frames)
     r.settle()
+
+
+PEOPLE = {ZAK: (0, "Zak"), ANNIE: (10, "Annie"), MELISSA: (20, "Melissa"), LESLIE: (30, "Leslie")}
+
+
+def play_as(r, who):
+    """Switch, and a name out of those that come in place of the verbs"""
+    for _ in range(4):
+        if r.ego() == who:
+            break
+        r.settle()
+        r.tap_verb("Switch")
+        r.run(60)
+        r.tap(8 * PEOPLE[who][0] + 12, 8 * 20 + 4)
+        r.run(60)
+    else:
+        raise Stuck(f"can't play {PEOPLE[who][1]}")
+    r.settle()
+    r.keep(f"as {PEOPLE[who][1]}")
 
 
 def bedroom(r):
@@ -299,10 +319,33 @@ def annie(r):
     r.keep("Annie")
 
 
+def shuttle(r):
+    """on Mars: the CashCards, the boom box and the fuse out of the shuttle"""
+    play_as(r, LESLIE)
+    r.go(452, 30)
+    play_as(r, MELISSA)
+    r.go(452, 30)
+    r.do("Open", 489)
+    r.take(74)
+    r.take(71, 73)
+    play_as(r, LESLIE)
+    r.go(488, 185)
+    play_as(r, MELISSA)
+    r.go(488, 185)
+    r.do("Give", 75, to=LESLIE)
+
+
+def tokens(r):
+    """a ticket for the tram each, and another to come back; the sand off the solar panels"""
+    for who, card in (MELISSA, 74), (LESLIE, 75):
+        play_as(r, who)
+        for _ in range(3):
+            r.do("Use", 448, card)
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-ZAK, ANNIE, MELISSA, LESLIE = 1, 2, 3, 4
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens]
 
 
 def main():
