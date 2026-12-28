@@ -215,7 +215,7 @@ def make(game, build, folder, verbs, **hardware):
                 if 4 <= x <= 315:
                     return
                 self.tap_verb("Walk to")
-                y = (self.objects[thing]["walk"][1], self.place()[1], 124, 110, 100)[turn % 5]
+                y = (dict(self.objects[thing], **self.moved.get(thing, {}))["walk"][1], self.place()[1], 124, 110, 100)[turn % 5]
                 self.tap(314 if x > 310 else 5, min(max(y, 20), 124) + TOP)
                 self.until(lambda: 4 <= self.spot(thing)[0] <= 315, 500)
                 self.settle(6000)
@@ -228,6 +228,7 @@ def make(game, build, folder, verbs, **hardware):
                     self.owner(thing) != self.ego():
                 self.near(thing)
                 self.tap_verb("What is")
+                self.until(lambda: self.variable(V_NOUN1) != thing, 60, 5)     # (from before)
                 for a, d in [(.5, .5)] + [(a, d) for d in (.5, .25, .75, .1, .9) for a in (.5, .25, .75, .1, .9)]:
                     x, y = self.spot(thing, a, d)
                     if not 1 <= x <= 318:
@@ -320,7 +321,10 @@ def make(game, build, folder, verbs, **hardware):
                     place = self.find(thing)
                 except Left:
                     continue
+                left = self.left()
                 self.tap_verb("Walk to")
+                if self.left() != left:              # (the picture moved on)
+                    continue
                 self.tap(*place)
                 self.until(lambda: self.room() != here, 1500)
                 self.settle()                    # (a scene elsewhere may come between)
