@@ -513,7 +513,7 @@ def draw(r, wall):
     r.do("Use", wall, 25, wait=False)
     if not r.until(lambda: r.room() == 48 and r.variable(V_CURSOR) == 3, 3000):
         raise Stuck(f"no drawing: {r.room()} {r.variable(V_CURSOR)}")
-    r.run(120)
+    r.run(500)                                  # (until the room is there)
     want = r.variable(119) | r.variable(120) << 16
     for k in range(24):
         want_it = r.variable(119 + k // 16) >> k % 16 & 1
@@ -670,9 +670,55 @@ def stonehenge(r):
     r.keep("the yellow crystal")
 
 
+def witch_doctor(r):
+    """how the yellow crystal takes him to places on a map; and the map"""
+    play_as(r, ZAK)
+    r.take(81)
+    r.go(652, 133, opened=False)
+    leave(r, 639)
+    r.settle()
+    fly(r, 146)
+    fly(r, 147)
+    leave(r, 218)
+    jungle(r, 150)
+    r.go(578, 151, opened=False)
+    r.settle()
+    r.do("Give", 81, to=10)
+    if not r.until(lambda: r.locked(81) and r.free(), 30000, 50):
+        raise Stuck("the shaman doesn't teach")
+    r.settle()
+    r.do("Use", 25, 17)
+    r.go(579, 150, opened=False)
+    leave(r, 576)
+    jungle(r, 147)
+    fly(r, 146)
+
+
+def sphinx(r):
+    """what is drawn in the face on Mars opens a leg of the Sphinx; three buttons far inside show
+    a map of that face"""
+    leave(r, 218)
+    r.settle()
+    r.go(388, 140, opened=False)                    # (it is always the other leg)
+    r.go(398, 20, opened=False)
+    r.go(387, 139, opened=False)
+    draw(r, 399)
+    r.go(400, 207, opened=False)
+    for door, x, room in ((406, 74, 211), (406, 30, 210), (406, 30, 213), (406, 8, 214), (406, 8, 215), (403, 0, 216),
+                          (406, 30, 218), (408, 5, 152)):
+        r.moved[door] = {"x": 8 * x, "y": 8 * (door != 403), "walk": (0, 118)}
+        r.go(door, room, opened=False)
+    for k in range(3):                              # (the hieroglyphs say which: Annie can read them)
+        r.do("Push", r.variable(110 + k))
+    r.until(lambda: r.on(322) and r.free(), 9000)
+    r.settle()
+    r.do("Use", 25, 17)
+    r.keep("the maps")
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx]
 
 
 def main():
