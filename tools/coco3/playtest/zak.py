@@ -17,7 +17,7 @@ from scumm2 import V_CURSOR, Stuck, make, play  # noqa: E402
 VERBS = {"Push": (9, 0, 19), "Pull": (10, 0, 20), "Give": (3, 0, 21), "Open": (1, 6, 19), "Close": (2, 6, 20),
          "Read": (12, 6, 21), "Walk to": (13, 13, 19), "Pick up": (14, 13, 20), "What is": (15, 13, 21),
          "Put on": (6, 22, 19), "Take off": (7, 22, 20), "Use": (11, 22, 21), "Turn on": (4, 32, 19),
-         "Turn off": (5, 32, 20), "Switch": (45, 32, 21)}
+         "Turn off": (5, 32, 20), "Switch": (45, 32, 21), "Buy": (17, 13, 20), "Sell": (18, 0, 21)}
 BREAK = 27
 
 
@@ -32,7 +32,188 @@ def start(r):
     r.keep("awake")
 
 
-STAGES = [start]
+def gone(r, script, frames=20000):
+    """a scene that is on its way: until it has been"""
+    r.until(lambda: not any(n == script for n, _ in r.scripts()), frames)
+    r.settle()
+
+
+def bedroom(r):
+    """the phone bill, the kazoo, a piece of wallpaper, and with it the CashCard from under the desk"""
+    r.do("Open", 92)
+    r.take(15)
+    r.do("Open", 94)
+    r.take(16)
+    r.do("Close", 94)
+    r.do("Pick up", 106)
+    r.take(17)
+    r.do("Use", 17, 106)
+    if r.owner(18) != ZAK:
+        raise Stuck("no CashCard")
+    r.go(84, 2)
+
+
+def flat(r):
+    """what is of use in the living room and the kitchen"""
+    gone(r, 126)                                # (meanwhile, in a secret room)
+    r.do("Open", 119)
+    r.take(21)
+    r.take(26)
+    r.do("Open", 121)
+    r.do("Pick up", 25)
+    r.take(25) if r.owner(25) != ZAK else None
+    r.take(24)
+    r.do("Open", 125)
+    r.take(22)
+
+
+def bread(r):
+    """the bakery's bell, until the baker throws a loaf"""
+    r.go(112, 3)
+    for turn in range(6):
+        r.do("Push", 147)
+        r.until(lambda: not r.on(29) and r.free(), 900)
+        print("   ", turn, r.vm(29), r.variable(152))
+        try:
+            r.take(29)
+            return
+        except Stuck:
+            pass
+    raise Stuck("no bread")
+
+
+def errands(r):
+    """the fan club's form, from the phone company, filled in with crayon, into his mailbox"""
+    r.go(135, 4)
+    r.take(30)
+    r.do("Use", 30, 25)
+    r.go(151, 3)
+    r.do("Use", 138, 24)
+    r.do("Use", 138, 30)
+    if r.owner(30) == ZAK:
+        raise Stuck("the form isn't in the mail")
+
+
+def shop(r):
+    """Lou's Loans: tools, and things to wear"""
+    r.go(141, 5)
+    r.go(161, 7)
+    for t in TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB:
+        for turn in range(3):
+            r.do("Buy", t)
+            if r.owner(t) == ZAK:
+                break
+        else:
+            raise Stuck(f"can't buy {t}")
+    r.go(180, 5)
+    r.go(160, 3)
+    r.do("Open", TOOLKIT, check=False)
+    if r.owner(35) != ZAK:
+        raise Stuck("no monkey wrench")
+
+
+def crumbs(r):
+    """bread crumbs: the loaf through the waste disposal, with the pipe under it open"""
+    r.go(134, 2)
+    r.do("Open", 121)
+    r.do("Use", 126, 35)
+    r.do("Use", 129, 29)
+    r.do("Turn on", 122)
+    r.until(lambda: not r.on(23), 900)
+    r.do("Turn off", 122)
+    r.take(23)
+
+
+def bill(r):
+    """in nose glasses and a hat he is one of theirs: past the counter, to put his own bill right"""
+    r.go(112, 3)
+    r.go(135, 4)
+    r.do("Put on", NOSE_GLASSES)
+    r.do("Put on", HAT)
+    r.do("Open", 156, check=False)
+    r.do("Use", 152)
+    r.until(lambda: r.owner(15) != ZAK, 3000)
+    if r.owner(15) == ZAK:
+        raise Stuck("the bill isn't paid")
+    r.settle()
+    r.go(151, 3)
+    r.do("Take off", NOSE_GLASSES)
+    r.do("Take off", HAT)
+
+
+def bus(r):
+    """the kazoo wakes the bus driver; to the airport, and on the plane to Seattle"""
+    r.near(142)
+    r.walk(740, 112)
+    r.do("Use", 16)
+    r.run(600)
+    r.settle()
+    r.keep("awake")
+    r.do("Use", 150, 18, wait=False)
+    if not r.until(lambda: r.room() not in (3, 0), 9000):
+        raise Stuck("the bus doesn't go")
+    r.settle()
+    r.keep("the airport")
+
+
+def plane(r):
+    """to Seattle. A clogged sink and an exploding egg keep the stewardess busy, while he looks
+    for the oxygen, and a lighter under a cushion"""
+    r.do("Walk to", 190, wait=False)
+    if not r.until(lambda: r.room() == 11, 9000):
+        raise Stuck("he isn't on the plane")
+    r.settle()
+    r.until(lambda: r.owner(51) == ZAK, 12000)       # (peanuts)
+    r.settle()
+    r.keep("peanuts")
+    r.do("Open", 246)
+    r.do("Walk to", 246)
+    r.take(47)
+    r.do("Use", 242, 47)
+    r.do("Turn on", 242)
+    if not r.until(lambda: r.on(265), 3000):
+        raise Stuck("the sink doesn't run over")
+    r.find(22)
+    r.do("Push", 245, wait=False)
+    r.run(60)
+    r.go_through(247, lambda: r.place()[0] > 100)
+    r.do("Walk to", 260, wait=False)            # (there is no time to lose: by the oven, egg at hand)
+    r.until(lambda: r.place()[0] > 690, 3000)
+    if not r.until(lambda: r.variable(248), 6000, 2):
+        raise Stuck("she doesn't come")
+    r.keep("she is busy")
+    r.do("Open", 260, wait=False)
+    r.until(lambda: r.on(260), 600)
+    r.do("Use", 260, 22, wait=False)
+    if not r.until(lambda: r.owner(22) != ZAK, 600):
+        raise Stuck("no time to cook an egg")
+    r.do("Close", 260, wait=False)
+    r.until(lambda: not r.on(260), 600)
+    r.do("Turn on", 260, wait=False)
+    r.run(100)
+    r.walk(560, 108)
+    if not r.until(lambda: 0x278 < dict(r.scripts()).get(106, 0) < 0x292, 9000):
+        raise Stuck("she doesn't find the egg")
+    for b in range(249, 255):                   # (three minutes)
+        r.do("Open", b, check=False)
+        r.run(60)
+        if r.variable(84 + b - 249) == 50:
+            r.moved[50] = {"x": 8 * r.variable(50), "y": 32}
+            break
+    r.take(50)
+    r.do("Pick up", 48)
+    r.take(49)
+    r.do("Walk to", 255, wait=False)
+    if not r.until(lambda: r.room() == SEATTLE, 40000, 50):
+        raise Stuck("the plane doesn't land")
+    r.settle()
+    r.keep("Seattle")
+
+
+SEATTLE = 144
+TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
+ZAK, ANNIE, MELISSA, LESLIE = 1, 2, 3, 4
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane]
 
 
 def main():
