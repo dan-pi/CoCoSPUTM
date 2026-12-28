@@ -2,7 +2,7 @@
 
 Original: 14 November 2026 · @Dan. Reconciled: 15 November 2026.
 
-[Build instructions](README.md). This incorporates the supplied Claude plan and repository changes through `6b63e5d`. Historical MAME results are retained; no emulator was run for this documentation update. Planned capabilities below are distinguished from current implementation.
+[Build instructions](BUILD.md). This incorporates the supplied Claude plan and repository changes through `6b63e5d`. Historical MAME results are retained; no emulator was run for this documentation update. Planned capabilities below are distinguished from current implementation.
 
 ## Overview
 
@@ -19,11 +19,12 @@ Everything below has run only in the project's own emulators, on the 6809 paths;
 | Loom | from the title to "The End", by one route (Standard mode) |
 | Indiana Jones and the Last Crusade | plays to the end (by script; the zeppelin and the other ways through the castle not tried) |
 | The Secret of Monkey Island | from switching on, through the three trials, the crew, Stan and the voyage, Monkey Island, the ghost ship and the church, to the end and its credits. The beach there takes about 7 seconds to appear, disks not counted All 94 places open without an engine error |
-| Zak McKracken, Maniac Mansion | playable; not to the end |
+| Maniac Mansion | from switching on to "You won the game!", with Dave, Bernard and Razor, by the Meteor Police; the other kids and endings not tried |
+| Zak McKracken | playable; not to the end |
 
 How: [PLAYTESTING.md](PLAYTESTING.md).
 
-Next, in order: Zak and Maniac Mansion from start to finish; the disks on a real CoCo 3 with real sound cartridges; frame rate and room loading.
+Next, in order: Zak from start to finish; the disks on a real CoCo 3 with real sound cartridges; frame rate and room loading.
 
 ## Feature completeness against ScummVM (28 December 2026)
 
@@ -41,11 +42,11 @@ Still different:
 - While the screen shakes, 8 fewer lines are shown (Loom 25 fewer).
 
 Not proven:
-- Full playthroughs of all but Loom and the sampler.
+- A full playthrough of Zak; other routes and endings than those above.
 - Anything on hardware: drives (the 6 ms head step above all), sound cartridges, the 6309 paths of the latest changes.
 - Indy 3's save screen has not been tried, sound needs listening to, and some tests in `tests/coco3/` fail.
 
-Speed and what limits it: see the README. Room left in the code banks: `make` prints it for each build; anything new in Loom, Indy 3 or the sampler usually needs room made first.
+Speed: see the README. Room left in the code banks: `make` prints it for each build; anything new in Loom, Indy 3 or the sampler usually needs room made first.
 
 ## Project decisions
 

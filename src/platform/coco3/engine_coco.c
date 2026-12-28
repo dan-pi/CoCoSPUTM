@@ -41,7 +41,10 @@ void bank_map(uint8_t first_block);
 void zero_low_bss(void);
 
 volatile uint8_t jiffy_quarters;
-static volatile uint8_t frame_counter;
+#ifdef SCUMM_V3
+static
+#endif
+volatile uint8_t frame_counter;
 
 /* ---- jiffy timer -------------------------------------------------------- */
 
@@ -210,19 +213,9 @@ void __enable_interrupts(void)
   asm { andcc #$AF }
 }
 
-uint8_t util_random(void)
-{
-  static uint16_t lfsr = 0xACE1;
-  uint8_t i;
-  for (i = 0; i < 8; ++i) {          /* 16-bit Galois LFSR, a byte at a time */
-    uint8_t lsb = (uint8_t)(lfsr & 1);
-    lfsr >>= 1;
-    if (lsb) {
-      lfsr ^= 0xB400;
-    }
-  }
-  return (uint8_t)(lfsr ^ frame_counter);
-}
+#ifdef SCUMM_V3
+#include "util_random.inc"      /* (Zak and Maniac Mansion: in engine_bank.c, bank 4) */
+#endif
 
 /* ---- sound: sound_coco.c (bank 4) has the game's calls; the C64 ones
  * are for MEGASPUTM's SID option and do nothing here. */

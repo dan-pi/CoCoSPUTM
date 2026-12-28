@@ -14,6 +14,10 @@ Two more, patched too, leave `CMPB D,X` or `SUBB D,X`, with B both the operand
 and the index. Another, removeUselessOps, does the same to `stack[sp++] = f();`
 and is not patched: write it as two statements.
 
+And one that is CMOC's rule and not a mistake of its: a byte times a byte is a
+byte, so `(uint16_t)(a * b)` loses the product's high half, where a C compiler
+on a PC (and so a test there) keeps it. Write `(uint16_t)a * b`.
+
     check_lostb.py FILE.s ...
 """
 
@@ -69,13 +73,34 @@ def lost_loads(lines):
     return out
 
 
+def lost_products(lines):
+    """[source line] of every product of two bytes made a word after its high byte went"""
+    out, src, multiplied = [], "?", False
+    for line in lines:
+        m = LINE.match(line)
+        if m:
+            src = m.group(1)
+        m = INS.match(line)
+        if not m or line.startswith("*"):
+            continue
+        if multiplied and m.group(1) == "CLRA" and "cast from byte" in line:
+            out.append(src)
+        multiplied = m.group(1) == "MUL"
+    return out
+
+
 def main():
     bad = [(p, src) for p in sys.argv[1:] for src in lost_loads(open(p).read().split("\n"))]
+    short = [(p, src) for p in sys.argv[1:] for src in lost_products(open(p).read().split("\n"))]
+    for path, src in short[:10]:
+        print("check_lostb: %s: %s: a byte times a byte, cast to a word: write (uint16_t)a * b" % (path, src))
     for path, src in bad[:10]:
         print("check_lostb: %s: %s: an array index is used but never loaded" % (path, src))
     if bad:
         sys.exit("check_lostb: %d place(s). Build CMOC with tools/coco3/cmoc/"
                  "dropped-index-load.patch" % len(bad))
+    if short:
+        sys.exit("check_lostb: %d product(s) cut to a byte" % len(short))
 
 
 if __name__ == "__main__":

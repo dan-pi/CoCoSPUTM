@@ -2276,8 +2276,8 @@ void gfx_helpscreen(void)
 #ifdef GAME_MM
   help_line(y++, 15, "1 2 3       Select kid");
 #endif
-  help_line(y++, 15, "5           Load/save game");
-  help_line(y++, 15, "8           Restart game");
+  help_line(y++, 15, "F1 or 5     Load/save game");
+  help_line(y++, 15, "F2 or 8     Restart game");
 #endif
   help_line(y++, 15, "BREAK       Skip cutscene");
   help_line(y++, 15, ", .         Change text rate");

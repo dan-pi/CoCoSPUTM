@@ -543,6 +543,7 @@ def chest(r):
 def piazza(r):
     """a bottle from the cafe, filled at the fountain"""
     r.go(208, 15)
+    r.until(lambda: r.ego()[0] > 400, 6000)     # (the square is up, and he's at the library's door)
     r.settle()
     r.do("Look", 203)                       # (a bad year: now they will part with it)
     r.take(203)
@@ -1028,7 +1029,8 @@ def biplane(r):
             if what():
                 return
             r.tap(*r.spot(thing), 12)
-            r.until(what, 30, 5)
+            r.until(what, 90, 5)
+            r.until(lambda: not any(n == 2 for n, _ in r.scripts()), 600, 5)    # (one at a time)
         r.keep(f"{thing}")
         raise Stuck(f"{thing} {r.objects[thing]['name']} does nothing")
 

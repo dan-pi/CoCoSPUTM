@@ -87,7 +87,10 @@ SHARE ?= 1
 # font. Empty: the public-domain font8x8 glyphs in font_data.asm. The ROM is
 # never copied into the repository.
 CHARGEN ?=
-FONT_ASM = $(if $(CHARGEN),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
+# The game's own letters are in the enhanced PC version's program, which is looked
+# for beside its sounds (PCJRDIR); FONT_EXE= builds with the engine's own font.
+FONT_EXE ?= $(if $(filter zak mm,$(GAME)),$(if $(PCJRDIR),$(shell find "$(PCJRDIR)" -maxdepth 1 -iname zak.exe -o -maxdepth 1 -iname maniac.exe 2>/dev/null | head -1)))
+FONT_ASM = $(if $(CHARGEN)$(FONT_EXE),$(BUILD)/font/font_data.asm,$(PLAT)/font_data.asm)
 SSC_MUSIC ?= 0
 # SSC: 1 (default) looks for a Speech/Sound Cartridge when there is no FM+ and
 # plays the PCjr's three-voice sound on its AY. SSC_SLOT: its Multi-Pak slot
@@ -423,6 +426,10 @@ E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(E_VC3) $(E_UC3) $(E_PROTO3)
 
 # Start-up/prompts/allocator need not share the crowded graphics bank.
 E_BANK4 = $(E_VC4) $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
+# Tandy's Hi-Res interface for the mouse (input_hires.c)
+E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
+GAMEDEF += -DHIRES_MOUSE
+LWASM_DEFS += --define=HIRES_MOUSE=1 -I$(CURDIR)/$(PLAT)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
 # the C64 version's own 6502 driver, translated from C64DISKS at build time
 # (tools/coco3/sid6502.py; a silent stub without them), and its calls
@@ -510,13 +517,11 @@ ifeq ($(GAME),loom)
 # (bank 3 is full; what these call most is in bank 4)
 LOOM_TO4 = $(PLAT)/v3_fullheight_renderer.c $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c
 E_BANK3 := $(filter-out $(LOOM_TO4),$(E_BANK3))
-E_BANK4 += $(LOOM_TO4)
+E_BANK4 += $(LOOM_TO4) $(LOGIC)/v3_fixes.c
 E_LFL += $(PLAT)/obj_mask.asm
 endif
 FONT_IMG = $(M5E)/FONTS.BIN
-# Tandy's Hi-Res interface for the mouse (input_hires.c)
-GAMEDEF += -DHIRES_MOUSE
-LWASM_DEFS += --define=HIRES_MOUSE=1 -I$(CURDIR)/$(PLAT)
+# the Hi-Res interface's files
 ifeq ($(GAME),monkey)
 E_FIXC += $(PLAT)/input_hires.c
 E_BANK5 += $(PLAT)/input_init.c
@@ -543,8 +548,8 @@ E_BANK3 += $(PLAT)/v3_renderer_room_slot.c
 ifneq ($(PASS),1)
 # (six of its rooms have a second depth plane: v3_lfl_room.h)
 GAMEDEF += -DV4_PLANE2
-E_BANK4 := $(filter-out $(PLAT)/v3_renderer_restore.c,$(E_BANK4))
-E_BANK5 += $(PLAT)/v3_renderer_restore.c
+E_BANK4 := $(filter-out $(LOGIC)/script_v3_text.c,$(E_BANK4))
+E_BANK5 += $(LOGIC)/script_v3_text.c
 E_BANK6 := $(filter-out $(LOGIC)/inventory.c,$(E_BANK6))
 E_BANK4 += $(LOGIC)/inventory.c
 E_BANK4 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK4))
@@ -567,7 +572,7 @@ m5: $(M5E)/engine.bin
 
 $(BUILD)/font/font_data.asm: $(TOOLS)/mkfont.py src/charset.c $(CHARGEN)
 	@mkdir -p $(dir $@)
-	$(PYTHON) $(TOOLS)/mkfont.py --chargen $(CHARGEN) > $@
+	$(PYTHON) $(TOOLS)/mkfont.py $(if $(CHARGEN),--chargen $(CHARGEN),--exe "$(FONT_EXE)" $(PLAT)/font_data.asm) > $@
 
 # Every header, so a changed struct or constant rebuilds everything that
 # might use it (a stale object with an old struct layout corrupts memory).
@@ -793,10 +798,10 @@ $(OVL)/sfx.ld: Makefile.coco3
 	printf 'section start load 8000\nsection code\nsection rodata\nsection rwdata\nsection bss\n' > $@
 $(M5E)/DRV_SFX.BIN: $(OVL)/ovl_sfx.o $(OVL)/sfx_ovl.o $(OVL)/sfx.ld
 	lwlink --format=raw --script=$(OVL)/sfx.ld --map=$@.map -o $@ $(filter %.o,$^) -L$(CMOC_LIB) -lcmoc-crt-ecb
-	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(FONT_AT)))
+	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(or $(FONT_AT),0x2000)))
 $(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
 	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
-	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(FONT_AT)))
+	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(or $(FONT_AT),0x2000)))
 # (with the look for the other chips)
 $(OVL)/probe_ovl.o: $(PLAT)/probe_ovl.c $(PLAT)/sound_probe.h $(PLAT)/sound_found.h
 	@mkdir -p $(OVL)

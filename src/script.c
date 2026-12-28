@@ -1027,14 +1027,12 @@ static void say_line_finish(uint8_t actor_id, char last_char)
 {
   if (actor_id == 0xff || actors.room[actor_id] == VAR_DIRECT8(VAR_SELECTED_ROOM)) {
     vm_say_line(actor_id);
-#ifdef SCUMM_V3
     /* print(255, " ") only shuts everybody up (vm_say_line queues nothing):
      * a message marked as going would never end, and Indy's demo waits for
-     * it */
+     * it, as do Maniac Mansion's scripts after some of its scenes */
     if (actor_id == 0xff && message_buffer[0] == ' ' && !message_buffer[1]) {
       return;
     }
-#endif
     vm_write_var(VAR_MESSAGE_GOING, last_char != 0x02);
   }
 }
@@ -2563,6 +2561,9 @@ static uint8_t current_script_is(uint8_t script_id)
          vm_state.proc_script_or_object_id[active_script_slot] == script_id;
 }
 
+#ifdef GAME_LOOM
+uint16_t loom_script_to_start(uint8_t script_id);
+#endif
 /* The opcode tables share dispatch and script-id decoding; arguments,
  * flags and game-specific compatibility remain version-specific. */
 HSTATIC void start_script(void)
@@ -2571,10 +2572,18 @@ HSTATIC void start_script(void)
 #ifdef SCUMM_V3
   read_word_vararg();
 #ifdef GAME_LOOM
-  /* ScummVM: the way the original skipped the code wheel (the "Classic
-   * Adventures" release): room 69's script 201 runs 205 instead */
-  if (script_id == 201 && VAR_DIRECT8(VAR_SELECTED_ROOM) == 69) {
-    script_id = 205;
+  {
+    uint16_t fixed = loom_script_to_start(script_id);          /* v3_fixes.c */
+    asm {                                    /* (its high byte: v3_args[0] when that is 0) */
+        ldd     :fixed
+        stb     :script_id
+        tsta
+        beq     @done
+        ldx     _v3_args
+        bne     @done
+        sta     _v3_args+1
+@done
+    }
   }
 #endif
 #ifdef GAME_INDY3
