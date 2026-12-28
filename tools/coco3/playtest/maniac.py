@@ -45,12 +45,13 @@ def key(r):
 
 def kid(r, name):
     """play somebody else"""
-    n = KIDS[name]
+    n = KIDS[name] - 20
     r.settle()
     was = r.ego()
-    r.tap(24 * 8 + 12, 20 * 8 + 4)
-    r.run(30)
-    r.tap((n - 20) * 104 + 52, 164, 60)
+    if was == r.variable(47 + n):
+        return
+    r.tap(24 * 8 + 12, 20 * 8 + 4, 60)
+    r.tap(n * 104 + 52, 164, 60)
     if not r.until(lambda: r.ego() != was and r.free(), 3000):
         raise Stuck(f"still {was}")
     r.settle()
@@ -75,10 +76,10 @@ def code(r, first, pad=0):
 
 
 def fruit(r):
-    """wax fruit, for somebody hungry"""
+    """wax fruit, for somebody hungry, and paint remover"""
     r.go(230, 11)
     r.go(180, 14, True)
-    r.take(198)
+    r.take(198, 200)
     r.go(197, 11)
     r.go(179, 10)
 
@@ -129,6 +130,7 @@ def alarm(r):
     kid(r, "Dave")
     r.go(124, 37)
     r.go(95, 7)
+    r.take(84)
     r.go(81, 10)
     r.go(230, 11)
     steel(r, 182)
@@ -140,19 +142,24 @@ def alarm(r):
 
 
 def radio(r):
-    """Bernard mends the radio in the room behind the hall upstairs; Razor goes to the front door"""
+    """Bernard mends the radio upstairs, and fetches Green Tentacle's yellow key for Dave"""
     kid(r, "Bernard")
     upstairs(r)
     r.go(460, 21, True)
     r.do("Use", 73, 398)
     if r.owner(73) == r.ego():
         raise Stuck("the tube isn't in the radio")
-    r.do("Read", 397)           # (and stays there: in the hall Nurse Edna would catch him)
+    r.do("Read", 397)
+    r.go(235, 20)
+    r.take(215)
+    r.go(213, 21)
+    r.go(465, 38)
+    r.go(463, 25)               # (in the hall Nurse Edna would catch him)
+    r.do("Give", 215, to=DAVE)
 
 
 def strong(r):
     """Dave gets strong on Ted's machine"""
-    kid(r, "Dave")
     r.go(463, 25, True)
     r.do("Use", 111)
 
@@ -198,13 +205,34 @@ def drain(r):
 
 
 def pool(r):
-    """Razor climbs down for the glowing key, and out; Dave lets the water back in"""
+    """Razor climbs down for the glowing key and the radio's batteries, and out; Dave lets the
+    water back in"""
     kid(r, "Razor")
     r.go(172, 2)
-    r.take(141)
+    r.take(141, 142)
+    r.do("Open", 142)
     r.go(171, 6)
     kid(r, "Dave")
     r.do("Close", 66)
+
+
+def garage(r):
+    """Dave comes round to the pool, gets the batteries, lifts the garage door and opens the
+    car's trunk: there are the tools"""
+    r.go(234, 1)
+    for door, room in (61, 10), (68, 7), (82, 37), (98, 36), (125, 6):
+        r.go(door, room)
+    kid(r, "Razor")
+    r.do("Give", 167, to=DAVE)
+    kid(r, "Dave")
+    r.do("Use", 167, 84)
+    r.go(138, 16, True)
+    r.do("Open", 144, wait=False)
+    r.run(300)
+    r.settle()
+    r.do("Unlock", 151, 215)
+    r.take(152)
+    r.go(143, 6)
 
 
 def card(r):
@@ -213,7 +241,7 @@ def card(r):
     if not r.until(lambda: r.actor(ED, "room") == 13, 40000):
         raise Stuck("Ed doesn't come")
     kid(r, "Bernard")
-    r.go(465, 38, True)
+    r.go(109, 38)
     r.go(462, 26, True)
     r.take(34, 104)             # (it lies under the hamster)
     r.go(39, 38)
@@ -241,24 +269,67 @@ def caught(r):
     kid(r, "Razor")
 
 
+def wires(r):
+    """Dave takes the paint off the hidden door to the attic. Razor leans on the loose brick, so
+    Bernard gets out into the cellar and shuts the power off; Dave mends the wires, and it is
+    on again"""
+    kid(r, "Dave")
+    for door, room in (137, 36), (124, 37), (95, 7), (81, 10):
+        r.go(door, room)
+    upstairs(r)
+    r.go(464, 27)
+    r.do("Use", 200, 101)
+    r.go(102, 15)
+    r.do("Turn on", 84)
+    r.walk(72, 112)
+    kid(r, "Bernard")
+    r.walk(488, 104)
+    for turn in range(5):                       # (it is open for three seconds)
+        kid(r, "Razor")
+        r.do("Push", 453, wait=False)
+        if not r.until(lambda: r.on(159), 1500, 2):
+            raise Stuck("the brick does nothing")
+        r.tap(24 * 8 + 12, 20 * 8 + 4, 12)
+        r.tap(104 + 52, 164, 4)
+        r.until(lambda: r.ego() != RAZOR, 60, 2)
+        r.tap(15 * 8 + 12, 19 * 8 + 4, 4)       # Walk to
+        r.tap(*r.spot(159), 4)
+        if r.until(lambda: r.room() == 8, 400):
+            break
+    r.settle()
+    r.keep("in the cellar")
+    r.do("Turn on", 335)
+    r.do("Open", 156)
+    r.do("Turn off", 157)
+    kid(r, "Dave")
+    r.do("Fix", 225, 152)
+    if not r.on(225):
+        raise Stuck("the wires aren't mended")
+    kid(r, "Bernard")
+    r.do("Turn on", 157)
+
+
 def cell(r):
-    """the dungeon's two padlocks and the code: both doors to the lab are open"""
-    r.do("Unlock", 161, 141)
-    r.do("Unlock", 162, 141)
+    """Dr. Fred plays Meteor Mess at night, and his score is the code. Razor opens the dungeon's
+    two padlocks and the door to the lab"""
+    kid(r, "Dave")
+    r.go(223, 27)
+    if not r.until(lambda: r.variable(59) < 10, 60000, 50):
+        raise Stuck("Dr. Fred doesn't play")
+    kid(r, "Razor")
+    r.do("Unlock", 161, 141, check=False)
+    r.do("Unlock", 162, 141, check=False)
     r.do("Open", 160)
     r.do("Open", 163, wait=False)
     code(r, 59)
-    r.settle()
-    if not r.on(163):
+    if not r.until(lambda: r.on(163), 1500):
         raise Stuck("the inner door is shut")
 
 
 def police(r):
     """Dave calls the Meteor Police on the radio, and they come for the meteor"""
     kid(r, "Dave")
-    r.go(234, 1)
-    r.go(61, 10, True)
-    upstairs(r)
+    r.go(99, 38)
     r.go(460, 21, True)
     r.do("Turn on", 399)
     r.do("Use", 399, wait=False)
@@ -268,9 +339,9 @@ def police(r):
     r.settle()
 
 
-ED, GREEN, RAZOR = 11, 14, 2    # (their numbers among the people)
-STAGES = [start, key, fruit, drinks, tube, silver, alarm, radio, strong, card, drain, pool, caught, cell,
-          police]
+ED, GREEN, RAZOR, DAVE = 11, 14, 2, 3    # (their numbers among the people)
+STAGES = [start, key, fruit, drinks, tube, silver, alarm, strong, radio, card, drain, pool, garage, caught,
+          wires, cell, police]
 
 
 def main():

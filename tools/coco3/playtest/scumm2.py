@@ -23,6 +23,10 @@ class Stuck(Exception):
     """The game didn't do what the walkthrough expects."""
 
 
+class Left(Stuck):
+    """on the way to a thing the way led through a door."""
+
+
 def again(step):
     """a scene somewhere else may come between at any time: then once more, from the start"""
     def tried(self, *args, **options):
@@ -30,6 +34,8 @@ def again(step):
             began = self.room(), self.scenes
             try:
                 return step(self, *args, **options)
+            except Left:
+                raise
             except Stuck:
                 if turn == 2 or self.free() and (self.room(), self.scenes) == began and step.__name__ != "do":
                     raise
@@ -180,7 +186,10 @@ def make(game, build, folder, verbs, **hardware):
 
         @again
         def near(self, thing):
+            here = self.room()
             for turn in range(14):
+                if self.room() != here:
+                    raise Left(f"in room {self.room()}, on the way to {thing}")
                 x = self.spot(thing)[0]
                 if 4 <= x <= 315:
                     return
@@ -216,7 +225,7 @@ def make(game, build, folder, verbs, **hardware):
             raise Stuck(f"{thing} {self.objects[thing]['name']} isn't in the pockets of {self.ego()}")
 
         @again
-        def do(self, word, *things, wait=True, to=None):
+        def do(self, word, *things, wait=True, to=None, check=True):
             """a verb and a thing or two; `to`: somebody to give it to"""
             if to is not None:
                 self.meet(to)
@@ -241,7 +250,7 @@ def make(game, build, folder, verbs, **hardware):
                 self.settle()
                 done = {"Open": lambda: self.on(things[0]), "Close": lambda: not self.on(things[0]),
                         "Unlock": lambda: not self.locked(things[0])}.get(word)
-                if done and not done():          # (a scene came just then)
+                if check and done and not done():          # (a scene came just then)
                     raise Stuck(f"{word} {things}: it isn't done")
             self.keep(f"{word} {' '.join(self.objects[t]['name'] for t in things)}")
 
@@ -276,7 +285,10 @@ def make(game, build, folder, verbs, **hardware):
                 if opened and not self.on(thing):
                     self.do("Open", thing)
                 here = self.room()
-                place = self.find(thing)
+                try:
+                    place = self.find(thing)
+                except Left:
+                    continue
                 self.tap_verb("Walk to")
                 self.tap(*place)
                 self.until(lambda: self.room() != here, 1500)
