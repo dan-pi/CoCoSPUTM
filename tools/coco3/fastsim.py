@@ -74,6 +74,8 @@ def load_core():
     core.fs_hooks.restype = ct.POINTER(ct.c_uint8 * 65536)
     core.fs_cycles.restype = ct.POINTER(ct.c_int * 768)
     core.fs_writes.restype = ct.POINTER(ct.c_uint32 * 3 * 4096)
+    for f in (core.fs_profile, core.fs_profile_all, core.fs_profile_calls):
+        f.restype = ct.POINTER(ct.c_uint32 * 0x100000)
     core.fs_watch.argtypes = [ct.c_uint32, ct.c_uint32]
     core.fs_midi_log.restype = ct.POINTER(ct.c_uint32 * 65536)
     core.fs_fm_log.restype = ct.POINTER(ct.c_uint32 * 2 * (1 << 20))

@@ -20,12 +20,19 @@ extern uint8_t walk_box_classes[256];
 static const uint8_t *v3_matrix_end;
 
 typedef struct { walk_point_v3_t p[4]; } v3_box_t;
+#include "walk_near_v3.h"
 #ifdef SCUMM_V4
 #include "script.h"                     /* v4_room_block, V4_BLOCK */
 #define BOX_BYTES 20                    /* v4: and a scale word */
 #else
 #define BOX_BYTES 18
 #endif
+
+static void forget_near(void)
+{
+  uint8_t i = WALK_NEAR;
+  do walk_near[--i].actor = 0xFF; while (i);
+}
 
 #ifdef _CMOC_VERSION_
 /* walk_math.asm: CMOC's 32-bit multiply and divide are far too slow here */
@@ -54,29 +61,41 @@ static int16_t v3_word(const uint8_t *p)
 static uint8_t v3_box(uint8_t id, v3_box_t *b)
 {
   const uint8_t *p;
+  int16_t *to;
   uint8_t i;
   if (!num_walk_boxes || id == 255) return 0;
   if (id == num_walk_boxes) --id;       /* ScummVM's v3/v4 last+1 workaround */
   if (id >= num_walk_boxes) return 0;
   p = (const uint8_t *)walk_boxes + (uint16_t)id * BOX_BYTES;
-  for (i = 0; i < 4; ++i) {
-    b->p[i].x = v3_word(p + i * 4);
-    b->p[i].y = v3_word(p + i * 4 + 2);
-  }
+  to = &b->p[0].x;
+  i = 8;
+  do {
+    *to++ = v3_word(p);
+    p += 2;
+  } while (--i);
   return 1;
 }
 
 #define v3_slope(a, b, p) wb_slope(a, b, p)
 
+static uint16_t v3_gap;                 /* v3_contains: how far the point is from what is round the box */
+
 static uint8_t v3_contains(const v3_box_t *b, const walk_point_v3_t *p)
 {
   uint8_t i;
-  int16_t minx = b->p[0].x, maxx = minx, miny = b->p[0].y, maxy = miny;
-  for (i = 1; i < 4; ++i) {
-    minx = min(minx, b->p[i].x); maxx = max(maxx, b->p[i].x);
-    miny = min(miny, b->p[i].y); maxy = max(maxy, b->p[i].y);
+  const int16_t *q = &b->p[0].x, *at = &p->x;
+  v3_gap = 0;
+  for (i = 0; i < 2; ++i, ++q, ++at) {   /* across, then down */
+    int16_t low = q[0], high = low, v = *at;
+    low = min(low, q[2]); high = max(high, q[2]);
+    low = min(low, q[4]); high = max(high, q[4]);
+    low = min(low, q[6]); high = max(high, q[6]);
+    if (v < low) v = low - v;
+    else if (v > high) v -= high;
+    else continue;
+    if ((uint16_t)v > v3_gap) v3_gap = (uint16_t)v;
   }
-  if (p->x < minx || p->x > maxx || p->y < miny || p->y > maxy) return 0;
+  if (v3_gap) return 0;
   for (i = 0; i < 4; ++i) {
     if (!v3_slope(&b->p[i], &b->p[(i + 1) & 3], p)) return 0;
   }
@@ -88,6 +107,7 @@ static uint8_t v3_contains(const v3_box_t *b, const walk_point_v3_t *p)
 static void v3_line(const walk_point_v3_t *s, const walk_point_v3_t *e, const walk_point_v3_t *p, walk_point_v3_t *out)
 {
   walk_point_v3_t r;
+  int16_t from, to, at;
   int16_t dx = (int16_t)(e->x - s->x), dy = (int16_t)(e->y - s->y);
   uint16_t ax = (uint16_t)(dx < 0 ? -dx : dx), ay = (uint16_t)(dy < 0 ? -dy : dy);
   int32_t a, b, c, d, t, wx, wy;
@@ -130,42 +150,37 @@ static void v3_line(const walk_point_v3_t *s, const walk_point_v3_t *e, const wa
       r.y = (int16_t)c;
     }
   }
-  if (ay < ax) {
-    if (dx > 0) {
-      if (r.x < s->x) r = *s; else if (r.x > e->x) r = *e;
-    } else {
-      if (r.x > s->x) r = *s; else if (r.x < e->x) r = *e;
-    }
-  } else {
-    if (dy > 0) {
-      if (r.y < s->y) r = *s; else if (r.y > e->y) r = *e;
-    } else {
-      if (r.y > s->y) r = *s; else if (r.y < e->y) r = *e;
-    }
-  }
-  *out = r;
+  /* no farther than the ends, going by the longer side */
+  if (ay < ax) { from = s->x; to = e->x; at = r.x; ay = dx > 0; }
+  else { from = s->y; to = e->y; at = r.y; ay = dy > 0; }
+  if (ay ? at < from : at > from) *out = *s;
+  else if (ay ? at > to : at < to) *out = *e;
+  else *out = r;
 }
 
-static uint32_t v3_distance(const walk_point_v3_t *a, const walk_point_v3_t *b)
+/* Squared, and 65535 for all that is as far or farther: nobody keeps those
+ * (ScummVM's callers start from 0xFFFF). */
+static uint16_t v3_square(uint16_t n)
 {
-  uint16_t ax = (uint16_t)(a->x > b->x ? a->x - b->x : b->x - a->x);
-  uint16_t ay = (uint16_t)(a->y > b->y ? a->y - b->y : b->y - a->y);
-  int32_t x2, y2;
-  if (ax > 4095 || ay > 4095) return 0xfffffful;
-  wb_mul(&x2, (int16_t)ax, (int16_t)ax);
-  wb_mul(&y2, (int16_t)ay, (int16_t)ay);
-  x2 += y2;
-  return (uint32_t)x2 > 0xfffffful ? 0xfffffful : (uint32_t)x2;
+  return n > 255 ? 65535u : n * n;       /* (CMOC keeps 8 bits of a byte times a byte) */
 }
 
-static uint32_t v3_closest(const v3_box_t *b, const walk_point_v3_t *p, walk_point_v3_t *out)
+static uint16_t v3_distance(const walk_point_v3_t *a, const walk_point_v3_t *b)
+{
+  uint16_t x = v3_square((uint16_t)(a->x > b->x ? a->x - b->x : b->x - a->x));
+  uint16_t y = v3_square((uint16_t)(a->y > b->y ? a->y - b->y : b->y - a->y));
+  x += y;
+  return x < y ? 65535u : x;
+}
+
+static uint16_t v3_closest(const v3_box_t *b, const walk_point_v3_t *p, walk_point_v3_t *out)
 {
   uint8_t i;
-  uint32_t best = 0xfffffful;
+  uint16_t best = 65535u;
   *out = *p;
   for (i = 0; i < 4; ++i) {
     walk_point_v3_t q;
-    uint32_t d;
+    uint16_t d;
     v3_line(&b->p[i], &b->p[(i + 1) & 3], p, &q);
     d = v3_distance(p, &q);
     if (d < best) { best = d; *out = q; }
@@ -189,7 +204,7 @@ static uint8_t v3_gates(const v3_box_t *a, const v3_box_t *b,
     walk_point_v3_t ga[2], walk_point_v3_t gb[2])
 {
   walk_point_v3_t corner[8], near[8];
-  uint32_t dist[8], best;
+  uint16_t dist[8], best;
   uint16_t md[3];
   uint8_t closest[3], box[3], i, j, l1, l2;
   for (i = 0; i < 8; ++i) {
@@ -197,12 +212,12 @@ static uint8_t v3_gates(const v3_box_t *a, const v3_box_t *b,
     dist[i] = v3_closest(i < 4 ? b : a, &corner[i], &near[i]);
   }
   for (j = 0; j < 3; ++j) {
-    best = 65535ul;
+    best = 65535u;
     closest[j] = 255;
     for (i = 0; i < 8; ++i) if (dist[i] < best) { best = dist[i]; closest[j] = i; }
     if (closest[j] == 255) return 0;
-    dist[closest[j]] = 65535ul;
-    md[j] = v3_sqrt((uint16_t)best);
+    dist[closest[j]] = 65535u;
+    md[j] = v3_sqrt(best);
     box[j] = closest[j] > 3;
   }
   if (box[0] == box[1] && abs((int16_t)(md[0] - md[1])) < 4) { l1 = 0; l2 = 1; }
@@ -272,6 +287,7 @@ void walkbox_load_v3(uint16_t offset, uint16_t image_offset, uint16_t room_size)
   uint16_t end;
   uint8_t i;
   num_walk_boxes = 0;
+  forget_near();
   walk_boxes = NULL; walk_box_matrix = NULL; v3_matrix_end = NULL;
 #ifdef SCUMM_V4
   load_scales_v4();
@@ -306,21 +322,41 @@ uint8_t walkbox_correct_pixels(uint8_t actor_id, int16_t *x, int16_t *y)
   actor_v3_t *a = &actors.v3[actor_id];
   walk_point_v3_t p, q, best_point;
   v3_box_t b;
-  uint32_t best = 65535ul, d;
+  uint16_t best = 65535u, d;
   int16_t i;
   uint8_t best_box = 255;
+  walk_near_t *c;
+  uint8_t who;
   if (a->ignore_boxes) return 255;
+  who = vm_is_player(actor_id) ? (uint8_t)(actor_id | 0x80) : actor_id;   /* (some boxes are not for players) */
   p.x = *x; p.y = *y;
+  for (c = walk_near; c < walk_near + WALK_NEAR; ++c) {
+    if (c->actor == who && c->from.x == p.x && c->from.y == p.y) {
+      *x = a->last_box_x = c->to.x;
+      *y = a->last_box_y = c->to.y;
+      return c->box;
+    }
+  }
   best_point.x = a->last_box_x; best_point.y = a->last_box_y;
   map_ds_resource(room_res_slot);
   WALKBOX_FOR_EACH_ELIGIBLE(actor_id, i) {
     if (!v3_box((uint8_t)i, &b)) continue;
     if (v3_contains(&b, &p)) { best_point = p; best_box = (uint8_t)i; break; }
+    /* No nearer than what is round it, less what the division rounds away: on
+     * Monkey Island's ghost ship a third of the time went on this. */
+    if (v3_gap > 3 && v3_square(v3_gap - 3) >= best) continue;
     d = v3_closest(&b, &p, &q);
     WALKBOX_KEEP_CLOSER(d, best, i, best_box, q.x, q.y, best_point.x, best_point.y);
   }
   *x = a->last_box_x = best_point.x;
   *y = a->last_box_y = best_point.y;
+  if (best_box != 255) {                 /* (else it is where he was, not a rule) */
+    c = &walk_near[walk_near_next = (uint8_t)(walk_near_next + 1) & (WALK_NEAR - 1)];
+    c->actor = who;
+    c->from = p;
+    c->to = best_point;
+    c->box = best_box;
+  }
   return best_box;
 }
 
@@ -355,4 +391,5 @@ uint8_t walkbox_correct_position_to_closest_box(uint8_t id, uint8_t *x, uint8_t 
 void walkbox_set_classes_v3(uint8_t box, uint8_t flags)
 {
   if (box < num_walk_boxes) walk_box_classes[box] = flags;
+  forget_near();
 }
