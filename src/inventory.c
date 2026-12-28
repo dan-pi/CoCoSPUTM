@@ -119,16 +119,9 @@ void inv_remove_object(uint8_t position)
 
 struct object_code *inv_get_object_by_id(uint16_t global_object_id)
 {
-  UNMAP_DS
-
-  for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
-    struct object_code *obj_hdr = vm_state.inv_objects[i];
-    if (obj_hdr && OBJ_ID(obj_hdr) == global_object_id) {
-      return obj_hdr;
-    }
-  }
-
-  return NULL;
+  uint8_t pos = inv_get_position_by_id(global_object_id);
+  if (pos == 0xff) return NULL;
+  return vm_state.inv_objects[pos];
 }
 
 uint8_t inv_object_available(uint16_t global_object_id)
@@ -153,10 +146,15 @@ uint8_t inv_get_position_by_id(uint16_t global_object_id)
 {
   UNMAP_DS
 
+  uint8_t seen = vm_state.inv_num_objects;
+  if (!seen) return 0xff;
   for (uint8_t i = 0; i < MAX_INVENTORY; ++i) {
     struct object_code *obj_hdr = vm_state.inv_objects[i];
-    if (obj_hdr && OBJ_ID(obj_hdr) == global_object_id) {
-      return i;
+    if (obj_hdr) {
+      if (OBJ_ID(obj_hdr) == global_object_id) {
+        return i;
+      }
+      if (!--seen) break;
     }
   }
 

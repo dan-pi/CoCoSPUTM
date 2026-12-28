@@ -103,20 +103,28 @@ static void column(void)
         tst     asc_draw
         beq     @done
         ldy     #_actor_scale_table+128 ; (B indexes it as -128..127)
+        tst     asc_pixel
+        beq     @clear0
+        pshs    u
+        ldd     asc_lim
+        subd    ,s++
+        tsta
+        bne     @pixel0
+        cmpb    asc_n
+        bhs     @pixel0
         ldb     asc_phase
-        lda     asc_pixel
-        beq     @clear
-@pixel  lda     b,y
+@pixelc lda     b,y
         cmpa    asc_scale
-        bhi     @skip
+        bhi     @skipc
         cmpu    asc_lim
-        bhs     @skip
+        bhs     @skipc
         lda     asc_pixel
         sta     ,u+
-@skip   incb
+@skipc  incb
         dec     asc_n
-        bne     @pixel
+        bne     @pixelc
         bra     @phase
+@clear0 ldb     asc_phase
 @clear  lda     b,y
         cmpa    asc_scale
         bhi     @over
@@ -124,6 +132,16 @@ static void column(void)
 @over   incb
         dec     asc_n
         bne     @clear
+        bra     @phase
+@pixel0 ldb     asc_phase
+@pixl   lda     b,y
+        cmpa    asc_scale
+        bhi     @skip
+        lda     asc_pixel
+        sta     ,u+
+@skip   incb
+        dec     asc_n
+        bne     @pixl
 @phase  stb     asc_phase
 @done   tst     asc_rows
         lbne    @next
@@ -136,7 +154,7 @@ void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
     int16_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
     const uint8_t *remap, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py)
 {
-  uint16_t width = ((uint16_t)cel[0] << 8) | cel[1];
+  uint16_t width = *(const uint16_t *)cel;
   uint16_t dx;
   uint8_t *top;
   uint8_t height = cel[3], i, saved1, saved2;
@@ -183,7 +201,7 @@ void actor_scaled_cel(uint16_t canvas, uint8_t canvas_h, uint8_t canvas_w,
     int16_t x, uint8_t y, const uint8_t *cel, uint8_t mirror,
     const uint8_t *remap, uint8_t sx, uint8_t sy, uint8_t px, uint8_t py)
 {
-  uint16_t width = ((uint16_t)cel[0] << 8) | cel[1];
+  uint16_t width = *(const uint16_t *)cel;
   uint16_t height = ((uint16_t)cel[2] << 8) | cel[3];
   uint16_t col, row, run = 0, out_col = 0, scaled_w;
   uint8_t palette[16], color = 0, i, saved1, saved2;
