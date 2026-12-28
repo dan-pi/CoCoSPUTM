@@ -47,6 +47,7 @@ Zak, 1,988 for Maniac Mansion):
 Each resource inside a room file starts with a u16 size.
 """
 
+import hashlib
 import argparse
 import json
 import os
@@ -502,6 +503,22 @@ def extract(adf_paths, keep_sounds=False, log=print, accept_mismatch=(), game=No
     return finish(rooms, keep_sounds, log)
 
 
+def mend_keypads(game, index, rooms):
+    """The copies of Maniac Mansion that are sold today (GOG, Steam) have a crack against the
+    steel door's codes in the script of every keypad: any code would do, if only its last
+    digit was wrong. One byte puts it right (ScummVM, resource.cpp)."""
+    if game != "mm":
+        return False
+    table = index["tables"]["script"]
+    room, at = table["room"][44], table["offset"][44]
+    data = rooms[room]
+    script = data[at:at + struct.unpack_from("<H", data, at)[0]]
+    if hashlib.md5(script).hexdigest() != "11adc9b47497b26ac2b9627e0982b3fe":
+        return False
+    rooms[room] = data[:at + 184] + b"\1" + data[at + 185:]
+    return True
+
+
 def extract_dos(folder, keep_sounds=False, log=print):
     """The same from the PC's version (the enhanced one, SCUMM v2 as the Amiga's: 1988-89).
     There is no table of good files for it: the index says which game it is, and every
@@ -533,6 +550,9 @@ def extract_dos(folder, keep_sounds=False, log=print):
     extract.game, extract.accepted = game, []
     extract.original = sum(map(len, raw.values()))
     rooms = {r: deobfuscate(d) for r, d in raw.items()}
+    if mend_keypads(game, index, rooms):
+        log("note: this copy's keypads were cracked (any code opened them if its last digit was "
+            "wrong): mended")
     # Maniac Mansion's sound 2 has an offset that is no resource's (its size would be 18475
     # in what is left of 2347 bytes): as if there were none
     sounds = index["tables"]["sound"]

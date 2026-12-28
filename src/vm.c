@@ -3293,6 +3293,21 @@ static void animate_actors(void)
         if (fire_jiffies < 7) continue;
         fire_jiffies = 0;
       }
+      /* ScummVM: Hetchel had two heads now and then, when she talks as she
+       * flies to the forge and into its chimney (scripts 88 and 87) */
+      {
+        uint8_t who = local_actors.global_id[local_id];
+        if ((who == 11 || who == 12) && (vm_is_script_running(88) || vm_is_script_running(87))) {
+          actor_v3_t *a = &actors.v3[who];
+          if (a->walk_frame == 6 && a->stand_frame == 6) {
+            a->talk_start = a->talk_stop = 6;
+          }
+          else if (a->walk_frame == 2 && a->stand_frame == 3 && who == 11) {
+            a->talk_start = 4;
+            a->talk_stop = 5;
+          }
+        }
+      }
 #endif
       actor_update_animation(local_id);
     }

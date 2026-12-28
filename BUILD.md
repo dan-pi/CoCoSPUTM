@@ -134,14 +134,13 @@ fonts `98.LFL` (Indy 3) and `99.LFL`.
 For MT-32 music add the files listed above first (Indy 3: use `build_indy3.sh`
 instead of the second line).
 
-### The Secret of Monkey Island (DOS EGA floppy, SCUMM v4; not yet played through)
+### The Secret of Monkey Island (DOS EGA floppy, SCUMM v4)
 
 The directory holds `000.LFL`, `DISK01.LEC` to `DISK04.LEC` and the fonts
 `901.LFL` to `904.LFL`. For MT-32 music add `DISK09.LEC` first (above).
 
     make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
 
-It has been played from the title to the start of Part One, in the emulator.
 
 ### Passport to Adventure (LucasArts' 1990 DOS sampler)
 
@@ -170,28 +169,25 @@ disk 3 after booting from disk 1, it gives Monkey Island in German with the
 verbs in English. All four disks go together: they don't mix with a set built
 without `PASS_GERMAN`.
 
-### Zak McKracken, Maniac Mansion (Amiga disks or the enhanced PC version, SCUMM v2)
+### Zak McKracken, Maniac Mansion (enhanced PC version, EGA, SCUMM v2)
 
-First convert your English Amiga disks, once per game:
-
-    python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF /path/to/zakdata
-
-Or the files of the enhanced PC version (EGA, 1988-89), all its disks' `*.LFL` in one folder:
+Put all the game's `*.LFL` files, from all its disks, in one folder, and convert them once:
 
     python3 tools/coco3/gameconv.py dos /path/to/zak-pc /path/to/zakdata
 
-With those, `PCJRDIR=/path/to/zak-pc` below gives the sound as well.
+The first PC versions (1987 and early 1988, not "enhanced") are another format and are refused.
+Maniac Mansion as sold on GOG and Steam has a crack that spoils its keypads; the converter
+mends it and says so.
 
 Then build:
 
-    make -f Makefile.coco3 m5disks GAME=zak BUILD=build/zak GAMEDATA=/path/to/zakdata
-    make -f Makefile.coco3 m5disks GAME=mm  BUILD=build/mm  GAMEDATA=/path/to/mmdata
+    make -f Makefile.coco3 m5disks GAME=zak BUILD=build/zak GAMEDATA=/path/to/zakdata PCJRDIR=/path/to/zak-pc
+    make -f Makefile.coco3 m5disks GAME=mm  BUILD=build/mm  GAMEDATA=/path/to/mmdata PCJRDIR=/path/to/mm-pc
 
-Optional, from other releases of the same game that you own:
+`PCJRDIR` gives the sound, from the same files. Optional, from the C64 version if you own it:
 
 | Add | Gives |
 |---|---|
-| `PCJRDIR=/path/to/dos-version` | the DOS version's PCjr sound, for the Games Master and Speech/Sound Cartridges |
 | `C64DISKS="SIDE1.d64 SIDE2.d64"` | the C64 characters, and SID music for an xSID |
 | `C64BOOT=BOOT.d64` | Zak only: its C64 sound driver disk. Without it, Zak is built with no SID music |
 
@@ -229,7 +225,7 @@ To see a build run without MAME, or script a play-through:
 
     GAME=monkey SPUTM_BUILD=build/pass python3 tools/coco3/fastsim.py build/pass/m5/monkey/lfl-disk-*.dsk --run 4800 --png menu.png
 
-See "Fast emulator" in [README.md](README.md).
+See "Fast emulator" in [TECHNICAL.md](TECHNICAL.md).
 
 ### Saving
 
@@ -270,7 +266,7 @@ In the Passport CTRL is the sampler's own help (the "F1 for help" of its
 selection screen; in a game, pages about that game), and / the CoCo's keys.
 
 Loading a saved game starts its music again, from the beginning of the tune.
-Saves made by earlier builds still load.
+Saves made by earlier builds still load, but for Loom's from before 28 December 2026.
 
 ## 4. Build options
 
