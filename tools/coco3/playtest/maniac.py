@@ -162,6 +162,8 @@ def steel(r, door):
     if not r.on(door):
         r.do("Open", door, wait=False)
         code(r, 63, pad=1)
+        if not r.until(lambda: r.on(door), 1500):
+            raise Stuck("the steel door stays shut")
         r.settle()
 
 
