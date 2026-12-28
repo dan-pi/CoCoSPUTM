@@ -327,7 +327,7 @@ def shuttle(r):
     r.go(452, 30)
     r.do("Open", 489)
     r.take(74)
-    r.take(71, 73)
+    r.take(72, 71, 73)
     play_as(r, LESLIE)
     r.go(488, 185)
     play_as(r, MELISSA)
@@ -343,9 +343,55 @@ def tokens(r):
             r.do("Use", 448, card)
 
 
+def airlock(r, door, room):
+    """a door that takes its time"""
+    if not r.on(door):
+        r.do("Open", door, check=False)
+        if not r.until(lambda: r.on(door) and r.free(), 6000):
+            raise Stuck(f"{door} stays shut: {r.on(471)} {r.scripts()}")
+    r.go(door, room)
+
+
+def hostel(r):
+    """Leslie finds the tape, a flashlight, a ladder, and what is as good as a broom"""
+    airlock(r, 449, 181)
+    play_as(r, MELISSA)                         # (with the shuttle's fuse, for the one that is burnt)
+    airlock(r, 449, 181)
+    r.do("Use", 470, 62)                    # (a token turns the screws)
+    r.do("Pick up", 64)
+    r.do("Use", 470, 73)
+    if not r.on(471):
+        raise Stuck("no fuse")
+    play_as(r, LESLIE)
+    airlock(r, 464, 180)
+    r.take(67)
+    r.do("Open", 476)
+    r.take(69, 70)
+    for _ in range(3):
+        if not r.on(478):
+            r.do("Pull", 478)
+    r.settle()
+    r.take(68)
+    airlock(r, 472, 181)
+    airlock(r, 463, 185)
+    r.do("Use", 451, 68)
+    if not r.on(451):
+        raise Stuck("still sand on the solar panels")
+    play_as(r, MELISSA)
+    airlock(r, 463, 185)
+    r.near(451)
+    play_as(r, LESLIE)
+    r.do("Give", 67, to=MELISSA)
+    play_as(r, MELISSA)                         # (tape over the hole: now she can record on it)
+    r.do("Use", 67, 72)
+    r.do("Use", 71, 72)
+    if r.owner(72) == MELISSA or r.owner(67) == MELISSA:
+        raise Stuck("the tape isn't mended and back")
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel]
 
 
 def main():
