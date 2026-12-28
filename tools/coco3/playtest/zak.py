@@ -551,7 +551,6 @@ def crystal(r, beast, who):
     r.tap(*r.find(55), frames=5)
     if not r.until(lambda: r.ego() == who and r.free(), 40000):          # (the aliens notice)
         raise Stuck(f"no {beast}")
-    r.settle()
     r.keep(f"as {r.objects[beast]['name']}")
 
 
@@ -595,7 +594,7 @@ def peru(r):
 def bird(r):
     """into the bird's head, and through the eye of a carving for a scroll"""
     crystal(r, 630, 6)
-    dash(r, 620, 138)
+    dash(r, 620, 138, 40)
     dash(r, 636, 136)
     r.do("Pick up", 79, wait=False)
     if not r.until(lambda: r.owner(79) == 6, 900, 5):
@@ -606,7 +605,7 @@ def bird(r):
         if 8 <= r.place(ZAK)[0] - r.left() <= 300:
             break
         r.tap_verb("Walk to")
-        r.tap(5, 100 + TOP, frames=2)
+        r.tap(5, 68 + TOP, frames=2)              # (on the slant: straight to him)
         r.until(lambda: 8 <= r.place(ZAK)[0] - r.left() <= 300, 600, 5)
     r.do("Give", 79, to=ZAK, wait=False)
     r.until(lambda: r.owner(79) == ZAK, 1500, 5)
@@ -628,6 +627,7 @@ def london(r):
     leave(r, 191)
     r.settle()
     play_as(r, ANNIE)
+    r.do("Pick up", 175)                        # (under the blotter)
     r.take(32)
     r.go(172, 5)
     r.go(160, 3)
@@ -638,6 +638,8 @@ def london(r):
     ride(r, 32)
     fly(r, 141)
     leave(r, 191)
+    r.settle()
+    r.walk(180, 116)
     r.settle()
     r.keep("both")
 
