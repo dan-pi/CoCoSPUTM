@@ -570,6 +570,14 @@ void script_execute_object_script(uint8_t verb, uint16_t global_object_id, uint8
   uint16_t script_offset;
   uint8_t  res_slot;
   uint8_t  id = vm_get_local_object_id(global_object_id);
+#ifdef SCUMM_V4
+  /* (something carried is not the room's any more, in the room it is from too:
+   * the script of the page that shows the recipe outlives the cabin's) */
+  if (id != 0xff && (vm_state.global_game_objects[global_object_id] & 0x0f) != 15 &&
+      inv_object_available(global_object_id)) {
+    id = 0xff;
+  }
+#endif
   if (id != 0xff) {
     is_inventory  = 0;
     type          = 0;

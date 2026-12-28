@@ -148,6 +148,21 @@ enough talking before, so two runs had gone through.
 scroll them. They were in the middle of the screen, under the text, so the best answers
 couldn't be reached. The game's own arrows are three rows high, and are drawn so now.
 
+**Too much Stan.** *Engine error 7* on the way to his office: Stan, whose jacket alone
+takes most of 16K, Guybrush, the ship yard and a script as long as Stan's patter don't
+fit together. The characters have a fourth block now, lent by the music.
+
+**Ten lines of a recipe.** The page that tells how to cook oneself to Monkey Island has
+18 lines, put up one by one, and the engine remembered ten. Then the page couldn't be
+put away: it is a room, and leaving a room stops the scripts of the things in it.
+Those of things Guybrush carries, such as this paper, have to go on.
+
+**Half a pirate.** In front of the captain's bench Guybrush had no head. What hides a
+character is a second picture of the room, black and white, and where he stands says
+whether it counts. Six of Monkey Island's rooms have *two* of those, for near and far,
+and the engine read one. The other is kept in the rows below the picture, which are
+in memory anyway. No run would have stopped for this one either.
+
 **Smaller things.** Guybrush at a far door in the size he had close by; a column
 of dots left of a long sentence.
 
@@ -162,7 +177,7 @@ A fault that a tool can see should not need a playthrough to be found again:
 
 | Check, in every build | From | What it looks for |
 |---|---|---|
-| `check_limits.py` | the cut answer, errors 14 and 17 | reads all of Monkey Island's or the sampler's scripts and compares the longest texts, the names, the verbs and the answers on show together with the sizes in the engine's source |
+| `check_limits.py` | the cut answer, the short recipe, half a pirate, errors 14 and 17 | reads all of Monkey Island's or the sampler's scripts and compares the longest texts, the names, the verbs, the lines that stay on a page, the depth planes and the answers on show together with the sizes in the engine's source |
 | `check_lostb.py` | the pot that couldn't be given | the compiler's output, for an array read or compared without its index |
 
 The first found, in a second, eleven more answers that would have been cut, in

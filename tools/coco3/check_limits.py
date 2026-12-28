@@ -51,6 +51,17 @@ def scripts(game):
             yield f"script {k} of room {room}", b, 7
 
 
+def depth_planes(picture):
+    """How many planes of things in front of the actors a room's picture has."""
+    if len(picture) < 8:
+        return 0
+    at, n = 6 + struct.unpack_from("<H", picture, 6)[0], 0
+    while at + 2 <= len(picture) and struct.unpack_from("<H", picture, at)[0]:
+        n += 1
+        at += struct.unpack_from("<H", picture, at)[0]
+    return n
+
+
 class Reader(v4script.Script):
     """notes what each string is for: [(command, object or None, text)]"""
 
@@ -149,7 +160,8 @@ def main():
     size = {n: define(p, n, a.sampler) for n, p in (
         ("VERB_NAME_MAX", "vm.h"), ("V3_TEXT_MAX", "vm.h"), ("NEW_NAME_LEN", "new_names.h"),
         ("OBJECT_NAME_MAX", "vm.h"), ("V4_NAMES_SIZE", "platform/coco3/memmap.h"),
-        ("ARENA_SIZE", "platform/coco3/engine_bank.c"), ("MAX_VERBS", "vm.h"))}
+        ("ARENA_SIZE", "platform/coco3/engine_bank.c"), ("MAX_VERBS", "vm.h"),
+        ("KEEP_MAX", "script_v3_font.c"), ("KEEP_CHARS", "script_v3_font.c"))}
     wrong, names, by_script = [], {}, {}
 
     def limit(what, need, have, where):
@@ -181,6 +193,16 @@ def main():
                                                      size["OBJECT_NAME_MAX"] - 8), where)
                 names[thing if thing is not None else where] = max(
                     n, names.get(thing if thing is not None else where, 0))
+        stay = [shown(t) for what, _, t in script.texts if what == "stays" and t]
+        if where.endswith("'s EN") and not a.sampler:    # (the sampler's pages are branches of one)
+            limit("texts that stay on a page", len(stay), size["KEEP_MAX"], where)
+            limit("the letters on a page", sum(stay), size["KEEP_CHARS"], where)
+    for room in game.picture_rooms():   # (V4_PLANE2: plane 2 is kept below a picture of 144 rows)
+        r = game.split_room(room)
+        rows = [struct.unpack_from("<H", r["core"], q + 8)[0]
+                for tag, q, m in v4data.blocks(r["core"]) if tag == "HD"][0]
+        limit("depth planes", depth_planes(r["picture"]),
+              2 if rows == 144 and not a.sampler else 1, f"room {room}, {rows} rows high")
     if not verbs_go:                    # (else how many there are at once depends)
         limit("verbs", len(new_verbs), size["MAX_VERBS"] - 1, "slot 0 isn't used")
     limit("all new names together", sum(n + 3 for n in names.values()) + 2,

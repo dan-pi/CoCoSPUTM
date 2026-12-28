@@ -5,6 +5,7 @@
  * interrupt.
  *
  * Pointing devices go in the right joystick port:
+ * (the Color Mouse to begin with; the @ key switches)
  *   - INPUT_DEVICE_JOYSTICK: a self-centring joystick moves the cursor at a
  *     speed set by how far it is pushed.
  *   - INPUT_DEVICE_MOUSE: the Tandy Color Mouse reports an absolute position

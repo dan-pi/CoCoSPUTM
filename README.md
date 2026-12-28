@@ -145,7 +145,7 @@ Loom, Indy 3, Monkey Island and the Passport sampler all run in 320x200 with the
 
 ### Joystick and mouse
 
-The right port. A joystick's centre is wherever it rests when the pointer first appears, so one that doesn't rest at the middle doesn't creep: leave it alone until then. For a Tandy Color Mouse press `@`; the pointer then goes where the mouse is. `@` again goes back to the joystick and measures its centre afresh. The two can't be told apart by the hardware, so the game starts with the joystick.
+The right port. The games start with the Tandy Color Mouse: the pointer goes where the mouse is. For a joystick press `@`, with the stick at rest: its centre is wherever it rests then, so one that doesn't rest at the middle doesn't creep. `@` again goes back to the mouse. The two can't be told apart by the hardware. The arrow keys move the pointer either way, and it stays where they put it until the mouse moves.
 
 ### Speed
 
