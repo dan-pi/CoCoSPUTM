@@ -539,24 +539,86 @@ def temple(r):
     r.settle()
 
 
-def bird(r):
-    """in Peru: into a bird's head, and through the eyes of a carving for a scroll and a candelabra"""
-    leave(r, 191)
+def crystal(r, beast, who):
+    """the blue crystal: into another's head"""
+    at = r.find(beast)
+    r.tap_verb("Use")
+    r.name(V_NOUN1, beast, lambda: at)
+    r.name(V_NOUN2, 55, lambda: r.find(55))
+    r.tap(*r.find(55), frames=5)
+    if not r.until(lambda: r.ego() == who and r.free(), 40000):          # (the aliens notice)
+        raise Stuck(f"no {beast}")
+    r.settle()
+    r.keep(f"as {r.objects[beast]['name']}")
+
+
+def dash(r, thing, room, height=100):
+    """to a door without a look round: the aliens are on their way"""
+    for _ in range(12):
+        x, y = r.spot(thing)
+        r.tap_verb("Walk to")
+        if 4 <= x <= 315:
+            r.tap(x, y, frames=2)
+            if r.variable(V_NOUN1) == thing:
+                r.tap(x, y, frames=2)
+        else:
+            r.tap(314 if x > 315 else 5, height + TOP, frames=2)
+        if r.until(lambda: r.room() == room or not 4 <= x <= 315 and 4 <= r.spot(thing)[0] <= 315, 600, 5) \
+                and r.room() == room:
+            break
+    r.until(r.free, 900, 5)
+    r.keep(f"in {room}")
+
+
+def peru(r):
+    """out of the temple, and on to the bird feeder of the Incas"""
+    r.go(297, 166, opened=False)
+    big = {744: (0, 0), 745: (115, 0)}
+    end = {741: (30, 4), 745: (38, 0)}
+    for places, door, room in (end, 745, 165), (end, 745, 164), (end, 741, 159), (big, 744, 156), (big, 745, 39):
+        r.moved.update({t: {"x": 8 * x, "y": 8 * y} for t, (x, y) in places.items()})
+        r.go(door, room, opened=False)
+    leave(r, 595)
+    jungle(r, 142)
+    fly(r, 149)
+    leave(r, 218)
     jungle(r, 42)
     r.do("Use", 621, 23)
     r.until(lambda: r.on(630) or any(n == 1629 for n, _ in r.scripts()), 9000)
     r.settle()
     r.keep("the bird comes")
-    r.do("Use", 55, 630, wait=False)
-    if not r.until(lambda: r.ego() == 6 and r.free(), 9000):
-        raise Stuck("no bird")
+
+
+def bird(r):
+    """into the bird's head, and through the eye of a carving for a scroll"""
+    crystal(r, 630, 6)
+    dash(r, 620, 138)
+    dash(r, 636, 136)
+    r.do("Pick up", 79, wait=False)
+    if not r.until(lambda: r.owner(79) == 6, 900, 5):
+        raise Stuck("the scroll is too heavy")
+    dash(r, 631, 138)
+    dash(r, 638, 42)
+    for _ in range(8):
+        if 8 <= r.place(ZAK)[0] - r.left() <= 300:
+            break
+        r.tap_verb("Walk to")
+        r.tap(5, 100 + TOP, frames=2)
+        r.until(lambda: 8 <= r.place(ZAK)[0] - r.left() <= 300, 600, 5)
+    r.do("Give", 79, to=ZAK, wait=False)
+    r.until(lambda: r.owner(79) == ZAK, 1500, 5)
+    if r.owner(79) != ZAK:
+        raise Stuck("no scroll")
+    if r.ego() != ZAK:
+        r.tap(8 * 32 + 12, 8 * 21 + 4)
+        r.until(lambda: r.ego() == ZAK and r.free(), 9000)
     r.settle()
-    r.keep("as a bird")
+    r.keep("the scroll")
 
 
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, bird]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird]
 
 
 def main():
