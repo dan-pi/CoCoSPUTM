@@ -751,6 +751,31 @@ HSTATIC void override_v3(void)
 HSTATIC void cut_scene_v3(void)
 {
   uint8_t depth, script_id;
+#if defined(GAME_MONKEY) && !defined(GAME_PASS)
+  /* ScummVM: the storekeeper's answer to "I wait tables at the Scumm Bar"
+   * (121) was gone before it could be read: room 30's script 211 doesn't wait */
+  {
+    uint8_t wait = 0;
+    asm {                                    /* (bank 1 is full) */
+        lda     _opcode
+        bpl     @no
+        lda     _vm_state+1000+193           ; variables_lo[193]
+        cmpa    #121
+        bne     @no
+        lda     _vm_state+1000+4             ; the room
+        cmpa    #30
+        bne     @no
+        lda     _vm_state+1000+3             ; somebody talks
+        sta     :wait
+@no
+    }
+    if (wait) {
+      --pc;                                  /* (this again next time) */
+      break_script = 1;
+      return;
+    }
+  }
+#endif
   if (!(opcode & 0x80)) {
     read_word_vararg();
     depth = v3_cutscene_depth;

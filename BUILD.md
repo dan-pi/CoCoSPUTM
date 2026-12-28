@@ -1,10 +1,14 @@
 # Building SPUTM-CoCo
 
-This turns your own copy of a game into floppy images for a 512K CoCo 3.
-No game data is in this repository. Run every command from the repository's
-top directory. The instructions are for Linux, including Ubuntu under WSL.
+This turns **your own copy** of a game into floppy images for a 512K CoCo 3. No game data is in this repository. The steps are for Linux, including Ubuntu under WSL on Windows.
 
-## 1. What you need
+1. [Install the tools](#1-install-the-tools), once
+2. [Build a game](#2-build-a-game)
+3. [Play it](#3-play-it)
+
+After that: [saving](#4-saving), [MT-32 music](#5-roland-mt-32-music), [options](#6-build-options), [checking a build](#7-checking-a-build), [when a build fails](#8-when-a-build-fails).
+
+## 1. Install the tools
 
 | Tool | Version used | For |
 |---|---|---|
@@ -15,7 +19,11 @@ top directory. The instructions are for Linux, including Ubuntu under WSL.
 
 On Ubuntu:
 
-    sudo apt install build-essential bison flex python3 python3-pip
+    sudo apt install git build-essential bison flex python3 python3-pip
+    git clone https://github.com/dan-pi/sputm-coco
+    cd sputm-coco
+
+Run every command below from there, but for the two tools' own builds.
 
 ### lwtools
 
@@ -70,14 +78,159 @@ that need none of these packages work without all this.
 
 ## 2. Build a game
 
-Give each game its own `BUILD` directory, as below. Objects are not rebuilt
-when you change a flag or a game, so with a shared directory run
-`make -f Makefile.coco3 clean` first.
+> **Have an MT-32?** Its music is in extra files that you add **before** you build Loom, Indy 3, Monkey Island or Passport: see [section 5](#5-roland-mt-32-music) first. Without them the disks work, but have no MT-32 music.
 
-Put your game files anywhere outside the repository. Quote paths that have
-spaces.
+Put the game's files in a folder outside the repository. They are only read. Quote paths that have spaces. In WSL, `C:\Users\me\Downloads` is `/mnt/c/Users/me/Downloads`.
 
-### Roland MT-32 music: add these files first
+| Game | Version | Files in the folder |
+|---|---|---|
+| Maniac Mansion, Zak McKracken | enhanced PC version (EGA, 1988) | `00.LFL`, `01.LFL` and all the other `NN.LFL`; `MANIAC.EXE` or `ZAK.EXE` for the letters |
+| Loom | PC EGA floppies | the same, with its font `99.LFL` |
+| Indiana Jones and the Last Crusade | PC EGA floppies | the same, with its fonts `98.LFL` and `99.LFL` |
+| The Secret of Monkey Island | PC EGA floppies | `000.LFL`, `DISK01.LEC` to `DISK04.LEC`, `901.LFL` to `904.LFL` |
+| Passport to Adventure | PC sampler, 1990 | `000.LFL`, `DISK01.LEC`, `901.LFL`, `902.LFL`, `904.LFL` |
+
+If the game came on several disks, copy the files of all of them into the one folder.
+
+Each game has its own `BUILD` directory, as below. Things already built are not built again when you change an option, so after a change use a new directory, or delete the old one.
+
+### Loom
+
+    make -f Makefile.coco3 m5lfldisks GAME=loom BUILD=build/loom V3_GAMEDIR=/path/to/loom
+
+### Indiana Jones and the Last Crusade
+
+    make -f Makefile.coco3 m5lfldisks GAME=indy3 BUILD=build/indy3 V3_GAMEDIR=/path/to/indy3
+
+With MT-32 music, use `build_indy3.sh` instead (section 5).
+
+### The Secret of Monkey Island
+
+    make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
+
+### Maniac Mansion
+
+Convert the files first, once; then build:
+
+    python3 tools/coco3/gameconv.py dos /path/to/maniac build/mmdata
+    make -f Makefile.coco3 m5disks GAME=mm BUILD=build/mm GAMEDATA=build/mmdata PCJRDIR=/path/to/maniac
+
+Maniac Mansion as sold on GOG and Steam has a crack that spoils its keypads. The converter mends it, and says so.
+
+### Zak McKracken
+
+    python3 tools/coco3/gameconv.py dos /path/to/zak build/zakdata
+    make -f Makefile.coco3 m5disks GAME=zak BUILD=build/zak GAMEDATA=build/zakdata PCJRDIR=/path/to/zak
+
+For both: `PCJRDIR` is the same folder again, for the sound and the game's own lettering, which is in its `.EXE`. Without the `.EXE` you get our lettering. The first PC versions (not "enhanced") are another format and are refused. If you also own the C64 version, add:
+
+| Add | Gives |
+|---|---|
+| `C64DISKS="SIDE1.d64 SIDE2.d64"` | the C64 characters, and SID music for an xSID |
+| `C64BOOT=BOOT.d64` | Zak only: its C64 sound driver disk. Without it, Zak is built with no SID music |
+
+### Passport to Adventure
+
+    make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/pass V3_GAMEDIR=/path/to/passport
+
+It makes three disks: 1 is Indiana Jones, 2 Loom, 3 Monkey Island. Any of them boots.
+
+**A German disk 3.** With the German Monkey Island demo's files (`000.LFL`,
+`DISK01.LEC`, `901.LFL`, `902.LFL`, `904.LFL`) and a text file with the rest of
+the German lines (`tools/coco3/passgerman.py` describes it; the lines are the
+game's, so none is in this repository):
+
+    python3 tools/coco3/passgerman.py /path/to/passport /path/to/german-demo german.txt build/german
+    make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/passde \
+        V3_GAMEDIR=build/german/english PASS_GERMAN=build/german/german
+
+This makes `lfl-disk-3-german.dsk` too. Boot from it and the menu, its help and
+Monkey Island are in German; Indiana Jones and Loom stay in English, but for
+Indy's replies that Monkey Island shares ("Das geht nicht auf."). Put in for
+disk 3 after booting from disk 1, it gives Monkey Island in German with the
+verbs in English. All four disks go together: they don't mix with a set built
+without `PASS_GERMAN`.
+
+## 3. Play it
+
+| Game | Boot disk | Other disks |
+|---|---|---|
+| Loom, Indy 3, Monkey | `build/GAME/m5/GAME/lfl-boot.dsk` | `lfl-data-*.dsk` beside it |
+| Passport (`GAME=monkey PASS=1`) | `BUILD/m5/monkey/lfl-disk-1.dsk` (any of the three boots) | `lfl-disk-2.dsk`, `lfl-disk-3.dsk` |
+| Zak | `build/zak/m5/zak/ZAK1.DSK` | `ZAK2.DSK` and on, `ZAKSAVE.DSK` |
+| Maniac Mansion | `build/mm/m5/mm/MM1.DSK` | `MM2.DSK` and on, `MMSAVE.DSK` |
+
+The images are 80-track, double-sided. For 40-track drives add
+`DISK_TRACKS=40`.
+
+Every build also writes a blank save disk beside them (`ZAKSAVE.DSK`,
+`MMSAVE.DSK`, `LOOMSAVE.DSK`, `INDYSAVE.DSK`, `MONKSAVE.DSK`, or
+`PASSSAVE.DSK` for the Passport): an ordinary empty RS-DOS disk. A later build
+into the same directory keeps it, with your saved games.
+
+On the CoCo 3, or in an emulator, put the boot disk in drive 0 and type:
+
+    DOS
+
+(The loader is on the boot disk's track 34. Disk BASIC 1.0 has no `DOS`
+command; `LOADM"SPUTM":EXEC` starts the game there.)
+
+In MAME:
+
+    mame coco3 -ramsize 512K -ext fdc -ext:fdc:wd17xx:0 525qd -flop1 /path/to/boot.dsk
+
+The engine asks when it wants another disk, including the save disk.
+
+To see a build run without MAME, or script a play-through:
+
+    GAME=monkey SPUTM_BUILD=build/pass python3 tools/coco3/fastsim.py build/pass/m5/monkey/lfl-disk-*.dsk --run 4800 --png menu.png
+
+See "Fast emulator" in [TECHNICAL.md](TECHNICAL.md).
+
+### The pointer and the keys
+
+| Game | Keys |
+|---|---|
+| Zak, Maniac Mansion | F1 (or 5) opens the save screen, F2 (or 8) restarts |
+| Loom, Indy 3 | F1 opens the save screen, F2 restarts |
+| Monkey Island | F1: then S save, L load, R restart; slots 1-9 |
+
+Every game starts with the Tandy Color Mouse, in the right port. `@` switches to
+a joystick there, and back. There is a third
+setting, so `@` twice from the start: the mouse through Tandy's Hi-Res Joystick
+Interface (26-3028, in the right port and the cassette port). Move the mouse to all four
+edges once: that is how its range is learnt. If the pointer doesn't follow, press `@` again.
+
+In the Passport CTRL is the sampler's own help (the "F1 for help" of its
+selection screen; in a game, pages about that game), and / the CoCo's keys.
+
+Loading a saved game starts its music again, from the beginning of the tune.
+Saves made by earlier builds still load, but for Loom's from before 28 December 2026.
+
+## 4. Saving
+
+Saved games are ordinary files on an ordinary RS-DOS (Disk BASIC) disk. Use
+the blank image above, or any disk you have formatted with `DSKINI`. One disk
+can hold the saves of every game, along with your own files. `DIR` shows
+`ZAK01.SAV`, `MANIAC01.SAV`, `LOOM01.SAV`, `INDY01.SAV`, `MONKEY01.SAV` or
+`PASSPT01.SAV`; the number is the slot. Indy 3 also keeps its series IQ in
+`INDY13.SAV`. Each file is as long as the game needs, and takes whole
+granules (2,304 bytes).
+
+Saving over a slot writes the new file first and frees the old one afterwards,
+so the disk needs free granules for both; otherwise you get "Save disk full"
+and the old save stays. A disk whose file system does not check out, or one of
+the game disks, is not written to: the engine asks for another. Save disks
+made by earlier builds (raw sectors), and the saves on them, can no longer be
+read. Delete an old `*SAVE.DSK` so that the build writes a new one.
+
+The disk is 35 tracks, side 0, and may be in drive 0 or 1. The drive is not
+double-stepped. With the normal 80-track build use a 3.5" drive or a disk
+formatted in the same 80-track drive, or a disk image (CoCoSDC, emulator). A
+disk formatted in a 35 or 40-track 5.25" drive cannot be read in an 80-track
+one. With `DISK_TRACKS=40` a 40-track drive reads it directly.
+
+## 5. Roland MT-32 music
 
 > **Have an MT-32? Read this before you build Loom, Indy 3, Monkey Island or the Passport sampler.**
 > Their MT-32 music is **not** in the games themselves. Without the extra files
@@ -115,7 +268,7 @@ out and builds the disks:
 Your files are only read; the disks are in `build/indy3/m5/indy3`. Instead of
 the `.lha` you can give the `indy_cd32.iso` in it, or a directory with its
 `monkey2.000` and `monkey2.001`. Leave it out for the plain game. `BUILD=` and
-the options in section 4 can follow. The music is Darasco's: keep the disks to
+the options in section 6 can follow. The music is Darasco's: keep the disks to
 yourself.
 
 The MT-32 is played through a MIDI Maestro, found at start-up. Other machines
@@ -123,150 +276,7 @@ play the AdLib or PCjr music from the same disks. With a SuperSprite FM+ in the
 Multi-Pak as well, the music is the MT-32's and the sound effects the AdLib's
 (but in Loom, whose upgrade has its own).
 
-### Loom, Indiana Jones and the Last Crusade (DOS EGA, SCUMM v3)
-
-The directory holds the game's `00.LFL` and its other `NN.LFL` files, with its
-fonts `98.LFL` (Indy 3) and `99.LFL`.
-
-    make -f Makefile.coco3 m5lfldisks GAME=loom  BUILD=build/loom  V3_GAMEDIR=/path/to/loom
-    make -f Makefile.coco3 m5lfldisks GAME=indy3 BUILD=build/indy3 V3_GAMEDIR=/path/to/indy3
-
-For MT-32 music add the files listed above first (Indy 3: use `build_indy3.sh`
-instead of the second line).
-
-### The Secret of Monkey Island (DOS EGA floppy, SCUMM v4; not yet played through)
-
-The directory holds `000.LFL`, `DISK01.LEC` to `DISK04.LEC` and the fonts
-`901.LFL` to `904.LFL`. For MT-32 music add `DISK09.LEC` first (above).
-
-    make -f Makefile.coco3 m5lfldisks GAME=monkey BUILD=build/monkey V3_GAMEDIR=/path/to/monkey
-
-It has been played from the title to the start of Part One, in the emulator.
-
-### Passport to Adventure (LucasArts' 1990 DOS sampler)
-
-The directory holds the sampler's `000.LFL` and `DISK01.LEC`, and its fonts `901.LFL`, `902.LFL` and `904.LFL`.
-For MT-32 music give the three `ROLAND_` folders too (above).
-
-    make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/pass V3_GAMEDIR=/path/to/passport
-
-It makes three disks: 1 is Indiana Jones, 2 Loom, 3 Monkey Island, and any
-of them boots. All three demos can be played to their endings (in the
-emulator; not tried on MAME or hardware yet).
-
-**A German disk 3.** With the German Monkey Island demo's files (`000.LFL`,
-`DISK01.LEC`, `901.LFL`, `902.LFL`, `904.LFL`) and a text file with the rest of
-the German lines (`tools/coco3/passgerman.py` describes it; the lines are the
-game's, so none is in this repository):
-
-    python3 tools/coco3/passgerman.py /path/to/passport /path/to/german-demo german.txt build/german
-    make -f Makefile.coco3 m5lfldisks GAME=monkey PASS=1 BUILD=build/passde \
-        V3_GAMEDIR=build/german/english PASS_GERMAN=build/german/german
-
-This makes `lfl-disk-3-german.dsk` too. Boot from it and the menu, its help and
-Monkey Island are in German; Indiana Jones and Loom stay in English, but for
-Indy's replies that Monkey Island shares ("Das geht nicht auf."). Put in for
-disk 3 after booting from disk 1, it gives Monkey Island in German with the
-verbs in English. All four disks go together: they don't mix with a set built
-without `PASS_GERMAN`.
-
-### Zak McKracken, Maniac Mansion (Amiga disks, SCUMM v2)
-
-First convert your English Amiga disks, once per game:
-
-    python3 tools/coco3/gameconv.py extract DISK1.ADF DISK2.ADF /path/to/zakdata
-
-Then build:
-
-    make -f Makefile.coco3 m5disks GAME=zak BUILD=build/zak GAMEDATA=/path/to/zakdata
-    make -f Makefile.coco3 m5disks GAME=mm  BUILD=build/mm  GAMEDATA=/path/to/mmdata
-
-Optional, from other releases of the same game that you own:
-
-| Add | Gives |
-|---|---|
-| `PCJRDIR=/path/to/dos-version` | the DOS version's PCjr sound, for the Games Master and Speech/Sound Cartridges |
-| `C64DISKS="SIDE1.d64 SIDE2.d64"` | the C64 characters, and SID music for an xSID |
-| `C64BOOT=BOOT.d64` | Zak only: its C64 sound driver disk. Without it, Zak is built with no SID music |
-
-## 3. The disks
-
-| Game | Boot disk | Other disks |
-|---|---|---|
-| Loom, Indy 3, Monkey | `build/GAME/m5/GAME/lfl-boot.dsk` | `lfl-data-*.dsk` beside it |
-| Passport (`GAME=monkey PASS=1`) | `BUILD/m5/monkey/lfl-disk-1.dsk` (any of the three boots) | `lfl-disk-2.dsk`, `lfl-disk-3.dsk` |
-| Zak | `build/zak/m5/zak/ZAK1.DSK` | `ZAK2.DSK` and on, `ZAKSAVE.DSK` |
-| Maniac Mansion | `build/mm/m5/mm/MM1.DSK` | `MM2.DSK` and on, `MMSAVE.DSK` |
-
-The images are 80-track, double-sided. For 40-track drives add
-`DISK_TRACKS=40`.
-
-Every build also writes a blank save disk beside them (`ZAKSAVE.DSK`,
-`MMSAVE.DSK`, `LOOMSAVE.DSK`, `INDYSAVE.DSK`, `MONKSAVE.DSK`, or
-`PASSSAVE.DSK` for the Passport): an ordinary empty RS-DOS disk. A later build
-into the same directory keeps it, with your saved games.
-
-On the CoCo 3, or in an emulator, put the boot disk in drive 0 and type:
-
-    DOS
-
-(The loader is on the boot disk's track 34. Disk BASIC 1.0 has no `DOS`
-command; `LOADM"SPUTM":EXEC` starts the game there.)
-
-In MAME:
-
-    mame coco3 -ramsize 512K -ext fdc -ext:fdc:wd17xx:0 525qd -flop1 /path/to/boot.dsk
-
-The engine asks when it wants another disk, including the save disk.
-
-To see a build run without MAME, or script a play-through:
-
-    GAME=monkey SPUTM_BUILD=build/pass python3 tools/coco3/fastsim.py build/pass/m5/monkey/lfl-disk-*.dsk --run 4800 --png menu.png
-
-See "Fast emulator" in [README.md](README.md).
-
-### Saving
-
-Saved games are ordinary files on an ordinary RS-DOS (Disk BASIC) disk. Use
-the blank image above, or any disk you have formatted with `DSKINI`. One disk
-can hold the saves of every game, along with your own files. `DIR` shows
-`ZAK01.SAV`, `MANIAC01.SAV`, `LOOM01.SAV`, `INDY01.SAV`, `MONKEY01.SAV` or
-`PASSPT01.SAV`; the number is the slot. Indy 3 also keeps its series IQ in
-`INDY13.SAV`. Each file is as long as the game needs, and takes whole
-granules (2,304 bytes).
-
-Saving over a slot writes the new file first and frees the old one afterwards,
-so the disk needs free granules for both; otherwise you get "Save disk full"
-and the old save stays. A disk whose file system does not check out, or one of
-the game disks, is not written to: the engine asks for another. Save disks
-made by earlier builds (raw sectors), and the saves on them, can no longer be
-read. Delete an old `*SAVE.DSK` so that the build writes a new one.
-
-The disk is 35 tracks, side 0, and may be in drive 0 or 1. The drive is not
-double-stepped. With the normal 80-track build use a 3.5" drive or a disk
-formatted in the same 80-track drive, or a disk image (CoCoSDC, emulator). A
-disk formatted in a 35 or 40-track 5.25" drive cannot be read in an 80-track
-one. With `DISK_TRACKS=40` a 40-track drive reads it directly.
-
-| Game | Keys |
-|---|---|
-| Zak, Maniac Mansion | 5 opens the save screen |
-| Loom, Indy 3 | F1 opens the save screen, F2 restarts |
-| Monkey Island | F1: then S save, L load, R restart; slots 1-9 |
-
-Every game starts with the Tandy Color Mouse, in the right port. `@` switches to
-a joystick there, and back. In Loom, Indy 3, Monkey Island and the Passport there is a
-third setting, so `@` twice from the start: the mouse through Tandy's Hi-Res Joystick
-Interface (26-3028, in the right port and the cassette port). Move the mouse to all four
-edges once: that is how its range is learnt. If the pointer doesn't follow, press `@` again.
-
-In the Passport CTRL is the sampler's own help (the "F1 for help" of its
-selection screen; in a game, pages about that game), and / the CoCo's keys.
-
-Loading a saved game starts its music again, from the beginning of the tune.
-Saves made by earlier builds still load.
-
-## 4. Build options
+## 6. Build options
 
 Add these to the `make` command.
 
@@ -279,10 +289,11 @@ Add these to the `make` command.
 | `GMC=0` | 1 | do not use a Games Master Cartridge |
 | `XSID=0` | 1 (Zak and MM) | leave out SID music, giving 16K more cache |
 | `SOUND_EFFECTS=0` | 1 | music only |
-| `CHARGEN=c64.rom` | none | use the font from your Commodore character ROM |
+| `CHARGEN=c64.rom` | none | Zak and MM: letters from your Commodore character ROM |
+| `FONT_EXE=` | the `.EXE` in `PCJRDIR` | Zak and MM: left empty, our own letters |
 | `PERF_STATS=1` | 0 | debug build that shows timing on screen |
 
-## 5. Checking a build
+## 7. Checking a build
 
 A good build ends with the disk images and prints, on the way:
 
@@ -296,12 +307,12 @@ Tests:
     make -f Makefile.coco3 test                  # headless emulator checks
     python3 tests/coco3/test_engine_map.py       # memory layout rules
 
-## 6. When a build fails
+## 8. When a build fails
 
 | Message | Cause |
 |---|---|
 | `cmoc: command not found` | CMOC is not on your `PATH` |
-| `NO MT-32 MUSIC on these disks` | not a failure: the Roland files are not in the game directory (section 2) |
+| `NO MT-32 MUSIC on these disks` | not a failure: the Roland files are not in the game directory (section 5) |
 | `check_lostb.py` reports a dropped load | CMOC was built without the patch |
 | `set V3_GAMEDIR ...` or `set GAMEDATA ...` | the game directory was not given |
 | `has neither 901.LFL to 904.LFL nor 99.LFL` | the game's font files are missing from the directory |

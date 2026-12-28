@@ -15,6 +15,12 @@ games ships with the port; this tool runs on the player's PC.
 
 The game is recognised from disk 1 unless --game says which it is.
 
+    gameconv.py dos FOLDER OUTDIR [--keep-sounds]
+
+takes the enhanced PC version (EGA, 1988-89) in place of the Amiga disks: the
+same engine and format. Its files can't be checked against a table, only
+against their own index.
+
 What it does, in order:
 
  1. Reads the Amiga OFS file system on both .adf images and pulls
@@ -41,6 +47,7 @@ Zak, 1,988 for Maniac Mansion):
 Each resource inside a room file starts with a u16 size.
 """
 
+import hashlib
 import argparse
 import json
 import os
@@ -434,6 +441,29 @@ def detect_game(adf_path):
                        "not Zak McKracken or Maniac Mansion (English Amiga)")
 
 
+def finish(rooms, keep_sounds, log):
+    """Check the rooms against their index, and take the sounds out."""
+    index = parse_index(rooms[0])
+    problems, notes = check_layout(rooms, index)
+    if problems:
+        raise ConvertError("resource layout check failed:\n  " + "\n  ".join(problems[:20]))
+    for note in notes:
+        log(f"note: {note}")
+    log("resource layout checked: every resource fits its room file")
+
+    removed = {}
+    if not keep_sounds:
+        rooms_s, index_s, removed = strip_sounds(rooms, index)
+        index_bytes = build_index(index_s)
+        rooms_s[0] = index_bytes
+        # The stripped files must still pass the same layout check.
+        problems, _notes = check_layout(rooms_s, parse_index(index_bytes))
+        if problems:
+            raise ConvertError("layout broken after stripping sounds:\n  " + "\n  ".join(problems[:20]))
+        rooms = rooms_s
+    return rooms, index, removed
+
+
 def extract(adf_paths, keep_sounds=False, log=print, accept_mismatch=(), game=None):
     game = game or detect_game(adf_paths[0])
     tables = GAMES[game]["disks"]
@@ -469,26 +499,70 @@ def extract(adf_paths, keep_sounds=False, log=print, accept_mismatch=(), game=No
     rooms = {r: deobfuscate(d) for r, d in raw.items()}
     if len(rooms[0]) != GAMES[game]["index_size"]:
         raise ConvertError(f"index is {len(rooms[0])} bytes, expected {GAMES[game]['index_size']}")
-    index = parse_index(rooms[0])
-    problems, notes = check_layout(rooms, index)
-    if problems:
-        raise ConvertError("resource layout check failed:\n  " + "\n  ".join(problems[:20]))
-    for note in notes:
-        log(f"note: {note}")
-    log("resource layout checked: every resource fits its room file")
-
-    removed = {}
-    if not keep_sounds:
-        rooms_s, index_s, removed = strip_sounds(rooms, index)
-        index_bytes = build_index(index_s)
-        rooms_s[0] = index_bytes
-        # The stripped files must still pass the same layout check.
-        problems, _notes = check_layout(rooms_s, parse_index(index_bytes))
-        if problems:
-            raise ConvertError("layout broken after stripping sounds:\n  " + "\n  ".join(problems[:20]))
-        rooms = rooms_s
     extract.accepted = accepted
-    return rooms, index, removed
+    return finish(rooms, keep_sounds, log)
+
+
+def mend_keypads(game, index, rooms):
+    """The copies of Maniac Mansion that are sold today (GOG, Steam) have a crack against the
+    steel door's codes in the script of every keypad: any code would do, if only its last
+    digit was wrong. One byte puts it right (ScummVM, resource.cpp)."""
+    if game != "mm":
+        return False
+    table = index["tables"]["script"]
+    room, at = table["room"][44], table["offset"][44]
+    data = rooms[room]
+    script = data[at:at + struct.unpack_from("<H", data, at)[0]]
+    if hashlib.md5(script).hexdigest() != "11adc9b47497b26ac2b9627e0982b3fe":
+        return False
+    rooms[room] = data[:at + 184] + b"\1" + data[at + 185:]
+    return True
+
+
+def extract_dos(folder, keep_sounds=False, log=print):
+    """The same from the PC's version (the enhanced one, SCUMM v2 as the Amiga's: 1988-89).
+    There is no table of good files for it: the index says which game it is, and every
+    resource must fit its room."""
+    names = {n.upper(): n for n in os.listdir(folder)}
+    raw = {}
+    for room in range(60):
+        name = names.get(f"{room:02d}.LFL")
+        if name:
+            with open(os.path.join(folder, name), "rb") as f:
+                raw[room] = f.read()
+    if 0 not in raw:
+        raise ConvertError(f"{folder}: no 00.LFL")
+    game = next((g for g, v in GAMES.items() if v["index_size"] == len(raw[0])), None)
+    if not game:
+        raise ConvertError(f"00.LFL is {len(raw[0])} bytes: not the enhanced PC version of Zak McKracken "
+                           "(1916) or Maniac Mansion (1988). The first PC versions are another format")
+    index = parse_index(deobfuscate(raw[0]))
+    for kind, n in GAMES[game]["num"].items():
+        if index["tables"][kind]["count"] != n:
+            raise ConvertError(f"the index has {index['tables'][kind]['count']} {kind}s, not {n}")
+    # (the Amiga's Zak has a room 59 that the PC's hasn't: what counts is what the index names.
+    # The rooms' own table has a disk there, not a room)
+    missing = {r for k, t in index["tables"].items() if k != "room"
+               for r in t["room"][:t["count"]] if r not in NO_ROOM} - set(raw)
+    if missing:
+        raise ConvertError("missing: " + ", ".join(f"{r:02d}.LFL" for r in sorted(missing)))
+    log(f"game: {GAMES[game]['name']}, the PC version: {len(raw)} files")
+    extract.game, extract.accepted = game, []
+    extract.original = sum(map(len, raw.values()))
+    rooms = {r: deobfuscate(d) for r, d in raw.items()}
+    if mend_keypads(game, index, rooms):
+        log("note: this copy's keypads were cracked (any code opened them if its last digit was "
+            "wrong): mended")
+    # Maniac Mansion's sound 2 has an offset that is no resource's (its size would be 18475
+    # in what is left of 2347 bytes): as if there were none
+    sounds = index["tables"]["sound"]
+    for room in rooms:
+        for off, size, kind, rid in top_spans(rooms[room], index, room) if room else ():
+            if kind == "sound" and off + size > len(rooms[room]):
+                log(f"note: {room:02d}.LFL: sound {rid} offset {off} is no resource's: left out")
+                sounds["room"][rid] = sounds["offset"][rid] = 0
+    rooms[0] = build_index(index)
+    return finish(rooms, keep_sounds, log)
 
 
 def main():
@@ -502,10 +576,17 @@ def main():
     p.add_argument("--keep-sounds", action="store_true", help="keep the Amiga sound resources")
     p.add_argument("--accept-mismatch", type=int, action="append", default=[], metavar="ROOM",
                    help="accept a checksum mismatch for this room number (size must still match)")
+    p = sub.add_parser("dos", help="convert the files of the enhanced PC version instead")
+    p.add_argument("folder", help="its folder, with 00.LFL to 58.LFL (from all its disks together)")
+    p.add_argument("outdir")
+    p.add_argument("--keep-sounds", action="store_true", help="keep the PC sound resources")
     args = ap.parse_args()
 
     try:
-        rooms, index, removed = extract((args.adf1, args.adf2), args.keep_sounds,
+        if args.cmd == "dos":
+            rooms, index, removed = extract_dos(args.folder, args.keep_sounds)
+        else:
+            rooms, index, removed = extract((args.adf1, args.adf2), args.keep_sounds,
                                         accept_mismatch=set(args.accept_mismatch), game=args.game)
     except (ConvertError, OSError) as e:
         print(f"gameconv: {e}", file=sys.stderr)
@@ -520,7 +601,7 @@ def main():
     seen = {}
     for r, size, _c in game["disks"][0] + game["disks"][1]:
         seen[r] = size              # rooms on both disks count once
-    original_total = sum(seen.values())
+    original_total = extract.original if args.cmd == "dos" else sum(seen.values())
     total = sum(len(d) for d in rooms.values())
     count, bins = disks_needed([len(d) for d in rooms.values()])
     sound_ids = sum(1 for sid in range(len(index["tables"]["sound"]["room"]))

@@ -248,6 +248,18 @@ bottom in the original, and what was printed there is gone. The credits turn the
 **One sentence over another.** Clearing the inventory's lines made the engine forget the sentence
 above them, too, and the next one was written over it: "Walk to upckage".
 
+**Maniac Mansion** (`maniac.py`, 19 stages, 80 minutes of the game's time):
+
+- An upstairs door opened and stayed shut. Its script came back from the resource cache
+  as zeros: in builds with C64 sound (`XSID=1`, the default for Zak and Maniac Mansion) the
+  list of the cache's blocks and the list of where each is free had come apart by one
+  entry, so resources were kept in the view mask, which is redrawn all the time. The two
+  are one list now, so they can't.
+- After Nurse Edna had thrown Razor into the dungeon, the game thought for good that
+  somebody was still talking. A blank line shuts everybody up; Loom and Indy 3 had this
+  mended before, Zak and Maniac Mansion not.
+- The copy sold today has cracked keypads: `gameconv.py` mends the script.
+
 ## What is found is checked from then on
 
 A fault that a tool can see should not need a playthrough to be found again:
@@ -271,6 +283,20 @@ the same numbers; the robot reads the number of what was said, and looks for the
 among the choices on the screen. It is only offered what Guybrush has heard, so it
 has to lose first. After about 20 fights, an hour and a half of play, it had 14 of the
 16 comebacks, and that was enough for the Sword Master.
+
+## Where the time goes
+
+`profile.py` runs a saved stage in the C emulator and counts the 6809's cycles by function, alone
+and with everything it calls, and how often a second the picture is updated:
+
+    tools/coco3/playtest/profile.py GAME-FILES build/monkey build/playtest/stage-37.sav
+
+The ghost ship's deck spent 35% of its time on one question scripts ask at every turn, how far
+Guybrush is from a thing: each answer measured the way to every walkable area of the deck, in 32
+bits. Now areas that can't be nearer are skipped, the last four answers are kept, and 16 bits do.
+It went from 1.5 updates a second to 2.1. The new code was compared with the old on 3 million
+random cases on a PC, and still sent Guybrush the wrong way on the CoCo: CMOC keeps 8 bits of a
+byte times a byte. `check_lostb.py` stops the build at such a product now.
 
 ## Guards, and fists
 
@@ -308,11 +334,29 @@ hours later.
 - It checks that the game goes on, not that it looks right. Look at the sheets.
 - One route through the game: what the walkthrough doesn't try, nobody has tried.
 
+## People who don't wait
+
+Maniac Mansion is played with three kids at once, in a house whose people wander about.
+`scumm2.py` has what is common to it and Zak: the older engine's screen, verbs, pockets and
+people. What `maniac.py` had to learn:
+
+- Whoever stands in a hall is caught sooner or later, so each kid is left in a room where
+  nobody comes.
+- Scenes elsewhere come between at any time and undo what was clicked. Every step is
+  checked by its result, and done again if a scene came.
+- Being caught is of use: two kids are thrown into the dungeon on purpose, one with the
+  card key and one with the glowing key, because that is where the lab's door is.
+- The loose brick opens the dungeon for three seconds. That is long enough to change to the
+  other kid and send him through, but only just.
+- It takes the codes from the game's variables, where a player has the manual, the poster
+  and Dr. Fred's score. They are there only once the game has made them up: the lab's not
+  before the wires are mended and Dr. Fred has played.
+
 ## How far each game has been played
 
 `BUILD_PLAN.md`, "Where it stands", has the table. Loom and the Passport's demos
 were played through with earlier scripts, which are not in the repository; the
-robot knows Monkey Island. `indy3.py` plays Indy 3
+robot knows Monkey Island. `maniac.py` plays Maniac Mansion to its end. `indy3.py` plays Indy 3
 from the gym to THE END, by the biplane, the three trials and the Grail, in 33 stages (it asks for the manual's translation table as a file, because the
 game does). Another game needs its own numbers at the top of
 `robot.py`: the verbs, and the script variables that say what is under the pointer

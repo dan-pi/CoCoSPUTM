@@ -19,10 +19,4 @@ uint8_t v3_composite_object_strip(uint8_t slot, int16_t y, uint8_t height,
                                   const uint8_t *image, uint8_t transparent);
 /* Copy a single room-mask strip into a visible mask column. */
 uint8_t v3_view_mask_copy_strip(uint8_t room_slot, uint8_t column);
-/* Copy a visible strip rectangle to one screen's 256-byte virtual rows.
- * screen_block must be 0 or 7, xoff is the screen's byte offset, and
- * screen_y + rows must not exceed 200. */
-uint8_t v3_composite_restore(uint8_t composite_slot, uint8_t view_column,
-                             uint8_t source_y, uint8_t screen_y, uint8_t rows,
-                             uint8_t screen_block, uint8_t xoff);
 #endif

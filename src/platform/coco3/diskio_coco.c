@@ -426,39 +426,51 @@ static const uint8_t seg_first[] = { 8, 8, 0, 0, 0, 0, 0, 0 };
 #define BASE_PAGES (24 + 24 + 6 * 32)
 #endif
 #else
+/* A block and the first of its pages that is free, together: in two lists
+ * they came apart once, and the C64 sound builds kept resources in the view
+ * mask and got zeros back. */
+#define SEG_PAIRS
 static const uint8_t seg_blk[] = {
 #if XSID
-  BLK_NEAR_DATA + 2, BLK_FREE_FIRST,      /* ($3D-$3E: the C64 sound driver) */
+  BLK_NEAR_DATA + 2, 0,  BLK_FREE_FIRST, 0,      /* ($3D-$3E: the C64 sound driver) */
 #elif defined(SCUMM_V3)
-  BLK_NEAR_DATA + 2,              /* $3C-$3D code; $3E objects/driver */
+  BLK_NEAR_DATA + 2, 0,              /* $3C-$3D code; $3E objects/driver */
 #else
-  BLK_NEAR_DATA + 2, BLK_FREE_FIRST, BLK_FREE_FIRST + 1, BLK_FREE_FIRST + 2,
+  BLK_NEAR_DATA + 2, 0,  BLK_FREE_FIRST, 0,  BLK_FREE_FIRST + 1, 0,  BLK_FREE_FIRST + 2, 0,
 #endif
 #ifdef SCUMM_V3                   /* (v2: v2_objcache.c has screen B's tail) */
-  BLK_SCREEN_B + SCREEN_BLOCKS - 1,
+  BLK_SCREEN_B + SCREEN_BLOCKS - 1, 8,
 #endif
-  BLK_VIEW_MASK, BLK_ROOM_BITMAP + 7, BLK_ROOM_MASK + 1,
-  BLK_SOUND_AREA, BLK_SOUND_AREA + 1, BLK_SOUND_AREA + 2, BLK_SOUND_AREA + 3,
-  BLK_SOUND_AREA + 4
+  BLK_VIEW_MASK, 28,  BLK_ROOM_BITMAP + 7, 16,  BLK_ROOM_MASK + 1, 28,
+  BLK_SOUND_AREA, 0,  BLK_SOUND_AREA + 1, 0,  BLK_SOUND_AREA + 2, 0,  BLK_SOUND_AREA + 3, 0,
+  BLK_SOUND_AREA + 4, 0
 #if defined(SCUMM_V3) && !defined(SFX_OVL)
-  , BLK_SOUND_AREA + 5
+  , BLK_SOUND_AREA + 5, 0
 #endif
 };
 #if XSID
-static const uint8_t seg_first[] = { 0, 0, 8, 28, 16, 28, 0, 0, 0, 0, 0 };
-#define SEG_SOUND    6                     /* the first sound area segment */
-#define BASE_PAGES   (2 * 32 + 24 + 4 + 16 + 4 + BLK_SOUND_COUNT * 32)
+#define SEG_SOUND    5                     /* the first sound area segment */
+#define BASE_PAGES   (2 * 32 + 4 + 16 + 4 + BLK_SOUND_COUNT * 32)
 #elif defined(SCUMM_V3)
-static const uint8_t seg_first[] = { 0, 8, 28, 16, 28, 0, 0, 0, 0, 0, 0 };
 #define SEG_SOUND 5
 #define BASE_PAGES (32 + 24 + 4 + 16 + 4 + 6 * 32)
 #else
-static const uint8_t seg_first[] = { 0, 0, 0, 0, 28, 16, 28, 0, 0, 0, 0, 0 };
-#define SEG_SOUND    7                     /* the first sound area segment */
+#define SEG_SOUND    7
 #define BASE_PAGES   (4 * 32 + 4 + 16 + 4 + BLK_SOUND_COUNT * 32)
 #endif
 #endif
+#ifdef SEG_PAIRS
+#define SEG_BLK(i)   seg_blk[(uint8_t)((i) << 1)]
+#define SEG_FIRST(i) seg_blk[(uint8_t)(((i) << 1) | 1)]
+#else
+#define SEG_BLK(i)   seg_blk[i]
+#define SEG_FIRST(i) seg_first[i]
+#endif
+#ifdef SEG_PAIRS
+#define SEG_N        ((uint8_t)(sizeof seg_blk >> 1))
+#else
 #define SEG_N        ((uint8_t)sizeof seg_blk)
+#endif
 #define CACHE_PAGES  c_total
 #define BLK_XRAM     0x40                  /* the first block past 512K */
 
@@ -551,11 +563,11 @@ static uint8_t cache_loc(uint16_t p, uint16_t *off, uint8_t *seg)
     return (uint8_t)(BLK_XRAM + (p >> 5));
   }
   for (i = 0; i < SEG_N; ++i) {
-    uint8_t n = (uint8_t)(32 - seg_first[i]);
+    uint8_t n = (uint8_t)(32 - SEG_FIRST(i));
     if (p < n) {
-      *off = (uint16_t)(seg_first[i] + p) << 8;
+      *off = (uint16_t)(SEG_FIRST(i) + p) << 8;
       *seg = i;
-      return seg_blk[i];
+      return SEG_BLK(i);
     }
     p -= n;
   }

@@ -762,6 +762,28 @@ done:
   m.cyc += b + ex;
   timer(b + ex);
 }
+/* Where the time goes: cycles by the code's place in RAM, while prof_on (profile.py). */
+static u32 prof[0x80 * 0x2000];
+static int prof_on;
+/* and with what each function called, by its first instruction: a call is an
+ * instruction that leaves its successor's address on the stack; it is over when
+ * the stack is higher again. */
+static u32 prof_all[0x80 * 0x2000], prof_calls[0x80 * 0x2000];
+static struct { u32 at; i64 from; u16 s; } prof_stack[256];
+static int prof_depth;
+#define PLACE(pc) (((pc) >= 0xFE00 ? 0x3F : m.mmu[(pc) >> 13] & 0x7f) * 0x2000 + ((pc) & 0x1fff))
+u32 *fs_profile_all(void) { return prof_all; }
+u32 *fs_profile_calls(void) { return prof_calls; }
+u32 *fs_profile(int on) {
+  if (on > 0) {
+    memset(prof, 0, sizeof prof);
+    memset(prof_all, 0, sizeof prof_all);
+    memset(prof_calls, 0, sizeof prof_calls);
+    prof_depth = 0;
+  }
+  if (on >= 0) prof_on = on;
+  return prof;
+}
 /* one instruction, for the test */
 void fs_step(void) { step(); }
 /* Run to the end of the frame (1), a hook (2) or an opcode that isn't there (3).
@@ -771,7 +793,29 @@ int fs_run(int skip) {
     if (!skip && hook[m.pc] && (m.pc >= 0x6000 || m.pc < 0x2000 || hook[m.pc] == (m.mmu[1] & 0x7f)))
       return 2;
     skip = 0;
-    step();
+    if (prof_on) {
+      u32 at = PLACE(m.pc);
+      u16 pc = m.pc, sp = m.s;
+      i64 was = m.cyc;
+      step();
+      prof[at] += (u32)(m.cyc - was);
+      while (prof_depth && m.s > prof_stack[prof_depth - 1].s) {
+        int i, again = 0;
+        --prof_depth;
+        for (i = 0; i < prof_depth; ++i) again |= prof_stack[i].at == prof_stack[prof_depth].at;
+        if (!again) prof_all[prof_stack[prof_depth].at] += (u32)(m.cyc - prof_stack[prof_depth].from);
+      }
+      if (m.s == (u16)(sp - 2) && prof_depth < 256) {
+        u16 back = rw(m.s);
+        if (back > pc && back <= pc + 5 && m.pc != back) {
+          prof_stack[prof_depth].at = PLACE(m.pc);
+          prof_stack[prof_depth].from = was;
+          prof_stack[prof_depth++].s = m.s;
+          ++prof_calls[PLACE(m.pc)];
+        }
+      }
+    } else
+      step();
     if (m.bad)
       return 3;
     if ((m.firqp & m.firqm) && (m.init0 & 0x10) && !(m.cc & F)) {

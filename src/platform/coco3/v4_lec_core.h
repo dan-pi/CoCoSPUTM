@@ -174,7 +174,7 @@ static uint32_t v4_room_start(uint8_t room, uint8_t *disk)
       const uint8_t *e = buf;
       n = (uint8_t)(count - i);
       if (n > V4_CHUNK / 5) n = V4_CHUNK / 5;
-      if (!V4_READ(*disk, 13 + (uint32_t)i * 5, buf, (uint16_t)(n * 5))) return 0;
+      if (!V4_READ(*disk, 13 + (uint32_t)i * 5, buf, (uint16_t)n * 5)) return 0;
       for (k = 0; k < n; ++k, e += 5) {
         if (e[0] < V4_ROOMS) V4_TAB_PUT((uint16_t)(V4_FO + (uint16_t)e[0] * 4), (uint8_t *)e + 1, 4);
       }
