@@ -510,7 +510,7 @@ ifeq ($(GAME),loom)
 # (bank 3 is full; what these call most is in bank 4)
 LOOM_TO4 = $(PLAT)/v3_fullheight_renderer.c $(PLAT)/v3_renderer_workspace.c $(PLAT)/v3_renderer_object.c
 E_BANK3 := $(filter-out $(LOOM_TO4),$(E_BANK3))
-E_BANK4 += $(LOOM_TO4)
+E_BANK4 += $(LOOM_TO4) $(LOGIC)/v3_fixes.c
 E_LFL += $(PLAT)/obj_mask.asm
 endif
 FONT_IMG = $(M5E)/FONTS.BIN

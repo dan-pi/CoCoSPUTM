@@ -2,7 +2,7 @@
 
 Original: 14 November 2026 · @Dan. Reconciled: 15 November 2026.
 
-[Build instructions](README.md). This incorporates the supplied Claude plan and repository changes through `6b63e5d`. Historical MAME results are retained; no emulator was run for this documentation update. Planned capabilities below are distinguished from current implementation.
+[Build instructions](BUILD.md). This incorporates the supplied Claude plan and repository changes through `6b63e5d`. Historical MAME results are retained; no emulator was run for this documentation update. Planned capabilities below are distinguished from current implementation.
 
 ## Overview
 
@@ -45,7 +45,7 @@ Not proven:
 - Anything on hardware: drives (the 6 ms head step above all), sound cartridges, the 6309 paths of the latest changes.
 - Indy 3's save screen has not been tried, sound needs listening to, and some tests in `tests/coco3/` fail.
 
-Speed and what limits it: see the README. Room left in the code banks: `make` prints it for each build; anything new in Loom, Indy 3 or the sampler usually needs room made first.
+Speed: see the README. Room left in the code banks: `make` prints it for each build; anything new in Loom, Indy 3 or the sampler usually needs room made first.
 
 ## Project decisions
 
