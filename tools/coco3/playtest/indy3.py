@@ -389,34 +389,56 @@ def persuade(r, *offers, goal=None):
     raise Stuck(f"no way to talk past him ({tried} answers)")
 
 
-def fight(r):
-    """fists: from a snapshot each blow and each block is tried, and the best one kept"""
+def fight(r, width=12, move=24):
+    """fists. The best few lines of the fight are kept at once, each a snapshot of the machine;
+    from each, every blow, block and step is tried, and so is waiting. So he may take one on the
+    chin, or let his strength come back, if that leads to a better place some moves later."""
     running = lambda: any(n == 35 for n, _ in r.scripts())
     if not r.until(running, 20000):
         raise Stuck("no fight")
     r.run(300)
     r.keep("the fight")
-    began, his, mine = r.m.frame, (195, 196), (193, 194)
-    total = lambda v: sum(x - 65536 if x > 32767 else x for x in map(r.variable, v))
-    for blow in range(400):
-        at, best = r.snapshot(), None
-        for k in "963" "852" "7 ":
-            r.restore(at)
-            if k != " ":
-                r.key(k)
-            r.run(50)
-            score = 3 * total(mine) - 2 * total(his) + (100000 if not running() and r.variable(193) else 0)
-            if best is None or score > best[0]:
-                best = score, r.snapshot()
-        r.restore(best[1])
-        if DEBUG:
-            print("       ", blow, total(mine), total(his), flush=True)
-        if not running():
-            break
-    if running() or any(n == 83 for n, _ in r.scripts()):
-        raise Stuck(f"lost the fight ({total(mine)} to {total(his)})")
-    print("   ", f"won in {blow + 1} moves, {(r.m.frame - began) // 60} s: health {r.variable(193)}", flush=True)
-    r.keep("won")
+    # his health and stamina, his next punch's strength; the same of the other man
+    look = lambda: [v - 65536 if v > 32767 else v for v in map(r.variable, (193, 194, 214, 195, 196, 202))]
+    start, began = look(), r.m.frame
+    lines = [(0, r.snapshot(), "")]
+    for turn in range(1500):
+        after = {}
+        for _, at, moves in lines:
+            for k in "963" "852" "7 ":
+                r.restore(at)
+                if k != " ":
+                    r.key(k)
+                r.run(move)
+                now = look()
+                if now[0] <= 0:
+                    continue                    # (he's down, or as good as)
+                # (without stamina a blow costs health, and he's out when both are gone and the
+                # game has noticed: script 80. A moment later he has some stamina again.)
+                if now[3] <= 0 and now[4] <= 0 and (not running() or any(n == 80 for n, _ in r.scripts())):
+                    if running() and not r.until(lambda: not running(), 3000):
+                        continue
+                    print("   ", f"won in {turn + 1} moves, {(r.m.frame - began) // 60} s: health {start[0]} -> {now[0]}, "
+                          f"{len(set(moves))} kinds of move", flush=True)
+                    r.keep("won")
+                    return
+                score = 3 * now[0] + now[1] + now[2] - 3 * now[3] - 2 * now[4] - now[5] // 4
+                # (a blow on its way is another place than standing still: 38 and up are the punches)
+                key = (tuple(now), r.ego()[0], r.ego(10)[0], r.ego(11)[0], r.variable(191), r.variable(192),
+                       tuple(n for n, _ in r.scripts() if n in (38, 39, 40)))
+                if key not in after or score > after[key][0]:
+                    after[key] = score, r.snapshot(), moves + k
+        if not after:
+            raise Stuck(f"lost the fight after {turn} moves")
+        # (some places are for the lines that are hitting him: a blow costs strength first)
+        order = sorted(after.items(), key=lambda v: -v[1][0])
+        hitting = [v for k, v in order if 38 in k[-1]][:width // 3]
+        lines = hitting + [v for _, v in order if v not in hitting][:width - len(hitting)]
+        lines.sort(key=lambda v: -v[0])
+        if DEBUG and turn % 40 == 0:
+            r.restore(lines[0][1])
+            print("       ", turn, look(), len(after), flush=True)
+    raise Stuck("the fight goes on")
 
 
 def meet(r, *offers):
@@ -945,18 +967,31 @@ def motorcycle(r):
     r.settle()
     r.go(363, 77)
     r.settle()
-    r.do("Use", 847, wait=False)
-    r.until(lambda: r.room() not in (77, 0), 20000)
+    for turn in range(5):
+        try:
+            r.do("Use", 847, wait=False)
+        except Stuck:
+            pass                                # (he's on it already)
+        if r.until(lambda: r.room() not in (77, 0), 5000):
+            break
+    else:
+        raise Stuck("no motorcycle")
     r.settle(90000)
     r.keep("away")
 
 
 def checkpoints(r):
     """the checkpoints on the road"""
+    met = 0
     while True:
-        r.until(lambda: r.answers() or r.free() and r.lit() and 0 < r.room() < 128 and r.room() != 67 and r.verbs(), 30000)
+        r.until(lambda: r.answers() or r.free() and r.lit() and 0 < r.room() < 128 and r.room() not in (8, 67) and r.verbs(), 30000)
         if not r.answers():
+            if r.room() == 8:
+                raise Stuck("game over")
+            if not met:
+                raise Stuck("no checkpoint")
             break
+        met += 1
         r.run(60)
         r.keep(f"checkpoint {r.room() - 184}")
         meet(r)
