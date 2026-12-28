@@ -389,9 +389,37 @@ def hostel(r):
         raise Stuck("the tape isn't mended and back")
 
 
+def book(r):
+    """back to the airport; a book from the dancer there; by way of London to Nepal"""
+    play_as(r, ZAK)
+    r.go(172, 5)
+    r.go(160, 3)
+    bus(r)
+    if r.owner(45) != ZAK:
+        r.do("Give", 18, to=10, wait=False)
+        if not r.until(lambda: r.owner(45) == ZAK, 6000):
+            raise Stuck("no book")
+        r.settle()
+    fly(r, 141)
+    fly(r, 148)
+
+
+def guru(r):
+    """the book opens the door; what the blue crystal is for"""
+    r.go(218, 17)
+    r.do("Give", 45, to=10)
+    r.settle()
+    r.go(351, 19)
+    r.do("Walk to", 379, wait=False)
+    if not r.until(lambda: r.locked(55) and r.free(), 30000, 50):
+        raise Stuck("nothing learnt")
+    r.settle()
+    r.keep("he knows")
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru]
 
 
 def main():
