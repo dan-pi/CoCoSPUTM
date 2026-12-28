@@ -62,9 +62,10 @@ def code(r, first, pad=0):
     """the four numbers (variables from `first` on) on a keypad"""
     if not r.until(lambda: r.room() == 43 and r.variable(V_PAD) == 1, 1500):
         raise Stuck("no keypad")
-    r.run(100)
     keys = [520 + k for k in range(16)] if pad else [300] + list(range(429, 438))
     at = lambda: dict(r.scripts()).get(44, 999)     # (script 44 waits for one after the other)
+    r.until(lambda: 0x6B <= at() < 0x7A, 1500)      # (the first: the room may take a while to load)
+    r.run(30)
     for n in range(4):
         for turn in range(6):
             r.tap(*r.spot(keys[r.variable(first + n)]), 20)
