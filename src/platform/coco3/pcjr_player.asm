@@ -783,11 +783,9 @@ gmc_w   STA     GMC_SND
         RTS
 
 gmc_mute
-        IFDEF   SCUMM_V3
         LDA     _gmc_slot
         CMPA    #SID_CHIP
         LBEQ    sid_mute
-        ENDC
         BSR     gmc_sel
         LDA     #$9F
         BSR     gmc_w
@@ -807,11 +805,9 @@ gm_cl   CLR     ,X
         RTS
 
 out_gmc
-        IFDEF   SCUMM_V3
         LDA     _gmc_slot
         CMPA    #SID_CHIP
         LBEQ    out_sid
-        ENDC
         LBSR    gmc_sel
         LDU     #chans
         CLR     gv
@@ -946,7 +942,6 @@ _gmc_detect
         ANDB    #$33
         CMPB    #$30
         BNE     gd_none
-        IFDEF   SCUMM_V3
         LDA     sv_sel                  ; an xSID in slot 1 comes first (not
         BITA    #3                      ;  with the floppy controller there)
         BEQ     gd_slots
@@ -955,7 +950,6 @@ _gmc_detect
         LDB     #SID_CHIP+1
         BRA     gd_out
 gd_slots
-        ENDC
         CLR     gv                      ; slot 0-3
 gd_slot LDA     sv_sel
         ANDA    #3
@@ -1064,7 +1058,6 @@ gd_mute LDA     #$9F
         LDA     #$FF
         LBRA    gmc_w
 
-        IFDEF   SCUMM_V3
 ; ---- the xSID: the PCjr's sound as a SID's ----------------------------------
 ; The player runs as for the GMC ("chip" SID_CHIP in _gmc_slot: a SID in
 ; Multi-Pak slot 1). The SN76489's three tones are the SID's voices as square
@@ -1354,7 +1347,6 @@ sid_rates
 ; attenuation (2 dB a step) -> sustain level (linear)
 sid_levels
         FCB     15,12,9,8,6,5,4,3,2,2,2,1,1,1,1,0
-        ENDC
 
 ; the resource's header: 4 (v1-v3: size u16 + 2) or 6 (v4: size u32 + tag)
 _pj_hdr         FCB     HDR
@@ -1393,13 +1385,11 @@ tmp2w           RMB     2
 gshadow         RMB     8               ; pitches sent 0-2 (words), noise control
 gatt            RMB     4               ; attenuations 0-3
 counter         RMB     1
-        IFDEF   SCUMM_V3
 nvoice          RMB     1               ; the SID voice the noise has ($FF none)
 nrate           RMB     1
 wave            RMB     1
 key             RMB     2
 sid_ctl         RMB     3               ; the waveforms sent
-        ENDC
 
         ENDSECTION
 

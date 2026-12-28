@@ -38,8 +38,8 @@ _far_trace      EXPORT
 farcall
         PULS    X                       ; X -> block, function
         PSHS    CC
-        ORCC    #$50
-        LDB     _bank_depth
+        ORCC    #$10                    ; (not FIRQ: its code is always mapped, and
+        LDB     _bank_depth             ;  the split scroll's can't wait a line)
         CMPB    #MAX_DEPTH
         BLO     fc_ok
         SWI                             ; runaway recursion: a bug
@@ -78,7 +78,7 @@ fc_ok   INC     _bank_depth
 
 farret
         PSHS    D,CC
-        ORCC    #$50
+        ORCC    #$10
         DEC     _bank_depth
         LDB     _bank_depth
         LDA     #ENTRY

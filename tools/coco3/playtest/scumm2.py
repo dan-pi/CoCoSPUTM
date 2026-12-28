@@ -339,7 +339,7 @@ def make(game, build, folder, verbs, **hardware):
             """by a door that leads to another part of the same room, until there()"""
             for _ in range(5):
                 self.do("Walk to", thing, wait=False)
-                if self.until(there, 600):
+                if self.until(there, 1500):          # (a script can wait for its sound first)
                     return
             raise Stuck(f"he doesn't get past {thing}")
 

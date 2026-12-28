@@ -27,6 +27,10 @@
 #include "memmap.h"
 #include "gamedisk.h"
 #include "sid_player.h"
+#include "platform.h"
+#include "gime.h"
+#include "sound_found.h"
+extern uint8_t sound_gmc;                  /* sound.c: slot + 1, 5 an xSID */
 
 /* sound.h renamed the player's functions to snd_*; the names are the
  * game's again from here on. */
@@ -144,13 +148,30 @@ static uint8_t last_tune = SOUND_NONE;   /* the last to start */
 static void v3_driver(void);
 #endif
 
+#if SPLIT_SCROLL
+extern uint8_t split_lag, split_blank;  /* sound_firq.asm */
+#endif
+
 void sound_coco_init(void)
 {
   uint8_t i;
   for (i = 0; i < LOADED_MAX; ++i) {
     l_id[i] = SOUND_NONE;
   }
-  snd_init(BLK_SOUND_AREA);              /* finds the sound hardware */
+  snd_init(BLK_SOUND_AREA);              /* finds the sound hardware, and which GIME */
+  if (gime_found & 1) {
+    video_50hz = 1;
+    GIME_VMODE = VMODE_GRAPHICS | 0x08;
+#if SPLIT_SCROLL
+    split_blank += 50;
+#endif
+  }
+#if SPLIT_SCROLL
+  if (gime_found & 2) {
+    --split_lag;
+    ++split_blank;
+  }
+#endif
 #if XSID
   if (sound_music_device == MUSIC_SID && psid_driver() && gamedisk_entries > GAMEDISK_C64_SOUNDS) {
     gamedisk_entry_t e;
@@ -160,9 +181,16 @@ void sound_coco_init(void)
       psid_blob_block = BLK_SOUND_AREA;
       psid_init();
       sid_on = 1;
-      sound_music_device = sound_music_alt;   /* (the rest: as without) */
+      if (sound_gmc == 5) {              /* (it isn't the PCjr's too) */
+        sound_gmc = 0;
+        pj_ok = sound_music_alt == MUSIC_SSC;
+      }
     }
     diskio_motor_used();
+  }
+  if (sound_music_device == MUSIC_SID) {
+    sound_music_device = sound_music_alt;     /* (the rest: as without. No C64 disks: the
+                                               * PCjr's sound is the SID's, sound_gmc 5) */
   }
 #endif
 #ifdef SCUMM_V3
@@ -193,6 +221,10 @@ static uint8_t protected(uint8_t i)
 {
 #if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
   if (pcjr_fx_on && l_id[i] == fx_res) {
+    return 1;
+  }
+#elif PCJR_MUSIC && !defined(SCUMM_V3)
+  if (pcjr_fx_on && l_id[i] == effect_id) {
     return 1;
   }
 #endif
@@ -807,7 +839,7 @@ void sound_stop_music(void)
   if (sid_on) {
     psid_stop_music();
   }
-#if defined(GAME_LOOM) || defined(GAME_MONKEY)
+#if defined(GAME_LOOM) || defined(GAME_MONKEY) || (PCJR_MUSIC && !defined(SCUMM_V3))
   if (pcjr_fx_on) {                      /* (their PCjr music is a PCjr effect) */
     pcjr_fx_stop();
     effect_id = SOUND_NONE;
@@ -852,10 +884,8 @@ uint8_t sound_is_playing(uint8_t sound_id)
     return 1;
   }
 #endif
-#if PCJR_MUSIC && defined(SCUMM_V3)
-  /* (v3 only: Loom's PCjr music is a PCjr effect its scripts wait on. In
-   * Zak and Maniac Mansion this made the intro wait forever on an effect
-   * that never reports it has ended, with a GMC fitted: a black screen.) */
+#if PCJR_MUSIC
+  /* (music too is a PCjr effect, but the C64's and the Amiga's: scripts wait on it) */
   if (sound_id == effect_id && pcjr_fx_on) {
     return 1;                            /* a PCjr effect, still playing */
   }

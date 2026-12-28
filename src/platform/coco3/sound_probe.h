@@ -194,6 +194,97 @@ static uint8_t opl_detect(void)
 }
 #endif
 
+/* ---- which GIME: 1 on a PAL machine, + 2 for a 1987 one ---- */
+/* 1 if a frame is longer than 289 scan lines: 262 or 263 on NTSC, 312 on PAL.
+ * The GIME's timer, counting lines, is started at one vertical sync (PIA0's CB1
+ * flag, cleared by reading its data port) and has run out by the next, or not.
+ * (Not a count of horizontal syncs: a PAL machine may leave 50 of them out.)
+ * With interrupts masked; 0 if no vertical sync comes. In assembly: CMOC drops
+ * a register's read if its value isn't used and another read follows. */
+static asm uint8_t long_frame(void)
+{
+  asm {
+        pshs    cc
+        orcc    #$50
+        lda     #$20                    ; the timer's flag, to be read here
+        sta     $FF92
+        ldx     #0                      ; (gives up after 65,536 turns)
+        lda     $FF02
+lf_1    lda     $FF03
+        bmi     lf_vs
+        leax    1,x
+        bne     lf_1
+        bra     lf_no
+lf_vs   lda     $FF02
+        ldd     #287                    ; and one or two, by the GIME's year
+        stb     $FF95                   ; the high byte's write starts it
+        sta     $FF94
+        lda     $FF92
+lf_2    lda     $FF03
+        bmi     lf_end
+        leax    1,x
+        bne     lf_2
+lf_end  ldb     $FF92
+        andb    #$20
+        beq     lf_out
+        ldb     #1
+        bra     lf_out
+lf_no   clrb
+lf_out  clr     $FF94
+        clr     $FF95
+        lda     #$08                    ; (the vsync's alone, as platform.c has it)
+        sta     $FF92
+        puls    cc
+  }
+}
+
+/* The lines the GIME's timer adds to its count: 2, or 1 in the 1987 GIME. A
+ * count of 1 runs out 87 or 131 times in a frame (104 or 156 on PAL). */
+static asm uint8_t timer_lag(void)
+{
+  asm {
+        pshs    cc
+        orcc    #$50
+        lda     #$20
+        sta     $FF92
+        ldx     #0
+        clrb
+        lda     $FF02
+tl_1    lda     $FF03
+        bmi     tl_vs
+        leax    1,x
+        bne     tl_1
+tl_vs   lda     $FF02
+        lda     #1
+        sta     $FF95
+        clr     $FF94
+tl_2    lda     $FF92
+        bita    #$20
+        beq     tl_3
+        incb
+tl_3    leax    1,x
+        beq     tl_end
+        lda     $FF03
+        bpl     tl_2
+tl_end  clr     $FF94
+        clr     $FF95
+        lda     #$08                    ; (the vsync's alone, as platform.c has it)
+        sta     $FF92
+        cmpb    #117
+        ldb     #2
+        bcs     tl_out  puls    cc
+        decb
+tl_out  puls    cc
+  }
+}
+
+static uint8_t gime_probe(void)
+{
+  uint8_t kind = long_frame();
+  if (timer_lag() == 1) kind |= 2;
+  return kind;
+}
+
 /* Find the Speech/Sound Cartridge, in a Multi-Pak too. There its sound comes
  * out only while bits 4-5 of $FF7F pick its slot, so they are left that way;
  * bits 0-1 (the floppy controller's) are put back. SSC_SLOT forces a slot. */
