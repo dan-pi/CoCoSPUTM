@@ -1,4 +1,9 @@
-; SPUTM-CoCo - v3 native mode: the room image decoder's step (6809)
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; v3 native mode: the room image decoder's step (6809)
 ;
 ; C interface (v3_native_strip.h):
 ;   uint8_t v3_native_image_step(v3_image_job *job, uint16_t budget);
@@ -8,11 +13,7 @@
 ; over a thousand). job fields: src 0, out 2, len 4, pos 6, remaining 8,
 ; height 10, x 11, y 12, count 13, pair 14, phase 15, mode 16, color 17.
 ; CMOC calling convention: arguments on the stack; U and Y are kept.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
         SECTION code
 

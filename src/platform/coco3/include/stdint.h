@@ -1,12 +1,13 @@
-/* SPUTM-CoCo - fixed-width integer types for CMOC
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* fixed-width integer types for CMOC
  *
  * CMOC ships no <stdint.h>. Its char is 8 bits, int is 16 bits and
  * long is 32 bits, which is all the engine needs.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_STDINT_H

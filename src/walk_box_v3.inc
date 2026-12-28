@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* SCUMM v3 old-bundle walkboxes. Geometry and gate selection adapted
  * from ScummVM boxes.cpp / Actor_v3::findPathTowardsOld.
  * See COPYRIGHT.SCUMMVM. GPL-3.0-or-later.

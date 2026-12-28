@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* The v3 opcode table (Loom, Indiana Jones and the Last Crusade): the
  * handlers as ScummVM's ScummEngine_v3 / v3old, in the order of the opcode
  * byte (the VM runs opcode & 0x7F: 0x80-0xFF share the entry of 0x00-0x7F

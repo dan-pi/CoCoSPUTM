@@ -1,12 +1,13 @@
-/* SPUTM-CoCo - the v3 and v4 games' look for sound chips (sound_probe.h), once
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the v3 and v4 games' look for sound chips (sound_probe.h), once
  * at start-up. It is in the MT-32's driver (DRV_MT32.BIN, the smallest, at
  * +12), which is loaded for it before the driver for what was found, to leave
  * code bank 4 its thousand bytes.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 #include <stdint.h>
 #include "sound_found.h"

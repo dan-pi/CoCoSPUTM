@@ -1,4 +1,9 @@
-; SPUTM-CoCo - actor drawing (milestone M6)
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; actor drawing (milestone M6)
 ;
 ; MEGASPUTM draws each actor into a canvas of characters that the MEGA65
 ; overlays on the screen in hardware. Here an actor's canvas is a byte per
@@ -48,11 +53,7 @@
 ; fixed memory and leave the caller's interrupt masks unchanged. The IRQ
 ; preserves the actual slots 1-2 around its sound thunk, and sound puts
 ; slots 4-6 back. IRQ/FIRQ must not call these non-reentrant helpers.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 MMU_SLOT1       EQU     $FFA1
 MMU_SLOT2       EQU     $FFA2

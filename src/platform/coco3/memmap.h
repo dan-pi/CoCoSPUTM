@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - 512K memory map
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* 512K memory map
  *
  * The CoCo 3 MMU maps 8K physical blocks ($00-$3F on a 512K machine) into
  * eight 8K CPU slots. At power-on Disk BASIC uses blocks $38-$3F for the
@@ -13,11 +19,6 @@
  * the three blocks holding the start of a resource and reads its address
  * from res_mapped (see map.h), which keeps MEGASPUTM's guarantee that at
  * least 16K from the start of the resource is visible.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_MEMMAP_H
@@ -108,11 +109,14 @@
 /* Monkey Island and the Passport sampler share one map of $2F-$34:
  *   $2F-$30  sounds (PCjr tracks only; the longest, 11.5K, takes both blocks,
  *            so an effect asked for while it plays is not heard)
- *   $31-$32  the costumes' own 16K (costume_heap.c)
- *   $33      code bank 5 (the sampler's: $36): saved games and their menu,
- *            and the sampler's picture verbs.  Banks are two blocks, so $34 is mapped at $4000
- *            while it runs: its code and data must fit in 8K (the Makefile
- *            checks)
+ *   $31-$33  the costumes' own 24K (costume_heap.c): Monkey Island's pirate
+ *            leaders are two costumes of 39 pages beside Guybrush's 38, and a
+ *            scene of the sampler's Loom shows 70K at once
+ * and code bank 5 (saved games and their menu, and the sampler's picture verbs)
+ * is in $36, half of the inventory's 16K: the sampler's few objects don't need
+ * it, and all that Monkey Island's player ever picks up is 13.5K, over the
+ * whole game. Banks are two blocks, so $37 is mapped at $4000 while it runs:
+ * its code and data must fit in 8K (the Makefile checks)
  *   $34      the AdLib effects' or the PCjr player, with variables 256-799
  *            past it
  *   $2B      from $0600, past the full-height room mask: the music driver
@@ -123,15 +127,16 @@
  * this in the second block, so an effect can be loaded past them there: every
  * other track is under 4K */
 #define SOUND_TAIL       0x1000u
-#define BLK_COSTUME_AREA 0x31  /* 2 blocks */
 #ifdef GAME_PASS
-/* The sampler has 24K there, $31-$33: a scene of its Loom shows 70K of
- * costumes at once, and Bobbin's own is 65 pages. Its code bank 5 is in $36,
- * half of the inventory's 16K, which its few objects (none over 500 bytes)
- * don't need. (The Makefile's --bank5-block.) */
+#define BLK_COSTUME_AREA 0x31  /* 3 blocks */
 #define COSTUME_AREA_PAGES 96
 #else
-#define COSTUME_AREA_PAGES 64
+/* Monkey Island's have $30 as well, last of all and while no sound plays there:
+ * Stan's 63 pages and Guybrush's 38, beside a room of 155 and Stan's talk of
+ * 64. (COSTUME_SHARED: how many pages that is.) */
+#define BLK_COSTUME_AREA 0x30
+#define COSTUME_AREA_PAGES 128
+#define COSTUME_SHARED   32
 #endif
 /* its pages follow on from the heap's, as map_ds_heap_page counts them */
 #define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)

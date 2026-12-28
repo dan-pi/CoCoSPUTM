@@ -1,10 +1,11 @@
-; SPUTM-CoCo - fastzero and mask_clear (6809), apart from comp_rows.asm so
-; that they can share their callers' code bank.
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
 ;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+; SPDX-License-Identifier: GPL-3.0-only
+
+; fastzero and mask_clear (6809), apart from comp_rows.asm so
+; that they can share their callers' code bank.
+
 
         SECTION code
 

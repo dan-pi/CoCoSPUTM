@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - the C64 Zak McKracken's characters for the DOS game
 (Zak and MM, Makefile C64DISKS).
 
@@ -17,11 +22,6 @@ the colours for pixel values 1-3, the shift x and y (signed) - then zeros (room
 for the engine's costume and 256 bytes the CoCo works in).
 The CoCo moves those n + 5 bytes to the entry's end and writes the engine's
 costume from its start.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 import collections
 import struct

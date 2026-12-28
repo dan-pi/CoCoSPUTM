@@ -1,4 +1,9 @@
-; SPUTM-CoCo - v3 walkboxes: the multiplies, divide and edge test of
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; v3 walkboxes: the multiplies, divide and edge test of
 ; walk_box_v3.inc (6809). CMOC's 32-bit routines took about half of Loom's
 ; time while an actor walked.
 ;
@@ -8,11 +13,7 @@
 ;   uint8_t wb_slope(const pt *a, const pt *b, const pt *p);
 ;       (b.y-a.y)*(p.x-a.x) <= (p.y-a.y)*(b.x-a.x), exact for any int16
 ; CMOC calling convention: arguments on the stack; U and Y are kept.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
         SECTION code
 

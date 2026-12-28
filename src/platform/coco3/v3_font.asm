@@ -1,4 +1,9 @@
-; SPUTM-CoCo - the game's own fonts (tools/coco3/mkcharset.py): letters of
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; the game's own fonts (tools/coco3/mkcharset.py): letters of
 ; their own widths at any pixel, over whatever is there, with a black outline
 ; one pixel wide in the fonts that have one.
 ;
@@ -11,11 +16,7 @@
 ; stay from a table, the letter's bits its colour from another. The outline of
 ; a row is the letter's bits in it and in the rows above and below, and those
 ; moved a pixel to each side.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 MMU4    EQU     $FFA4
 MMU5    EQU     $FFA5

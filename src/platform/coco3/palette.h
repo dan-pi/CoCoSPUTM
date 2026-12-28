@@ -1,14 +1,15 @@
-/* SPUTM-CoCo - room palette for the GIME
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* room palette for the GIME
  *
  * The 16 colours of MEGASPUTM's palette tables (src/gfx.c, palette_red/
  * green/blue) converted to CoCo 3 RGB monitor format. The MEGA65 values are
  * stored nibble-swapped; each channel maps to the GIME's 2-bit levels and is
  * packed as R1 G1 B1 R0 G0 B0.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_PALETTE_H

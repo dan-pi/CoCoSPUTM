@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - text in the game's own fonts (V3_FONTS), in place of the 8x8
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* text in the game's own fonts (V3_FONTS), in place of the 8x8
  * one of script_v3_text.c: letters of their own widths, at any pixel, over
  * the picture with no box, the fonts that have one with a black outline.
  *
@@ -11,11 +17,6 @@
  * As ScummVM's CHARSET_1 and drawString: a line is broken at a newline code
  * (1) or at the last space before the right edge, and centred on x if asked;
  * one that is centred has as much room as the nearer side has twice.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifdef V3_FONTS
@@ -41,7 +42,11 @@ uint8_t fnt_draw(uint8_t screen_block, uint16_t x, uint8_t y, uint8_t c, uint8_t
 extern uint8_t split_row0, split_rows;     /* sound_firq.asm: the picture */
 #define PICTURE_END ((uint8_t)(split_row0 + split_rows))
 
+#ifdef GAME_PASS
 #define KEEP_MAX   10                      /* texts that stay (print(254)) */
+#else
+#define KEEP_MAX   20                      /*  (Monkey Island's recipe has 18) */
+#endif
 #ifdef GAME_PASS
 /* the sampler's help pages: up to 520 letters, past the variables in $34
  * (seen at $8000: KEPT_IN and KEPT_OUT round every use) */
@@ -50,7 +55,7 @@ extern uint8_t split_row0, split_rows;     /* sound_firq.asm: the picture */
 #define KEPT_IN    uint8_t was = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F); MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
 #define KEPT_OUT   MAP_MMU(SLOT_DATA0) = was;
 #else
-#define KEEP_CHARS 400                     /*  and their letters */
+#define KEEP_CHARS 480                     /*  and their letters */
 static char      kept_text[KEEP_CHARS];
 #define KEPT_IN
 #define KEPT_OUT
@@ -185,6 +190,7 @@ void v3_text_draw(uint8_t scr)
 
 static void wipe(uint16_t x, uint8_t y, uint16_t w, uint8_t h)
 {
+  w += (x & 1) + 1;                    /* (it fills pairs of pixels: the odd one too) */
   video_fill_rect(BLK_SCREEN_A, x, y, w, h, 0);
   video_fill_rect(BLK_SCREEN_B, x, y, w, h, 0);
 }
@@ -282,7 +288,9 @@ void v3_text_put(const char *text)
 
 /* ---- verbs ---------------------------------------------------------------
  * In charset 1. A verb's place is a cell of 8 pixels (vm_state.verbs.x, y),
- * its letters narrower than that: the box it takes is what it is long. */
+ * its letters narrower than that: the box it takes is what it is long. Long
+ * answers in v4 have two or three lines, $FF between them here (the letters
+ * 1 to 4 are the inventory's arrows). */
 #ifdef SCUMM_V4
 #define VERB_FONT 1
 #else
@@ -290,6 +298,7 @@ void v3_text_put(const char *text)
 #endif
 #define VERBS     MAX_VERBS
 static struct { uint8_t x, y; uint16_t w, sum; uint8_t color; } verb[VERBS];   /* w 0: not there */
+#define LINES(v) ((uint8_t)(((v).color >> 4 & 3) + 1))   /* (in its colour, less 1) */
 
 /* the screens' lower rows were wiped */
 void v3_verbs_forget(void)
@@ -300,9 +309,19 @@ void v3_verbs_forget(void)
 #endif
 }
 
-static void line(uint8_t scr, uint16_t x, uint8_t y, const char *s, uint8_t color)
+static void line(uint8_t scr, uint16_t x0, uint8_t y, const char *s, uint8_t color)
 {
-  for (; *s; ++s) x += fnt_draw(scr, x, y, (uint8_t)*s, color);
+  uint16_t x = x0;
+  for (; *s; ++s) {
+#ifdef SCUMM_V4
+    if ((uint8_t)*s == 0xff) {
+      x = x0;
+      if ((y += 8) >= SCREEN_HEIGHT) return;
+      continue;
+    }
+#endif
+    x += fnt_draw(scr, x, y, (uint8_t)*s, color);
+  }
 }
 
 /* Verb `slot` as `text` at a cell, centred on it if `center` (no text: it
@@ -311,14 +330,28 @@ void v3_verb_text(uint8_t slot, const char *text, uint8_t x, uint8_t y, uint8_t 
 {
   uint16_t w = 0, sum = 0, px = (uint16_t)x << 3;
   const char *s;
+#ifdef SCUMM_V4
+  uint16_t longest = 0;
+#endif
   fnt_select(VERB_FONT);
 #ifndef SCUMM_V4
   fnt_outlined = 0;
 #endif
   for (s = text; s && *s; ++s) {
-    w += fnt_width((uint8_t)*s);
     sum = (uint16_t)((sum << 3) + (sum >> 13) + (uint8_t)*s);
+#ifdef SCUMM_V4
+    if ((uint8_t)*s == 0xff) {
+      if (w > longest) longest = w;
+      w = 0;
+      color += 0x10;
+      continue;
+    }
+#endif
+    w += fnt_width((uint8_t)*s);
   }
+#ifdef SCUMM_V4
+  if (longest > w) w = longest;
+#endif
   if (center) {
     px = px > w >> 1 ? px - (w >> 1) : 0u;
   }
@@ -329,7 +362,15 @@ void v3_verb_text(uint8_t slot, const char *text, uint8_t x, uint8_t y, uint8_t 
   if (!center && verb[slot].w) {           /* what was there */
     uint16_t was = (uint16_t)verb[slot].x << 3;
     if (verb[slot].color & 0x80) was = was > verb[slot].w >> 1 ? was - (verb[slot].w >> 1) : 0u;
+#ifdef SCUMM_V4
+    {
+      uint8_t top = (uint8_t)(verb[slot].y << 3), high = (uint8_t)(LINES(verb[slot]) << 3);
+      if (high > SCREEN_HEIGHT - top) high = (uint8_t)(SCREEN_HEIGHT - top);
+      wipe(was, top, verb[slot].w, high);
+    }
+#else
     wipe(was, (uint8_t)(verb[slot].y << 3), verb[slot].w, 8);
+#endif
   }
   verb[slot].x = x;
   verb[slot].y = y;
@@ -337,6 +378,7 @@ void v3_verb_text(uint8_t slot, const char *text, uint8_t x, uint8_t y, uint8_t 
   verb[slot].sum = sum;
   verb[slot].color = color;
   if (w) {
+    color &= 0x8F;
     line(BLK_SCREEN_A, px, (uint8_t)(y << 3), text, color);
     line(BLK_SCREEN_B, px, (uint8_t)(y << 3), text, color);
   }
@@ -345,7 +387,7 @@ void v3_verb_text(uint8_t slot, const char *text, uint8_t x, uint8_t y, uint8_t 
 /* Verb `slot` in its colour, or lit; or its place cleared, if it isn't on */
 void v3_verb_print(uint8_t slot, uint8_t lit)
 {
-  char text[80];
+  char text[VERB_NAME_MAX + 36];
   const char *s = vm_state.verbs.name[slot];
   char *d = text;
   uint8_t color, y = vm_state.verbs.y[slot];
@@ -353,11 +395,17 @@ void v3_verb_print(uint8_t slot, uint8_t lit)
     v3_verb_text(slot, 0, 0, 0, 0, 0);
     return;
   }
-  while (*s && d < text + 60) {
+  while (*s && d < text + VERB_NAME_MAX) {
     if ((uint8_t)*s == 0xff && s[1] == 6) {      /* an object's name, read now */
       d = vm_append_object_name(vm_read_var((uint8_t)s[2]), d);
       s += 3;
     }
+#ifdef SCUMM_V4
+    else if ((uint8_t)*s >= 0xfe && s[1]) {      /* a new line: 1, or 8, which speech skips */
+      *d++ = (char)0xff;
+      s += 2;
+    }
+#endif
     else {
       *d++ = *s++;
     }
@@ -446,7 +494,7 @@ uint8_t v3_verb_at(uint16_t px, uint8_t py)
   uint8_t i;
   for (i = 1; i < VERBS; ++i) {
     uint16_t x = (uint16_t)verb[i].x << 3;
-    if (!verb[i].w || (uint8_t)(py >> 3) != verb[i].y) continue;
+    if (!verb[i].w || (uint8_t)((uint8_t)(py >> 3) - verb[i].y) >= LINES(verb[i])) continue;
     if (verb[i].color & 0x80) x = x > verb[i].w >> 1 ? x - (verb[i].w >> 1) : 0u;
     if (px >= x && px < x + verb[i].w) return i;
   }

@@ -1,3 +1,10 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ * Derived from MEGASPUTM and ScummVM; see COPYRIGHT for full attributions.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* MEGASPUTM - Graphic Adventure Engine for the MEGA65
  *
  * MEGASPUTM is the legal property of its developers, whose names

@@ -1,4 +1,9 @@
-; SPUTM-CoCo - header for the M0 banked test module
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; header for the M0 banked test module
 ;
 ; Lives in section "modhead", which module.link places at $2000. The jump table holds one LBRA (3 bytes) per entry, in the order of
 ; m0_module.h. Entry 0 is always the module's init routine.

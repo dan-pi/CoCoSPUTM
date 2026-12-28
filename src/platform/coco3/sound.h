@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - music and PCjr effects on a sound cartridge
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* music and PCjr effects on a sound cartridge
  *
  * Plays from sound banks built by tools/coco3/gamesound.py: music converted
  * from the Amiga tracks, and the DOS version's PCjr music and effects. One
@@ -7,11 +13,6 @@
  *
  * The bank sits in physical memory starting at `bank_block`. Call
  * sound_refill() (sound_asm.asm) from the 60 Hz interrupt.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_SOUND_H

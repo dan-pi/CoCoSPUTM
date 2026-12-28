@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 #include "v3_window_job.h"
 #include "v3_strip_window.h"
 uint8_t v3_window_begin(v3_window_job *j, uint8_t block, uint16_t offset,

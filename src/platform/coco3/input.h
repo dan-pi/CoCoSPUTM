@@ -1,10 +1,17 @@
-/* SPUTM-CoCo - keyboard, joystick and mouse input
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* keyboard, joystick and mouse input
  *
  * Same interface as MEGASPUTM's src/input.h: a cursor position, a button
  * state and one pending key code, updated 60 times a second from the vsync
  * interrupt.
  *
  * Pointing devices go in the right joystick port:
+ * (the Color Mouse to begin with; the @ key switches)
  *   - INPUT_DEVICE_JOYSTICK: a self-centring joystick moves the cursor at a
  *     speed set by how far it is pushed.
  *   - INPUT_DEVICE_MOUSE: the Tandy Color Mouse reports an absolute position
@@ -28,11 +35,6 @@
  * Buttons: joystick/mouse button 1 is the left button; button 2 (on
  * two-button CoCo 3 joysticks and the mouse) is the override key, as the
  * right mouse button is on the MEGA65.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_INPUT_H

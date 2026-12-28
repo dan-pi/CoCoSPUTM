@@ -1,12 +1,13 @@
-/* SPUTM-CoCo - PERF_STATS: a debug build's frame-rate counters
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* PERF_STATS: a debug build's frame-rate counters
  *
  * Every 64 game cycles the top line reports physical-vsync durations, actual
  * screen flips per second, cycles per second, and the longest cycle.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 #ifdef PERF_STATS
 #include "platform.h"

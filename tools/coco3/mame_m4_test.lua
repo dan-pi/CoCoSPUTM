@@ -1,4 +1,9 @@
--- SPUTM-CoCo: run the M4 room viewer's slideshow in MAME.
+-- SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+-- Copyright (C) 2026 dan-pi and contributors.
+--
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- run the M4 room viewer's slideshow in MAME.
 --
 -- Boots disk 1 of a set made by `make m4disks`, runs LOADM"SPUTM":EXEC,
 -- presses A for the slideshow, swaps disks whenever asked, saves a

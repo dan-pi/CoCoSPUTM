@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Classic costume scaling adapted from ScummVM's costume.cpp and
  * base-costume.cpp. See COPYRIGHT.SCUMMVM. GPL-3.0-or-later.
  * Fixed code: canvas access temporarily borrows the two code-bank slots. */

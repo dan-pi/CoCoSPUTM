@@ -1,4 +1,9 @@
-; SPUTM-CoCo - v3: block copies and mask clears for the composite code (6809)
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; v3: block copies and mask clears for the composite code (6809)
 ;
 ; C interface (v3_strip_composite.c):
 ;   void comp_rows(uint16_t src, uint16_t dst, uint8_t n);
@@ -8,11 +13,7 @@
 ; 256-byte row. About 38 cycles a row (the C loop was several hundred).
 ; CMOC calling convention: arguments on the stack, bytes widened to 16 bits;
 ; U and Y are kept.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
         SECTION code
 

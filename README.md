@@ -145,7 +145,7 @@ Loom, Indy 3, Monkey Island and the Passport sampler all run in 320x200 with the
 
 ### Joystick and mouse
 
-The right port. A joystick's centre is wherever it rests when the pointer first appears, so one that doesn't rest at the middle doesn't creep: leave it alone until then. For a Tandy Color Mouse press `@`; the pointer then goes where the mouse is. `@` again goes back to the joystick and measures its centre afresh. The two can't be told apart by the hardware, so the game starts with the joystick.
+The right port. The games start with the Tandy Color Mouse: the pointer goes where the mouse is. For a joystick press `@`, with the stick at rest: its centre is wherever it rests then, so one that doesn't rest at the middle doesn't creep. `@` again goes back to the mouse. The two can't be told apart by the hardware. The arrow keys move the pointer either way, and it stays where they put it until the mouse moves.
 
 ### Speed
 
@@ -213,6 +213,8 @@ python3 -m unittest discover -s tests/coco3 -p test_engine_map.py
 That starts the sampler, clicks on Indiana Jones and saves a contact sheet with a picture every 500 frames, each with its frame and room number. `SPUTM_BUILD` is the build's `BUILD`, `GAME` its game. The steps (`--run`, `--click`, `--cursor`, `--key`, `--png`, `--every`, `--sheet`, `--save`, `--load`) are done in the order given; `--help` explains them. `--save` keeps the whole machine, code included, so `--load` it into the same build only.
 
 It needs a C compiler (`cc`, or `$CC`; it builds `build/fastsim/fastsim.so` by itself, on Linux or WSL) and `pip install MC6809 Pillow`. From Python, `fastsim.FastEngine` has the same steps as methods, reads and writes the engine's variables by name (`byte`, `put`), stops at any function (`hook`) and tells which code writes to a piece of RAM (`watch`, `writes`).
+
+**[PLAYTESTING.md](PLAYTESTING.md)** tells how a robot plays the games through in it, and how to write a walkthrough for it.
 
 What it isn't: a CoCo. Disks take no time, so rooms load sooner than they would; it has 512K, a 6809 and a silent Speech/Sound Cartridge, and none of the other sound cartridges (`coco3sim.py` has those). Check the result in MAME or on hardware.
 

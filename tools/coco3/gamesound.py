@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo sound converter (milestone M9).
 
 Turns the sounds of Zak McKracken or Maniac Mansion into sound banks for the
@@ -27,11 +32,6 @@ A music entry points to 16 bytes: priority (u8), then offsets (u24) of the
 AY stream, the FM stream, (unused), the SID stream and the PCjr resource; an
 offset is 0 when there is no such version. A PCjr effect's entry points to
 priority (u8) and the resource's offset (u24).
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

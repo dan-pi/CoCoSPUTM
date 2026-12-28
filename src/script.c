@@ -1,3 +1,10 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ * Derived from MEGASPUTM and ScummVM; see COPYRIGHT for full attributions.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* MEGASPUTM - Graphic Adventure Engine for the MEGA65
  *
  * MEGASPUTM is the legal property of its developers, whose names
@@ -570,6 +577,14 @@ void script_execute_object_script(uint8_t verb, uint16_t global_object_id, uint8
   uint16_t script_offset;
   uint8_t  res_slot;
   uint8_t  id = vm_get_local_object_id(global_object_id);
+#ifdef SCUMM_V4
+  /* (something carried is not the room's any more, in the room it is from too:
+   * the script of the page that shows the recipe outlives the cabin's) */
+  if (id != 0xff && (vm_state.global_game_objects[global_object_id] & 0x0f) != 15 &&
+      inv_object_available(global_object_id)) {
+    id = 0xff;
+  }
+#endif
   if (id != 0xff) {
     is_inventory  = 0;
     type          = 0;
@@ -2837,7 +2852,7 @@ HSTATIC void new_name_of(void)
 #ifdef SCUMM_V3
   /* (Monkey Island's longest has 32 letters; and one has a number, which may
    * have a 0 in it: "{V194} pieces of eight", Indy 3's "money ({V246} Marks)") */
-  char new_name[48];
+  char new_name[OBJECT_NAME_MAX];
   read_name(new_name, new_name + sizeof new_name - 8);
 #else
   char new_name[32];

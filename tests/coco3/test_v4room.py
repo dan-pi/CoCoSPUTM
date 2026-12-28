@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """src/v4_room.h (the engine's v4 block finder and box scaling), built for the
 PC and checked against ScummVM's rules: on made-up data, and on every room of
-the game if MONKEY_DIR names its folder (no game data is kept here)."""
+the game if MONKEY_DIR names its folder (no game data is kept here).
+"""
 
 import ctypes
 import os

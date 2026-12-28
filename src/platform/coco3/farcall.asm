@@ -1,4 +1,9 @@
-; SPUTM-CoCo - calls into banked code (see tools/coco3/banklink.py)
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; calls into banked code (see tools/coco3/banklink.py)
 ;
 ; A thunk is   JSR farcall / FCB first block / FDB function.
 ; farcall records the caller's return address and the bank mapped in the
@@ -10,11 +15,7 @@
 ; Interrupt code must not call banked code (it lives in fixed memory), but
 ; an interrupt may arrive at any point, so the bank stack is only changed
 ; with interrupts masked.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 MMU_SLOT1       EQU     $FFA1
 MMU_SLOT2       EQU     $FFA2

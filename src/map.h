@@ -1,4 +1,11 @@
-/* SPUTM-CoCo - memory mapping for the CoCo 3
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ * Derived from MEGASPUTM and ScummVM; see COPYRIGHT for full attributions.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* memory mapping for the CoCo 3
  *
  * Replaces MEGASPUTM's 45GS02 map.h with the same macro names, so engine
  * code keeps its structure:
@@ -18,11 +25,6 @@
  * used the MEGA65's fixed RES_MAPPED address uses res_mapped instead.
  *
  * The macros declare locals, so each SAVE_* may appear once per block.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_MAP_H

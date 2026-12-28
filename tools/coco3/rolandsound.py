@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - Loom's Roland MT-32 music, for a CoCo MIDI cartridge
 
 Loom's Roland upgrade disk (82-85.LFL) holds the MT-32 versions of its
@@ -19,11 +24,6 @@ Player below is the reference, frame by frame.
   python3 rolandsound.py --disk DIR|FILE OUT.DSK [TITLE]   (OUT-1.DSK, -2 ...: make mt32demo first)
 
 The disks hold the game's data: for the player's own use, not to share.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import os

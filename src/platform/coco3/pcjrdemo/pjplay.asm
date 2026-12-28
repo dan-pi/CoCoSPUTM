@@ -1,4 +1,9 @@
-; SPUTM-CoCo - PCjr music demo disks: play one track, from Disk BASIC
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; PCjr music demo disks: play one track, from Disk BASIC
 ;
 ; LOADM"PJPLAY" once, then for each track LOADM"Tn":EXEC&H2000 (PLAY.BAS
 ; does it). A track file loads at $4FFF: one byte, the resource's header
@@ -10,11 +15,7 @@
 ; Interrupts stay masked while it plays (the player borrows slots 5-6,
 ; where Disk BASIC's IRQ code lives); ticks come from the vertical sync
 ; flag (PIA0 CB1), polled.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 PIA0_DA         EQU     $FF00
 PIA0_CA         EQU     $FF01

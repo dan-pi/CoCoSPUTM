@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Names that scripts have given objects (ScummVM's _newNames). The table is
  * in vm.c's bank (new_names.c): only vm.c may touch it. */
 #ifdef GAME_MONKEY

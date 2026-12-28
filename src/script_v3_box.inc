@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* The boxes of script_v3_text.c or script_v3_font.c, whichever is built.
  * GPL v3 or later, as they are. */
 /* drawBox: a filled rectangle on the picture (ScummVM drawBox: absolute

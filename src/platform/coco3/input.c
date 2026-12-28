@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - keyboard, joystick and mouse input (see input.h)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* keyboard, joystick and mouse input (see input.h)
  *
  * Hardware notes (checked against Color BASIC's JOYSTK routine at $A9E9 in
  * the CoCo 3 ROM):
@@ -11,11 +17,6 @@
  *     $FF03 bit 3 selects right (0) / left (1) port. The 6-bit DAC at
  *     $FF20 bits 7-2 is compared with the axis; $FF00 bit 7 = 1 when the
  *     axis voltage is above the DAC. $FF20 bit 1 (RS-232 out) is kept high.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "input.h"
@@ -103,6 +104,32 @@ static uint8_t last_mouse_y = 0xFF;
 #define NO_CENTRE 0xFF
 static uint8_t centre_x, centre_y;
 
+/* How far a joystick's axis moves the pointer: deflection / 4. Done on
+ * unsigned values with shifts: CMOC calls a slow signed-division routine
+ * for `int / 4`. */
+static int16_t pushed(uint8_t now, uint8_t centre)
+{
+  uint8_t d;
+  if (centre == NO_CENTRE) return 0;
+  if (now >= centre) {
+    d = now - centre;
+    return d > JOY_DEADZONE ? (int16_t)(d >> 2) : 0;
+  }
+  d = centre - now;
+  return d > JOY_DEADZONE ? -(int16_t)(d >> 2) : 0;
+}
+
+static uint8_t arrows_rule;      /* the arrow keys moved the pointer last */
+
+/* The mouse has really moved: at all, or, while the arrow keys rule, by more
+ * than the unit an idle or empty port may waver. */
+static uint8_t moved(uint8_t now, uint8_t last)
+{
+  now += arrows_rule;                 /* (-1 to 1 becomes 0 to 2) */
+  now -= last;
+  return now > arrows_rule + arrows_rule;
+}
+
 void input_init(void)
 {
   uint8_t i;
@@ -112,7 +139,7 @@ void input_init(void)
   input_key_pressed = 0;
   input_override_key = 0x1b;
   input_cursor_enabled = 1;
-  input_device = INPUT_DEVICE_JOYSTICK;
+  input_device = INPUT_DEVICE_MOUSE;      /* (@: a joystick) */
   centre_x = centre_y = NO_CENTRE;
   for (i = 0; i < 8; ++i) {
     prev_rows[i] = 0;
@@ -234,6 +261,7 @@ void input_update(void)
   if (held_arrows & 2) y += ARROW_SPEED;
   if (held_arrows & 4) x -= ARROW_SPEED;
   if (held_arrows & 8) x += ARROW_SPEED;
+  if (held_arrows) arrows_rule = 1;
 
   /* Not while the game shows no pointer and takes no input: the reads
    * cost time and mute the sound for a moment. */
@@ -251,7 +279,8 @@ void input_update(void)
     }
     if (input_device == INPUT_DEVICE_MOUSE) {
       /* Absolute: follow the mouse only when it moves, so arrows still work. */
-      if (input_analog_x != last_mouse_x || input_analog_y != last_mouse_y) {
+      if (moved(input_analog_x, last_mouse_x) || moved(input_analog_y, last_mouse_y)) {
+        arrows_rule = 0;
         x = (int16_t)input_analog_x * 5;                 /* 0-315 */
         y = ((int16_t)input_analog_y * 25) >> 3;         /* 0-196 */
         last_mouse_x = input_analog_x;
@@ -259,16 +288,8 @@ void input_update(void)
       }
     }
     else {
-      /* Speed = deflection / 4. Done on unsigned values with shifts: CMOC
-       * calls a slow signed-division routine for `int / 4`. */
-      if (centre_x != NO_CENTRE) {
-        if (input_analog_x > centre_x + JOY_DEADZONE) x += (uint8_t)(input_analog_x - centre_x) >> 2;
-        else if (centre_x > input_analog_x + JOY_DEADZONE) x -= (uint8_t)(centre_x - input_analog_x) >> 2;
-      }
-      if (centre_y != NO_CENTRE) {
-        if (input_analog_y > centre_y + JOY_DEADZONE) y += (uint8_t)(input_analog_y - centre_y) >> 2;
-        else if (centre_y > input_analog_y + JOY_DEADZONE) y -= (uint8_t)(centre_y - input_analog_y) >> 2;
-      }
+      x += pushed(input_analog_x, centre_x);
+      y += pushed(input_analog_y, centre_y);
     }
   }
 

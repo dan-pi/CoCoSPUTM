@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - v3 saveLoadVars' string ranges (ScummVM
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* v3 saveLoadVars' string ranges (ScummVM
  * ScummEngine_v4::saveVars / loadVars): the saved games' names for the save
  * screen, and Indy 3's IQ points. Built for the v3 games and kept in bank 5,
  * which has the room (script.c's bank has not).
@@ -7,11 +13,6 @@
  * of their own: here the slot after the games' (IQ_SLOT) on the save disk.
  * A load of strings a..b that is not that fills them with the names of saved
  * games 1.. (an empty string for a slot with no game).
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include <stdint.h>
@@ -284,7 +285,11 @@ char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end)
       ++depth;
       while (*q && dest < end) {
         uint8_t c = (uint8_t)*q++;
+#ifdef SCUMM_V4
+        if (c >= 0xFE && *q) {
+#else
         if (c == 0xFF && *q) {
+#endif
           c = (uint8_t)*q++;
           if (c > 3 && c != 8) {
             uint16_t ref = (uint8_t)q[0] | ((uint16_t)(uint8_t)q[1] << 8);
@@ -307,6 +312,12 @@ char *v3_text_escape(uint8_t kind, int16_t value, char *dest, char *end)
           vm_state.verbs.name[i]) {
         const char *t = vm_state.verbs.name[i];
         for (; *t && dest < end; ++t) {
+#ifdef SCUMM_V4
+          /* a long answer's new line: 1 is one in speech too, 8 isn't */
+          if ((uint8_t)*t >= 0xFE && t[1]) {
+            if (*++t == 8) continue;
+          }
+#endif
           if (*t != '@') {
             *dest++ = *t;
           }

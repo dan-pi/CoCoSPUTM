@@ -1,6 +1,12 @@
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SCUMM v4 scripts: walk the instructions, find the strings and the jumps, and
 put other strings in (passgerman.py). It follows script_v3's opcodes; what it
-doesn't know raises DataError rather than guess."""
+doesn't know raises DataError rather than guess.
+"""
 import struct
 
 from v4data import DataError

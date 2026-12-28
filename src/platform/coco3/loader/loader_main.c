@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - loader (SPUTM.BIN on the boot disk)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* loader (SPUTM.BIN on the boot disk)
  *
  * LOADM"SPUTM":EXEC loads this at $4000 under Disk BASIC. It reads the
  * boot disk's directory, puts each of the engine's images (made by
@@ -7,11 +13,6 @@
  * takes over blocks $39, $3B and $3F, which hold BASIC's own memory.
  *
  * Messages go to Disk BASIC's text screen at $0400.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "../memmap.h"

@@ -1,4 +1,9 @@
--- SPUTM-CoCo: run the M3 disk test in MAME, swapping disks when asked.
+-- SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+-- Copyright (C) 2026 dan-pi and contributors.
+--
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- run the M3 disk test in MAME, swapping disks when asked.
 --
 -- Boots disk 1 of a set made by `make m3disks`, runs LOADM"SPUTM":EXEC,
 -- and whenever the program asks for another disk, loads that image into

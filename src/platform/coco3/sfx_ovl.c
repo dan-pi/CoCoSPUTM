@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the v3 games' AdLib sound effects (DRV_SFX.BIN): a port of the
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the v3 games' AdLib sound effects (DRV_SFX.BIN): a port of the
  * effect half of ScummVM's engines/scumm/players/player_ad.cpp (Copyright the
  * ScummVM developers, GPL-3 or later).
  *

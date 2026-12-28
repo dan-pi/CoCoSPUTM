@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Indy 3: the decoded strips of objects, kept between redraws. Scripts swap
  * the background figures' poses all the time, and decoding a strip from the
  * LFL costs far more than copying it. */

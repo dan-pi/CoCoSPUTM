@@ -1,6 +1,19 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 #include "v3_lfl_room.h"
 #include "v3_lfl_banked.h"
 #include "v3_native_strip.h"
+#ifdef V4_PLANE2
+#include <string.h>
+#include "memmap.h"
+#include "map.h"
+#include "v3_fullheight_map.h"
+#include "v3_window_cache.h"
+#endif
 
 /* Copy from a resource-relative offset without assuming a fixed MMU mapping. */
 static uint8_t lfl_read(uint8_t block, uint16_t offset, uint16_t length,
@@ -55,12 +68,24 @@ uint8_t v3_lfl_strip_begin(v3_lfl_strip_job *j, uint8_t block, uint16_t offset,
   if (!lfl_read(block,offset,len,j->image_at,scratch,n)) return 0;
   j->loaded=n; j->mask_at=0; plane=base+size;
 #ifdef SCUMM_V4
+#ifdef V4_PLANE2
+  v4_two_planes=0; j->mask2_at=0;
+#endif
   /* v4's mask starts with its size, then the table: offsets from the size
    * word.  One too small for a table is a room with nothing masked. */
   if (plane <= len-2 && lfl_word(block,offset,len,plane,&next) &&
       next > (w >> 2) && next <= len-plane) {
     if (!lfl_word(block,offset,len,plane+2+strip*2,&rel)) return 0;
     if (rel && rel < next) j->mask_at=plane+rel;
+#ifdef V4_PLANE2
+    plane+=next;
+    if (h==V4_PLANE2_ROW && plane <= len-2 && lfl_word(block,offset,len,plane,&next) &&
+        next > (w >> 2) && next <= len-plane) {
+      v4_two_planes=1;
+      if (!lfl_word(block,offset,len,plane+2+strip*2,&rel)) return 0;
+      if (rel && rel < next) j->mask2_at=plane+rel;
+    }
+#endif
   }
 #else
   if (plane <= len-2 && strip < (len-plane)/2) {
@@ -73,9 +98,28 @@ uint8_t v3_lfl_strip_begin(v3_lfl_strip_job *j, uint8_t block, uint16_t offset,
   return 1;
 }
 
+#ifdef V4_PLANE2
+uint8_t v4_two_planes;
+
+static uint8_t strip_mask(v3_lfl_strip_job *j, uint16_t at, uint8_t *out)
+{
+  uint16_t n;
+  memset(out,0,j->height);
+  if (!at) return 1;
+  n=j->len-at;
+  if (n>(uint16_t)j->height*2) n=(uint16_t)j->height*2;
+  if (n>j->capacity) n=j->capacity;
+  return lfl_read(j->block,j->offset,j->len,at,j->scratch,n) &&
+         v3_native_mask(j->scratch,n,j->height,out);
+}
+#endif
+
 uint8_t v3_lfl_strip_step(v3_lfl_strip_job *j, uint16_t budget)
 {
-  uint8_t status, y;
+#ifndef V4_PLANE2
+  uint8_t y;
+#endif
+  uint8_t status;
   uint16_t n;
   if (j->state == 2) return 2;
   if (j->state != 1) return 0;
@@ -90,6 +134,12 @@ uint8_t v3_lfl_strip_step(v3_lfl_strip_job *j, uint16_t budget)
     j->loaded=n;
     return 1;
   }
+#ifdef V4_PLANE2
+  if (!strip_mask(j,j->mask_at,j->mask) ||
+      (v4_two_planes && !strip_mask(j,j->mask2_at,j->image+V4_PLANE2_ROW*4))) {
+    j->state=0; return 0;
+  }
+#else
   for (y=0;y<j->height;++y) j->mask[y]=0;
   if (j->mask_at) {
     n=j->len-j->mask_at;
@@ -98,6 +148,7 @@ uint8_t v3_lfl_strip_step(v3_lfl_strip_job *j, uint16_t budget)
     if (!lfl_read(j->block,j->offset,j->len,j->mask_at,j->scratch,n) ||
         !v3_native_mask(j->scratch,n,j->height,j->mask)) { j->state=0; return 0; }
   }
+#endif
   j->state=2;
   return 2;
 }
@@ -132,3 +183,23 @@ uint8_t v3_lfl_object_mask(uint8_t block, uint16_t offset, uint16_t len,
   if(!lfl_read(block,offset,len,plane+rel,scratch,n)) return 0;
   return v3_native_mask(scratch,n,height,mask) != 0;
 }
+
+#ifdef V4_PLANE2
+uint8_t v4_object_plane2(const uint8_t *cache, uint16_t image_at, uint16_t width,
+                         uint8_t height, uint16_t strip, uint8_t slot, int16_t y)
+{
+  const v3_window_cache *c=(const v3_window_cache *)cache;
+  uint8_t saved;
+  uint16_t size;
+  /* (past the picture is plane 1, and past that plane 2) */
+  if (!lfl_word(c->block,c->offset,c->len,image_at,&size) ||
+      !v3_lfl_object_mask(c->block,c->offset,c->len,image_at+size,width,height,
+                          strip,c->scratch,c->capacity,c->mask)) return 0;
+  if (y<0 || y+(int16_t)height>V4_PLANE2_ROW) return 1;
+  saved=MAP_MMU(SLOT_DATA0) & 0x3F;
+  MAP_MMU(SLOT_DATA0)=V4_PLANE2_BLOCK(slot);
+  memcpy(V4_PLANE2_AT(slot)+(uint16_t)y,c->mask,height);
+  MAP_MMU(SLOT_DATA0)=saved;
+  return 1;
+}
+#endif

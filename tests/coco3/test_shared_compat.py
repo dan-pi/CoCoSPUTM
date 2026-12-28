@@ -1,3 +1,8 @@
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Exercise shared C helpers natively on the host, without a CoCo emulator."""
 import ctypes
 import re

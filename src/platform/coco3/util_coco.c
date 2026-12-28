@@ -1,14 +1,15 @@
-/* SPUTM-CoCo - a small sprintf
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* a small sprintf
  *
  * The engine formats a number into a string in three places (a script's
  * number in a message, the disk prompt, the text rate). CMOC's sprintf
  * brings in its whole printf (about 1K) and had to live in always-mapped
  * memory; this one does %d and %u, all those need, from a bank.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include <stdarg.h>

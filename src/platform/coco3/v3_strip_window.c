@@ -1,6 +1,13 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 #include "v3_strip_window.h"
 #include "map.h"
 #include "v3_fullheight_map.h"
+#include "v3_lfl_room.h"
 #ifndef V3_WINDOW_WRITE
 #define V3_WINDOW_WRITE(at, value) (((uint8_t *)0x8000)[at] = (value))
 #endif
@@ -31,6 +38,9 @@ uint8_t v3_strip_window_store(uint8_t slot, uint8_t height,
   n=0;                                  /* rows 128-199 */
   if (height>128) {
     n=(uint16_t)(height-128)*4;
+#ifdef V4_PLANE2
+    if (v4_two_planes) n=288;           /* (and what is below the picture) */
+#endif
     fastcopy((uint8_t *)0x8000+at,image,n);
   }
   fastzero((uint8_t *)0x8000+at+n,288-n);

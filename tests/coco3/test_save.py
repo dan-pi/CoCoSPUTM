@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Saved games (diskio_coco.c, savefs.c, savewrite.c), run on the 6809 in the
 headless harness, with the floppy replaced by RS-DOS disk images that can be
 made to fail; the files written are read back with tools/coco3/mkdsk.py.
@@ -11,11 +16,6 @@ With --state, for GAME=monkey, loom or indy3 (after m5lfldisks; needs the
 game's disks, about ten minutes): the game is played into a room, saved,
 restarted and loaded again, and everything a saved game keeps is compared.
 STATE_FRAMES is when to save.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import glob

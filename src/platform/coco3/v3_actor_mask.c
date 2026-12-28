@@ -1,6 +1,13 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 #include "v3_actor_mask.h"
 #include "map.h"
 #include "v3_fullheight_map.h"
+#include "v3_lfl_room.h"
 #ifndef V3_MASK_READ
 #define V3_MASK_READ(at) (((const uint8_t *)0x8000)[at])
 #endif
@@ -18,12 +25,19 @@ extern uint8_t canvas_first;            /* (gfx.h) */
 void mask_clear(const uint8_t *mask, uint8_t *canvas, uint16_t n, uint8_t bit);   /* comp_rows.asm */
 
 uint8_t v3_actor_mask(uint16_t canvas_offset, uint8_t width, uint8_t height,
-                      int16_t sx, int16_t sy)
+                      int16_t sx, int16_t sy
+#ifdef V4_PLANE2
+                      , uint8_t plane2
+#endif
+                      )
 {
   uint8_t saved4,saved5,saved6;
   uint16_t col,canvas,row0,n;
   int16_t x,rows;
+  const uint8_t *at;
+#ifndef V4_PLANE2                       /* (its bank is full; the canvases are allotted in range) */
   if ((uint32_t)canvas_offset+(uint16_t)width*height > 0x4000UL) return 0;
+#endif
   if (!width || !height) return 1;
   row0=0;                               /* the rows on screen (0-199), once for all columns */
   if (sy<0) {
@@ -41,9 +55,19 @@ uint8_t v3_actor_mask(uint16_t canvas_offset, uint8_t width, uint8_t height,
   canvas=canvas_offset;
   for(col=0;col<width;++col) {
     x=sx+(int16_t)col;
-    if (x>=0 && x<320)
-      mask_clear((const uint8_t *)0x8000+(uint16_t)(x >> 3)*200+(uint16_t)((int16_t)sy+(int16_t)row0),
+    if (x>=0 && x<320) {
+      at=(const uint8_t *)0x8000+(uint16_t)(x >> 3)*200;
+#ifdef V4_PLANE2
+      if (plane2) {
+        uint8_t slot=(uint8_t)(x >> 3)+plane2-1;
+        if (slot>=48) slot-=48;
+        MAP_MMU(SLOT_DATA0)=V4_PLANE2_BLOCK(slot);
+        at=V4_PLANE2_AT(slot);
+      }
+#endif
+      mask_clear(at+(uint16_t)((int16_t)sy+(int16_t)row0),
                  (uint8_t *)0xa000+canvas+row0,n,(uint8_t)(0x80 >> (x & 7)));
+    }
     canvas+=height;
   }
   MAP_MMU(SLOT_DATA0)=saved4; MAP_MMU(SLOT_DATA1)=saved5; MAP_MMU(SLOT_DATA2)=saved6;

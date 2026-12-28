@@ -1,6 +1,6 @@
 --- a/src/ASMText2.cpp
 +++ b/src/ASMText2.cpp
-@@ -4946,6 +4946,17 @@
+@@ -4154,6 +4154,17 @@
  }
  
  
@@ -15,10 +15,47 @@
 +}
 +
 +
- // Look for this:
- //      LDB {foo}       ; {bar} involves not pre/post-increment, e.g., LDB ,S+
- //      LDX/LEAX {bar}  ; {bar} does not involve B, e.g., LDX B,U
-@@ -4957,18 +4968,20 @@
+ // Look for: LDB foo; PSHS B; LDB bar; CMPB ,S+.
+ // Change to: LDB bar; CMPB foo.
+ // LDB args must not involve S.
+@@ -4165,6 +4176,8 @@
+         return false;
+     if (elements[index].fields[1].find(",S") != string::npos)
+         return false;
++    if (usesBAsOffset(elements[index].fields[1]))
++        return false;  // it would be read after LDB bar
+ 
+     size_t pushIndex = findNextInstrBeforeLabel(index + 1);
+     if (!isInstr(pushIndex, "PSHS", "B"))
+@@ -4176,6 +4189,9 @@
+     if (elements[secondLoadIndex].fields[1].find(",S") != string::npos)
+         return false;
+     
++    if (usesBAsOffset(elements[secondLoadIndex].fields[1]))
++        return false;
++
+     size_t cmpIndex = findNextInstrBeforeLabel(secondLoadIndex + 1);
+     if (!isInstr(cmpIndex, "CMPB", ",S+"))
+         return false;
+@@ -4434,6 +4450,8 @@
+     size_t subIndex = findNextInstrBeforeLabel(ldbIndex + 1);
+     if (!isInstr(subIndex, "SUBB", ",S+"))
+         return false;
++    if (usesBAsOffset(elements[ldbIndex].fields[1]))
++        return false;  // it would be read after NEGB
+ 
+     // Apply the optimization.
+     commentOut(index, "optim: removePushBBeforeSubB");  // remove PSHS
+@@ -4827,6 +4845,8 @@
+         return false;
+     if (isInstrWithPreDecrOrPostIncr(addb))
+         return false;
++    if (usesBAsOffset(elements[index].fields[1]) || usesBAsOffset(elements[addb].fields[1]))
++        return false;  // e.g., LDB D,X; NEGB; ADDB foo: D is not the offset after LDB foo
+ 
+     // Apply the optimization.
+     const string ldbArg = elements[index].fields[1];
+@@ -4957,18 +4977,20 @@
  {
      if (! isInstrAnyArg(index, "LDB"))
          return false;

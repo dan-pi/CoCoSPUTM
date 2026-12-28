@@ -1,14 +1,15 @@
-/* SPUTM-CoCo - the game's own disks (layout: tools/coco3/mkgamedisks.py)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the game's own disks (layout: tools/coco3/mkgamedisks.py)
  *
  * The boot disk carries a directory of every room: which disk it is on,
  * where, how long, and a checksum. Rooms are read straight into physical
  * memory blocks. When a room is on another disk, gamedisk asks the player
  * for it through gamedisk_swap_hook and checks the disk's label.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #ifndef SPUTM_GAMEDISK_H

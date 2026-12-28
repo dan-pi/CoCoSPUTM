@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - milestone M4 test program: room viewer
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* milestone M4 test program: room viewer
  *
  * Loads each room from the game disks, decodes its picture and mask and
  * shows it in the play area with the game's screen layout around it (the
@@ -17,11 +23,6 @@
  * done, 3 no boot disk), m4_rooms (rooms shown), m4_sum[room] (strip
  * checksum with objects, after the slideshow), m4_bad (rooms that failed to
  * load), gamedisk_wanted.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "../platform.h"

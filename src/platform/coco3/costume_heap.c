@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - Monkey Island's and Loom's costumes' own memory
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* Monkey Island's and Loom's costumes' own memory
  *
  * The resource heap is 64K and can't grow (resource.c counts its pages in a
  * byte), and a big room with two actors' costumes can need more. So costumes
@@ -10,11 +16,6 @@
  * Loom's is 56K, 48K of it shared with the sounds (memmap.h).
  *
  * The two tables are in this file's bank: nothing outside reads them.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 #include <string.h>
 #include "costume_heap.h"
@@ -59,27 +60,25 @@ uint8_t cost_in_block(uint8_t block)
   return 0;
 }
 #elif !defined(GAME_PASS)
-/* The first 8K lent to a long Roland tune (sound_coco.c), until it stops;
- * on 0: not any more. 0 if a costume being shown is in the way. */
-#define LENT        0xFF                /* (no costume) */
-#define LENT_PAGES  32
-extern uint8_t sound_music_on;
-uint8_t cost_lend(uint8_t on)
+/* The sounds' second block is the first here, and a tune over 16K goes on
+ * into the next (sound_coco.c, whose blocks are numbered from one before). */
+uint8_t sound_coco_end(void);           /* past the last block playing */
+void    sound_coco_forget_from(uint8_t block);
+static uint8_t sounds;                  /* pages here that sounds have */
+#define IS_LENT(p) ((p) < sounds)
+
+/* The first `blocks` for a sound: 0 if a costume being shown is there */
+uint8_t cost_lend(uint8_t blocks)
 {
-  uint8_t p;
-  evict(LENT);
-  if (on) {
-    for (p = 0; p < LENT_PAGES; ++p) {
-      if (owner[p] && use[p]) return 0;
-    }
-    for (p = 0; p < LENT_PAGES; ++p) {
-      if (owner[p]) evict(owner[p]);
-      owner[p] = LENT;
-    }
+  uint8_t p, to = (uint8_t)(blocks << 5);
+  for (p = 0; p < to; ++p) {
+    if (use[p] & RES_ACTIVE_MASK) return 0;
+  }
+  for (p = 0; p < to; ++p) {
+    if (owner[p]) evict(owner[p]);
   }
   return 1;
 }
-#define IS_LENT(p) (owner[p] == LENT && sound_music_on)
 #else
 #define IS_LENT(p) 0
 #endif
@@ -124,10 +123,30 @@ static void evict(uint8_t id)
   }
 }
 
+#if !defined(GAME_LOOM) && !defined(GAME_PASS)
+/* may costume pages p to p + n - 1 be used? */
+static uint8_t fits(uint8_t p, uint8_t n, uint8_t may, uint8_t keep)
+{
+  for (; n; ++p, --n) {
+    if (owner[p] && (may == COST_FREE || (use[p] & keep) || IS_LENT(p))) return 0;
+  }
+  return 1;
+}
+
+/* Guybrush, who is nearly always there, has the far end, and the others are
+ * put next to him from there down: in the middle they would leave no room for
+ * another large one (Herman Toothrot, 45 pages, on Monkey Island), and what is
+ * free stays in one piece with the shared block (the SCUMM Bar's pirates). */
+#define EGO_AT     (COSTUME_AREA_PAGES - 38)
+#endif
+
 /* the first run of pages that are free, or may be freed */
 res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
 {
   uint8_t p, q, run = 0;
+#if !defined(GAME_LOOM) && !defined(GAME_PASS)
+  uint8_t all = 0;
+#endif
   uint8_t keep = may == COST_UNLOCKED ? (RES_ACTIVE_MASK | RES_LOCKED_MASK)
                                       : RES_ACTIVE_MASK;
 #ifdef GAME_LOOM
@@ -155,7 +174,17 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
     }
   }
 #else
-  for (p = 0; p < COSTUME_AREA_PAGES; ++p) {
+#ifndef GAME_PASS
+  sounds = sound_coco_end();
+  sounds = sounds < 2 ? 0 : (uint8_t)((sounds - 1) << 5);
+  p = (uint8_t)((id == 1 || cost_tight ? COSTUME_AREA_PAGES : EGO_AT) - pages);
+  while (p >= COSTUME_SHARED && !fits(p, pages, may, keep)) --p;
+  if (p < COSTUME_SHARED) p = COSTUME_SHARED;
+again:
+#else
+  p = 0;
+#endif
+  for (; p < COSTUME_AREA_PAGES; ++p) {
     if (owner[p] && (may == COST_FREE || (use[p] & keep) || IS_LENT(p))) {
       run = 0;
       continue;
@@ -168,9 +197,19 @@ res_page_t cost_alloc(uint8_t id, uint8_t pages, uint8_t may)
         }
         owner[q] = id;
       }
+#ifndef GAME_PASS
+      if (p < COSTUME_SHARED) sound_coco_forget_from((uint8_t)((p >> 5) + 1));
+#endif
       return COSTUME_PAGE_FIRST + p;
     }
   }
+#ifndef GAME_PASS
+  if (may != COST_FREE && !all) {      /* the shared block too */
+    all = 1;
+    p = run = 0;
+    goto again;
+  }
+#endif
 #endif
   return COST_NONE;
 }

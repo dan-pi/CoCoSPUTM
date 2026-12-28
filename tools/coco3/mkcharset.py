@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The game's own fonts for the CoCo: SCUMM v4's 901.LFL to 904.LFL or v3's
 99.LFL, packed for v3_font.asm.
 
@@ -20,11 +25,6 @@ Out, to be put OFFSET bytes into its block, which is seen at $C000:
     bits 0-4: the letter's first column + 4, 6: no outline, 7: two bytes a row
     its first row << 4 | its rows
     the rows, from the left
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

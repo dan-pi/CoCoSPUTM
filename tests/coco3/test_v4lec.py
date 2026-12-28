@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The engine's .LEC reader (v4_lec_core.h), built for the PC and run over the
 game's own files if MONKEY_DIR names their folder (no game data is kept here).
-Every script, costume, sound and room is checked against v4data.py's reading."""
+Every script, costume, sound and room is checked against v4data.py's reading.
+"""
 
 import ctypes
 import os
@@ -40,9 +46,9 @@ void objects(uint8_t *to) { memcpy(to, obj, sizeof obj); }
 """
 
 
-def v3_layout(lec, blocks, max_objects=64, budget=0xB000):
+def v3_layout(lec, blocks, max_objects=64, budget=0xC500, small=256, spare=0x240):
     """A room as the loader is to lay it out (v4_lec_core.h), and the object
-    images left out and in all."""
+    images left out and in all. A picture that is there twice is kept once."""
     word = lambda at: struct.unpack_from("<H", lec, at)[0]
     blocks = list(blocks)
     hd = next(q for t, q, m in blocks if t == "HD")
@@ -57,8 +63,12 @@ def v3_layout(lec, blocks, max_objects=64, budget=0xB000):
             body += lec[q:q + m]
     total = 29 + 4 * n + len(body) + sum(m for _q, m in codes)
     at, image_of, used, out = 29 + 4 * n + len(body), {}, 0, 0
+    kept = {}
     for q, m in images:
-        if len(image_of) < max_objects and total + used + m <= budget:
+        if m >= small and lec[q + 8:q + m] in kept:
+            image_of[word(q + 6)] = kept[lec[q + 8:q + m]]
+        elif len(image_of) < max_objects and total + used + m + spare * (m >= small) <= budget:
+            kept[lec[q + 8:q + m]] = at + 8
             body += lec[q:q + m]
             image_of[word(q + 6)] = at + 8
             at, used = at + m, used + m

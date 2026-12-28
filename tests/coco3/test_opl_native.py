@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The OPL2/3 driver overlay (DRV_OPL.BIN) against the YM2413 one (DRV_ADLIB.BIN):
 both play the same converted resource, so the keyed voices (and the drums' bits)
 must come out the same, tick by tick; the OPL's other registers are checked for

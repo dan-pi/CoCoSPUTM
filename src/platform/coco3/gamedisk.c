@@ -1,13 +1,14 @@
-/* SPUTM-CoCo - the game's own disks (see gamedisk.h)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the game's own disks (see gamedisk.h)
  *
  * Layout (tools/coco3/mkgamedisks.py, format 2): raw sectors in a fixed
  * order per disk; raw sector 0 is the disk's label, and on the boot disk
  * raw sectors 1.. hold the directory: one 8-byte entry per resource.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "gamedisk.h"

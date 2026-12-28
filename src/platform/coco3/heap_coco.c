@@ -1,4 +1,10 @@
-/* SPUTM-CoCo - the inventory heap
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* the inventory heap
  *
  * MEGASPUTM keeps inventory objects (each with its scripts) in a heap at
  * $8000 that is visible when the data window is unmapped (UNMAP_DS), and
@@ -15,11 +21,6 @@
  *
  * Blocks carry a 2-byte size; bit 15 marks a free one (first fit, free
  * neighbours merged).
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 
 #include "platform.h"

@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 #include "v3_fullheight_renderer.h"
 #include "v3_strip_composite.h"
 #include "v3_object_mask.h"
@@ -47,6 +53,10 @@ uint8_t v3_renderer_object(v3_fullheight_renderer *r, uint16_t image_at,
         (has_mask &&
          !v3_object_mask_apply((int16_t)column,y,height,c->mask,combine_or)))
       return 0;
+#ifdef V4_PLANE2
+    if (v4_two_planes &&
+        !v4_object_plane2((const uint8_t *)c,image_at,width,height,strip,slot,y)) return 0;
+#endif
   }
   return 1;
 }

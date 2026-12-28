@@ -9,29 +9,43 @@ Original: 14 November 2026 · @Dan. Reconciled: 15 November 2026.
 - Goal: Port MEGASPUTM, kibo's GPL-3 SCUMM v2 interpreter for the MEGA65, to the Tandy Color Computer 3 (CoCo 3) with 512K RAM, supporting the English Amiga versions of Zak McKracken and Maniac Mansion.
 - The port uses the player's own original game disks. No copyrighted game data is distributed.
 
-## Feature completeness against ScummVM (26 December 2026)
+## Where it stands (28 December 2026)
 
-Games: Zak McKracken and Maniac Mansion (SCUMM v2), Loom and Indiana Jones and the Last Crusade (v3). Monkey Island (v4) boots and reads its own files (`v4_lec.c`; `mklfldisks.py --game M` puts `000.LFL` and `DISK01-04.LEC`, unchanged, on four data disks). In the simulator it boots into room 90 (the history quiz), shows its text, and on Enter goes on to room 10 and the title screen, then through the intro to the lookout (room 38; 800 variables and 50 verb slots). Characters are not drawn right yet. The quiz's faces and answer choices do not appear, so it can be passed without answering: that is a gap to close. The loader gives each room the v3 header and object tables in front of its blocks, so the picture and object code is v3's (`v4_lec_core.h`; checked on all 82 rooms by `tests/coco3/test_v4lec.py`). Object images are loaded while the room stays under 44K, up to 64 objects a room; 13 actors, 10 of them on screen. Sound is the PCjr track of each sound (`WA` block) on a Games Master Cartridge or Sound Cartridge; its AdLib and Roland music is not played. Loading the index takes about 4 s at boot in the simulator, including the change to the first data disk. Also in place (27 December): a room's local, entry and exit scripts are found as its `LS`, `EN` and `EX` blocks, global scripts start past their 6-byte header, and actors take their box's scale (`BX` scale word, `SA` slots, the scripts' changes to both). `src/v4_room.h` is checked against every room by `tests/coco3/test_v4room.py` (with `MONKEY_DIR`). The Monkey engine has 167 bytes of fixed data and 185 bytes of code bank 4 left.
+Everything below has run only in the project's own emulators, on the 6809 paths; none of the current builds has been on a real CoCo 3. Where this section and the older ones below differ, this one is current.
 
-All five games look for a Games Master Cartridge by default (`GMC=1`): its SN76489 is preferred over the Sound Cartridge's AY for PCjr sound. Checked in the simulator only (`coco3sim.py` models the cartridge); not yet on hardware. Where this section and the older ones below differ, this one is current.
+| Game | Played by a script |
+| --- | --- |
+| Passport to Adventure | its three demos to their ends; Monkey Island in German too |
+| Loom | from the title to "The End", by one route (Standard mode) |
+| Indiana Jones and the Last Crusade | starts and plays; not to the end |
+| The Secret of Monkey Island | from switching on, through the three trials, the crew, Stan and the voyage, through part three on Monkey Island to LeChuck's ghost ship; not to the end. The beach there takes about 7 seconds to appear, disks not counted All 94 places open without an engine error |
+| Zak McKracken, Maniac Mansion | playable; not to the end |
+
+How: [PLAYTESTING.md](PLAYTESTING.md).
+
+Next, in order: Monkey Island from start to finish, then Indy 3, Zak and Maniac Mansion; the disks on a real CoCo 3 with real sound cartridges; frame rate and room loading.
+
+## Feature completeness against ScummVM (28 December 2026)
+
+Games: Zak McKracken and Maniac Mansion (SCUMM v2), Loom and Indiana Jones and the Last Crusade (v3), Monkey Island and the Passport to Adventure sampler (v4). The v3 and v4 games read their own files from the disks unchanged.
+
+All look for a Games Master Cartridge by default (`GMC=1`): its SN76489 is preferred over the Sound Cartridge's AY for PCjr sound.
 
 The script opcodes, script scheduling, room entry and exit, verbs, inventory, dialogue, saved games and limits have been compared with ScummVM and the differences found fixed. Added last: screen shake (Loom, Indy 3), Loom's second button as a click, "." to skip a line of speech in Zak and Maniac Mansion, and Indy 3's "i" key.
 
 Still different:
 - Loom and Indy 3 are silent without a sound card or cartridge (MT-32, OPL/OPLL, GMC or SSC). This is by design: there is no sound through the CoCo's 6-bit DAC, which costs too much speed.
 - Indy 3's series IQ is written at IQ saves and loads, not after every points award as ScummVM does: that would ask for the save disk in the middle of play. "i" shows the series total as of the last IQ save or load, and never less than the episode's.
-- Own 8x8 font; drawBox keeps 4 boxes on the picture (those below it are drawn straight to the screen); 20 script slots (ScummVM 80), 10 actors (13), nesting 12 (15); object renames are kept and saved (12 names in Indy 3, 8 in Loom, 32 in Zak and Maniac Mansion).
+- Zak and Maniac Mansion use our own 8x8 font (the v3 and v4 games their own); drawBox keeps 4 boxes on the picture (those below it are drawn straight to the screen); 20 script slots (ScummVM 80), 10 actors (13), nesting 12 (15); object renames are kept and saved (12 names in Indy 3, 8 in Loom, 32 in Zak and Maniac Mansion, all of Monkey Island's).
 - The room-change effects the games' scripts ask for match ScummVM. Pixel drawing (masking, costume decoding, scaling) has not been compared.
 - While the screen shakes, 8 fewer lines are shown (Loom 25 fewer).
 
 Not proven:
-- No game has been played to the end.
-- The latest changes have run only in the project's simulator, not on MAME or hardware. Screen shake has only been built.
+- Full playthroughs of all but Loom and the sampler.
+- Anything on hardware: drives (the 6 ms head step above all), sound cartridges, the 6309 paths of the latest changes.
 - Indy 3's save screen has not been tried, sound needs listening to, and some tests in `tests/coco3/` fail.
 
-Speed (simulator, screen updates a second while a character walks; about 10 on a PC): Maniac Mansion 7.0, Zak 7.0, Loom 4.2 to 4.8, Indy 3 3.4 to 3.8. With an SSC, the PCjr music player takes about 15% of the time in Loom.
-
-Room left: Loom and Indy 3 have under 60 bytes of fixed code free; Maniac Mansion, Loom and Indy 3 under 20 bytes of fixed data. Anything new there needs room made first.
+Speed and what limits it: see the README. Room left in the code banks: `make` prints it for each build; anything new in Loom, Indy 3 or the sampler usually needs room made first.
 
 ## Project decisions
 
@@ -475,9 +489,7 @@ make -f Makefile.coco3 m5 GAME=mm BUILD=build/check-default XSID=0
 
 ## Next priorities
 
-1. Play each of the four games through, on MAME and then hardware, and fix what turns up.
-2. Frame rate, Loom and Indy 3 first.
-3. Monkey Island, when resumed.
+See "Where it stands", at the top.
 
 
 ## Compiler-warning cleanup — 15 November 2026

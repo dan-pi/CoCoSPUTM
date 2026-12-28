@@ -1,4 +1,9 @@
-; SPUTM-CoCo - v3 native mode: an object mask's run-length decoder (6809)
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; v3 native mode: an object mask's run-length decoder (6809)
 ;
 ; C interface (v3_native_strip.h):
 ;   uint16_t v3_native_mask(const uint8_t *src, uint16_t len, uint8_t height,
@@ -7,11 +12,7 @@
 ; (count, then count bytes) or (count + $80, one byte repeated count times);
 ; the bytes used, 0 if the data is short or has a zero count.
 ; CMOC calling convention: arguments on the stack; U and Y are kept.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
         SECTION code
 

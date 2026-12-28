@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* See v3_objcache.h. The cache is the unused tail of screen B (rows 200 on,
  * 6K): one page of keys, then 23 slots of a page each, replaced in turn. */
 #include <string.h>

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Call-graph checks of a linked engine build, from its listings and map.
 
 stack      the deepest the C stack can get (main program, plus an IRQ with a
@@ -13,11 +18,6 @@ interrupts what the interrupt handlers can reach: the IRQ may only call into
 An estimate, erring high: calls through pointers may reach any function whose
 address is taken, recursion is followed once round (and reported), and the C
 library's own use is a fixed allowance. Exit status 1 if a limit is broken.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

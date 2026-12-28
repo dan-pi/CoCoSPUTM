@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Lint the engine's C as a 16-bit program: clang's warnings with int and
 pointers 16 bits wide (its MSP430 target), as CMOC has them, so that overflows,
 truncations and always-true comparisons show. 6809 `asm` blocks are dropped.
@@ -8,11 +13,6 @@ truncations and always-true comparisons show. 6809 `asm` blocks are dropped.
 
 The files and -D options are read from the build's cmoc lines; CMOC's headers
 are found through $CMOCPKGDATADIR. Run from the top of the source tree.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import os

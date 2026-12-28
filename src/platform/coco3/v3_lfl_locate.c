@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 #include "v3_lfl_locate.h"
 uint8_t v3_lfl_locate_offset(uint8_t file, uint16_t target, void *context,
                              v3_lfl_read_fn read, v3_lfl_length_fn length,

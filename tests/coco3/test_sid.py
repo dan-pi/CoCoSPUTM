@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """xSID: the C64 sound driver translated to the 6809 (sid6502.py) against
 the original 6502 code, run in py65 (c64run.py).
 

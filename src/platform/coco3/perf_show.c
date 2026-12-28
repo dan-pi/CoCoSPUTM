@@ -1,12 +1,13 @@
-/* SPUTM-CoCo - PERF_STATS: the counters on the top line (the counting is in perf_stats.c)
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/* PERF_STATS: the counters on the top line (the counting is in perf_stats.c)
  *
  * Every 64 game cycles: duration histogram (0, 1, 2, 3, 4, 5+ physical
  * vsyncs), F screen flips/second, C cycles/second, M longest cycle in vsyncs.
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
  */
 #ifdef PERF_STATS
 #include "platform.h"

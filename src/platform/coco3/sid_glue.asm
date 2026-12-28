@@ -1,4 +1,9 @@
-; SPUTM-CoCo - the C64 sound driver on an xSID: the C side of it
+; SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+; Copyright (C) 2026 dan-pi and contributors.
+;
+; SPDX-License-Identifier: GPL-3.0-only
+
+; the C64 sound driver on an xSID: the C side of it
 ;
 ; The driver itself is the C64 version's own 6502 code translated to the
 ; 6809 at build time from the player's disks (tools/coco3/sid6502.py ->
@@ -16,11 +21,7 @@
 ; CMOC calling convention: arguments on the stack, each byte argument
 ; widened to 16 bits (value in the low byte); U and Y preserved; a byte
 ; result in B.
-;
-; This program is free software: you can redistribute it and/or modify
-; it under the terms of the GNU General Public License as published by
-; the Free Software Foundation, either version 3 of the License, or
-; (at your option) any later version.
+
 
 MPAK_SEL        EQU     $FF7F
 MMU_SLOT4       EQU     $FFA4

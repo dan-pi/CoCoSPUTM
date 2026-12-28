@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Monkey Island's files (v4_lec_core.h) from the CoCo's disks.  The disks hold
  * them unchanged: 000.LFL as file 0, DISKnn.LEC as file nn (v3_lfl_disk.c
  * unscrambles the .LEC bytes).  The index tables are in the unused part of

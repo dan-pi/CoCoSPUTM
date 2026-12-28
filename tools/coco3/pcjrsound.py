@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SPUTM-CoCo - the PC version's PCjr/Tandy 3-voice sound, extracted
 
 The enhanced (v2) DOS Maniac Mansion plays its music and effects on the
@@ -24,11 +29,6 @@ the game's player (ScummVM's Player_V2, PCjr mode: four channels stepped
 OUTDIR gets sounds.json (per sound: priority, length in ticks, whether it
 loops, the SN76489 ticks) and NN.ay (the AY stream). Nothing from the game
 goes into the repository: it's made from the player's files.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
 """
 
 import argparse

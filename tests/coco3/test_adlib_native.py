@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# Copyright (C) 2026 dan-pi and contributors.
+#
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The AdLib driver overlay's native conversion (opll_player.asm: adlib_native)
 against adlibsound.convert, on made-up sound resources, run by sim6809.
 

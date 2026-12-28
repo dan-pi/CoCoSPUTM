@@ -1,3 +1,9 @@
+/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+ * Copyright (C) 2026 dan-pi and contributors.
+ *
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 #ifndef SPUTM_V3_LFL_ROOM_H
 #define SPUTM_V3_LFL_ROOM_H
 #include <stdint.h>
@@ -7,7 +13,24 @@ typedef struct {
   uint8_t block, height, state;
   uint16_t offset, len, image_at, image_limit, loaded, mask_at, capacity;
   uint8_t *scratch, *image, *mask;
+#ifdef V4_PLANE2
+  uint16_t mask2_at;
+#endif
 } v3_lfl_strip_job;
+#ifdef V4_PLANE2
+/* Six of Monkey Island's rooms have a second depth plane (what is in front of
+ * an actor whose walk box has mask 2), all 144 rows high: a strip's plane 2
+ * is kept in the picture's unused rows from 144, 1 byte a row, and so goes
+ * wherever the picture's strip is copied. */
+#define V4_PLANE2_ROW 144
+#define V4_PLANE2_BLOCK(slot) (V3_FH_COMPOSITE_FIRST + 3 + ((slot) >= 28))
+#define V4_PLANE2_AT(slot) ((uint8_t *)(0x8000u + (V4_PLANE2_ROW - 128) * 4 + \
+                            (uint16_t)((slot) >= 28 ? (slot) - 28 : (slot)) * 288))
+extern uint8_t v4_two_planes;          /* this room is one of them */
+/* An object's plane 2 strip, in the place of the room's in composite strip slot. */
+uint8_t v4_object_plane2(const uint8_t *cache, uint16_t image_at, uint16_t width,
+                         uint8_t height, uint16_t strip, uint8_t slot, int16_t y);
+#endif
 /* begin prepares the stream; step: 0 error, 1 pending, 2 complete.
  * Buffers and original resource remain valid until complete. The image
  * budget is in pixels; mask completion processes at most 200 rows. */
