@@ -212,6 +212,11 @@ time the game sees them. By the waterspout, where an update takes a third of a s
 double click in three came too late, and the wind's tune couldn't be learnt. Two clicks seen in
 updates one after the other are a double click now: 12 of 12.
 
+**Indy 3 stopped in its first room.** "Wait until he has walked there" is a command that is done
+again each turn. In Indy 3 it went back one byte too few when the actor was a variable (two
+bytes, where Zak and Maniac Mansion have one), so the script went on in the middle of a command.
+The gym's opening never ended. It does now, and Indy can be moved.
+
 ## What is found is checked from then on
 
 A fault that a tool can see should not need a playthrough to be found again:
