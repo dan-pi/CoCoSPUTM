@@ -1027,14 +1027,12 @@ static void say_line_finish(uint8_t actor_id, char last_char)
 {
   if (actor_id == 0xff || actors.room[actor_id] == VAR_DIRECT8(VAR_SELECTED_ROOM)) {
     vm_say_line(actor_id);
-#ifdef SCUMM_V3
     /* print(255, " ") only shuts everybody up (vm_say_line queues nothing):
      * a message marked as going would never end, and Indy's demo waits for
-     * it */
+     * it, as do Maniac Mansion's scripts after some of its scenes */
     if (actor_id == 0xff && message_buffer[0] == ' ' && !message_buffer[1]) {
       return;
     }
-#endif
     vm_write_var(VAR_MESSAGE_GOING, last_char != 0x02);
   }
 }
