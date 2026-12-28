@@ -185,6 +185,7 @@ void v3_text_draw(uint8_t scr)
 
 static void wipe(uint16_t x, uint8_t y, uint16_t w, uint8_t h)
 {
+  w += (x & 1) + 1;                    /* (it fills pairs of pixels: the odd one too) */
   video_fill_rect(BLK_SCREEN_A, x, y, w, h, 0);
   video_fill_rect(BLK_SCREEN_B, x, y, w, h, 0);
 }

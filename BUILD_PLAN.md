@@ -18,7 +18,7 @@ Everything below has run only in the project's own emulators, on the 6809 paths;
 | Passport to Adventure | its three demos to their ends; Monkey Island in German too |
 | Loom | from the title to "The End", by one route (Standard mode) |
 | Indiana Jones and the Last Crusade | starts and plays; not to the end |
-| The Secret of Monkey Island | from switching on to the treasure of Mêlée Island, the first of the three trials; not to the end. All 94 places open without an engine error |
+| The Secret of Monkey Island | from switching on to the end of the three trials (treasure, idol, Sword Master); not to the end. All 94 places open without an engine error |
 | Zak McKracken, Maniac Mansion | playable; not to the end |
 
 How: [PLAYTESTING.md](PLAYTESTING.md).

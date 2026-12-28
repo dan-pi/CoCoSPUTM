@@ -392,20 +392,16 @@ HSTATIC void verb_ops_v3(void)
       name[n] = 0;
 #else
       read_name(name, name + sizeof(name) - 8);
-#ifdef SCUMM_V4
+#if defined(SCUMM_V4) && !defined(V3_FONTS)
       /* the inventory's arrows are glyphs 1-10 of the game's verb font,
-       * three rows high: the font's own arrows instead, on the first row and
+       * three rows high: this font's own arrows instead, on the first row and
        * the middle one, clear of the third column of verbs */
       if ((name[0] == 1 || name[0] == 9) && slot != 0xff) {
-#ifdef V3_FONTS                      /* (its own: the head of each arrow) */
-        name[1] = name[0] == 1 ? 2 : 4;
-#else
         name[1] = name[0] == 1 ? 0x1d : 0x1f;
-#endif
         name[0] = (char)(name[1] - 1);
         name[2] = 0;
         vm_state.verbs.x[slot] = 20;
-        if (name[1] == 4 || name[1] == 0x1f) {
+        if (name[1] == 0x1f) {
           ++vm_state.verbs.y[slot];
         }
       }

@@ -20,6 +20,9 @@
  */
 
 #include "vm.h"
+#ifdef SCUMM_V3
+#include "platform.h"
+#endif
 #include "new_names.h"
 #ifdef HAS_PICVERBS
 #include "v3_picverbs.h"
@@ -154,7 +157,7 @@ uint8_t use_sid_sounds;
 
 #ifdef SCUMM_V3
 #include "save_v3.h"                    /* the v3 saves carry the game's name (version 1) */
-#ifdef HAS_PICVERBS                        /* (the picture verbs' second block moved) */
+#if defined(HAS_PICVERBS) || defined(GAME_MONKEY)  /* (the picture verbs' second block moved; a 51st verb) */
 #define MM_SAVE_VERSION (SAVE_V3_VERSION + 1)
 #else
 #define MM_SAVE_VERSION SAVE_V3_VERSION
@@ -977,6 +980,9 @@ void vm_set_current_room(uint8_t room_no)
   vm_write_var(VAR_CAMERA_MAX, 0xff);
 #endif
   actor_remove_all();
+#ifdef SCUMM_V3
+  platform_reset_colours();    /* (ScummVM startScene: a room's setPalColor is its own) */
+#endif
 
   if (room_no == 0) {
     MAP_CS_GFX
@@ -1496,6 +1502,14 @@ uint8_t vm_get_actor_or_object_room(uint16_t actor_or_object_id)
 static void pixel_position(uint16_t id, uint8_t is_actor, uint8_t x, uint8_t y, int16_t *p)
 {
   uint8_t dir;
+  if (!is_actor && inv_object_available(id)) {
+    /* something carried is where its owner is, even in the room it is from
+     * (the prisoner's cake); unless the room has it back (15, ScummVM
+     * whereIsObject; Loom's whirlwind) */
+    is_actor = vm_state.global_game_objects[id] & 0x0f;
+    if (is_actor == 15) is_actor = 0;
+    else id = is_actor;
+  }
   if (is_actor) {
     p[0] = actors.v3[U8(id)].x;
     p[1] = actors.v3[U8(id)].y;

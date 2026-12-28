@@ -56,15 +56,31 @@ class Reader(v4script.Script):
 
     def __init__(self, *a):
         self.texts, self.op, self.at = [], 0, 0
+        self.new_verbs, self.verbs_go = set(), False
         super().__init__(*a)
 
     def one(self):
         op, at = self.op, self.at
         self.op, self.at = self.b[self.p], self.p
         super().one()
+        if self.op & 0x7F == 0x7A:
+            self.verb()
         if self.op == 0x80:             # (the answers so far are put up together)
             self.texts.append(("break", None, b""))
         self.op, self.at = op, at
+
+    def verb(self):
+        """is this one new, or does it go?"""
+        end, self.p = self.p, self.at + 1
+        self.args(self.op, "b")
+        while (sub := self.u8()) != 0xFF:
+            if sub & 31 == 9 and not self.op & 0x80:
+                self.new_verbs.add(self.b[self.at + 1])
+            self.verbs_go |= sub & 31 == 8
+            texts = len(self.texts)
+            self.args(sub, self.table(sub & 31, v4script.VERB, "verb"))
+            del self.texts[texts:]
+        self.p = end
 
     def string(self):
         start = self.p
@@ -133,16 +149,20 @@ def main():
     size = {n: define(p, n, a.sampler) for n, p in (
         ("VERB_NAME_MAX", "vm.h"), ("V3_TEXT_MAX", "vm.h"), ("NEW_NAME_LEN", "new_names.h"),
         ("OBJECT_NAME_MAX", "vm.h"), ("V4_NAMES_SIZE", "platform/coco3/memmap.h"),
-        ("ARENA_SIZE", "platform/coco3/engine_bank.c"))}
+        ("ARENA_SIZE", "platform/coco3/engine_bank.c"), ("MAX_VERBS", "vm.h"))}
     wrong, names, by_script = [], {}, {}
 
     def limit(what, need, have, where):
         if need > have:
             wrong.append(f"{what}: {need}, and there is room for {have} ({where})")
 
+    new_verbs, verbs_go = set(), False
     for where, block, start in scripts(game):
         verbs = []
-        for what, thing, text in Reader(block, start).texts + [("break", None, b"")]:
+        script = Reader(block, start)
+        new_verbs |= script.new_verbs
+        verbs_go |= script.verbs_go
+        for what, thing, text in script.texts + [("break", None, b"")]:
             n = shown(text)
             if what == "verb":
                 limit("a verb's or an answer's text", n, size["VERB_NAME_MAX"] - 8, where)
@@ -161,6 +181,8 @@ def main():
                                                      size["OBJECT_NAME_MAX"] - 8), where)
                 names[thing if thing is not None else where] = max(
                     n, names.get(thing if thing is not None else where, 0))
+    if not verbs_go:                    # (else how many there are at once depends)
+        limit("verbs", len(new_verbs), size["MAX_VERBS"] - 1, "slot 0 isn't used")
     limit("all new names together", sum(n + 3 for n in names.values()) + 2,
           size["V4_NAMES_SIZE"], f"{len(names)} objects")
     # the small heap: the answers put up together (or the most a choice among them
