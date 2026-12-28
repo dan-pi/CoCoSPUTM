@@ -4,7 +4,7 @@ Plays LucasArts' classic SCUMM adventures on a Tandy Color Computer 3 with 512K,
 
 | Game | Version to use | Played through* |
 |---|---|---|
-| Maniac Mansion | enhanced PC (EGA, 1988) | under way |
+| Maniac Mansion | enhanced PC (EGA, 1988) | yes (Dave, Bernard and Razor) |
 | Zak McKracken and the Alien Mindbenders | enhanced PC (EGA, 1988) | not yet |
 | Loom | PC EGA floppy | yes |
 | Indiana Jones and the Last Crusade | PC EGA floppy | yes |
