@@ -121,7 +121,8 @@ def make(game, build, folder, verbs, **hardware):
             return out
 
         def free(self):
-            return self.variable(V_CURSOR) == 1 and not self.variable(V_MESSAGE)
+            state = self.variable(V_CURSOR)
+            return (state == 1 or state == 3 and self.ego() > 4) and not self.variable(V_MESSAGE)
 
         def sentence(self):
             return tuple(map(self.variable, (V_VERB, V_NOUN1, V_NOUN2)))
