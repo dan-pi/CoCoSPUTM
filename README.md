@@ -25,7 +25,7 @@ Plays LucasArts' classic SCUMM adventures on a Tandy Color Computer 3 with 512K,
 | Roland MT-32 on a MIDI Maestro | Loom, Indy 3, Monkey Island, Passport (with extra files: see BUILD.md) |
 | SuperSprite FM+ or an OPL card | the AdLib music and effects of the same four |
 | Games Master Cartridge, Speech/Sound Cartridge | every game's PCjr/Tandy sound |
-| xSID | Zak's and Maniac Mansion's C64 music (needs the C64 disks); PCjr sound in the others |
+| xSID | PCjr sound; with the C64 disks, Zak's and Maniac Mansion's C64 music |
 
 > **MT-32 owners:** the Roland music is in separate files that you add *before* building: Loom's `82.LFL` to `85.LFL`, Monkey Island's `DISK09.LEC`, and Darasco's CD32 port for Indy 3. Passport takes its music from all three. Without them the disks have no MT-32 music.
 

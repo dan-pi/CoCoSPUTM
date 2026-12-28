@@ -78,45 +78,6 @@ uint8_t cpu_is_6309;           /* 1 on a Hitachi 6309 (in native mode) */
 uint8_t cpu_probe;
 uint8_t video_50hz;            /* 1 on a PAL CoCo 3: 50 frames a second */
 
-/* 1 if a frame is longer than 289 scan lines: 262 or 263 on NTSC, 312 on PAL.
- * The GIME's timer, counting lines, is started at one vertical sync (PIA0's CB1
- * flag, cleared by reading its data port) and has run out by the next, or not.
- * (Not a count of horizontal syncs: a PAL machine may leave 50 of them out.)
- * With interrupts masked; 0 if no vertical sync comes. In assembly: CMOC drops
- * a register's read if its value isn't used and another read follows. */
-static asm uint8_t long_frame(void)
-{
-  asm {
-        lda     #$20                    ; the timer's flag, to be read here
-        sta     $FF92
-        ldx     #0                      ; (gives up after 65,536 turns)
-        lda     $FF02
-lf_1    lda     $FF03
-        bmi     lf_vs
-        leax    1,x
-        bne     lf_1
-        bra     lf_no
-lf_vs   lda     $FF02
-        ldd     #287                    ; and one or two, by the GIME's year
-        stb     $FF95                   ; the high byte's write starts it
-        sta     $FF94
-        lda     $FF92
-lf_2    lda     $FF03
-        bmi     lf_end
-        leax    1,x
-        bne     lf_2
-lf_end  ldb     $FF92
-        andb    #$20
-        beq     lf_out
-        ldb     #1
-        bra     lf_out
-lf_no   clrb
-lf_out  clr     $FF94
-        clr     $FF95
-        clr     $FF92
-  }
-}
-
 void platform_init(void)
 {
   asm { orcc #$50 }          /* mask IRQ and FIRQ */
@@ -175,7 +136,6 @@ void platform_init(void)
   GIME_INIT1   = 0x00;       /* task 0, slow timer source */
   GIME_IRQENR  = 0x00;
   GIME_FIRQENR = 0x00;
-  video_50hz = long_frame();
   asm {                      /* ack anything pending */
         lda     $FF92
         lda     $FF93
@@ -257,7 +217,7 @@ void video_init(uint8_t screen_block)
   }
   /* Bit 3 keeps a 50 Hz machine at 50 Hz; the frame hook then counts 6 ticks
    * in 5 frames. */
-  GIME_VMODE   = video_50hz ? (VMODE_GRAPHICS | 0x08) : VMODE_GRAPHICS;
+  GIME_VMODE   = VMODE_GRAPHICS;          /* (sound_coco_init: 50 Hz on a PAL one) */
   GIME_VRES    = VRES_320x200x16;
   GIME_BORDER  = PAL_RGB_BLACK;
   GIME_VSCROLL = 0;

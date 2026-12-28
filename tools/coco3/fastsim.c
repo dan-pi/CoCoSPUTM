@@ -88,6 +88,15 @@ void fs_watch(u32 lo, u32 hi) {
 }
 int fs_watched(void) { return wn; }
 /* fit (1) or remove a MIDI Maestro, its log emptied */
+/* an xSID in Multi-Pak slot 1 (and no Speech/Sound Cartridge): what is written, counted */
+static int sid, mpak_set;
+static u32 sid_n, sid_lfsr = 0x7FFFF8, ssc_n;
+void fs_sid(int on) {
+  sid = on;
+  mpak_set = 0;
+}
+u32 fs_sid_count(void) { return sid_n; }
+u32 fs_ssc_count(void) { return ssc_n; }
 void fs_midi(int on) {
   midi_on = on;
   midi_n = 0;
@@ -135,9 +144,9 @@ static u8 rio(u16 a) {
     return m.mmu[a - 0xFFA0] | 0xC0;
   if (pal && a == 0xFF01)
     return (m.io[1] & 0x7F) | (pal_hs ? 0x80 : 0);
-  if (pal && a == 0xFF03)
+  if (a == 0xFF03)
     return (m.io[3] & 0x7F) | (pal_vs ? 0x80 : 0);
-  if (pal && a == 0xFF02) {
+  if (a == 0xFF02) {
     pal_vs = 0;
     return m.io[2];
   }
@@ -159,10 +168,16 @@ static u8 rio(u16 a) {
     return 0x02; /* (never busy) */
   if (a == 0xFF50 && fm == 2) /* timer 1, at its fastest, runs out in 80 us */
     return (opl_timer & 0x41) == 1 && m.cyc - opl_start > 144 ? 0xC0 : 0;
+  if (a == 0xFF7F && sid)                       /* (starts at the controller's slot, 4) */
+    return m.io[0x7F] | (mpak_set ? 0 : 0x33);
   if (a == 0xFF7D)
     return fm == 1 ? ssg[ssg_reg] : 0xFF;
-  if (a == 0xFF7E && fm == 1)
+  if (a == 0xFF7E && (fm == 1 || sid))
     return 0;
+  if (a == 0xFF5B && sid && !(m.io[0x7F] & 3)) {
+    sid_lfsr = sid_lfsr << 1 | ((sid_lfsr >> 22 ^ sid_lfsr >> 17) & 1);
+    return (u8)sid_lfsr;
+  }
   if (a == 0xFF7E)
     return m.cyc < m.ssc_until ? 0x7F : 0xFF;
   return m.io[a & 0xff];
@@ -176,6 +191,10 @@ static void wio(u16 a, u8 v) {
     int ln = (int)((m.cyc - (m.next_vsync - CPF)) * 2 / 227);
     if (ln >= 0 && ln < 320) ++hoff_line[v != 0x80][ln];
   }
+  if (a == 0xFF7F)
+    mpak_set = 1;
+  if (sid && a >= 0xFF40 && a <= 0xFF58 && !(m.io[0x7F] & 3))
+    ++sid_n;
   switch (a) {
   case 0xFF90: m.init0 = v; break;
   case 0xFF91: m.fast = (v & 0x20) != 0; break;
@@ -188,7 +207,7 @@ static void wio(u16 a, u8 v) {
     break;
   case 0xFF94:                                  /* the high byte's write starts the count, the low one's doesn't */
     m.tv = ((m.io[0x94] & 15) << 8) | m.io[0x95];
-    m.tc = m.tv;
+    m.tc = m.tv + 1;                            /* (as a 1987 GIME: one more than asked) */
     break;
   case 0xFF6F:
     if (midi_on)
@@ -211,7 +230,7 @@ static void wio(u16 a, u8 v) {
     break;
   case 0xFF7C: ssg_reg = v; break;
   case 0xFF7D: ssg[ssg_reg] = v; break;
-  case 0xFF7E: m.ssc_until = m.cyc + 470; break;
+  case 0xFF7E: m.ssc_until = m.cyc + 470; ++ssc_n; break;
   default:
     if (a >= 0xFFA0 && a <= 0xFFA7)
       m.mmu[a - 0xFFA0] = v & 0x3f;
@@ -535,9 +554,16 @@ static void timer(int c) {
   if (pal) {
     int ln = (int)((m.cyc - (m.next_vsync - CPF)) / 114);
     if (ln != pal_line) {
-      if (ln < pal_line) pal_vs = 1;
       pal_line = ln;
       if (!((ln >= 24 && ln < 49) || (ln >= 62 && ln < 87))) pal_hs = 1;
+    }
+  }
+  { /* the horizontal border, once a line */
+    static i64 line;
+    i64 now = (m.cyc - m.next_vsync) * 2 / 227;
+    if (now != line) {
+      line = now;
+      if (m.firqm & 0x10) m.firqp |= 0x10;
     }
   }
   if (!m.tv)
@@ -875,6 +901,8 @@ int fs_run(int skip) {
   }
   m.next_vsync += CPF;
   m.frame++;
+  pal_vs = 1;
   m.irqp |= 8;
+  if (m.firqm & 8) m.firqp |= 8;
   return 1;
 }

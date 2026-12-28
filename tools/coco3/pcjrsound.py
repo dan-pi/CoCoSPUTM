@@ -309,6 +309,7 @@ def load_sounds(dosdir):
         if size < HEADER + 18 or off + size > len(f):
             continue                       # (stray entries: not a resource)
         sounds[sid] = f[off:off + size]
+    load_sounds.rooms = {sid: t["room"][sid] for sid in sounds}
     return sounds
 
 

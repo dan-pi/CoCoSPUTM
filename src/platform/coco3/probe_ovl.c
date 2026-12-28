@@ -31,6 +31,7 @@ void sound_probe(struct sound_found *f)
     f->ssc = ssc_find();
     f->ssc_sel = ssc_sel;
   }
+  f->gime = gime_probe();
   f->opl = opl_detect();
   f->opl_mpi = opl_mpi;
 }

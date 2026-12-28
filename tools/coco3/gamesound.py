@@ -138,6 +138,7 @@ def sound_resources(rooms):
 WITH_FM = True     # --no-fm leaves the SuperSprite FM versions out (offset 0)
 WITH_AY = True     # --no-ay leaves the AY-3-8913 versions out (offset 0)
 PCJR = {}          # sound id -> the DOS version's PCjr resource (--pcjr)
+PCJR_ROOM = {}     # and the room file each is in
 
 
 def convert_sound(resource, sid=None):
@@ -225,6 +226,21 @@ def single_bank(rooms, sid):
     HEADER = 6 + 4
     try:
         bank = bytearray(assemble([entries[sid]], scripts))
+    finally:
+        HEADER = saved
+    bank[5] = 1                       # one entry
+    return bytes(bank)
+
+
+def pcjr_bank(resource):
+    """The same for a sound of the DOS version by itself, music or effect: a PCjr
+    effect of the resource's own priority (the chip plays one sound at a time)."""
+    global HEADER
+    s = PcjrEffect(resource[4], Stream(resource))
+    saved = HEADER
+    HEADER = 6 + 4
+    try:
+        bank = bytearray(assemble([(s, 0)], [s] + s.parts))
     finally:
         HEADER = saved
     bank[5] = 1                       # one entry

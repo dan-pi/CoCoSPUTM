@@ -100,9 +100,10 @@ class FastEngine:
     MIDI Maestro (midi_bytes: what was sent to it). `fm`: with a SuperSprite
     FM+ (1) or an OPL2 (2) (fm_writes)."""
 
-    def __init__(self, disks, save_disk=None, midi=False, fm=0, pal=False):
+    def __init__(self, disks, save_disk=None, midi=False, fm=0, pal=False, sid=False):
         self.core = load_core()
         self.core.fs_pal(int(pal))
+        self.core.fs_sid(int(sid))
         self.core.fs_midi(int(midi))
         self.core.fs_fm(int(fm))
         engine = simengine.Engine(disks)           # (the images, in place)
