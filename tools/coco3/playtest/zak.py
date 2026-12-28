@@ -42,19 +42,21 @@ def gone(r, script, frames=20000):
 PEOPLE = {ZAK: (0, "Zak"), ANNIE: (10, "Annie"), MELISSA: (20, "Melissa"), LESLIE: (30, "Leslie")}
 
 
-def play_as(r, who):
+def play_as(r, who, hurry=False):
     """Switch, and a name out of those that come in place of the verbs"""
     for _ in range(4):
         if r.ego() == who:
             break
-        r.settle()
+        if not hurry:
+            r.settle()
         r.tap_verb("Switch")
-        r.run(60)
+        r.run(30 if hurry else 60)
         r.tap(8 * PEOPLE[who][0] + 12, 8 * 20 + 4)
         r.run(60)
     else:
         raise Stuck(f"can't play {PEOPLE[who][1]}")
-    r.settle()
+    if not hurry:
+        r.settle()
     r.keep(f"as {PEOPLE[who][1]}")
 
 
@@ -894,9 +896,52 @@ def chamber(r):
     r.keep("a golden key")
 
 
+def doors(r, *way):
+    """through the dark behind the great doors on Mars: (door, how far to the right, room)"""
+    for door, x, room in way:
+        if x is not None:
+            r.moved[door] = {"x": 8 * x, "y": 0, "walk": (0, 118)}
+        r.go(door, room, opened=False)
+
+
+def to_mars(r):
+    """Melissa opens one more door; Zak puts on what he has for a spacesuit, and is there"""
+    play_as(r, MELISSA)
+    doors(r, (543, None, 196), (563, 0, 191), (515, None, 32), (508, None, 189))
+    boom_box(r, "Play")
+    if not r.until(lambda: r.on(517) and r.free(), 6000):
+        raise Stuck("the recording doesn't open it")
+    play_as(r, ZAK)
+    for thing in 39, 50, 14:                    # (the air first)
+        r.do("Put on", thing)
+    teleport(r, 486, 193)
+    draw(r, 293)
+    r.keep("the doors open")
+
+
+def together(r):
+    """the three of them to the tram"""
+    doors(r, (300, None, 202), (567, 8, 198), (563, 0, 189), (515, None, 32), (507, None, 182), (534, None, 185))
+    r.do("Use", 448, 18)
+    play_as(r, MELISSA)
+    doors(r, (515, None, 32), (507, None, 182), (534, None, 185))
+    r.near(445)
+    play_as(r, LESLIE)
+    doors(r, (515, None, 32), (507, None, 182), (534, None, 185))
+    r.near(445)
+    for who, token in (LESLIE, 63), (MELISSA, 62), (ZAK, 61):
+        play_as(r, who, hurry=True)             # (it leaves in twenty seconds)
+        r.do("Use", 445, token, wait=False)
+        r.run(20)
+    if not r.until(lambda: r.room() == 184 and r.free(), 20000):
+        raise Stuck("no tram")
+    r.settle()
+    r.keep("the other end")
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx, candelabra, dolphin, sushi, oxygen, face, chamber]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx, candelabra, dolphin, sushi, oxygen, face, chamber, to_mars, together]
 
 
 def main():
