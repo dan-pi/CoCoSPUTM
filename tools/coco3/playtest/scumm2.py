@@ -280,6 +280,7 @@ def make(game, build, folder, verbs, **hardware):
                 self.run(40)
                 self.settle()
                 done = {"Open": lambda: self.on(things[0]), "Close": lambda: not self.on(things[0]),
+                        "Fix": lambda: self.on(things[0]),
                         "Unlock": lambda: not self.locked(things[0])}.get(word)
                 if check and done and not done():          # (a scene came just then)
                     raise Stuck(f"{word} {things}: it isn't done")

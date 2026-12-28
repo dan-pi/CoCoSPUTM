@@ -45,6 +45,7 @@ enum {VAR_CURRENT_VERB,VAR_CURRENT_NOUN1,VAR_CURRENT_NOUN2,VAR_SENTENCE_VERB,
 #define UI_FLAGS_APPLY_CURSOR 1
 #define UI_FLAGS_APPLY_FREEZE 2
 #define UI_FLAGS_APPLY_INTERFACE 4
+typedef uint8_t verb_offset_t;
 static uint16_t vars[16];
 static struct {uint8_t num_entries,verb[6];uint16_t noun1[6],noun2[6];} sentence_stack;
 static struct {uint8_t proc_state[8],proc_type[8],proc_script_or_object_id[8],

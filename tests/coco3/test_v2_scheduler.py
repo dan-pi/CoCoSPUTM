@@ -45,6 +45,9 @@ static void restore_mapping(uint8_t *old){mapped_id=*old;mapped=programs[*old];}
 #define UNMAP_DS
 #define RES_MAPPED mapped
 #define NEAR_U8_PTR(x) ((uint8_t *)(x))
+#define SCRIPT_IS_LOCAL(slot) 0
+#define V3_GLOBAL_CODE 4
+#define script_run_ops(v, s) while (*(v) && (*(s) & ~PROC_FLAGS_FROZEN) == PROC_STATE_RUNNING && !break_script) { opcode = *pc++; param_mask = 0x80; exec_opcode(opcode); }
 static void map_ds_resource(uint8_t page){mapped_id=page;mapped=programs[page];}
 static uint8_t read_byte(void){return *pc++;}
 static uint8_t resolve_next_param8(void){return read_byte();}
