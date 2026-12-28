@@ -907,8 +907,14 @@ def catacombs(r):
 def necklace(r):
     """asking nicely, and aboard unseen: LeChuck's key"""
     r.settle()
-    r.do("talk", 311, wait=False)
+    for _ in range(5):
+        r.do("talk", 311, wait=False)
+        if r.until(lambda: r.answers() or not r.free(), 600):
+            break
     r.talk("necklace", "please")
+    r.settle()
+    if not r.until(lambda: r.owner(312) == robot.GUYBRUSH, 6000):
+        raise robot.Stuck("no necklace")
     r.settle()
     r.keep("asked nicely")
     r.do("use", 312)
@@ -1027,7 +1033,13 @@ def ending(r):
             break
     r.settle(60000)
     r.keep("Stan's")
-    r.do("pick", 907)
+    for _ in range(8):                          # (between one punch and the next)
+        try:
+            r.do("pick", 907)
+        except robot.Stuck:
+            r.run(200)
+        if r.owner(907) == robot.GUYBRUSH:
+            break
     has(r, 907)
     runs = lambda n: any(number == n for _, number, _ in r.scripts())
     for _ in range(20):                         # (between one punch and the next)

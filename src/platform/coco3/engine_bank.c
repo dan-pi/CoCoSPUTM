@@ -66,7 +66,7 @@ void __far *memcpy_far(void __far *dest, const void __far *src, size_t n)
 #if defined(GAME_MONKEY) && !defined(GAME_PASS)
 /* Monkey Island: nine answers of up to 80 letters, beside 30 verbs' names and
  * the scripts' strings (script_v3_str.c is in a code bank to make room) */
-#define ARENA_SIZE 1856
+#define ARENA_SIZE 1840
 #elif defined(SCUMM_V3)
 #define ARENA_SIZE 1152          /* (the v3 builds' low window is full: strings, text) */
 #else

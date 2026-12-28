@@ -102,7 +102,10 @@ static uint8_t last_mouse_y = 0xFF;
  * at 32, and one that doesn't would creep; with nothing plugged in it is
  * whatever the port floats at. (@ twice measures it again.) */
 #define NO_CENTRE 0xFF
-static uint8_t centre_x, centre_y;
+#ifndef HIRES_MOUSE
+static
+#endif
+uint8_t centre_x, centre_y;
 
 /* How far a joystick's axis moves the pointer: deflection / 4. Done on
  * unsigned values with shifts: CMOC calls a slow signed-division routine
@@ -130,6 +133,7 @@ static uint8_t moved(uint8_t now, uint8_t last)
   return now > arrows_rule + arrows_rule;
 }
 
+#ifndef HIRES_MOUSE                   /* (else in input_init.c) */
 void input_init(void)
 {
   uint8_t i;
@@ -149,6 +153,7 @@ void input_init(void)
   input_analog_x = input_analog_y = 32;   /* centred until read */
   PIA1_CB &= ~0x08;        /* sound output off until a sound plays */
 }
+#endif
 
 /* Reads one axis of the right port, 0-63 (input_asm.asm). Masks FIRQ and
  * mutes sound while it uses the DAC. */
@@ -222,7 +227,12 @@ void input_update(void)
       }
       else if (code == K_POINTER) {
         if (fresh & row_mask) {
+#ifdef HIRES_MOUSE
+          /* mouse, joystick, Hi-Res mouse */
+          input_device = input_device ? input_device - 1 : INPUT_DEVICE_HIRES;
+#else
           input_device ^= INPUT_DEVICE_JOYSTICK ^ INPUT_DEVICE_MOUSE;
+#endif
           centre_x = centre_y = last_mouse_x = last_mouse_y = NO_CENTRE;
         }
       }
@@ -268,6 +278,16 @@ void input_update(void)
   if ((ui_state & 0x10) || CLICKS_ON) {
     /* Analog port: one axis a frame, in turn (each read takes a successive
      * approximation through the DAC). */
+#ifdef HIRES_MOUSE
+    if (input_device == INPUT_DEVICE_HIRES) {
+      if (hires_step()) {
+        arrows_rule = 0;
+        x = (int16_t)hires[0].at;
+        y = (int16_t)hires[1].at;
+      }
+    }
+    else {
+#endif
     axis_turn ^= 1;
     if (axis_turn) {
       input_analog_x = input_read_axis(0);
@@ -291,6 +311,9 @@ void input_update(void)
       x += pushed(input_analog_x, centre_x);
       y += pushed(input_analog_y, centre_y);
     }
+#ifdef HIRES_MOUSE
+    }
+#endif
   }
 
   input_cursor_x = (uint16_t)clamp(x, 319);

@@ -31,6 +31,29 @@ MQMASK          EQU     $3F             ; its queue: 64 bytes
 ; is the sound's.
 GIME_INIT1      EQU     $FF91
 GIME_HOFF       EQU     $FF9F
+        IFDEF   HIRES_MOUSE
+        IMPORT  _hires_sample
+        IFDEF   GAME_LOOM
+        IMPORT  _hires_want
+        IMPORT  _hires_count
+        ELSE
+hires_count_up  EXPORT
+        IFDEF   MT32_PASS
+        IMPORT  _hires_want
+        IMPORT  _hires_count
+        ELSE
+_hires          EXPORT
+_hires_want     EXPORT
+_hires_count    EXPORT
+        ENDC
+        ENDC
+PIA0_DA         EQU     $FF00
+PIA0_CA         EQU     $FF01
+PIA0_CB         EQU     $FF03
+DAC             EQU     $FF20
+PIA1_CB         EQU     $FF23
+HS_X            EQU     $FF11
+        ENDC
 _split_hoff     EXPORT
 split_phase     EXPORT
 _split_row0     EXPORT
@@ -58,6 +81,18 @@ queue           EXPORT
 MPAK_SEL        EQU     $FF7F
 
 ; ---- FIRQ -------------------------------------------------------------------
+        IFDEF   HIRES_MOUSE
+        IFNDEF  GAME_LOOM               ; (where there is room for it)
+hires_count_up
+        INCLUDE "hires_count.inc"
+        IFNDEF  MT32_PASS
+_hires          FDB     160,480,0,160,480,0   ; (data, here: input_hires.c)
+_hires_count    FDB     0
+_hires_want     FCB     0
+        ENDC
+        ENDC
+        ENDC
+
 _sound_firq
         PSHS    A,B,X
         LDB     GIME_FIRQENR            ; acknowledge
@@ -74,6 +109,14 @@ _sound_firq
         STB     GIME_TIMER_LO           ; low first: the high byte's write
         STA     GIME_TIMER_HI           ;  starts the count
         INC     split_phase
+        IFDEF   HIRES_MOUSE
+        CMPB    #124                    ; (rows, less 1: it takes 7.5 ms, or 118 rows)
+        BLO     firq_top
+        LDA     _hires_want             ; the mouse, while the picture is drawn
+        BEQ     firq_top
+        LBSR    _hires_sample
+        ENDC
+firq_top
         LBRA     firq_rti
 firq_bottom
         LDA     #$80                    ; the picture's bottom
