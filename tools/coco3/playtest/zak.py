@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Zak McKracken, played by a robot (PLAYTESTING.md). Only the way to his bedroom so far.
+"""Zak McKracken, played by a robot (PLAYTESTING.md). To the end, by one route.
 
     python3 tools/coco3/playtest/zak.py /path/to/zak build/zak [--from N] [--to N]
 """
@@ -1028,13 +1028,14 @@ def the_end(r):
     r.do("Turn on", 424, wait=False)
     if not r.until(lambda: any(n in (66, 149) for n, _ in r.scripts()), 9000):
         raise Stuck("nothing happens")
-    for k in range(9):
+    for k in range(7):
         r.run(1500)
         r.keep(f"the end {k}")
     if not r.until(lambda: dict(r.scripts()).get(149, 0) > 0x418, 9000, 5):
         raise Stuck("no end")
     r.run(60)
     r.keep("THE END")
+    r.picture().save("build/playtest-zak/the-end.png")
 
 
 WIRE_CUTTERS = 38

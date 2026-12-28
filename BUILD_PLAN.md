@@ -20,11 +20,11 @@ Everything below has run only in the project's own emulators, on the 6809 paths;
 | Indiana Jones and the Last Crusade | plays to the end (by script; the zeppelin and the other ways through the castle not tried) |
 | The Secret of Monkey Island | from switching on, through the three trials, the crew, Stan and the voyage, Monkey Island, the ghost ship and the church, to the end and its credits. The beach there takes about 7 seconds to appear, disks not counted All 94 places open without an engine error |
 | Maniac Mansion | from switching on to "You won the game!", with Dave, Bernard and Razor, by the Meteor Police; the other kids and endings not tried |
-| Zak McKracken | playable; not to the end |
+| Zak McKracken | from switching on to "THE END", by one route: Seattle, Nepal, Zaire, Mexico, Peru, Stonehenge, Egypt, Bermuda and Mars, with all four people. The lottery and the other ways through not tried |
 
 How: [PLAYTESTING.md](PLAYTESTING.md).
 
-Next, in order: Zak from start to finish; the disks on a real CoCo 3 with real sound cartridges; frame rate and room loading.
+Next, in order: the disks on a real CoCo 3 with real sound cartridges; frame rate and room loading.
 
 ## Feature completeness against ScummVM (28 December 2026)
 
@@ -42,7 +42,7 @@ Still different:
 - While the screen shakes, 8 fewer lines are shown (Loom 25 fewer).
 
 Not proven:
-- A full playthrough of Zak; other routes and endings than those above.
+- Other routes and endings than those above.
 - Anything on hardware: drives (the 6 ms head step above all), sound cartridges, the 6309 paths of the latest changes.
 - Indy 3's save screen has not been tried, sound needs listening to, and some tests in `tests/coco3/` fail.
 
