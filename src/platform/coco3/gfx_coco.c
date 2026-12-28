@@ -918,7 +918,8 @@ static uint8_t touched(int16_t s0, int16_t s1, uint8_t r0, uint8_t r1)
     return 1;
   }
   for (i = 0; i < t_n; ++i) {
-    if (s0 < t_s1[i] && s1 > t_s0[i] && r0 < t_r1[i] && r1 > t_r0[i]) {
+    /* (cmoc compares an int with a byte unsigned; s0 is below 0 left of the view) */
+    if (s0 < (int16_t)t_s1[i] && s1 > (int16_t)t_s0[i] && r0 < t_r1[i] && r1 > t_r0[i]) {
       return 1;
     }
   }
@@ -1065,8 +1066,8 @@ void gfx_draw_bg(uint8_t lights)
   if (room_strip_count > WIN_STRIPS) {
     if (room_new || left < win_left || left > win_left + SCROLL_MAX) {
       int16_t w = (int16_t)left - SCROLL_MAX / 2;  /* the view in the middle */
+      if (w < 0) w = 0;                 /* (first: cmoc compares with a byte's sum unsigned) */
       if (w > room_strip_count - WIN_STRIPS) w = room_strip_count - WIN_STRIPS;
-      if (w < 0) w = 0;
       win_left = (uint8_t)w;
       hard = 1;
     }
@@ -1157,7 +1158,7 @@ static void restore_object_strips(uint8_t s0, uint8_t s1)
   comp_fill(s0, (uint8_t)(s1 - s0));
   for (j = 0; j < co_n; ++j) {
     int16_t c0 = (int16_t)co_x[j] - view_left;
-    if (c0 < s1 && c0 + co_w[j] > s0) {
+    if (c0 < (int16_t)s1 && c0 + (int16_t)co_w[j] > (int16_t)s0) {
       comp_object(co_src[j], (int8_t)c0, co_y[j], co_w[j], co_h[j]);
     }
   }
@@ -1192,7 +1193,7 @@ static void redraw_close(void)
       if (merge) {
         for (j = 0; j < co_n; ++j) {
           int16_t c0 = (int16_t)co_x[j] - view_left, c1 = c0 + co_w[j];
-          if ((c0 < s1 && c1 > s0) != (c0 < p1 && c1 > p0)) {
+          if ((c0 < s1 && c1 > s0) != (c0 < (int16_t)p1 && c1 > (int16_t)p0)) {
             merge = 0;
             break;
           }
@@ -1472,7 +1473,7 @@ static uint8_t clip_rect(int16_t x, int16_t y, uint8_t w, uint8_t h,
   if (x < 0) x = 0;
   if (y < 0) y = 0;
   if (x2 > 320) x2 = 320;
-  if (y2 > ROOM_ROWS) y2 = ROOM_ROWS;
+  if (y2 > (int16_t)ROOM_ROWS) y2 = ROOM_ROWS;
   if (x >= x2 || y >= y2) {
     return 0;
   }
