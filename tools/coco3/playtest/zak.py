@@ -12,7 +12,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scumm2 import V_CURSOR, Stuck, make, play  # noqa: E402
+from scumm2 import TOP, V_CURSOR, Stuck, make, play  # noqa: E402
 
 VERBS = {"Push": (9, 0, 19), "Pull": (10, 0, 20), "Give": (3, 0, 21), "Open": (1, 6, 19), "Close": (2, 6, 20),
          "Read": (12, 6, 21), "Walk to": (13, 13, 19), "Pick up": (14, 13, 20), "What is": (15, 13, 21),
@@ -241,9 +241,49 @@ def cave(r):
     r.settle()
     r.keep("the crystal")
 
+CITIES = {141: 659, 142: 660, 143: 661, 144: 662, 145: 663, 146: 664, 147: 665, 148: 666, 149: 667, 131: 668}
+
+
+def ticket(r, airport):
+    """at the terminal: a city, and yes"""
+    r.do("Use", 194, wait=False)
+    if not r.until(lambda: r.room() == 45 and r.scripts() and dict(r.scripts()).get(30, 0) > 0xd0, 3000):
+        raise Stuck("no terminal")
+    r.run(200)
+    r.keep("the terminal")
+    offered = [r.variable(68 + k) for k in range(r.variable(46) + 1)]
+    print("   offered:", offered, "credit:", r.variable(61 + r.ego()))
+    r.tap(100, 8 * (3 + 2 * offered.index(CITIES[airport])) + 4 + TOP)
+    r.run(200)
+    r.keep("a city")
+    r.tap(100, 104 + 8 + TOP)
+    r.until(lambda: r.room() != 45, 2000)
+    r.settle()
+
+
+def fly(r, airport):
+    """buy a ticket, go by the gate, and out at the other end"""
+    ticket(r, airport)
+    r.do("Walk to", 190, wait=False)
+    if not r.until(lambda: r.room() == airport and r.free(), 9000):
+        raise Stuck(f"no flight to {airport}")
+    r.settle()
+    r.keep(f"credit {r.variable(61 + r.ego())}")
+
+
+def home(r):
+    """back to San Francisco with the crystal"""
+    r.do("Walk to", 297, wait=False)
+    r.until(lambda: r.room() not in (129, 0), 1500)
+    r.settle()
+    r.go(272, 12)
+    r.go(266, 144)
+    fly(r, 145)
+
+
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
 ZAK, ANNIE, MELISSA, LESLIE = 1, 2, 3, 4
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home]
 
 
 def main():
