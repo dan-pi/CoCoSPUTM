@@ -153,7 +153,15 @@
 #define SFX_LOAD_AT      0x1E00u               /* in BLK_MUSIC_DRV */
 #define SFX_LOAD_MAX     0x0200u
 #elif defined(GAME_INDY3)
-#define BLK_SOUND_COUNT  5     /* $34: the AdLib effects' or PCjr player */
+/* $2F-$31  sounds (the longest is under 8K; each has a block: a loop, the
+ *          click of a switch and another)
+ * $32-$33  the costumes' own 16K (costume_heap.c): the Grail temple is a room
+ *          of 30K, with five people in it whose costumes are 32K
+ * $34      the AdLib effects' or PCjr player */
+#define BLK_SOUND_COUNT  3
+#define BLK_COSTUME_AREA 0x32
+#define COSTUME_AREA_PAGES 64
+#define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #elif defined(SCUMM_V3)
 #define BLK_SOUND_COUNT  6     /*   (sound_coco.c); the largest is 38K       */
 #else

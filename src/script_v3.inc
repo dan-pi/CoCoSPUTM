@@ -1042,6 +1042,12 @@ HSTATIC void set_state_v3(void)
       vm_state.global_game_objects[obj_id] &= (uint8_t)~OBJ_STATE;
   }
   if (vm_get_local_object_id(obj_id) != 0xff) {
+#ifdef GAME_INDY3
+    /* The original draws the object's columns again from top to bottom, and
+     * what was printed there is gone. The credits turn their pages with it:
+     * a strip as wide as the screen, at its foot. */
+    if (obj_id == 946) v3_text_put(0);
+#endif
     vm_update_bg();
     vm_update_actors();
   }

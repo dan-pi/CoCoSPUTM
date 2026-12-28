@@ -23,10 +23,14 @@
 #include "vm.h"
 #include "save_v3.h"
 
-#ifdef GAME_MONKEY
-/* 1-21 are the original interpreter's own messages (pause, disks, the save
- * menu), which the port does not read: without them the game's strings fit */
+/* The first ones are the original interpreter's own messages (pause, disks, the
+ * save menu), which the port does not read: without them the game's strings
+ * fit. (Indy 3's second trial: seven rows of letters, of which the last three
+ * found no place, so every stone there was the wrong one.) */
+#if defined(GAME_MONKEY)
 #define STR_FIRST 22
+#elif defined(GAME_INDY3)
+#define STR_FIRST 7                      /* (7: the IQ points) */
 #endif
 #define STR_N   V3_STR_N
 #define str_t   v3_str_t

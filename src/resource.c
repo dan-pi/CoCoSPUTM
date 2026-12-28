@@ -740,7 +740,11 @@ uint16_t find_and_clear_flags(uint8_t type, uint8_t id, uint8_t hint, uint8_t fl
   * Code section: code_main_private
   */
 #ifdef COSTUME_AREA
+#ifdef GAME_INDY3
+#include "platform/coco3/heap_run.inc"
+#else
 uint8_t end_run(uint8_t num_pages, uint8_t top);   /* costume_heap.c */
+#endif
 #endif
 
 static uint8_t allocate_optimized(uint8_t type, uint8_t id, uint8_t num_pages)
@@ -864,7 +868,7 @@ static res_page_t make_room(uint8_t id, uint8_t num_pages)
 #define left length
 #endif
 #ifndef GAME_LOOM
-#ifndef GAME_PASS
+#ifndef COSTUME_AREA_OWN
 uint8_t cost_tight;
 #endif
 #endif
@@ -876,7 +880,7 @@ static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
 #endif
   res_page_t at, page;
 #ifndef GAME_LOOM
-#ifndef GAME_PASS
+#ifndef COSTUME_AREA_OWN
   cost_tight = 1;
 #endif
 #endif
@@ -922,7 +926,7 @@ static res_page_t repack_costumes(uint8_t id, uint8_t num_pages)
       }
       if (best == 0xff) {
 #ifndef GAME_LOOM
-#ifndef GAME_PASS
+#ifndef COSTUME_AREA_OWN
         cost_tight = 0;
 #endif
 #endif

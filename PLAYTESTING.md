@@ -230,6 +230,21 @@ for good. Each guard on a floor has a copy of the same script, with the code in 
 the first copy ended, the engine took the code to be free, and the next script loaded was put
 over the one still running. Code stays now while any copy runs. (Every game.)
 
+**The Grail temple didn't load.** A room of 30K with five people in it, whose costumes are 32K:
+the engine stopped with "out of resource memory" at the temple's door. Loom and Monkey Island had
+memory set aside for costumes; Indy 3 has it now too (16K, from the sounds).
+
+**Every switch read off the disk.** Indy 3 gave each sound all the memory for sounds, so any two
+pushed each other out, and the biplane's switches took four seconds a click. All its sounds fit in
+one block each, and the click takes under one second now.
+
+**The wrong stones.** In the second trial one steps on the letters of a name. The board is eight
+strings; the engine keeps 14, and the original program's own messages, which are never shown, had
+taken six. The last three rows were lost, so every stone there was deadly, the right ones too.
+
+**Credits on top of credits.** Setting an object's state draws its columns again from top to
+bottom in the original, and what was printed there is gone. The credits turn their pages that way.
+
 **One sentence over another.** Clearing the inventory's lines made the engine forget the sentence
 above them, too, and the next one was written over it: "Walk to upckage".
 
@@ -263,7 +278,7 @@ Indy 3's guards let a man pass who says the right things, in the right clothes, 
 guard. The robot has no list of answers. At each choice it keeps a snapshot of the whole machine,
 tries every answer from it, and stays with the first that gets him past. Most take 5 to 20
 answers, about a second. If nothing works, he waits a little and crosses when the guard is
-elsewhere.
+elsewhere; and if that doesn't help either, there is a fight.
 
 Fights need planning. Trying each blow and keeping the best one beat the drunken guard and lost to
 a sober one, because the good moves look bad at first: waiting while the strength of a punch
@@ -297,8 +312,8 @@ hours later.
 
 `BUILD_PLAN.md`, "Where it stands", has the table. Loom and the Passport's demos
 were played through with earlier scripts, which are not in the repository; the
-robot knows Monkey Island. `indy3.py` is one for Indy 3, which has come from switching on to
-the end of the road so far, by Venice, Castle Brunwald, Berlin, the biplane and all the checkpoints (it asks for the manual's translation table as a file, because the
+robot knows Monkey Island. `indy3.py` plays Indy 3
+from the gym to THE END, by the biplane, the three trials and the Grail, in 33 stages (it asks for the manual's translation table as a file, because the
 game does). Another game needs its own numbers at the top of
 `robot.py`: the verbs, and the script variables that say what is under the pointer
 and what is carried.
