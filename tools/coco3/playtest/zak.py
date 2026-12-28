@@ -12,7 +12,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scumm2 import TOP, V_CURSOR, V_NOUN1, V_NOUN2, Left, Stuck, make, play  # noqa: E402
+from scumm2 import TOP, V_CURSOR, V_NOUN1, V_NOUN2, V_VERB, Left, Stuck, make, play  # noqa: E402
 
 VERBS = {"Push": (9, 0, 19), "Pull": (10, 0, 20), "Give": (3, 0, 21), "Open": (1, 6, 19), "Close": (2, 6, 20),
          "Read": (12, 6, 21), "Walk to": (13, 13, 19), "Pick up": (14, 13, 20), "What is": (15, 13, 21),
@@ -554,6 +554,14 @@ def crystal(r, beast, who):
     r.keep(f"as {r.objects[beast]['name']}")
 
 
+def awake(r):
+    """back in his own head"""
+    if r.ego() != ZAK:
+        r.tap(8 * 32 + 12, 8 * 21 + 4)
+        r.until(lambda: r.ego() == ZAK and r.free(), 9000)
+    r.settle()
+
+
 def dash(r, thing, room, height=100):
     """to a door without a look round: the aliens are on their way"""
     for _ in range(12):
@@ -572,8 +580,8 @@ def dash(r, thing, room, height=100):
     r.keep(f"in {room}")
 
 
-def peru(r):
-    """out of the temple, and on to the bird feeder of the Incas"""
+def out_of_temple(r):
+    """from the chamber to the airport of Mexico"""
     r.go(297, 166, opened=False)
     big = {744: (0, 0), 745: (115, 0)}
     end = {741: (30, 4), 745: (38, 0)}
@@ -582,6 +590,11 @@ def peru(r):
         r.go(door, room, opened=False)
     leave(r, 595)
     jungle(r, 142)
+
+
+def peru(r):
+    """out of the temple, and on to the bird feeder of the Incas"""
+    out_of_temple(r)
     fly(r, 149)
     leave(r, 218)
     jungle(r, 42)
@@ -611,10 +624,7 @@ def bird(r):
     r.until(lambda: r.owner(79) == ZAK, 1500, 5)
     if r.owner(79) != ZAK:
         raise Stuck("no scroll")
-    if r.ego() != ZAK:
-        r.tap(8 * 32 + 12, 8 * 21 + 4)
-        r.until(lambda: r.ego() == ZAK and r.free(), 9000)
-    r.settle()
+    awake(r)
     r.keep("the scroll")
 
 
@@ -716,9 +726,76 @@ def sphinx(r):
     r.keep("the maps")
 
 
+def teleport(r, spot, room):
+    """the yellow crystal, and a place on the map"""
+    r.do("Use", 81, wait=False)
+    if not r.until(lambda: r.room() in (153, 154), 3000):
+        raise Stuck("no map")
+    r.run(400)
+    for _ in range(4):
+        r.tap(*r.spot(spot))
+        if r.until(lambda: r.room() == room, 3000):
+            break
+    if not r.until(lambda: r.room() == room and r.free(), 6000):
+        raise Stuck(f"he doesn't get to {room}, but to {r.room()}")
+    r.settle()
+    r.keep(f"in {room}")
+
+
+def candelabra(r):
+    """into the other eye in Peru, out by Mexico, and on a sightseeing flight from Miami"""
+    teleport(r, 482, 137)
+    r.take(80)
+    teleport(r, 481, 130)
+    out_of_temple(r)
+    fly(r, 143)
+    ticket(r, 131)
+    r.do("Walk to", 190, wait=False)
+    if not r.until(lambda: r.room() == 131 and r.owner(77) == ZAK, 9000):
+        raise Stuck("no plane")
+    r.keep("a parachute")
+
+
+def dolphin(r):
+    """off the plane, a tune for a dolphin, and in its head to Atlantis"""
+    r.until(r.free, 3000)
+    r.do("Open", 77, wait=False, check=False)
+    if not r.until(lambda: r.room() == 31 and r.free(), 20000):
+        raise Stuck("he didn't jump")
+    r.keep("in the sea")
+    r.do("Use", 16)
+    r.run(1200)
+    r.settle()
+    r.keep("a dolphin")
+    crystal(r, 504, 5)
+    dash(r, 505, 41)
+    r.do("Pull", 614, wait=False)
+    r.until(lambda: r.variable(V_VERB) == 13 and not any(n == 2 for n, _ in r.scripts()), 3000)
+    r.do("Pick up", 78, wait=False)
+    if not r.until(lambda: r.owner(78) == 5, 3000):
+        raise Stuck("nothing there")
+    dash(r, 605, 31)
+    r.tap_verb("Give")
+    r.name(V_NOUN1, 78, lambda: r.find(78))
+    heads = [(x, y) for y in (112, 104, 120) for x in (4, 12, 20, -4)]        # (the rest of him is under water)
+    for dx, y in heads:
+        at = r.place(ZAK)[0] - r.left() + dx, y
+        r.tap(*at, frames=2)
+        if r.until(lambda: r.variable(V_NOUN2) == ZAK, 40, 4):
+            break
+    r.tap(*at, frames=5)
+    if not r.until(lambda: r.owner(78) == ZAK, 6000):
+        raise Stuck("he hasn't got it")
+    if r.ego() != ZAK:
+        r.tap(8 * 32 + 12, 8 * 21 + 4)
+        r.until(lambda: r.ego() == ZAK and r.free(), 9000, 5)
+    r.keep("what glows")
+    teleport(r, 480, 129)                       # (the aliens would take it all from him)
+
+
 WIRE_CUTTERS = 38
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave, home, annie, shuttle, tokens, hostel, book, guru, pole, shaman, bum, temple, peru, bird, london, stonehenge, witch_doctor, sphinx, candelabra, dolphin]
 
 
 def main():
