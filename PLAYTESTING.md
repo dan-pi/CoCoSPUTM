@@ -84,7 +84,7 @@ Then, with `robot.make(build, game_dir)` from Python:
 
 ### What it has found so far (28 December 2026)
 
-Monkey Island's first sixteen stages, from switching on to the end of the three trials. None of these
+Monkey Island from switching on to its credits, in 43 stages. None of these
 had shown in months of building, as nobody had got that far.
 
 **A crash.** The first thing the game wants is that you talk to the pirate leaders.
@@ -178,6 +178,34 @@ of dots left of a long sentence.
 than once a second, where Loom manages about five.
 
 The robot had as many faults of its own.
+
+**Pockets too small.** On the ghost ship, a crate's contents were one thing too many: *engine
+error 14*. By then Guybrush carries 6.6K of things and their scripts, and had 6K for them. He
+has the whole 8K now.
+
+**No room to say goodbye.** The cannibals' farewell stopped with *engine error 7*, no memory: there
+was enough, but in pieces. The largest rooms now go to one end of the memory, so what is free stays
+in one piece.
+
+**The last scene of the game** crashed too (*error 17*): it makes nine answers to choose from while
+all the usual commands are put away, and the table of commands was full. Ones that are off and
+not coming back make way.
+
+**Credits nobody could see.** They are written on nothing: no room, only black. The engine drew
+nothing where there was no room, so "Days pass..." and the credits never showed. When they did,
+each page lay on top of the last, because the black box that wipes the screen left the text alone.
+The robot now counts the pages.
+
+**Caught in the catacombs.** A click at the wrong moment, while the view was moving over, sent
+Guybrush on when the game's script had told him to stop, and from then on he couldn't leave.
+ScummVM's code reads the same; "stop where you are" now stops him.
+
+**Scrolling.** Tracing that showed the catacombs' view taking more than three seconds for each
+8 pixels. The engine prepared the whole picture again at every step. It now keeps what it has
+and prepares the strips that come into view: four times as fast there. (The other games in
+this engine, Loom, Indy 3 and the Passport, have it too.) To check it, the view was
+scrolled and then redrawn whole: the depth masks came out the same to the byte, and the pictures
+the same but for the pointer and whoever was moving.
 
 ## What is found is checked from then on
 

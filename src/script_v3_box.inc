@@ -45,6 +45,9 @@ void v3_draw_box(int16_t x, int16_t y, int16_t x2, int16_t y2, uint8_t color)
     video_fill_rect(BLK_SCREEN_B, x, y, x2 - x + 1, y2 - y + 1, color);
     return;
   }
+#if defined(V3_FONTS) && !defined(GAME_PASS)
+  if (!x && y2 == 199) kept_n = 0;               /* the text that stayed there goes, too (the credits' next page) */
+#endif
   for (b = boxes + box_n; b-- > boxes; ) {       /* merge: a box the new one covers is gone, */
     if (b->x >= (uint16_t)x && b->x + b->w - 1 <= (uint16_t)x2 &&
         b->y >= y && (int16_t)b->y + b->h - 1 <= y2) {

@@ -276,7 +276,12 @@ static void mark_dirty(uint8_t s0, uint8_t ns, uint8_t r0, uint8_t nr)
   ++dirty_count;
 }
 /* Flashlight (Zak's dark rooms): only a window around the cursor shows. */
+#ifdef GAME_MONKEY
+#define NO_FLASHLIGHT                  /* (its scripts, and the Passport's, only ever put the lights on) */
+#define fl_on 0
+#else
 static uint8_t  fl_on, fl_x, fl_y, fl_w, fl_h;
+#endif
 static uint8_t  view_left;             /* first visible room strip */
 
 #ifdef V3_PARTIAL
@@ -968,10 +973,44 @@ static uint16_t comp_object(uint16_t src, int8_t screen_x, uint8_t y, uint8_t w,
 
 #endif
 
+#ifdef V3_PARTIAL
+#define VIEW_SLIDE
+#include "v3_fullheight_map.h"
+void fastcopy(void *dst, const void *src, uint16_t n);
+/* The view moved a little: what is known of its strips, and their depth
+ * masks (which are kept by column), move along; those that came into view
+ * count as changed (was_bot 255), and are composed as any changed strip. */
+static void view_slide(int8_t d)
+{
+  uint8_t i = d > 0 ? 0 : VIEW_STRIPS - 1, j, n = VIEW_STRIPS;
+  uint8_t saved = MAP_MMU(SLOT_DATA1) & 0x3F;
+  MAP_MMU(SLOT_DATA1) = V3_FH_VIEW_MASK;
+  do {
+    j = (uint8_t)(i + d);
+    if (j < VIEW_STRIPS) {
+      strip_was[i] = strip_was[j];
+      was_top[i] = was_top[j];
+      was_bot[i] = was_bot[j];
+      fastcopy((uint8_t *)0xa000 + (uint16_t)i * 200, (uint8_t *)0xa000 + (uint16_t)j * 200, 200);
+    }
+    else {
+      was_top[i] = 0;
+      was_bot[i] = 255;
+    }
+    if (d > 0) ++i; else --i;
+  } while (--n);
+  MAP_MMU(SLOT_DATA1) = saved;
+  ++gfx_mask_epoch; ++canvas_epoch;
+}
+#endif
+
 void gfx_draw_bg(uint8_t lights)
 {
 #ifdef SCUMM_V3_FH_LIVE
   uint8_t status, frame=jiffies;
+#ifdef VIEW_SLIDE
+  int16_t d;
+#endif
   uint8_t left=camera_x<20 ? 0 : (uint8_t)(camera_x-20);
   (void)lights;
   if (!room_strip_count) return;
@@ -980,24 +1019,39 @@ void gfx_draw_bg(uint8_t lights)
     int16_t w=(int16_t)left-SCROLL_MAX/2;
     if (w<0) w=0;
     win_left=(uint8_t)w;
+    comp_changed=1;
   }
   view_left=left;
   view_off=(uint8_t)(left-win_left);
 #ifdef V3_PARTIAL
   memset(strip_sig,0,sizeof strip_sig);
   memset(strip_bot,0,sizeof strip_bot);
+  num_objects_drawn=0;
+#ifndef VIEW_SLIDE
   collecting=(uint8_t)(!room_new && v3_live_renderer.ready &&
                        v3_live_renderer.composed_left==left);
-  num_objects_drawn=0;
   if (collecting) return;       /* (gfx_objects_done does the rest) */
+#else
+  d=(int16_t)left-(int16_t)v3_live_renderer.composed_left;
+  collecting=(uint8_t)(!room_new && v3_live_renderer.ready && d>-20 && d<20);
+  if (collecting) {             /* (gfx_objects_done does the rest) */
+    if (!d) return;
+    v3_live_renderer.part=2;
+  }
+#endif
 #endif
   v3_renderer_view(&v3_live_renderer,left);
-  v3_renderer_invalidate(&v3_live_renderer);
   do {
     status=v3_renderer_workspace_step(&v3_live_renderer,256);
     if (jiffies!=frame) { frame=jiffies; gfx_cursor_refresh(); }
   } while (status==1);
   if (!status) fatal_error(ERR_SECTOR_DATA_CORRUPT);
+#ifdef VIEW_SLIDE
+  if (collecting) {
+    view_slide((int8_t)d);
+    return;
+  }
+#endif
   redraw_open=0;
   room_new=0;
   comp_changed=1;
@@ -1211,7 +1265,7 @@ uint8_t gfx_objects_done(void)
   collecting = 0;
   for (i = 0; i < VIEW_STRIPS; ++i) {
     v3_live_renderer.only[i] = 0;
-    if (again && strip_sig[i] != strip_was[i]) {
+    if (again && (strip_sig[i] != strip_was[i] || was_bot[i] == 255)) {
       strip_reset(i, &run);
       v3_live_renderer.only[i] = 1;
       ++gfx_mask_epoch;
@@ -1434,6 +1488,12 @@ static void fh_comp_restore(uint8_t first, uint8_t count, uint8_t row,
                             uint8_t rows, uint8_t screen)
 {
   uint8_t xoff=screen==SCR_A ? scr_xoff_a : scr_xoff_b;
+#ifdef SCUMM_V4
+  if (!room_strip_count) {              /* (no room: black, for text to lie on) */
+    video_fill_rect(screen, 0, fh_top, 320, fh_rows, 0);
+    return;
+  }
+#endif
   if (!v3_renderer_restore(&v3_live_renderer,first,count,row,
                            (uint8_t)(fh_top+row),rows,screen,xoff))
     fatal_error(ERR_SECTOR_DATA_CORRUPT);
@@ -1633,7 +1693,17 @@ void gfx_update_main_screen(void)
   uint8_t scr = b ? SCR_B : SCR_A;
   int16_t d;
 #ifdef SCUMM_V3_FH_LIVE
-  if (!room_strip_count) return;
+  if (!room_strip_count) {
+#ifdef SCUMM_V4
+    /* Text without a room ("Days pass...", the credits): once more after it
+     * has gone, too. */
+    static uint8_t text_was;
+    x = text_was;
+    text_was = v3_ov_active;
+    if (!(x | v3_ov_active))
+#endif
+    return;
+  }
 #endif
 #ifndef SCUMM_V3_FH_LIVE
   if (redraw_open) {
@@ -1665,6 +1735,7 @@ void gfx_update_main_screen(void)
 #endif
   dm_n = 0;
   dm_over = (uint8_t)(fl_on || needs_full[b]);   /* (a full copy: put them all) */
+#ifndef NO_FLASHLIGHT
   if (fl_on) {                          /* darkness, then the lit window */
 #ifdef SCUMM_V3_FH_LIVE
     video_fill_rect(scr,0,fh_top,320,fh_rows,0);
@@ -1675,7 +1746,9 @@ void gfx_update_main_screen(void)
     needs_full[0] = needs_full[1] = 1;  /* (the next normal update redraws all) */
     shown_n[b] = 0;
   }
-  else if (needs_full[b]) {
+  else
+#endif
+  if (needs_full[b]) {
     comp_restore(0, VIEW_STRIPS, 0, ROOM_ROWS, scr);
     needs_full[b] = 0;
     dirty_base[b] = dirty_count;
@@ -1804,6 +1877,7 @@ void gfx2_fade_out(void)
 }
 void gfx2_update_flashlight(void)
 {
+#ifndef NO_FLASHLIGHT
   /* MEGASPUTM's window: flashlight_width characters by flashlight_height
    * x 8 rows, centred on the cursor and kept inside the play area. */
   uint8_t w = vm_state.flashlight_width, h = (uint8_t)(vm_state.flashlight_height * 8);
@@ -1821,6 +1895,7 @@ void gfx2_update_flashlight(void)
     fl_h = h;
     gfx_update_main_screen();
   }
+#endif
 }
 void gfx_reset_actor_palette(uint8_t palette_idx)
 {
@@ -1872,11 +1947,15 @@ void gfx_set_remap(const uint8_t *src)
 }
 void gfx_enable_flashlight(void)
 {
+#ifndef NO_FLASHLIGHT
   fl_on = 1;
+#endif
 }
 void gfx_disable_flashlight(void)
 {
+#ifndef NO_FLASHLIGHT
   fl_on = 0;
+#endif
   comp_changed = 1;
 }
 void gfx_flashlight_irq_update(uint8_t enable) { (void)enable; }
