@@ -211,9 +211,39 @@ def plane(r):
 
 
 SEATTLE = 144
+
+
+def cave(r):
+    """past the squirrel for a bag of peanuts; a fire of a branch and a nest, to draw on the wall by"""
+    r.go(191, 12, opened=True)
+    r.near(268)
+    r.settle()
+    for _ in range(4):                          # (he has a headline to think of first)
+        r.do("Use", 268, 51)
+        if r.owner(51) != ZAK:
+            break
+    r.take(52)
+    r.do("Use", 267, GOLF_CLUB)
+    r.go(267, 13)
+    r.do("Use", 273, 52)
+    r.do("Use", 53, GOLF_CLUB)
+    if r.owner(53) != ZAK:
+        raise Stuck("no nest")
+    r.do("Use", 273, 53)
+    r.do("Use", 273, 49)
+    r.run(60)
+    r.do("Use", 282, 25)
+    if not r.on(281):
+        raise Stuck("no door in the wall")
+    r.go(281, 129, opened=True)
+    r.do("Use", 21)
+    r.take(55)
+    r.settle()
+    r.keep("the crystal")
+
 TOOLKIT, WET_SUIT, NOSE_GLASSES, HAT, GOLF_CLUB = 34, 39, 40, 43, 44
 ZAK, ANNIE, MELISSA, LESLIE = 1, 2, 3, 4
-STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane]
+STAGES = [start, bedroom, flat, bread, errands, shop, crumbs, bill, bus, plane, cave]
 
 
 def main():
