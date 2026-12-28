@@ -141,8 +141,9 @@ def make(build, game_dir, **hardware):
 
         def free(self):
             """can the player give an order now?"""
-            return self.byte("_v3_userput") == 1 and not self.variable(V_MESSAGE) \
-                and (self.room() in MAPS or VERBS["open"] in self.verbs())
+            # (on a map the name under the pointer is a message that stays)
+            return self.byte("_v3_userput") == 1 and (self.room() in MAPS or
+                not self.variable(V_MESSAGE) and VERBS["open"] in self.verbs())
 
         def answering(self):
             return self.answers() and self.byte("_v3_userput") and not self.variable(V_MESSAGE)
@@ -262,8 +263,14 @@ def make(build, game_dir, **hardware):
             raise Stuck(f"{self.name(thing)} isn't in the inventory")
 
         # -- orders -----------------------------------------------------------
+        def company(self):
+            """somebody has come up for a talk (Herman Toothrot): have it first"""
+            if self.answering() and VERBS["walk"] not in self.verbs():
+                self.talk()
+
         def do(self, verb, thing, other=None, wait=True):
             """do("pick", 378); do("use", 331, 670)"""
+            self.company()
             for it in (thing, other):            # (before the verb: walking there ends an order)
                 if it is not None and self.owner(it) == NOBODY:
                     self.near(it)
@@ -287,6 +294,7 @@ def make(build, game_dir, **hardware):
         def go(self, thing, room, opened=False):
             """through a door or along a path, to `room`; opened: open it first
             (each time: the townspeople shut doors behind them)"""
+            self.company()
             here = self.room()
             for turn in range(8):
                 if opened and self.room() == here:
