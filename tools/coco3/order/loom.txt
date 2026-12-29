@@ -1,0 +1,30 @@
+# loom: story/walkthrough LFL order to minimize disk swaps (mklfldisks.py --order)
+# Opening: directory, difficulty menu, intro, Roland tunes, cliff, village, tent
+0
+69
+70
+82
+83
+84
+85
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21

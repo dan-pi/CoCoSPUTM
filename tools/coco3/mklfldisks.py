@@ -140,7 +140,22 @@ def roland_tunes(game_dir):
     return out
 
 
-def build(files, game, tracks=80):
+def read_order(path):
+    """Read LFL file numbers from an order file (# comments and blank lines ignored)."""
+    seen, out = set(), []
+    for line in path.read_text().splitlines():
+        line = line.split('#', 1)[0].strip()
+        if not line:
+            continue
+        for tok in line.split():
+            n = int(tok)
+            if n not in seen:
+                seen.add(n)
+                out.append(n)
+    return out
+
+
+def build(files, game, tracks=80, order=None):
     if game not in ('L', 'I', 'M') or tracks not in (40, 80):
         raise ValueError('game must be L, I or M; tracks must be 40 or 80')
     if game == 'M' and sorted(files) != [0, 1, 2, 3, 4]:
@@ -151,25 +166,40 @@ def build(files, game, tracks=80):
     capacity = tracks * mkdsk.SIDES * mkdsk.SECTORS
     directory = bytearray(256 * ENTRY.size)
     disks = []
-    current = None
-    sector = capacity
-    for file_id, data in sorted(files.items()):
-        if not 0 <= file_id <= 99 or not data or len(data) > 0xffffffff:
-            raise ValueError('invalid LFL number or length')
-        needed = (len(data) + 255) // 256
-        if needed > capacity - 1:
-            raise ValueError(f'{file_id:02}.LFL cannot fit on one data disk')
-        if sector + needed > capacity:
-            if len(disks) >= 254:
-                raise ValueError('too many data disks')
-            current = mkdsk.Disk()
-            disks.append(current)
-            sector = 1
-        ENTRY.pack_into(directory, file_id * ENTRY.size, len(disks) + 1, sector, len(data))
-        for at in range(0, len(data), 256):
-            track, side = divmod(sector // mkdsk.SECTORS, 2)
-            current.write_sector(track, side, sector % mkdsk.SECTORS + 1, data[at:at + 256])
-            sector += 1
+    sectors = []
+    ordered = [fid for fid in (order or ()) if fid in files]
+    ordered_set = set(ordered)
+    tail = [fid for fid in sorted(files) if fid not in ordered_set]
+    for in_order, fid_list in ((True, ordered), (False, tail)):
+        for file_id in fid_list:
+            data = files[file_id]
+            if not 0 <= file_id <= 99 or not data or len(data) > 0xffffffff:
+                raise ValueError('invalid LFL number or length')
+            needed = (len(data) + 255) // 256
+            if needed > capacity - 1:
+                raise ValueError(f'{file_id:02}.LFL cannot fit on one data disk')
+            target = None
+            if not in_order:
+                for idx in range(len(disks)):
+                    if sectors[idx] + needed <= capacity:
+                        target = idx
+                        break
+            elif disks and sectors[-1] + needed <= capacity:
+                target = len(disks) - 1
+            if target is None:
+                if len(disks) >= 254:
+                    raise ValueError('too many data disks')
+                disks.append(mkdsk.Disk())
+                sectors.append(1)
+                target = len(disks) - 1
+            current = disks[target]
+            sector = sectors[target]
+            ENTRY.pack_into(directory, file_id * ENTRY.size, target + 2, sector, len(data))
+            for at in range(0, len(data), 256):
+                track, side = divmod(sector // mkdsk.SECTORS, 2)
+                current.write_sector(track, side, sector % mkdsk.SECTORS + 1, data[at:at + 256])
+                sector += 1
+            sectors[target] = sector
     for i, disk in enumerate(disks, 2):
         label = b'SPUTM' + bytes((2, ord(game), i, len(disks) + 1))
         disk.write_sector(0, 0, 1, label)
@@ -340,6 +370,8 @@ def main():
     p.add_argument('--german', type=pathlib.Path, metavar='DIR',
                    help='with --split-at: the German edition (passgerman.py): the last disk '
                         'in German too')
+    p.add_argument('--order', type=pathlib.Path,
+                   help='pack LFL files in this order first (minimizes disk swaps)')
     p.add_argument('--engine', type=pathlib.Path, help='optional engine images.json')
     p.add_argument('--boot', action='append', default=[], metavar='NAME=FILE')
     p.add_argument('--drv-adlib', type=pathlib.Path, help='DRV_ADLIB.BIN (boot entry 1)')
@@ -364,7 +396,8 @@ def main():
         fit_loom_tunes(files, a.game_dir)
     if not a.split_at:
         try:
-            disks, directory = build(files, a.game, a.tracks)
+            order = read_order(a.order) if a.order else None
+            disks, directory = build(files, a.game, a.tracks, order=order)
         except ValueError as exc:
             p.error(str(exc))
     a.out_dir.mkdir(parents=True, exist_ok=True)
