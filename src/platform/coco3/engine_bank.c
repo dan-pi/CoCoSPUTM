@@ -163,6 +163,7 @@ void sound_coco_init(void);
 
 void engine_start(void)
 {
+  gfx_start();
   gamedisk_swap_hook = ask_for_disk;
   engine_stage = 3;
   res_init();
