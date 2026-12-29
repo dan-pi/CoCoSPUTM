@@ -183,12 +183,13 @@ Add a second drive for data or save disks with `-ext:fdc:wd17xx:1 525qd -flop2 /
 
 To use a sound or MIDI cartridge alongside the floppy controller, attach a Multi-Pak Interface (`-ext multi`, with the FDC in `slot4`) and pick the hardware in `slot1`–`slot3`:
 
-    # SuperSprite FM+ (YM2413) + Speech/Sound Cartridge + CoCo MIDI PAK (MT-32)
+    # SuperSprite FM+ (YM2413) + Speech/Sound Cartridge + CoCo MIDI PAK (MT-32 / Munt)
     mame coco3h -ramsize 512K -ext multi \
         -ext:multi:slot1 ssfm \
         -ext:multi:slot2 ssc \
-        -ext:multi:slot3 midi -midiout <device> \
-        -ext:multi:slot4 fdc -ext:multi:slot4:fdc:wd17xx:0 525qd -flop1 /path/to/boot.dsk
+        -ext:multi:slot3 midi -midiout "MT-32 Synth Emulator" \
+        -ext:multi:slot4 fdc -ext:multi:slot4:fdc:wd17xx:0 525qd \
+        -flop1 /path/to/boot.dsk
 
 Other Multi-Pak sound/input options (replace or combine in `slot1`–`slot3`):
 
