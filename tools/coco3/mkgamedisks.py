@@ -28,7 +28,7 @@ Disk layout (JVC, 80 tracks by default or 40 with --tracks 40, 2 sides,
   * boot disk (disk 1): side 0 holds the Disk BASIC file system: its
     directory on track 17 and the loader on track 0 (more tracks if the
     files need them; raw_start is the first track after them). Every other
-    track of side 0 is booked in the FAT to a file named SPUTM.DAT so Disk
+    track of side 0 is booked in the FAT to a file named SCUM.DAT so Disk
     BASIC leaves it alone. The raw area is all of side 1, then side 0 from
     raw_start to track 39, skipping tracks 17 and 34 (the boot track), so the label (raw sector 0) is
     always at side 1, track 0, sector 1.
@@ -495,7 +495,7 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
 
 
 def reserve_raw_tracks(disk, raw_start):
-    """Book every granule from raw_start on to a file SPUTM.DAT."""
+    """Book every granule from raw_start on to a file SCUM.DAT."""
     if raw_start > DIR_TRACK:                # (gamedisk.c counts on it)
         raise ValueError("the Disk BASIC files run past track 17")
     fat = bytearray(disk.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR))
@@ -506,7 +506,7 @@ def reserve_raw_tracks(disk, raw_start):
     for i, g in enumerate(chain):
         fat[g] = chain[i + 1] if i + 1 < len(chain) else 0xC0 | mkdsk.SECTORS_PER_GRANULE
     disk.write_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR, bytes(fat))
-    entry = b"SPUTM   DAT" + bytes([0x03, 0x00, chain[0]]) + struct.pack(">H", SECTOR)
+    entry = b"SCUM    DAT" + bytes([0x03, 0x00, chain[0]]) + struct.pack(">H", SECTOR)
     entry += b"\x00" * (32 - len(entry))
     for s in range(mkdsk.DIR_FIRST_SECTOR, mkdsk.DIR_LAST_SECTOR + 1):
         sector = bytearray(disk.read_sector(mkdsk.DIR_TRACK, 0, s))

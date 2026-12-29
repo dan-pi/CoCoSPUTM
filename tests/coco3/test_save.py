@@ -611,7 +611,7 @@ def main():
     image = user_disk({})
     image[0:7] = b"SPUTM\2Z"
     refused(image, "a game data disk whose track 17 looks blank")
-    refused(user_disk({"SPUTM.DAT": b"x" * 100}), "a game boot disk")
+    refused(user_disk({"SCUM.DAT": b"x" * 100}), "a game boot disk")
 
     # two drives: the game disk in 0, the save disk in 1
     s = Save()
