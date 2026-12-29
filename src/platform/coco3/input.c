@@ -62,9 +62,9 @@ uint8_t  input_analog_y;
 #define K_SLASH K_IGNORE
 #endif
 #ifdef SCUMM_V3
-/* Loom and Indy 3: the digit keys are digits (Indy 3's fights, the names of
- * saved games), the CoCo's F1 and F2 are the game's save and restart keys
- * and CTRL is help. */
+/* Loom, Indy 3, Monkey Island and Passport: the digit keys are digits
+ * (Indy 3's fights, the names of saved games), the CoCo's F1 is help,
+ * F2 is save/load, and CTRL is restart. */
 static const uint8_t key_map[7][8] = {
   /* row 0 */ { K_POINTER, 'a', 'b', 'c', 'd', 'e', 'f', 'g' },
   /* row 1 */ { 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o' },
@@ -72,7 +72,7 @@ static const uint8_t key_map[7][8] = {
   /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
   /* row 4 */ { '0', '1', '2', '3', '4', '5', '6', '7' },
   /* row 5 */ { '8', '9', K_IGNORE, '>', '<', '<', '.', K_SLASH },  /* ; (+) faster, , - slower */
-  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, 0x1f, KEY_SAVE, KEY_RESTART, K_IGNORE }
+  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, KEY_RESTART, 0x1f, KEY_SAVE, K_IGNORE }
 };
 #else
 static const uint8_t key_map[7][8] = {
@@ -82,7 +82,7 @@ static const uint8_t key_map[7][8] = {
   /* row 3 */ { 'x', 'y', 'z', K_UP, K_DOWN, K_LEFT, K_RIGHT, 0x20 },
   /* row 4 */ { 0x1f, 1, 2, 3, 4, 5, K_IGNORE, K_IGNORE },
   /* row 5 */ { 8, K_IGNORE, K_IGNORE, '>', '<', '<', '.', K_IGNORE },  /* as v3 */
-  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, K_IGNORE, 5, KEY_RESTART, K_IGNORE }   /* F1 and F2 as v3: save, restart */
+  /* row 6 */ { 0x0d, K_CLEAR, K_BREAK, K_ALT, KEY_RESTART, 0x1f, 5, K_IGNORE }   /* CTRL restart, F1 help, F2 save */
 };
 #endif
 

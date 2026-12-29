@@ -39,8 +39,8 @@ extern uint16_t input_cursor_x;
 extern uint8_t  input_cursor_y;
 extern uint8_t  input_click;            /* (CoCo: a click not yet taken) */
 extern uint8_t  input_button_pressed;
-/* The restart key, and on v3 the save/load key (the CoCo's F2 and F1; v2's
- * digit keys are its function keys, 8 restart). */
+/* The restart key, and on v3 the save/load key (the CoCo's CTRL and F2; v2's
+ * digit keys are its function keys, 5 save/load, 8 restart). */
 #ifdef SCUMM_V3
 #define KEY_SAVE     0x90
 #define KEY_RESTART  0x91
