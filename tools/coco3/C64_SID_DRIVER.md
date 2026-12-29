@@ -101,6 +101,12 @@ but it was assembled from older source: the code, addresses, variables and
 music code resource all differ, so it needs its own translation.
 
 * **Core** at about $3CDF-$4332 in `AA`, variables and tables $4353-$4505.
+  (Unlike Maniac Mansion's `MM1` raster IRQ at $167A/$D012=$FA, which has no
+  `$02A6` PAL/NTSC check and calls `onTimer` ($481B) once per raster frame,
+  Zak's IRQ compensates for PAL 50 Hz; both run at 60 Hz via `psid_tick`
+  on the CoCo 3. Because Zak's sound headers/data layout and fixed-$C300
+  music resource differ from `MM1`'s, Zak uses its own translated `AA`
+  driver with `optimize_zak_sid_copy()` unrolling the $3FEC-$4017 shadow copy.)
   Entry points (from the engine's calls):
   * $4081 init (SID cleared, volume $0F, every channel stopped); from $7F85.
   * $3E52 stopSound (A = id); from $579D/$57CF.
