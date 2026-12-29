@@ -1,4 +1,4 @@
-# SPUTM-CoCo
+# CoCoSCUM
 
 Plays LucasArts' classic SCUMM adventures on a Tandy Color Computer 3 with 512K, from floppy disks made out of **your own copy** of the game. No game data is included.
 
@@ -72,7 +72,7 @@ The source is in `src/`, with the CoCo 3's own part in `src/platform/coco3/`; th
 
 ## Credits and licence
 
-SPUTM-CoCo began as a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm), kibo's SCUMM v2 interpreter for the MEGA65, and still shares its core.
+CoCoSCUM began as a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm), kibo's SCUMM v2 interpreter for the MEGA65, and still shares its core.
 
 Special thanks to the ScummVM Team, whose code and wiki made both possible.
 

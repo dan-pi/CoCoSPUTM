@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""SPUTM-CoCo - the PC version's PCjr/Tandy 3-voice sound, extracted
+"""CoCoSCUM - the PC version's PCjr/Tandy 3-voice sound, extracted
 
 The enhanced (v2) DOS Maniac Mansion plays its music and effects on the
 PCjr / Tandy 1000 sound chip (SN76489: three square-wave tones and a noise

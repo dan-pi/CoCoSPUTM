@@ -1,4 +1,4 @@
-# How SPUTM-CoCo works
+# How CoCoSCUM works
 
 Notes for people who work on the engine, or wonder how it does it. To play, start with the [README](README.md); to build, with [BUILD.md](BUILD.md).
 

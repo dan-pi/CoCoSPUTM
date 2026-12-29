@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""SPUTM-CoCo - MT-32 music for the Passport to Adventure sampler
+"""CoCoSCUM - MT-32 music for the Passport to Adventure sampler
 
 The sampler has AdLib and PCjr music only. Every tune in it is one of the full
 games', though, and those have Roland versions: Loom's and Monkey Island's in

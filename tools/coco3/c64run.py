@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""SPUTM-CoCo - run the C64 version's own 6502 sound driver in py65
+"""CoCoSCUM - run the C64 version's own 6502 sound driver in py65
 
 The reference for the 6809 translation (sid6502.py): the game's driver
 from its engine file and its music code resource, with the sounds where

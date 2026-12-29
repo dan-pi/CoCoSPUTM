@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""SPUTM-CoCo - Indiana Jones and the Last Crusade's MT-32 music as LFL files
+"""CoCoSCUM - Indiana Jones and the Last Crusade's MT-32 music as LFL files
 
 Credit: the MT-32 music is Darasco's. His 2026 homebrew Amiga CD32 port of
 Indy 3 (https://eab.abime.net/showthread.php?t=124090) adds Roland MT-32

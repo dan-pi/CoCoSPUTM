@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""SPUTM-CoCo game disk packer (format 2, milestone M5).
+"""CoCoSCUM game disk packer (format 2, milestone M5).
 
 Turns the room files from gameconv.py into a set of 40-track double-sided
 CoCo disk images that the engine reads sector by sector, without Disk
