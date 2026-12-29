@@ -942,11 +942,20 @@ _gmc_detect
         ANDB    #$33
         CMPB    #$30
         BNE     gd_none
-        LDA     sv_sel                  ; an xSID in slot 1 comes first (not
-        BITA    #3                      ;  with the floppy controller there)
-        BEQ     gd_slots
+        CLR     _gmc_slot               ; an xSID in any slot comes first
+gd_sid  LDA     sv_sel                  ;  (not with the floppy controller
+        ANDA    #3                      ;   there)
+        CMPA    _gmc_slot
+        BEQ     gd_sid_n
         LBSR    sid_probe
-        BEQ     gd_slots
+        BNE     gd_sid_y
+gd_sid_n
+        INC     _gmc_slot
+        LDA     _gmc_slot
+        CMPA    #4
+        BLO     gd_sid
+        BRA     gd_slots
+gd_sid_y
         LDB     #SID_CHIP+1
         BRA     gd_out
 gd_slots
@@ -1072,11 +1081,12 @@ PULSE           EQU     $41
 
 sid_sel LDA     MPAK_SEL
         STA     sv_sel
-        ANDA    #$FC                    ; (slot 1)
+        ANDA    #$FC
+        ORA     _gmc_slot
         STA     MPAK_SEL
         RTS
 
-; sid_probe: Z clear if a SID answers in slot 1: voice 3 making noise, its
+; sid_probe: Z clear if a SID answers in _gmc_slot: voice 3 making noise, its
 ; oscillator register changes from read to read
 sid_probe
         BSR     sid_sel

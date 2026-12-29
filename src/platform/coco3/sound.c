@@ -81,10 +81,12 @@ static void read_entry(uint8_t id, uint8_t *e)
 uint8_t sound_music_alt;
 static uint8_t mpak_saved;
 
+static uint8_t sid_found_slot = XSID_SLOT;
+
 static void sid_slot(void)
 {
   mpak_saved = MPAK_SEL;
-  MPAK_SEL = (uint8_t)((mpak_saved & 0xFC) | XSID_SLOT);
+  MPAK_SEL = (uint8_t)((mpak_saved & 0xFC) | sid_found_slot);
 }
 
 static void sid_unslot(void)
@@ -92,7 +94,7 @@ static void sid_unslot(void)
   MPAK_SEL = mpak_saved;
 }
 
-static uint8_t sid_detect(void)
+static uint8_t sid_probe_slot(void)
 {
   uint8_t a, b, i, changes = 0;
   sid_slot();
@@ -114,6 +116,21 @@ static uint8_t sid_detect(void)
   return changes >= 4;
 }
 
+static uint8_t sid_detect(void)
+{
+  uint8_t s, fdc = (uint8_t)(MPAK_SEL & 3);
+  for (s = 0; s < 4; ++s) {
+    if (s == fdc) {
+      continue;
+    }
+    sid_found_slot = s;
+    if (sid_probe_slot()) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* Probe the xSID only where it can't be the disk controller: through a
  * Multi-Pak (its $FF7F reads back what's written; the CTS bits, 4-5, are
  * the ones tried: we run from RAM) and in a slot other than the one Disk
@@ -125,7 +142,7 @@ static uint8_t sid_safe(void)
   MPAK_SEL = (uint8_t)(saved ^ 0x30);
   ok = ((MPAK_SEL ^ saved) & 0x33) == 0x30;
   MPAK_SEL = saved;
-  return ok && (saved & 3) != XSID_SLOT;
+  return ok;
 }
 
 static void sid_init(void)

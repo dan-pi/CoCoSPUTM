@@ -25,6 +25,7 @@
 
 MPAK_SEL        EQU     $FF7F
 MMU_SLOT4       EQU     $FFA4
+SID             EQU     $FF40
 BLOB            EQU     $8000
 NSOUNDS         EQU     128
 
@@ -58,6 +59,8 @@ sd_present      IMPORT
 saved_cc        FCB     0
 saved_sel       FCB     0
 saved_mmu       RMB     3
+sid_slot        FCB     XSID_SLOT
+probe_n         FCB     0
 
 ; enter / leave: the SID's slot picked, the blob mapped (A, B, X used)
 enter   TFR     CC,A
@@ -66,7 +69,7 @@ enter   TFR     CC,A
         LDA     MPAK_SEL
         STA     saved_sel
         ANDA    #$FC
-        ORA     #XSID_SLOT
+        ORA     sid_slot
         STA     MPAK_SEL
         LDX     #MMU_SLOT4
         LDA     ,X                      ; (6 bits, as the other handlers keep them)
@@ -141,10 +144,68 @@ pi_next LEAX    1,X
         LBSR    leave
         PULS    Y,U,PC
 
-; uint8_t psid_driver(void): a driver was built in (C64 disks given to
-; the build, for a game whose driver is translated)
+; uint8_t psid_driver(void): a driver was built in AND an xSID answers in
+; one of the Multi-Pak's slots (stored in sid_slot)
 _psid_driver
         LDB     sd_present
+        LBEQ    pd_none
+        PSHS    CC
+        ORCC    #$50
+        LDA     MPAK_SEL
+        STA     saved_sel
+        EORA    #$30                    ; a Multi-Pak? (the CTS bits)
+        STA     MPAK_SEL
+        LDB     MPAK_SEL
+        LDA     saved_sel
+        STA     MPAK_SEL
+        EORB    saved_sel
+        ANDB    #$33
+        CMPB    #$30
+        BNE     pd_fail
+        CLR     sid_slot
+pd_slot LDA     saved_sel
+        ANDA    #3
+        CMPA    sid_slot
+        BEQ     pd_next                 ; (skip the floppy controller's slot)
+        LDA     saved_sel
+        ANDA    #$FC
+        ORA     sid_slot
+        STA     MPAK_SEL
+        LDD     #$FFFF
+        STD     SID+$0E
+        LDA     #$80
+        STA     SID+$12
+        LDB     #64
+pd_w    DECB
+        BNE     pd_w
+        CLR     probe_n
+        LDB     #16
+        LDA     SID+$1B
+pd_r    LDX     #8
+pd_dly  LEAX    -1,X
+        BNE     pd_dly
+        CMPA    SID+$1B
+        BEQ     pd_same
+        LDA     SID+$1B
+        INC     probe_n
+pd_same DECB
+        BNE     pd_r
+        CLR     SID+$12
+        LDA     probe_n
+        CMPA    #3
+        BHI     pd_yes
+pd_next INC     sid_slot
+        LDA     sid_slot
+        CMPA    #4
+        BLO     pd_slot
+pd_fail CLRB
+        BRA     pd_out
+pd_yes  LDB     #1
+pd_out  LDA     saved_sel
+        STA     MPAK_SEL
+        PULS    CC
+        RTS
+pd_none CLRB
         RTS
 
 ; uint8_t psid_has(uint8_t id)
