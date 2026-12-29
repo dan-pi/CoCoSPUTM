@@ -23,6 +23,8 @@ local enter  = ports[":row6"].fields["ENTER"]
 local button = ports[":joystick_buttons"].fields["Right Button 1"]
 local drive  = manager.machine.images[":ext:fdc:wd17xx:0:525dd"]
             or manager.machine.images[":ext:fdc:wd17xx:0:525qd"]
+            or manager.machine.images[":ext:multi:slot4:fdc:wd17xx:0:525dd"]
+            or manager.machine.images[":ext:multi:slot4:fdc:wd17xx:0:525qd"]
 
 local n, ef, launched, started, swapped = 0, 0, nil, nil, 1
 local run_left, in_f, out_f, ready_sent = 0, nil, nil, false

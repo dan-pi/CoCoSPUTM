@@ -59,7 +59,10 @@ local mem = manager.machine.devices[":maincpu"].spaces["program"]
 local ports = manager.machine.ioport.ports
 local enter = ports[":row6"].fields["ENTER"]
 local button = ports[":joystick_buttons"].fields["Right Button 1"]
-local drive = manager.machine.images[":ext:fdc:wd17xx:0:525dd"] or manager.machine.images[":ext:fdc:wd17xx:0:525qd"]  -- (80-track: 525qd)
+local drive = manager.machine.images[":ext:fdc:wd17xx:0:525dd"]
+           or manager.machine.images[":ext:fdc:wd17xx:0:525qd"]
+           or manager.machine.images[":ext:multi:slot4:fdc:wd17xx:0:525dd"]
+           or manager.machine.images[":ext:multi:slot4:fdc:wd17xx:0:525qd"]  -- (80-track: 525qd)
 local n, ef, launched, started, swapped, room, snap_at = 0, 0, nil, nil, 1, -1, nil
 
 local function press() enter:set_value(1); ef = 4 end
