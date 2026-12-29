@@ -143,7 +143,7 @@ void input_init(void)
   input_key_pressed = 0;
   input_override_key = 0x1b;
   input_cursor_enabled = 1;
-  input_device = INPUT_DEVICE_JOYSTICK;   /* (@: Color Mouse) */
+  input_device = INPUT_DEVICE_MOUSE;      /* (@: Hi-Res/joystick) */
   centre_x = centre_y = NO_CENTRE;
   for (i = 0; i < 8; ++i) {
     prev_rows[i] = 0;

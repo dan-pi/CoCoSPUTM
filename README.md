@@ -25,7 +25,7 @@ Plays LucasArts' classic SCUMM adventures on a Tandy Color Computer 3 with 512K,
 | Roland MT-32 on a MIDI Maestro | Loom, Indy 3, Monkey Island, Passport (with extra files: see BUILD.md) |
 | SuperSprite FM+ or an OPL card | the AdLib music and effects of the same four |
 | Games Master Cartridge, Speech/Sound Cartridge | every game's PCjr/Tandy sound |
-| xSID | Zak's and Maniac Mansion's C64 music |
+| xSID | used for all games if fitted: Zak's and Maniac Mansion's C64 music, or PCjr sound on the other games |
 
 > **MT-32 owners:** the Roland music is in separate files that you add *before* building: Loom's `82.LFL` to `85.LFL`, Monkey Island's `DISK09.LEC`, and Darasco's CD32 port for Indy 3. Passport takes its music from all three. Without them the disks have no MT-32 music.
 
@@ -47,13 +47,13 @@ Example MAME command with Multi-Pak (SuperSprite FM+, Speech/Sound Cartridge, Ro
         -ext:multi:slot3 midi -midiout2 "MT-32 Synth Emulator" \
         -ext:multi:slot4 fdc \
         -ext:multi:slot4:fdc:wd17xx:0 525qd -flop1 /path/to/lfl-boot.dsk \
-        -ext:multi:slot4:fdc:wd17xx:1 525qd -flop2 /path/to/lfl-data-02.dsk -ui_active
+        -ext:multi:slot4:fdc:wd17xx:1 525qd -flop2 /path/to/lfl-data-02.dsk -mouse -ui_active
 
 With Roland MT-32, using two drives and keeping Disk 1 (`lfl-boot.dsk`) in drive 0 (`-flop1`) is preferable: all Roland tunes live on Disk 1, so only data disks need to be swapped in drive 1 (`-flop2`).
 
 | Key | Does |
 |---|---|
-| `@` | changes from joystick to Color Mouse, then to a mouse on Tandy's Hi-Res interface, and back |
+| `@` | changes from Color Mouse to a mouse on Tandy's Hi-Res interface, then to joystick, and back |
 | Arrow keys | move the pointer |
 | BREAK, or the second button | skips a scene (in Loom the second button clicks) |
 | `.` | skips a line of speech |
@@ -64,7 +64,7 @@ With Roland MT-32, using two drives and keeping Disk 1 (`lfl-boot.dsk`) in drive
 | CTRL (0 in Zak and Maniac Mansion) | help |
 | `i` | Indy 3: your IQ points |
 
-The joystick is what the games start with (leave the stick at rest on startup: where it rests becomes its centre). Press `@` once for the Tandy Color Mouse, or twice for the Hi-Res interface (only tried in the emulator).
+The Tandy Color Mouse is what the games start with (in MAME, pass `-mouse`). Press `@` once for the Hi-Res interface (only tried in the emulator), or twice for a joystick (leave the stick at rest on startup: where it rests becomes its centre).
 
 Saved games are ordinary files on any `DSKINI`-formatted disk, in drive 0 or 1.
 
