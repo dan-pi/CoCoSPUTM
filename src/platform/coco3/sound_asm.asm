@@ -124,9 +124,7 @@ _mt32_hw_start          EXPORT
         ENDC
 _midi_detect            EXPORT
 _v3_probe               EXPORT
-        IFDEF   MT32_PASS
 _mt32_resume            EXPORT
-        ENDC
 _v3_drv_init            EXPORT
         ENDC
 _sound_music_dev        EXPORT
@@ -734,7 +732,6 @@ _mt32_hw_start
         LBSR    timer_start             ; the FIRQ sends the MIDI bytes
         ANDCC   #$AF
         PULS    Y,U,PC
-        IFDEF   MT32_PASS
 ; mt32_resume(): the track goes on from where music_off left it
 _mt32_resume
         ORCC    #$50
@@ -749,7 +746,6 @@ midi_resume
         PSHS    X
         LDX     #OVL_AT+19
         BRA     ovl_go
-        ENDC
 
 ; ---- the driver overlay (ovl_adlib.asm / ovl_mt32.asm) ----------------------
 ; Loaded at $9000 with block $3E in slot 4 (past the v3 object table; Monkey

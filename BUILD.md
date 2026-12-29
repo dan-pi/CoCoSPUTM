@@ -188,8 +188,11 @@ To use a sound or MIDI cartridge alongside the floppy controller, attach a Multi
         -ext:multi:slot1 ssfm \
         -ext:multi:slot2 ssc \
         -ext:multi:slot3 midi -midiout2 "MT-32 Synth Emulator" \
-        -ext:multi:slot4 fdc -ext:multi:slot4:fdc:wd17xx:0 525qd \
-        -flop1 /path/to/boot.dsk -ui_active
+        -ext:multi:slot4 fdc \
+        -ext:multi:slot4:fdc:wd17xx:0 525qd -flop1 /path/to/lfl-boot.dsk \
+        -ext:multi:slot4:fdc:wd17xx:1 525qd -flop2 /path/to/lfl-data-02.dsk -ui_active
+
+With Roland MT-32, using two drives and keeping Disk 1 (`lfl-boot.dsk`) in drive 0 (`-flop1`) is preferable: all Roland tunes live on Disk 1, so only data disks (`lfl-data-02.dsk` on) need to be swapped in drive 1 (`-flop2`).
 
 Other Multi-Pak sound/input options (replace or combine in `slot1`–`slot3`):
 

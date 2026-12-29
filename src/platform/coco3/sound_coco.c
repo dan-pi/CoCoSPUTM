@@ -405,6 +405,18 @@ static uint8_t v3_fx(uint8_t id, uint8_t blk, uint8_t old)
 #else
 #define V3_FX(id, blk, old) (old)
 #endif
+#ifdef SCUMM_V3
+static void tune_started(uint8_t id, uint8_t dev)
+{
+  sound_music_dev = dev;
+#ifdef GAME_PASS
+  last_tune = id;
+#endif
+  music_id = id;
+  sound_music_id = id;
+}
+#endif
+
 #ifdef GAME_MONKEY
 static uint8_t tail_used;                /* the tune goes past SOUND_TAIL */
 
@@ -457,16 +469,6 @@ static void sound_coco_forget(uint8_t blk)
       l_id[i] = SOUND_NONE;
     }
   }
-}
-
-static void tune_started(uint8_t id, uint8_t dev)
-{
-  sound_music_dev = dev;
-#ifdef GAME_PASS
-  last_tune = id;
-#endif
-  music_id = id;
-  sound_music_id = id;
 }
 
 
@@ -749,7 +751,7 @@ void sound_coco_release_block(uint8_t block)
 }
 #endif
 
-static uint8_t pending_sound;
+static uint8_t pending_sound, paused_midi;
 
 void sound_play(uint8_t sound_id)
 {
@@ -919,6 +921,9 @@ void sound_mute_sounds(uint8_t enable_mute)
     uint8_t s = sound_coco_playing();
     if (s != SOUND_NONE) {
       pending_sound = s;
+#ifdef SCUMM_V3
+      paused_midi = sound_midi;
+#endif
     }
     sound_reset();                       /* (pause: stop everything) */
   }
@@ -936,7 +941,14 @@ void sound_handle_play_triggers(void)
 {
   uint8_t room = VAR_DIRECT8(4), saved, off;   /* VAR_ROOM_NO */
   if (pending_sound && room) {
-    sound_play(pending_sound);
+    if (paused_midi) {
+      mt32_resume();
+      tune_started(pending_sound, MUSIC_MT32);
+      paused_midi = 0;
+    }
+    else {
+      sound_play(pending_sound);
+    }
     pending_sound = 0;
   }
   if (!sound_midi || (sound_music_on && music_id < PASS_EXTRA)) {
@@ -970,6 +982,14 @@ void sound_handle_play_triggers(void)
 void sound_handle_play_triggers(void)
 {
   if (pending_sound && VAR_DIRECT8(4)) {
+#ifdef SCUMM_V3
+    if (paused_midi) {
+      mt32_resume();
+      tune_started(pending_sound, MUSIC_MT32);
+      paused_midi = 0;
+    }
+    else
+#endif
     sound_play(pending_sound);
     pending_sound = 0;
   }

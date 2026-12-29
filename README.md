@@ -39,6 +39,18 @@ Plays LucasArts' classic SCUMM adventures on a Tandy Color Computer 3 with 512K,
 
 Put the boot disk in drive 0 and type `DOS`. Point and click as on a PC; the game asks when it wants another disk. (For MAME command-line options — 6309 `coco3h`, Multi-Pak sound/MIDI cartridges, and mouse/Hi-Res — see [BUILD.md](BUILD.md#3-running-the-disks).)
 
+Example MAME command with Multi-Pak (SuperSprite FM+, Speech/Sound Cartridge, Roland MT-32 / Munt, and two 80-track drives):
+
+    mame coco3h -ramsize 512K -ext multi \
+        -ext:multi:slot1 ssfm \
+        -ext:multi:slot2 ssc \
+        -ext:multi:slot3 midi -midiout2 "MT-32 Synth Emulator" \
+        -ext:multi:slot4 fdc \
+        -ext:multi:slot4:fdc:wd17xx:0 525qd -flop1 /path/to/lfl-boot.dsk \
+        -ext:multi:slot4:fdc:wd17xx:1 525qd -flop2 /path/to/lfl-data-02.dsk -ui_active
+
+With Roland MT-32, using two drives and keeping Disk 1 (`lfl-boot.dsk`) in drive 0 (`-flop1`) is preferable: all Roland tunes live on Disk 1, so only data disks need to be swapped in drive 1 (`-flop2`).
+
 | Key | Does |
 |---|---|
 | `@` | changes from joystick to Color Mouse, then to a mouse on Tandy's Hi-Res interface, and back |
