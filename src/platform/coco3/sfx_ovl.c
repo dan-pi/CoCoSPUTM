@@ -632,9 +632,16 @@ static uint8_t start_block(uint8_t id, uint8_t blk)
   uint8_t saved = SLOT5 & 0x3F, result = 0;
   SLOT5 = blk;
   if (!q[1] && q[0] >= 10 && q[0] <= SFX_RES_MAX + 6 && q[8] != 0x80) {
-    uint8_t len = (uint8_t)(q[0] - 6);
-    cache_put(id, q + 6, len);
+    uint8_t len = (uint8_t)(q[0] - 6), i;
     result = start(id, q + 6, len);
+    if (result) {
+      for (i = 0; i < SFX_SLOTS; ++i) {
+        if (slots[i].id == id) {
+          cache_put(id, slots[i].res, len);
+          break;
+        }
+      }
+    }
   }
   SLOT5 = saved;
   return result;

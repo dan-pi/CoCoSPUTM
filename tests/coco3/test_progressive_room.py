@@ -36,6 +36,7 @@ static uint8_t jiffies, room_block, room_strips, room_strip_count, room_new;
 static uint8_t room_res_slot;
 static int pending, tick, mode, width, calls, cursors, resets, begun, done, bad;
 static void find_first_object_header(void) {}
+static void v2_objcache_flush(void) {}
 static void reset_objects(void) { if (!done) bad = 1; ++resets; }
 static void gfx_cursor_refresh(void) { if (!begun || done) bad = 2; ++cursors; }
 static void room_decode_begin(uint8_t block, uint16_t off, int8_t first,
