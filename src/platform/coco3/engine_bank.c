@@ -165,6 +165,8 @@ void engine_start(void)
 {
   gfx_start();
   gamedisk_swap_hook = ask_for_disk;
+  gamedisk_open(BLK_DISK_DIR);
+  sound_coco_init();
   engine_stage = 3;
   res_init();
   engine_stage = 4;
@@ -175,7 +177,6 @@ void engine_start(void)
   actor_init();
   engine_stage = 7;
   vm_init();
-  sound_coco_init();
   engine_stage = 8;
   vm_mainloop();
 }
