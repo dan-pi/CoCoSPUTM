@@ -41,7 +41,7 @@ Put the boot disk in drive 0 and type `DOS`. Point and click as on a PC; the gam
 
 | Key | Does |
 |---|---|
-| `@` | changes from mouse to joystick, then to a mouse on Tandy's Hi-Res interface, and back |
+| `@` | changes from joystick to Color Mouse, then to a mouse on Tandy's Hi-Res interface, and back |
 | Arrow keys | move the pointer |
 | BREAK, or the second button | skips a scene (in Loom the second button clicks) |
 | `.` | skips a line of speech |
@@ -52,7 +52,7 @@ Put the boot disk in drive 0 and type `DOS`. Point and click as on a PC; the gam
 | CTRL (0 in Zak and Maniac Mansion) | help |
 | `i` | Indy 3: your IQ points |
 
-The mouse is what the games start with. When you press `@` for a joystick, leave the stick at rest: where it rests becomes its centre. The Hi-Res interface has only been tried in the emulator.
+The joystick is what the games start with (leave the stick at rest on startup: where it rests becomes its centre). Press `@` once for the Tandy Color Mouse, or twice for the Hi-Res interface (only tried in the emulator).
 
 Saved games are ordinary files on any `DSKINI`-formatted disk, in drive 0 or 1.
 
