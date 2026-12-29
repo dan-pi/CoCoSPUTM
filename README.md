@@ -51,6 +51,14 @@ Example MAME command with Multi-Pak (SuperSprite FM+, Speech/Sound Cartridge, Ro
 
 With Roland MT-32, using two drives and keeping Disk 1 (`lfl-boot.dsk`) in drive 0 (`-flop1`) is preferable: all Roland tunes live on Disk 1, so only data disks need to be swapped in drive 1 (`-flop2`).
 
+Example MAME command with xSID (CoCo X-SID in slot 1, and two 80-track drives):
+
+    mame coco3h -ramsize 512K -ext multi \
+        -ext:multi:slot1 xsid \
+        -ext:multi:slot4 fdc \
+        -ext:multi:slot4:fdc:wd17xx:0 525qd -flop1 /path/to/ZAK1.DSK \
+        -ext:multi:slot4:fdc:wd17xx:1 525qd -flop2 /path/to/ZAK2.DSK -mouse -ui_active
+
 | Key | Does |
 |---|---|
 | `@` | changes from Color Mouse to a mouse on Tandy's Hi-Res interface, then to joystick, and back |
