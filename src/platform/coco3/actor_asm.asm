@@ -734,10 +734,8 @@ ap_cnt  STA     skip                    ; (free once the columns start)
         ADDA    n
         STA     n
 ap_pair LDB     ,U+
-        BITB    #$10
         BEQ     ap_r0
         LDA     ,Y+                     ; right opaque
-        BITA    #$10
         BEQ     ap_ronly
         ANDB    #$0F                    ; both opaque: write the byte
         LSLA
@@ -757,7 +755,6 @@ ap_ronly
         STA     ,X
         BRA     ap_pn
 ap_r0   LDA     ,Y+                     ; right transparent
-        BITA    #$10
         BEQ     ap_pn                   ; both transparent: nothing
         LSLA
         LSLA
@@ -791,7 +788,6 @@ ap_pnk  TST     n
         LBNE    ap_col
         LBRA    ap_out
 ap_high LDB     ,Y+                     ; left pixel: high nibble
-        BITB    #$10
         BEQ     ap_hs
         LSLB
         LSLB
@@ -811,7 +807,6 @@ ap_hsk
         BNE     ap_high
         BRA     ap_next
 ap_low  LDB     ,Y+                     ; right pixel: low nibble
-        BITB    #$10
         BEQ     ap_ls
         ANDB    #$0F
         LDA     ,X
