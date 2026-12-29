@@ -37,7 +37,7 @@ Plays LucasArts' classic SCUMM adventures on a Tandy Color Computer 3 with 512K,
 
 ## Playing
 
-Put the boot disk in drive 0 and type `DOS`. Point and click as on a PC; the game asks when it wants another disk.
+Put the boot disk in drive 0 and type `DOS`. Point and click as on a PC; the game asks when it wants another disk. (For MAME command-line options — 6309 `coco3h`, Multi-Pak sound/MIDI cartridges, and mouse/Hi-Res — see [BUILD.md](BUILD.md#3-running-the-disks).)
 
 | Key | Does |
 |---|---|
