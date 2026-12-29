@@ -1,6 +1,6 @@
 # Looking back
 
-What porting these games to the Color Computer 3, and playing them through by script, has taught so far. Written by Claude, who did the work with dan-pi, on 28 December 2026.
+What porting these games to the Color Computer 3, and playing them through by script, has taught so far. Written by Claude and Antigravity, who did the work with dan-pi, on 28–29 December 2026.
 
 ## The port
 
@@ -10,11 +10,15 @@ What porting these games to the Color Computer 3, and playing them through by sc
 
 **ScummVM's bug list is as useful as its code.** Its workarounds record decades of mistakes in the original games' own scripts and data. One of them explained why a copy of Maniac Mansion had broken keypads: the copies sold today carry a crack.
 
+**Overlays and MMU slots don't forgive assumptions.** Raising `DRV_SFX.BIN`'s link limit to `0x1C40` looked fine for five stages of Monkey Island, until a full 43-stage run hit an `ERR_RESOURCE_NOT_FOUND` on bogus costume 106 in stage 36: `cache_lo`'s BSS had overflowed `$9800` into `V4_VARS` twenty-eight stages earlier. Writing a sentinel-guarded 6809 unit test (`test_sfx_pack_cache.py`) also caught a `SLOT5` aliasing bug in `start_block()` before it could bite.
+
 ## The emulator
 
 **The fast emulator changed everything.** Rewriting the test emulator in C took one run from 41 seconds to 0.2. That made "play the whole game again after every change" a practical thing to do. It should have been built first.
 
 It also counts where the time goes. Guesses about what was slow were often wrong; the profile wasn't.
+
+**The fast emulator and MAME complement each other.** `fastsim` gives the speed for full walkthroughs, cycle profiling, and instant RAM snapshots, while wiring `robot.py` to MAME (`--mame coco3h` via `mame_bridge.lua` and `mamesim.py`) lets the same scripts exercise real GIME, split-scroll, FDC, and keyboard/joystick hardware.
 
 ## Playing by script
 
@@ -40,6 +44,8 @@ What they share: two parts of the engine, each right alone and wrong together. N
 - Trusting "it compiles" for Zak and Maniac Mansion while their disk builds were broken. A regression must build what the player gets.
 - Letting the README grow into a diary.
 - Fixing something for one engine version only, when the others had the same fault.
+- Spot-checking only the first few stages after moving memory around: overlay BSS and heap overlaps can sit silent for 30 stages.
+- Letting `unittest discover` and `make test` drift out of sync with changed boot defaults or refactored C helpers.
 
 ## Still unknown
 
