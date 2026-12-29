@@ -31,7 +31,11 @@
 #endif
 #ifdef SCUMM_V3
 #ifdef GAME_MONKEY
+#ifdef GAME_PASS
 #define INV_HEAP_SIZE (0x2000u - INV_HEAP_SKIP)   /* (then code bank 5: memmap.h) */
+#else
+#define INV_HEAP_SIZE (0x2000u - V4_NAMES_SIZE)   /* (top 960B: V4_NAMES_AT) */
+#endif
 #else
 #define INV_HEAP_SIZE (0x4000u - INV_HEAP_SKIP)
 #endif
