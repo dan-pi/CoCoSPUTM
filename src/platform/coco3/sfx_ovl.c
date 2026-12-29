@@ -24,9 +24,14 @@
 #define SFX_SLOTS   2
 #define SFX_RES_MAX 144
 #ifdef SFX_V4_AT
-#define SFX_CACHE_LO 1
-#define SFX_CACHE_N  16
-#define SFX_EXT_OFF  0x1480u
+#define SFX_PACK_CACHE 1
+#ifdef GAME_PASS
+#define SFX_LO_BYTES   0u
+#else
+#define SFX_LO_BYTES   1024u
+#endif
+#define SFX_EXT_OFF    0x1480u
+#define SFX_EXT_BYTES  0x0980u
 #endif
 #define NONE        0xFF
 
@@ -64,71 +69,91 @@ void sfx_reg(uint8_t reg, uint8_t value);   /* the chip's write (ovl_sfx.asm) */
 struct slot sfx_slots[SFX_SLOTS];
 #define slots sfx_slots
 
-#ifdef SFX_CACHE_N
-static uint8_t cache_id[SFX_CACHE_N];
-static uint8_t cache_len[SFX_CACHE_N];
-static uint8_t cache_age[SFX_CACHE_N];
-static uint8_t cache_data[SFX_CACHE_LO][SFX_RES_MAX];
-static uint8_t cache_tick, cache_max;
+#ifdef SFX_PACK_CACHE
+#if SFX_LO_BYTES > 0
+static uint8_t cache_lo[SFX_LO_BYTES];
+static uint16_t lo_used;
+#endif
+static uint16_t ext_used;
+static uint8_t ext_ok;
 
 #define SLOT5 (*(volatile uint8_t *)0xFFA5)
 
+static uint16_t pool_find(const uint8_t *pool, uint16_t used, uint8_t id)
+{
+  uint16_t at = 0;
+  while (at < used) {
+    uint8_t len = pool[at + 1];
+    if (pool[at] == id) return at + 1;
+    at += (uint16_t)len + 2;
+  }
+  return 0;
+}
+
+static void pool_put(uint8_t *pool, uint16_t *used, uint8_t id, const uint8_t *p, uint8_t len)
+{
+  uint16_t at = *used;
+  uint8_t i;
+  pool[at++] = id;
+  pool[at++] = len;
+  for (i = 0; i < len; ++i) pool[at + i] = p[i];
+  *used = at + len;
+}
+
 static void cache_put(uint8_t id, const uint8_t *p, uint8_t len)
 {
-  uint8_t i, pick = 0, best = 0, saved = 0;
-  uint8_t *dst;
-  ++cache_tick;
-  for (i = 0; i < cache_max; ++i) {
-    if (cache_id[i] == id) {
-      cache_age[i] = cache_tick;
-      return;
-    }
-    if (cache_id[i] == NONE) {
-      pick = i;
-      break;
-    }
-    if ((uint8_t)(cache_tick - cache_age[i]) >= best) {
-      best = (uint8_t)(cache_tick - cache_age[i]);
-      pick = i;
-    }
-  }
-  cache_id[pick] = id;
-  cache_len[pick] = len;
-  cache_age[pick] = cache_tick;
-  if (!pick) {
-    dst = cache_data[0];
-  } else {
-    saved = SLOT5 & 0x3F;
+  uint16_t need = (uint16_t)len + 2;
+#if SFX_LO_BYTES > 0
+  if (pool_find(cache_lo, lo_used, id)) return;
+#endif
+  if (ext_ok) {
+    uint8_t saved = SLOT5 & 0x3F;
+    uint16_t hit;
     SLOT5 = SFX_V4_BLK;
-    dst = (uint8_t *)(0xA000u + SFX_EXT_OFF + (uint16_t)(pick - 1) * SFX_RES_MAX);
+    hit = pool_find((const uint8_t *)(0xA000u + SFX_EXT_OFF), ext_used, id);
+    SLOT5 = saved;
+    if (hit) return;
   }
-  for (i = 0; i < len; ++i) {
-    dst[i] = p[i];
+#if SFX_LO_BYTES > 0
+  if (lo_used + need <= SFX_LO_BYTES) {
+    pool_put(cache_lo, &lo_used, id, p, len);
+    return;
   }
-  if (pick) SLOT5 = saved;
+#endif
+  if (ext_ok) {
+    uint8_t saved = SLOT5 & 0x3F;
+    SLOT5 = SFX_V4_BLK;
+    if (ext_used + need > SFX_EXT_BYTES) ext_used = 0;
+    pool_put((uint8_t *)(0xA000u + SFX_EXT_OFF), &ext_used, id, p, len);
+    SLOT5 = saved;
+  }
+#if SFX_LO_BYTES > 0
+  else {
+    lo_used = 0;
+    pool_put(cache_lo, &lo_used, id, p, len);
+  }
+#endif
 }
 
 static uint8_t start(uint8_t id, const uint8_t *p, uint8_t len);
 
 static uint8_t cache_start(uint8_t id)
 {
-  uint8_t i;
-  for (i = 0; i < cache_max; ++i) {
-    if (cache_id[i] == id) {
-      uint8_t len = cache_len[i], r, saved = 0;
-      const uint8_t *src;
-      cache_age[i] = ++cache_tick;
-      if (!i) {
-        src = cache_data[0];
-      } else {
-        saved = SLOT5 & 0x3F;
-        SLOT5 = SFX_V4_BLK;
-        src = (const uint8_t *)(0xA000u + SFX_EXT_OFF + (uint16_t)(i - 1) * SFX_RES_MAX);
-      }
-      r = start(id, src, len);
-      if (i) SLOT5 = saved;
-      return r;
-    }
+  uint16_t at;
+#if SFX_LO_BYTES > 0
+  at = pool_find(cache_lo, lo_used, id);
+  if (at) {
+    return start(id, &cache_lo[at + 1], cache_lo[at]);
+  }
+#endif
+  if (ext_ok) {
+    uint8_t saved = SLOT5 & 0x3F, r = 0;
+    const uint8_t *ext = (const uint8_t *)(0xA000u + SFX_EXT_OFF);
+    SLOT5 = SFX_V4_BLK;
+    at = pool_find(ext, ext_used, id);
+    if (at) r = start(id, ext + at + 1, ext[at]);
+    SLOT5 = saved;
+    return r;
   }
   return 0;
 }
@@ -630,8 +655,8 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
     shared->voices = 0;
     shared->top = 8;
     shared->dirty = 0;
-#ifdef SFX_CACHE_N
-    cache_max = (arg & 2) ? SFX_CACHE_LO : SFX_CACHE_N;
+#ifdef SFX_PACK_CACHE
+    ext_ok = !(arg & 2);
 #endif
     sfx_user_hw = NONE;
     rnd_seed = 1;
@@ -643,12 +668,11 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
       voice_slot[i] = NONE;
       sfx_vinst[i] = 0;
     }
-#ifdef SFX_CACHE_N
-    for (i = 0; i < SFX_CACHE_N; ++i) {
-      cache_id[i] = NONE;
-      cache_age[i] = 0;
-    }
-    cache_tick = 0;
+#ifdef SFX_PACK_CACHE
+#if SFX_LO_BYTES > 0
+    lo_used = 0;
+#endif
+    ext_used = 0;
 #endif
     i = 0;
     do {
@@ -665,7 +689,7 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
     if (!opll) {
       sfx_reg(0x01, 0x20);               /* waveform select on */
     }
-#ifdef SFX_CACHE_N
+#ifdef SFX_PACK_CACHE
     return p ? start_block(arg, (uint8_t)p) : cache_start(arg);
 #else
     return start_block(arg, (uint8_t)p);

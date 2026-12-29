@@ -804,16 +804,16 @@ $(M5E)/DRV_OPL.BIN: $(OVL)/ovl_opl.o $(OVL)/opl_player.o $(OVL)/opl_notes.o $(OV
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
 $(OVL)/sfx_ovl.o: $(PLAT)/sfx_ovl.c
 	@mkdir -p $(OVL)
-	$(CMOC) --coco -c -Werror $(if $(filter monkey,$(GAME)),-DSFX_V4_AT=0x1E00 -DSFX_V4_BLK=0x2B) -I$(PLAT)/include -o $@ $<
+	$(CMOC) --coco -c -Werror $(if $(filter monkey,$(GAME)),-DSFX_V4_AT=0x1E00 -DSFX_V4_BLK=0x2B $(if $(filter 1,$(PASS)),-DGAME_PASS)) -I$(PLAT)/include -o $@ $<
 $(OVL)/sfx.ld: Makefile.coco3
 	@mkdir -p $(OVL)
 	printf 'section start load 8000\nsection code\nsection rodata\nsection rwdata\nsection bss\n' > $@
 $(M5E)/DRV_SFX.BIN: $(OVL)/ovl_sfx.o $(OVL)/sfx_ovl.o $(OVL)/sfx.ld
 	lwlink --format=raw --script=$(OVL)/sfx.ld --map=$@.map -o $@ $(filter %.o,$^) -L$(CMOC_LIB) -lcmoc-crt-ecb
-	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(or $(FONT_AT),0x2000)))
+	$(call DRV_ENDS,$(if $(filter monkey0,$(GAME)$(PASS)),0x1C40,$(if $(filter monkey,$(GAME)),0x1800,$(or $(FONT_AT),0x2000))))
 $(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
 	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
-	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(or $(FONT_AT),0x2000)))
+	$(call DRV_ENDS,$(if $(filter monkey0,$(GAME)$(PASS)),0x1C40,$(if $(filter monkey,$(GAME)),0x1800,$(or $(FONT_AT),0x2000))))
 # (with the look for the other chips)
 $(OVL)/probe_ovl.o: $(PLAT)/probe_ovl.c $(PLAT)/sound_probe.h $(PLAT)/sound_found.h
 	@mkdir -p $(OVL)

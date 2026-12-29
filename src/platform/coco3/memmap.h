@@ -142,13 +142,14 @@
 #define COSTUME_PAGE_FIRST ((BLK_COSTUME_AREA - BLK_HEAP_FIRST) * 32u)
 #define BLK_V4_VARS      (BLK_SOUND_AREA + 5)  /* $34: variables 256-799 */
 #define V4_VARS_AT       0x1800u               /* (DRV_PCJR.BIN, DRV_SFX.BIN end below) */
-/* past them: the names that scripts have given objects (vm.c), and in the
- * sampler, with fewer, the text that stays (script_v3_font.c) */
-#define V4_NAMES_AT      (V4_VARS_AT + (V4_NUM_VARS - 256) * 2)
 #ifdef GAME_PASS
 #define V4_NAMES_SIZE    256
+#define BLK_V4_NAMES     BLK_V4_VARS
+#define V4_NAMES_AT      (V4_VARS_AT + (V4_NUM_VARS - 256) * 2)
 #else
 #define V4_NAMES_SIZE    960
+#define BLK_V4_NAMES     BLK_NEAR_DATA         /* $35: top of inventory heap */
+#define V4_NAMES_AT      (0x2000u - V4_NAMES_SIZE)
 #endif
 #define SFX_LOAD_AT      0x1E00u               /* in BLK_MUSIC_DRV */
 #define SFX_LOAD_MAX     0x0200u

@@ -203,7 +203,7 @@ static char *find_name(uint16_t id)
   uint8_t was = (uint8_t)(MAP_MMU(SLOT_DATA0) & 0x3F);
   char *p = NAMES;
   uint16_t is;
-  MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+  MAP_MMU(SLOT_DATA0) = BLK_V4_NAMES;
   while ((is = *(uint16_t *)p) != id) {
     if (!is) {
       MAP_MMU(SLOT_DATA0) = was;
@@ -218,7 +218,7 @@ static char *find_name(uint16_t id)
 static void names_clear(void)
 {
   SAVE_DS_AUTO_RESTORE
-  MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+  MAP_MMU(SLOT_DATA0) = BLK_V4_NAMES;
   memset(NAMES, 0, V4_NAMES_SIZE);
 }
 #else
@@ -1972,7 +1972,7 @@ uint8_t vm_save_game(uint8_t slot)
     hdr[0] = SAVE_POOL_MARK;            /* and the objects' new names */
     diskio_write((uint8_t __huge *)hdr, 1);
     for (uint16_t at = 0; at < V4_NAMES_SIZE; at += 16) {
-      MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+      MAP_MMU(SLOT_DATA0) = BLK_V4_NAMES;
       memcpy(message_buffer, NAMES + at, 16);
       diskio_write((uint8_t __huge *)message_buffer, 16);
     }
@@ -2127,7 +2127,7 @@ uint8_t vm_load_game(uint8_t slot)
     for (; at; at -= 16) {
       diskio_read((uint8_t *)one, 16);
       if (boxes[0] == SAVE_POOL_MARK) {
-        MAP_MMU(SLOT_DATA0) = BLK_V4_VARS;
+        MAP_MMU(SLOT_DATA0) = BLK_V4_NAMES;
         memcpy(to, one, 16);
         to += 16;
       }
@@ -3280,7 +3280,6 @@ static void update_actors(void)
 
 static void animate_actors(void)
 {
-  uint8_t redraw_needed = 0;
   for (uint8_t local_id = 0; local_id < MAX_LOCAL_ACTORS; ++local_id)
   {
     if (local_actors.global_id[local_id] != 0xff) {
