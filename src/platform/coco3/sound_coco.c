@@ -372,7 +372,7 @@ static void v3_driver(void)
   /* the AdLib effects: beside an MT-32's music too, if there's an FM chip */
   if (sound_fm_here &&
       gamedisk_load(4, BLK_SFX_DRV, 0) == GAMEDISK_OK) {   /* boot disk entry 4 */
-    sfx_call(SFX_INIT, (uint8_t)!sound_opl, (uint16_t)sfx_shared);
+    sfx_call(SFX_INIT, (uint8_t)(!sound_opl + (sound_midi << 1)), (uint16_t)sfx_shared);
     sfx_state = 1;
   }
 #endif

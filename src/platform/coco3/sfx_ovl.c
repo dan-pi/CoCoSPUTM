@@ -24,7 +24,9 @@
 #define SFX_SLOTS   2
 #define SFX_RES_MAX 144
 #ifdef SFX_V4_AT
-#define SFX_CACHE_N 2
+#define SFX_CACHE_LO 1
+#define SFX_CACHE_N  16
+#define SFX_EXT_OFF  0x1480u
 #endif
 #define NONE        0xFF
 
@@ -66,14 +68,17 @@ struct slot sfx_slots[SFX_SLOTS];
 static uint8_t cache_id[SFX_CACHE_N];
 static uint8_t cache_len[SFX_CACHE_N];
 static uint8_t cache_age[SFX_CACHE_N];
-static uint8_t cache_data[SFX_CACHE_N][SFX_RES_MAX];
-static uint8_t cache_tick;
+static uint8_t cache_data[SFX_CACHE_LO][SFX_RES_MAX];
+static uint8_t cache_tick, cache_max;
+
+#define SLOT5 (*(volatile uint8_t *)0xFFA5)
 
 static void cache_put(uint8_t id, const uint8_t *p, uint8_t len)
 {
-  uint8_t i, pick = 0, best = 0;
+  uint8_t i, pick = 0, best = 0, saved = 0;
+  uint8_t *dst;
   ++cache_tick;
-  for (i = 0; i < SFX_CACHE_N; ++i) {
+  for (i = 0; i < cache_max; ++i) {
     if (cache_id[i] == id) {
       cache_age[i] = cache_tick;
       return;
@@ -90,9 +95,17 @@ static void cache_put(uint8_t id, const uint8_t *p, uint8_t len)
   cache_id[pick] = id;
   cache_len[pick] = len;
   cache_age[pick] = cache_tick;
-  for (i = 0; i < len; ++i) {
-    cache_data[pick][i] = p[i];
+  if (!pick) {
+    dst = cache_data[0];
+  } else {
+    saved = SLOT5 & 0x3F;
+    SLOT5 = SFX_V4_BLK;
+    dst = (uint8_t *)(0xA000u + SFX_EXT_OFF + (uint16_t)(pick - 1) * SFX_RES_MAX);
   }
+  for (i = 0; i < len; ++i) {
+    dst[i] = p[i];
+  }
+  if (pick) SLOT5 = saved;
 }
 
 static uint8_t start(uint8_t id, const uint8_t *p, uint8_t len);
@@ -100,10 +113,21 @@ static uint8_t start(uint8_t id, const uint8_t *p, uint8_t len);
 static uint8_t cache_start(uint8_t id)
 {
   uint8_t i;
-  for (i = 0; i < SFX_CACHE_N; ++i) {
+  for (i = 0; i < cache_max; ++i) {
     if (cache_id[i] == id) {
+      uint8_t len = cache_len[i], r, saved = 0;
+      const uint8_t *src;
       cache_age[i] = ++cache_tick;
-      return start(id, cache_data[i], cache_len[i]);
+      if (!i) {
+        src = cache_data[0];
+      } else {
+        saved = SLOT5 & 0x3F;
+        SLOT5 = SFX_V4_BLK;
+        src = (const uint8_t *)(0xA000u + SFX_EXT_OFF + (uint16_t)(i - 1) * SFX_RES_MAX);
+      }
+      r = start(id, src, len);
+      if (i) SLOT5 = saved;
+      return r;
     }
   }
   return 0;
@@ -546,7 +570,9 @@ void sfx_note_done(struct chan *c, struct note *n, const uint8_t *p)
 /* one of ScummVM's effect updates (every 4th of its 472 Hz callbacks) */
 void sfx_update(void);
 
+#ifndef SLOT5
 #define SLOT5 (*(volatile uint8_t *)0xFFA5)
+#endif
 #ifdef SFX_V4_AT
 /* Monkey Island and the Passport: only the sound's "AD" block is loaded, at
  * SFX_V4_AT in block `blk` (memmap.h's SFX_LOAD_AT): u32 size, "AD", then as
@@ -599,11 +625,14 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
   uint8_t i, any = 0;
   struct slot *s;
   if (op == OP_INIT) {
-    opll = arg;
+    opll = arg & 1;
     shared = (struct sfx_share *)p;
     shared->voices = 0;
     shared->top = 8;
     shared->dirty = 0;
+#ifdef SFX_CACHE_N
+    cache_max = (arg & 2) ? SFX_CACHE_LO : SFX_CACHE_N;
+#endif
     sfx_user_hw = NONE;
     rnd_seed = 1;
     quarter = 0;

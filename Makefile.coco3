@@ -804,7 +804,7 @@ $(M5E)/DRV_OPL.BIN: $(OVL)/ovl_opl.o $(OVL)/opl_player.o $(OVL)/opl_notes.o $(OV
 	lwlink --format=raw --script=$(OVL)/ovl.ld --map=$@.map -o $@ $(filter %.o,$^)
 $(OVL)/sfx_ovl.o: $(PLAT)/sfx_ovl.c
 	@mkdir -p $(OVL)
-	$(CMOC) --coco -c -Werror $(if $(filter monkey,$(GAME)),-DSFX_V4_AT=0x1E00) -I$(PLAT)/include -o $@ $<
+	$(CMOC) --coco -c -Werror $(if $(filter monkey,$(GAME)),-DSFX_V4_AT=0x1E00 -DSFX_V4_BLK=0x2B) -I$(PLAT)/include -o $@ $<
 $(OVL)/sfx.ld: Makefile.coco3
 	@mkdir -p $(OVL)
 	printf 'section start load 8000\nsection code\nsection rodata\nsection rwdata\nsection bss\n' > $@
