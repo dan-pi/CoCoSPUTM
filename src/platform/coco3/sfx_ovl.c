@@ -23,6 +23,9 @@
 
 #define SFX_SLOTS   2
 #define SFX_RES_MAX 144
+#ifdef SFX_V4_AT
+#define SFX_CACHE_N 2
+#endif
 #define NONE        0xFF
 
 enum { OP_INIT, OP_START, OP_STOP, OP_PLAYING, OP_TICK };
@@ -58,6 +61,54 @@ void sfx_reg(uint8_t reg, uint8_t value);   /* the chip's write (ovl_sfx.asm) */
 
 struct slot sfx_slots[SFX_SLOTS];
 #define slots sfx_slots
+
+#ifdef SFX_CACHE_N
+static uint8_t cache_id[SFX_CACHE_N];
+static uint8_t cache_len[SFX_CACHE_N];
+static uint8_t cache_age[SFX_CACHE_N];
+static uint8_t cache_data[SFX_CACHE_N][SFX_RES_MAX];
+static uint8_t cache_tick;
+
+static void cache_put(uint8_t id, const uint8_t *p, uint8_t len)
+{
+  uint8_t i, pick = 0, best = 0;
+  ++cache_tick;
+  for (i = 0; i < SFX_CACHE_N; ++i) {
+    if (cache_id[i] == id) {
+      cache_age[i] = cache_tick;
+      return;
+    }
+    if (cache_id[i] == NONE) {
+      pick = i;
+      break;
+    }
+    if ((uint8_t)(cache_tick - cache_age[i]) >= best) {
+      best = (uint8_t)(cache_tick - cache_age[i]);
+      pick = i;
+    }
+  }
+  cache_id[pick] = id;
+  cache_len[pick] = len;
+  cache_age[pick] = cache_tick;
+  for (i = 0; i < len; ++i) {
+    cache_data[pick][i] = p[i];
+  }
+}
+
+static uint8_t start(uint8_t id, const uint8_t *p, uint8_t len);
+
+static uint8_t cache_start(uint8_t id)
+{
+  uint8_t i;
+  for (i = 0; i < SFX_CACHE_N; ++i) {
+    if (cache_id[i] == id) {
+      cache_age[i] = ++cache_tick;
+      return start(id, cache_data[i], cache_len[i]);
+    }
+  }
+  return 0;
+}
+#endif
 uint8_t sfx_regs[256];
 #define regs sfx_regs
 /* (sfx_regs: what an OPL2 would hold) */
@@ -506,7 +557,9 @@ static uint8_t start_block(uint8_t id, uint8_t blk)
   uint8_t saved = SLOT5 & 0x3F, result = 0;
   SLOT5 = blk;
   if (!q[1] && q[0] >= 10 && q[0] <= SFX_RES_MAX + 6 && q[8] != 0x80) {
-    result = start(id, q + 6, (uint8_t)(q[0] - 6));
+    uint8_t len = (uint8_t)(q[0] - 6);
+    cache_put(id, q + 6, len);
+    result = start(id, q + 6, len);
   }
   SLOT5 = saved;
   return result;
@@ -561,6 +614,13 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
       voice_slot[i] = NONE;
       sfx_vinst[i] = 0;
     }
+#ifdef SFX_CACHE_N
+    for (i = 0; i < SFX_CACHE_N; ++i) {
+      cache_id[i] = NONE;
+      cache_age[i] = 0;
+    }
+    cache_tick = 0;
+#endif
     i = 0;
     do {
       regs[i] = 0;
@@ -576,7 +636,11 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
     if (!opll) {
       sfx_reg(0x01, 0x20);               /* waveform select on */
     }
+#ifdef SFX_CACHE_N
+    return p ? start_block(arg, (uint8_t)p) : cache_start(arg);
+#else
     return start_block(arg, (uint8_t)p);
+#endif
   }
   if (op == OP_TICK) {
     sfx_update();                        /* 118 a second: two a frame */

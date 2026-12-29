@@ -537,11 +537,17 @@ static uint8_t roland_play(uint8_t id)
 static void adlib_play(uint8_t id)
 {
   uint8_t blk, saved;
-  uint16_t length = diskio_native_sound(id, 0, V4_ADLIB);
+  uint16_t length;
+  if (sfx_state && sfx_call(SFX_START, id, 0)) {
+sfx_on:
+    sfx_state = 2;
+    return;
+  }
+  length = diskio_native_sound(id, 0, V4_ADLIB);
   if (!(length & V4_ADLIB_MUSIC)) {
     diskio_motor_used();
     if (length && sfx_state && sfx_call(SFX_START, id, BLK_MUSIC_DRV)) {
-      sfx_state = 2;
+      goto sfx_on;
     }
     return;
   }
