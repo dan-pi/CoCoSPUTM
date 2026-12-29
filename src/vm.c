@@ -583,6 +583,13 @@ __task void vm_mainloop(void)
       vm_state.proc_type[i] &= (uint8_t)~PROC_TYPE_DIDEXEC;
     }
     update_timers_v3(elapsed_jiffies);
+#else
+    {
+      static uint8_t music_jiffies;
+      for (music_jiffies += elapsed_jiffies; music_jiffies >= 32; music_jiffies -= 32) {
+        vm_write_var(VAR_MUSIC_TIMER, VAR_DIRECT(VAR_MUSIC_TIMER) + 1);
+      }
+    }
 #endif
     handle_input();
 
