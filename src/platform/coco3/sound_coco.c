@@ -91,11 +91,10 @@ void diskio_cache_drop_block(uint8_t block);
 #define DROP_CACHED(block) diskio_cache_drop_block(block)
 #endif
 uint16_t diskio_native_sound(uint8_t id, uint8_t block, uint8_t max);
+#include <string.h>
+#include "vm.h"
 #ifdef SCUMM_V4
 #include "v4_lec.h"
-#ifdef GAME_PASS
-#include "vm.h"
-#endif
 #include "map.h"
 #endif
 #if defined(GAME_LOOM) || defined(GAME_INDY3) || defined(GAME_MONKEY)
@@ -154,10 +153,7 @@ extern uint8_t split_lag, split_blank;  /* sound_firq.asm */
 
 void sound_coco_init(void)
 {
-  uint8_t i;
-  for (i = 0; i < LOADED_MAX; ++i) {
-    l_id[i] = SOUND_NONE;
-  }
+  memset(l_id, SOUND_NONE, LOADED_MAX);
   snd_init(BLK_SOUND_AREA);              /* finds the sound hardware, and which GIME */
   if (gime_found & 1) {
     video_50hz = 1;
@@ -341,10 +337,6 @@ static uint8_t v3_drv;                  /* 0 not yet, 1 loaded, 2 none */
 static void v3_driver(void)
 {
   uint8_t k;
-  if (v3_drv) {
-    return;
-  }
-  v3_drv = 2;
 #ifdef GAME_LOOM
   if (sound_midi) {
     sound_fm_here = 0;                  /* (its upgrade has the effects too) */
@@ -361,7 +353,6 @@ static void v3_driver(void)
     sound_midi = sound_fm_here = 0;
     return;
   }
-  v3_drv = 1;
   v3_drv_init();
 #ifdef GAME_PASS
   if (sound_midi) {
@@ -583,9 +574,6 @@ static uint8_t v3_play(uint8_t id)
   uint8_t k;
 #endif
   uint16_t len;
-  if (!v3_drv) {
-    v3_driver();
-  }
 #ifdef GAME_MONKEY
   if (sound_midi && roland_play(id)) {
     return 1;
@@ -761,14 +749,24 @@ void sound_coco_release_block(uint8_t block)
 }
 #endif
 
+static uint8_t pending_sound;
+
 void sound_play(uint8_t sound_id)
 {
 #ifndef SCUMM_V3
   uint8_t blk, was_effect;
 #endif
+#ifndef SCUMM_V3
   if (!sound_coco_ready) {
     return;
   }
+#endif
+#ifdef GAME_MONKEY
+  if (!VAR_DIRECT8(4)) {
+    pending_sound = sound_id;
+    return;
+  }
+#endif
   sound_coco_wanted = sound_id;
   if (SID_HAS(sound_id)) {
     psid_start(sound_id);
@@ -804,11 +802,6 @@ void sound_play(uint8_t sound_id)
     sound_current_id = was_effect;       /* a more important one plays on */
   }
 #endif
-}
-
-void sound_play_music(uint8_t sound_id)
-{
-  sound_play(sound_id);
 }
 
 void sound_stop(uint8_t sound_id)
@@ -923,6 +916,10 @@ void sound_reset(void)
 void sound_mute_sounds(uint8_t enable_mute)
 {
   if (enable_mute) {
+    uint8_t s = sound_coco_playing();
+    if (s != SOUND_NONE) {
+      pending_sound = s;
+    }
     sound_reset();                       /* (pause: stop everything) */
   }
 }
@@ -938,6 +935,10 @@ uint8_t sound_is_music_id(uint8_t sound_id)
 void sound_handle_play_triggers(void)
 {
   uint8_t room = VAR_DIRECT8(4), saved, off;   /* VAR_ROOM_NO */
+  if (pending_sound && room) {
+    sound_play(pending_sound);
+    pending_sound = 0;
+  }
   if (!sound_midi || (sound_music_on && music_id < PASS_EXTRA)) {
     return;
   }
@@ -966,6 +967,12 @@ void sound_handle_play_triggers(void)
   }
 }
 #else
-void sound_handle_play_triggers(void) {}
+void sound_handle_play_triggers(void)
+{
+  if (pending_sound && VAR_DIRECT8(4)) {
+    sound_play(pending_sound);
+    pending_sound = 0;
+  }
+}
 #endif
 void sound_stop_finished_slots(void) {}
