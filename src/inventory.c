@@ -83,8 +83,6 @@ void inv_add_object(uint8_t local_object_id)
   map_ds_resource(obj_page[local_object_id]);
   struct object_code *obj_hdr = (struct object_code *)(res_mapped + obj_offset[local_object_id]);
 #endif
-  uint16_t size = OBJ_SIZE(obj_hdr);
-
   inv_copy_object_data(inv_slot, obj_hdr);
   ++vm_state.inv_num_objects;
 }
