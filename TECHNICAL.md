@@ -12,6 +12,20 @@ Boot `build/coco3/m5/zak/ZAK1.DSK` (or `mm/MM1.DSK`) with `DOS` (Disk BASIC 1.0 
 
 Rooms scroll with the GIME's hardware scrolling. The screens use its 256-byte virtual line (HVEN), so each row is 512 pixels wide and 320 of them show from the horizontal offset. A screen's play area holds a window of 64 room strips. While the view stays inside that window, scrolling only changes the offset at the next flip and copies in the strips that come into view; objects drawn the same way as before aren't copied again. A room up to 512 pixels wide never leaves its window. In a wider one (up to 960 pixels), the window moves, with one full redraw, when the view reaches its edge. The text rows don't scroll: a GIME timer interrupt sets the offset at the picture's top line and resets it below the picture (`SPLIT_SCROLL`, on by default; with `SPLIT_SCROLL=0` the text is moved along its row instead). With the split, a one-strip pan step (8 pixels) is shown as two halves: the new screen goes up 4 pixels short of its place (the offset's finest step) and moves the rest half an update later. In MAME, the copy this avoids takes about 150 ms on a 6809, once for each screen at every scroll step. The screens take 7 blocks each (51,200 bytes, up from 32,000); the resource cache gave up 40K for them, and has a nominal 92 KiB without xSID or 76 KiB with it, less active sound reservations. On a CoCo 3 with a 1MB or 2MB RAM expansion, the engine finds the extra memory at start-up and uses all of it as resource cache too, up to 1.5MB more. In MAME, `-ramsize 2M` is detected as 192 extra blocks.
 
+## Memory map
+
+The CoCo 3 MMU maps 8K physical blocks (`$00`–`$3F` on a 512K machine) into the 64K CPU address space ([memmap.h](src/platform/coco3/memmap.h) has the full physical block table):
+
+| CPU range | Slots | Contents | Physical block(s) |
+|---|---|---|---|
+| `$0000`–`$1FFF` | 0 | Low code (`room`, `fdc`, `input`, `font`, `actor_scale`), stack (`<$0600`), low BSS | `$39` |
+| `$2000`–`$5FFF` | 1–2 | Active 16K code bank (or 8K bank 5) | `$18`–`$21`, `$3C`–`$3D`, or bank 5 |
+| `$6000`–`$7FFF` | 3 | Fixed code: C runtime, IRQ/FIRQ hooks, platform layer, bank thunks | `$3B` |
+| `$8000`–`$DFFF` | 4–6 | 24K data window: mapped resource (`res_mapped`), near data (`UNMAP_DS`), or drawing scratch | dynamic |
+| `$E000`–`$FDFF` | 7 | Globals, `vm_state` (`$FE00`–`$FEFF` vectors, `$FF00`+ I/O) | `$3F` |
+
+On 1MB/2MB expansions, extra blocks past `$3F` are detected at startup and added to the resource cache.
+
 ## Code banks
 
 A call within a bank, or into fixed code, is direct. A call into another bank goes through a thunk that switches the MMU there and back (`banklink.py`), so files that call each other often should share a bank.
@@ -25,6 +39,7 @@ Loom, Indy 3 and Monkey Island share one layout, in the block above `E_C` in `Ma
 | 2 | actors, resources, inventory |
 | 3 | graphics and object drawing |
 | 4 | sound, background repair, text, loading, v3 saves, Loom's picture verbs |
+| 5 | v3 saves/menus/strings (Monkey `$36`), or font/text helpers in the screen-tail block (Loom/Indy 3) |
 | 6 | walking, disks, heap, room loading |
 
 A file that only some games have goes at the end of its bank. Keep it that way: move a file for all three, not for one.
