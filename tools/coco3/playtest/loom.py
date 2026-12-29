@@ -120,12 +120,12 @@ def make(build, game_dir, mame=None, **hardware):
                     return
             raise Stuck(f"never settles in room {self.room()}: scripts {self.scripts()}")
 
-        def tap(self, x, y, frames=10):
+        def tap(self, x, y, frames=15):
             self.cursor(x, y)
-            self.run(15)
+            self.run(12)
             self.cursor(x, y)
             self.m.buttons = 1
-            self.run(6)
+            self.until(lambda: self.byte("_input_click"), 60, 2)
             self.m.buttons = 0
             self.until(lambda: not self.byte("_input_click"), 400, 3)
             self.run(frames)
@@ -155,22 +155,30 @@ def make(build, game_dir, mame=None, **hardware):
             (self.dblclick if dbl else self.tap)(sx, sy)
 
         def walk(self, x, y, frames=0, dbl=False):
+            start_room = self.room()
             while not (8 <= x - self.left() <= 312):
                 sx = 16 if x < self.left() + 8 else 304
                 self.tap(sx, max(4, min(140, y)))
-                self.settle()
+                was = None
+                for _ in range(0, 4000, 20):
+                    self.run(20)
+                    if self.room() != start_room:
+                        return
+                    now = self.ego(), self.left()
+                    if self.free() and now == was:
+                        break
+                    was = now
             (self.dblclick if dbl else self.tap)(x - self.left(), max(4, min(140, y)), frames)
 
         def play_notes(self, notes, reverse=False):
             seq = list(reversed(notes)) if reverse else list(notes)
             for n in seq:
-                self.key(NOTES[n])
-                self.run(20)
+                self.tap(self.variable(126 + n) + 12, 176, frames=20)
 
         def cast(self, draft_num, thing=None, reverse=False):
             if thing is not None:
                 self.point(thing)
-                self.run(20)
+                self.settle()
             self.play_notes(self.draft(draft_num), reverse=reverse)
             self.settle()
 
@@ -181,6 +189,10 @@ def make(build, game_dir, mame=None, **hardware):
                     self.settle()
                     return
             raise Stuck(f"never reached room {room} (still in {self.room()} at {self.ego()})")
+
+        def go_obj(self, thing, room, frames=8000):
+            x, y = self.spot(thing)
+            self.go(x, y, room, frames)
 
     return Robot()
 
@@ -205,7 +217,34 @@ def tent(r):
     r.keep("tent")
 
 
-STAGES = [start, tent]
+def elders(r):
+    """into the elders' tent, take the distaff, and open the egg"""
+    r.go(430, 133, 8)
+    r.walk(659, 131, dbl=True)
+    if not r.until(lambda: r.room() == 9 and r.free(), 120000, 40):
+        raise Stuck("elders cutscene never finished")
+    r.settle()
+    r.point(271, dbl=True)
+    r.settle()
+    r.keep("distaff")
+    r.cast(0, 270)
+    r.keep("egg hatched")
+
+
+def dye_tent(r):
+    """out to the dye tent, learn Dye, and open the flask"""
+    r.go_obj(267, 8)
+    r.go_obj(253, 7)
+    r.go_obj(251, 5)
+    r.go_obj(203, 6)
+    r.keep("dye tent")
+    r.point(205, dbl=True)
+    r.settle()
+    r.cast(0, 214)
+    r.keep("flask")
+
+
+STAGES = [start, tent, elders, dye_tent]
 
 
 def hash_of(data):
