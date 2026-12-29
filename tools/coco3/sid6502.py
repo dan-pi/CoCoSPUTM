@@ -539,6 +539,23 @@ class Translator:
                 out.append("        RTS")
                 prev_flow = False
                 continue
+            if "Zak" in self.lay.name and a == 0x3F2E:
+                # If channel A is still occupied when allocated, stop it first
+                # so sd_res_lock and the free-voice count stay balanced.
+                lbl = self.new()
+                out.extend([
+                    "        PSHS A",
+                    "        LDB sd_rx+1",
+                    "        PSHS B",
+                    "        STA sd_rx+1",
+                    "        LDX sd_rx",
+                    "        TST sd_m+$06F5,X",
+                    f"        BEQ {lbl}",
+                    "        JSR L3E98",
+                    f"{lbl}    PULS B",
+                    "        STB sd_rx+1",
+                    "        PULS A",
+                ])
             live = self.live_out(i)
             before = self.xreg
             lines, inv, nzsrc, ok = self.emit(i, inv, nzsrc, live)
