@@ -505,7 +505,7 @@ E_BANK6 = $(if $(filter monkey,$(GAME)),,$(PLAT)/v3_lfl_index_sink.c $(PLAT)/v3_
 # (Monkey Island: out of the low memory, for its answers' texts: engine_bank.c)
 ifeq ($(GAME)$(PASS),monkey0)
 E_FIXC := $(filter-out $(E_V3_STR),$(E_FIXC))
-E_BANK5 += $(E_V3_STR)
+E_BANK4 += $(E_V3_STR)
 endif
 # (Indy 3's bank 0 has no room for this)
 ifeq ($(GAME),indy3)
@@ -562,7 +562,7 @@ GAMEDEF += -DV4_PLANE2
 E_BANK4 := $(filter-out $(LOGIC)/script_v3_text.c,$(E_BANK4))
 E_BANK5 += $(LOGIC)/script_v3_text.c
 E_BANK6 := $(filter-out $(LOGIC)/inventory.c,$(E_BANK6))
-E_BANK4 += $(LOGIC)/inventory.c
+E_BANK5 += $(LOGIC)/inventory.c
 E_BANK4 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK4))
 E_BANK1 += $(PLAT)/actor_scale_layout.c
 endif
