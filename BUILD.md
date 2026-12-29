@@ -203,7 +203,8 @@ Other Multi-Pak sound/input options (replace or combine in `slot1`–`slot3`):
 
 For mouse input in MAME:
 
-- **Tandy Color Mouse** (default at boot): add `-mouse -adstick_device mouse`.
+- **Joystick** (default at boot): works out of the box with no extra flags.
+- **Tandy Color Mouse:** add `-mouse -adstick_device mouse`, then press `@` once in-game.
 - **Tandy Hi-Res Joystick Interface (26-3028):** add `-mouse -adstick_device mouse` (and enable MAME's Hi-Res adapter in Machine Configuration if needed), then press `@` twice in-game to switch to Hi-Res mode and move the pointer to all four edges once to calibrate.
 
 The engine asks when it wants another disk, including the save disk.
@@ -222,11 +223,12 @@ See "Fast emulator" in [TECHNICAL.md](TECHNICAL.md).
 | Loom, Indy 3 | F1 opens the save screen, F2 restarts |
 | Monkey Island | F1: then S save, L load, R restart; slots 1-9 |
 
-Every game starts with the Tandy Color Mouse, in the right port. `@` switches to
-a joystick there, and back. There is a third
-setting, so `@` twice from the start: the mouse through Tandy's Hi-Res Joystick
-Interface (26-3028, in the right port and the cassette port). Move the mouse to all four
-edges once: that is how its range is learnt. If the pointer doesn't follow, press `@` again.
+Every game starts with a joystick in the right port (leave the stick at rest on
+startup so its centre is learnt). `@` switches to the Tandy Color Mouse, and
+`@` twice switches to the mouse through Tandy's Hi-Res Joystick Interface
+(26-3028, in the right port and the cassette port). In mouse or Hi-Res mode,
+move the mouse to all four edges once: that is how its range is learnt. If the
+pointer doesn't follow, press `@` again.
 
 In the Passport CTRL is the sampler's own help (the "F1 for help" of its
 selection screen; in a game, pages about that game), and / the CoCo's keys.

@@ -143,7 +143,7 @@ void input_init(void)
   input_key_pressed = 0;
   input_override_key = 0x1b;
   input_cursor_enabled = 1;
-  input_device = INPUT_DEVICE_MOUSE;      /* (@: a joystick) */
+  input_device = INPUT_DEVICE_JOYSTICK;   /* (@: Color Mouse) */
   centre_x = centre_y = NO_CENTRE;
   for (i = 0; i < 8; ++i) {
     prev_rows[i] = 0;
@@ -228,8 +228,8 @@ void input_update(void)
       else if (code == K_POINTER) {
         if (fresh & row_mask) {
 #ifdef HIRES_MOUSE
-          /* mouse, joystick, Hi-Res mouse */
-          input_device = input_device ? input_device - 1 : INPUT_DEVICE_HIRES;
+          /* joystick, mouse, Hi-Res mouse */
+          input_device = input_device < INPUT_DEVICE_HIRES ? input_device + 1 : INPUT_DEVICE_JOYSTICK;
 #else
           input_device ^= INPUT_DEVICE_JOYSTICK ^ INPUT_DEVICE_MOUSE;
 #endif
