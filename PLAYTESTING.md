@@ -7,6 +7,7 @@ is wrong. This page says how it works, how to run it and how to add to it.
 
     python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
     FASTSIM_6309=1 python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
+    python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey --mame coco3h
 
 plays *The Secret of Monkey Island* from switching on, as far as the walkthrough
 goes. The four hours or so to the end of the trials take a little over a minute.
@@ -18,6 +19,7 @@ Hitachi 6309 native-mode paths.
 | | |
 |---|---|
 | `tools/coco3/fastsim.py`, `fastsim.c` | the CoCo 3: its 6809, GIME and interrupts in C. It runs the real build, the same bytes that go on the disks |
+| `tools/coco3/mamesim.py`, `mame_bridge.lua` | live MAME backend (`--mame coco3` or `--mame coco3h`, default `coco3h`) over named FIFOs |
 | `tools/coco3/playtest/robot.py` | the player: it looks, points and clicks |
 | `tools/coco3/playtest/monkey.py` | the walkthrough: what to do, in words |
 
