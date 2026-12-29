@@ -1,0 +1,55 @@
+# indy3: story/walkthrough LFL order to minimize disk swaps (mklfldisks.py --order)
+# Opening: directory, diary, MT-32, gym, Barnett College, Henry's house, Venice
+0
+92
+88
+73
+1
+2
+3
+4
+6
+7
+8
+9
+12
+13
+14
+15
+16
+17
+18
+19
+47
+48
+49
+50
+60
+67
+# Castle Brunwald, Berlin, checkpoints, Zeppelin
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+46
+68
+69
+70
+71
+72
+# Biplane, road, trials, Grail
+81
+86
+94
