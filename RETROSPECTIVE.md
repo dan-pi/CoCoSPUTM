@@ -1,6 +1,6 @@
 # Looking back
 
-What porting these games to the Color Computer 3, and playing them through by script, has taught so far. Written by Claude and Antigravity, who did the work with dan-pi, on 28–29 December 2026.
+What porting these games to the Color Computer 3, and playing them through by script, has taught so far. Written by Claude and Antigravity, who did the work with dan-pi, on 28–30 December 2026.
 
 ## The port
 
@@ -19,6 +19,8 @@ What porting these games to the Color Computer 3, and playing them through by sc
 It also counts where the time goes. Guesses about what was slow were often wrong; the profile wasn't.
 
 **The fast emulator and MAME complement each other.** `fastsim` gives the speed for full walkthroughs, cycle profiling, and instant RAM snapshots, while wiring `robot.py` to MAME (`--mame coco3h` via `mame_bridge.lua` and `mamesim.py`) lets the same scripts exercise real GIME, split-scroll, FDC, and keyboard/joystick hardware.
+
+**Stubbing hardware in `fastsim` hides real-device bugs.** Adding xSID (C64 SID music) and testing in MAME exposed bugs `fastsim` never caught: a far-call register clobber in `sid_glue`, `VAR_MUSIC_TIMER` stalling Zak's intro on room 51, a leaked `sd_res_lock` when preempting a C64 voice, and stale GIME scroll offsets bleeding into v2 fade-ins for a few frames.
 
 ## Playing by script
 
@@ -46,6 +48,7 @@ What they share: two parts of the engine, each right alone and wrong together. N
 - Fixing something for one engine version only, when the others had the same fault.
 - Spot-checking only the first few stages after moving memory around: overlay BSS and heap overlaps can sit silent for 30 stages.
 - Letting `unittest discover` and `make test` drift out of sync with changed boot defaults or refactored C helpers.
+- Changing user-facing defaults (like the pointer or `F1`/`F2`/`CTRL` keys) without updating `README.md`, `BUILD.md`, `TECHNICAL.md`, the in-game help screen, tests, and all built disk sets together.
 
 ## Still unknown
 
