@@ -136,12 +136,11 @@ To hear the music in MAME, see `tools/coco3/mame_music_test.lua`; it runs the de
 - Changing rooms takes about 3 to 16 seconds, most of it the processor's (measured in the fast emulator with a model of the floppy, not on hardware). The game's files are read in runs of up to 18 sectors and kept while a room loads (`v3_lfl_disk.c`, `lfl_copy.asm`). On 80-track disks the head steps at 6 ms a track; if a read fails, the driver goes back to 30 ms for good, for an older drive (`fdc_asm.asm`, `tests/coco3/test_fdc.py`).
 - In Indy 3, "i" shows the IQ points.
 
-Static tests without an emulator:
+## Test suite
 
-```sh
-python3 -m unittest discover -s tests/coco3 -p 'test*optimizer.py'
-python3 -m unittest discover -s tests/coco3 -p test_engine_map.py
-```
+- **Unit & simulator tests** (no game disks required): `python3 -m unittest discover -s tests/coco3` covers the 6809/6309 fastsim core (`test_fastsim.py`, `test_fastsim_6309.py`, `test_fastsim_fdc.py`), audio WAV rendering (`test_audiowav.py`), link-map/optimizer checks (`test_engine_map.py`, `test*optimizer.py`), and C/asm module tests.
+- **Milestone harness**: `make -f Makefile.coco3 test` builds M0, M2, M3, and M4 and runs them in `coco3sim.py`.
+- **Game-disk & hardware-behavior checks**: `test_v2_sound.py`, `test_mt32_sim.py`, and `test_split_scroll.py` verify built disks; full-game robot walkthroughs (`monkey.py`, `indy3.py`, `zak.py`, `maniac.py`) and profiling (`profile.py`) are in [PLAYTESTING.md](PLAYTESTING.md).
 
 ## Fast emulator
 
@@ -156,7 +155,7 @@ It needs a C compiler (`cc`, or `$CC`; it builds `build/fastsim/fastsim.so` by i
 
 **[PLAYTESTING.md](PLAYTESTING.md)** tells how a robot plays the games through in it, and how to write a walkthrough for it.
 
-What it isn't: a CoCo. Disks take no time, so rooms load sooner than they would; it has 512K, a 6809 and a silent Speech/Sound Cartridge, and none of the other sound cartridges (`coco3sim.py` has those). Check the result in MAME or on hardware.
+What it isn't: a real CoCo. By default, disks take no time and sound is silent (512K, 6809). Add `--6309` (or `FASTSIM_6309=1`) for Hitachi 6309 native mode (`test_fastsim_6309.py`), `--fdc-timing` (or `fdc_fail_once` in Python) for floppy seek/read timing and error injection (`test_fastsim_fdc.py`), and `--wav out.wav` (`tools/coco3/audiowav.py`, `test_audiowav.py`) to render GMC/SSC audio. Other sound cartridges (`coco3sim.py` has those) and real-hardware timing should still be checked in MAME or on hardware.
 
 `python3 tests/coco3/test_fastsim.py` runs every 6809 instruction with random operands in both and compares them. It needs no build and no game. It found two mistakes in the MC6809 package that `coco3sim.py` uses (`SEX` of a negative number, and `S` in `PSHU`/`PULU`); the C one is right in both.
 
