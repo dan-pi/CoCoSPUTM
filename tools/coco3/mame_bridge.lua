@@ -14,6 +14,7 @@ end
 local a_loader = tonumber(os.getenv("LOADER_STATE"), 16)
 local a_error  = tonumber(os.getenv("ERROR"), 16)
 local a_wanted = tonumber(os.getenv("WANTED"), 16)
+local boot_name = os.getenv("BOOT") or "SCUM"
 local in_path  = os.getenv("BRIDGE_IN")
 local out_path = os.getenv("BRIDGE_OUT")
 
@@ -91,7 +92,7 @@ emu.register_frame_done(function()
       return
     end
     if n == 420 then
-      manager.machine.natkeyboard:post('LOADM"SPUTM":EXEC')
+      manager.machine.natkeyboard:post('LOADM"' .. boot_name .. '":EXEC')
     end
     if n > 440 and n % 60 == 0 and ef == 0 and not manager.machine.natkeyboard.is_posting
         and mem:read_u16(0x0400 + 6 * 32) == 0x4C4F then

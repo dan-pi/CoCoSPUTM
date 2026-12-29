@@ -355,7 +355,7 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
     mkdsk.format_decb(boot)
     for name, payload in boot_files:
         mkdsk.add_decb_file(boot, name, payload)
-        if engine and name.upper() == LOADER:
+        if engine and name == boot_files[0][0]:
             mkdsk.write_boot_track(boot, payload)
     fat = bytearray(boot.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR)[:mkdsk.GRANULES])
     used_tracks = [mkdsk.granule_location(g)[0] for g in range(mkdsk.GRANULES) if fat[g] != 0xFF]

@@ -27,6 +27,7 @@ local a_room = tonumber(os.getenv("ROOMVAR"), 16)
 local a_error = tonumber(os.getenv("ERROR"), 16)
 local a_wanted = tonumber(os.getenv("WANTED"), 16)
 local a_stage = tonumber(os.getenv("STAGE") or "0", 16)
+local boot_name = os.getenv("BOOT") or "SCUM"
 local seconds = tonumber(os.getenv("SECONDS") or "300")
 local clicks = {}
 for f, x, y in string.gmatch(os.getenv("CLICKS") or "", "(%d+):(%d+):(%d+)") do
@@ -75,7 +76,7 @@ emu.register_frame_done(function()
   end
   if not launched then
     if n == 400 and mem:read_u8(0x0400) ~= 0x44 then print("boot failed"); manager.machine:exit() return end
-    if n == 420 then manager.machine.natkeyboard:post("LOADM\"SPUTM\":EXEC") end
+    if n == 420 then manager.machine.natkeyboard:post('LOADM"' .. boot_name .. '":EXEC') end
     if n > 440 and n % 60 == 0 and ef == 0 and not manager.machine.natkeyboard.is_posting
         and mem:read_u16(0x0400 + 6 * 32) == 0x4C4F then press(); launched = n end
     return

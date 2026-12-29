@@ -173,7 +173,7 @@ On the CoCo 3, or in an emulator, put the boot disk in drive 0 and type:
     DOS
 
 (The loader is on the boot disk's track 34. Disk BASIC 1.0 has no `DOS`
-command; `LOADM"SPUTM":EXEC` starts the game there.)
+command; `LOADM"ZAK":EXEC`, `LOADM"MM":EXEC`, `LOADM"LOOM":EXEC`, `LOADM"INDY3":EXEC`, `LOADM"MONKEY":EXEC`, or `LOADM"PASS":EXEC` starts the game there.)
 
 In MAME (512K CoCo 3 with an 80-track drive; use `coco3h` instead of `coco3` for a Hitachi 6309):
 
