@@ -492,10 +492,11 @@ __task void vm_mainloop(void)
 #ifdef GAME_MM
     uint8_t elapsed_jiffies = 0;
     uint8_t jiffy_threshold = VAR_DIRECT8(VAR_TIMER_NEXT);
+    if (jiffy_threshold < 4) jiffy_threshold = 4;
     do {
       elapsed_jiffies += wait_for_jiffy();
     }
-    while (jiffy_threshold && elapsed_jiffies < jiffy_threshold);
+    while (elapsed_jiffies < jiffy_threshold);
 #else
     uint8_t elapsed_jiffies;
     uint8_t jiffy_threshold = VAR_DIRECT8(VAR_TIMER_NEXT);
@@ -583,7 +584,7 @@ __task void vm_mainloop(void)
       vm_state.proc_type[i] &= (uint8_t)~PROC_TYPE_DIDEXEC;
     }
     update_timers_v3(elapsed_jiffies);
-#else
+#elif defined(GAME_ZAK)
     {
       static uint8_t music_jiffies;
       for (music_jiffies += elapsed_jiffies; music_jiffies >= 32; music_jiffies -= 32) {

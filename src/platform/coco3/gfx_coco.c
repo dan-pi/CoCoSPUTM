@@ -362,6 +362,17 @@ uint8_t gfx_lower_used(void)
 }
 #endif
 
+static void fill0(uint8_t dst, uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+  video_fill_rect(dst, x, y, w, h, 0);
+}
+
+static void clear_both(uint16_t y, uint16_t h)
+{
+  fill0(SCR_A, 0, y, 320, h);
+  fill0(SCR_B, 0, y, 320, h);
+}
+
 static void clear_rows(uint8_t first, uint8_t count)
 {
   uint8_t r, c;
@@ -382,8 +393,7 @@ static void clear_rows(uint8_t first, uint8_t count)
      * the text off by copying those rows of it again */
     r = (uint8_t)y0;
     if (r < fh_top) {
-      video_fill_rect(SCR_A, 0, r, 320, fh_top - r, 0);
-      video_fill_rect(SCR_B, 0, r, 320, fh_top - r, 0);
+      clear_both(r, fh_top - r);
     }
     band_add(r, (uint8_t)y1);
     band_dirty();
@@ -393,8 +403,7 @@ static void clear_rows(uint8_t first, uint8_t count)
   else
 #endif
   {
-    video_fill_rect(SCR_A, 0, y0, 320, y1 - y0, 0);
-    video_fill_rect(SCR_B, 0, y0, 320, y1 - y0, 0);
+    clear_both(y0, y1 - y0);
   }
   for (r = first; r < first + count; ++r) {
     if (r >= 2 && r < 18) {
@@ -434,8 +443,7 @@ static void blank_left(uint8_t first, uint8_t end)
 {
   if (first >= end) return;
   gfx_cursor_hide();
-  video_fill_rect(SCR_A, 0, first, 320, (uint16_t)(end - first), 0);
-  video_fill_rect(SCR_B, 0, first, 320, (uint16_t)(end - first), 0);
+  clear_both(first, (uint16_t)(end - first));
 }
 
 /* Something was drawn over the picture on both screens (engine_prompt). */
@@ -534,6 +542,13 @@ static void overlay_draw(uint8_t scr, uint8_t i)
 #endif
 }
 
+static void overlay_both(uint8_t i)
+{
+  gfx_cursor_hide();
+  overlay_draw(SCR_A, i);
+  overlay_draw(SCR_B, i);
+}
+
 static void overlay_put(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t colour)
 {
   uint8_t i, k;
@@ -552,9 +567,7 @@ static void overlay_put(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t 
   ov_x[i] = x;
   ov_y[i] = y;
   ov_col[i] = colour;
-  gfx_cursor_hide();
-  overlay_draw(SCR_A, i);
-  overlay_draw(SCR_B, i);
+  overlay_both(i);
 }
 
 static void put_text(uint8_t x, uint8_t y, const char *s, uint8_t n, uint8_t colour)
@@ -674,9 +687,7 @@ void gfx_change_interface_text_style(uint8_t x, uint8_t y, uint8_t size, TEXT_CO
     for (i = 0; i < ov_n; ++i) {
       if (ov_x[i] == x && ov_y[i] == y) {
         ov_col[i] = colour;
-        gfx_cursor_hide();
-        overlay_draw(SCR_A, i);
-        overlay_draw(SCR_B, i);
+        overlay_both(i);
       }
     }
     return;
@@ -749,8 +760,7 @@ void gfx_start(void)
   }
   /* the last 8 rows: the rest of those blocks holds the view mask and
    * resource cache pages (diskio_coco.c) */
-  video_fill_rect(SCR_A, 0, 192, 320, 8, 0);
-  video_fill_rect(SCR_B, 0, 192, 320, 8, 0);
+  clear_both(192, 8);
   cur_shown = 0;
   scr_xoff_a = scr_xoff_b = 0;
   room_new = 1;
@@ -1514,17 +1524,36 @@ static uint8_t fade_pending;
 
 static void ring_clear(uint8_t dst, uint8_t r, uint8_t c)
 {
-  uint16_t y0 = ROOM_SCREEN_ROW + r * 8, y1 = ROOM_SCREEN_ROW + (15 - r) * 8;
+  uint8_t y0 = (uint8_t)(ROOM_SCREEN_ROW + r * 8);
+  uint8_t y1 = (uint8_t)(ROOM_SCREEN_ROW + (15 - r) * 8);
   uint16_t x = (uint16_t)c * 8, w = 320 - 16 * (uint16_t)c;
-  video_fill_rect(dst, x, y0, w, 8, 0);
-  video_fill_rect(dst, x, y1, w, 8, 0);
-  if (y1 > y0 + 8) {
-    video_fill_rect(dst, x, y0 + 8, 8, y1 - y0 - 8, 0);
-    video_fill_rect(dst, 312 - x, y0 + 8, 8, y1 - y0 - 8, 0);
+  uint8_t y08 = (uint8_t)(y0 + 8);
+  fill0(dst, x, y0, w, 8);
+  fill0(dst, x, y1, w, 8);
+  if (y1 > y08) {
+    uint8_t h16 = (uint8_t)(y1 - y08);
+    fill0(dst, x, y08, 8, h16);
+    fill0(dst, 312 - x, y08, 8, h16);
   }
 }
 
 static void show_screen(uint8_t screen_block);
+
+/* Match a screen buffer's horizontal offset to view_off * 4, returning 1 if
+ * it changed. */
+static uint8_t sync_xoff(uint8_t buf, uint8_t scr)
+{
+  uint8_t x = (uint8_t)(view_off * 4);
+  uint8_t old = buf ? scr_xoff_b : scr_xoff_a;
+  if (x == old) return 0;
+#if !SPLIT_SCROLL
+  text_follow(scr, old, x);
+#else
+  (void)scr;
+#endif
+  if (buf) scr_xoff_b = x; else scr_xoff_a = x;
+  return 1;
+}
 
 /* in: 1 to open onto the composite, 0 to close to black. */
 static void fade(uint8_t in)
@@ -1553,14 +1582,8 @@ static void fade(uint8_t in)
   dst = front ? SCR_B : SCR_A;
   gfx_cursor_hide();
   if (in) {
-    uint8_t x = (uint8_t)(view_off * 4);
-    uint8_t cur_x = front ? scr_xoff_b : scr_xoff_a;
     screen_clear(0, ROOM_ROWS, dst);
-    if (x != cur_x) {
-#if !SPLIT_SCROLL
-      text_follow(dst, cur_x, x);
-#endif
-      if (front) scr_xoff_b = x; else scr_xoff_a = x;
+    if (sync_xoff(front, dst)) {
       show_screen(dst);
       platform_wait_vsync();
     }
@@ -1574,8 +1597,9 @@ static void fade(uint8_t in)
       comp_restore(c, w, y0, 8, dst);
       comp_restore(c, w, (uint8_t)(y0 + h - 8), 8, dst);
       if (h > 16) {
-        comp_restore(c, 1, (uint8_t)(y0 + 8), (uint8_t)(h - 16), dst);
-        comp_restore((uint8_t)(39 - c), 1, (uint8_t)(y0 + 8), (uint8_t)(h - 16), dst);
+        uint8_t y08 = (uint8_t)(y0 + 8), h16 = (uint8_t)(h - 16);
+        comp_restore(c, 1, y08, h16, dst);
+        comp_restore((uint8_t)(39 - c), 1, y08, h16, dst);
       }
     }
     else {
@@ -1733,13 +1757,7 @@ void gfx_update_main_screen(void)
   }
   while (flip_pending) {                /* the last flip happens at vsync */
   }
-  x = (uint8_t)(view_off * 4);
-  if (x != (b ? scr_xoff_b : scr_xoff_a)) {
-#if !SPLIT_SCROLL
-    text_follow(scr, b ? scr_xoff_b : scr_xoff_a, x);
-#endif
-    if (b) scr_xoff_b = x; else scr_xoff_a = x;
-  }
+  sync_xoff(b, scr);
   d = (int16_t)view_left - buf_view[b];
   if (d >= VIEW_STRIPS || d <= -VIEW_STRIPS || ((ov_n || (v3_ov_active & 6)) && d)) {
     needs_full[b] = 1;
@@ -2255,57 +2273,57 @@ void gfx_update_cursor(uint8_t snail_override)
 
 
 
-static uint8_t help_scr;
+static uint8_t help_scr, help_y;
 
-static void help_line(uint8_t y, uint8_t colour, const char *t)
+static void help_line(uint8_t colour, const char *t)
 {
   strcpy(cell, t);                     /* text_draw borrows this bank */
-  text_draw(help_scr, 1, y, cell, colour, 0);
+  text_draw(help_scr, 1, help_y++, cell, colour, 0);
 }
 
 void gfx_helpscreen(void)
 {
-  uint8_t y = 1;
+  help_y = 1;
   while (flip_pending) {
   }
   help_scr = front ? SCR_B : SCR_A;
   gfx_cursor_hide();
   screen_clear(0, ROOM_ROWS, help_scr);
-  help_line(y++, 14, "CoCoSCUM");
-  help_line(y++, 15, "MEGASPUTM for the Tandy CoCo 3");
-  ++y;
-  help_line(y++, 11, "MEGASPUTM by");
-  help_line(y++, 15, " Robert Steffens (kibo),");
-  help_line(y++, 15, " Daniel England (M3wP)");
-  help_line(y++, 11, "Thanks to the ScummVM team");
-  ++y;
-  help_line(y++, 11, "Keys");
+  help_line(14, "CoCoSCUM");
+  help_line(15, "MEGASPUTM for the Tandy CoCo 3");
+  ++help_y;
+  help_line(11, "MEGASPUTM by");
+  help_line(15, " Robert Steffens (kibo),");
+  help_line(15, " Daniel England (M3wP)");
+  help_line(11, "Thanks to the ScummVM team");
+  ++help_y;
+  help_line(11, "Keys");
 #ifdef SCUMM_V3
-  help_line(y++, 15, "F1          Load/save game");
-  help_line(y++, 15, "F2          Restart game");
+  help_line(15, "F1          Load/save game");
+  help_line(15, "F2          Restart game");
 #ifdef GAME_PASS
-  help_line(y++, 15, "CTRL        Help      /  This page");
+  help_line(15, "CTRL        Help      /  This page");
 #else
-  help_line(y++, 15, "CTRL        This help");
+  help_line(15, "CTRL        This help");
 #endif
 #else
 #ifdef GAME_MM
-  help_line(y++, 15, "1 2 3       Select kid");
+  help_line(15, "1 2 3       Select kid");
 #endif
-  help_line(y++, 15, "F1 or 5     Load/save game");
-  help_line(y++, 15, "F2 or 8     Restart game");
+  help_line(15, "F1 or 5     Load/save game");
+  help_line(15, "F2 or 8     Restart game");
 #endif
-  help_line(y++, 15, "BREAK       Skip cutscene");
-  help_line(y++, 15, ", .         Change text rate");
-  help_line(y++, 15, "SPACE       Pause game");
-  help_line(y++, 15, "ENTER       Execute sentence");
-  help_line(y++, 15, "Q-T A-G Z-B Verbs, by row");
-  help_line(y++, 15, "U J I O K L Inventory");
-  help_line(y++, 15, "Arrows      Move cursor");
-  help_line(y++, 15, "CLEAR       Click (left button)");
-  help_line(y++, 15, "Mouse (@: joystick): right port");
-  ++y;
-  help_line(y++, 14, "Press a key");
+  help_line(15, "BREAK       Skip cutscene");
+  help_line(15, ", .         Change text rate");
+  help_line(15, "SPACE       Pause game");
+  help_line(15, "ENTER       Execute sentence");
+  help_line(15, "Q-T A-G Z-B Verbs, by row");
+  help_line(15, "U J I O K L Inventory");
+  help_line(15, "Arrows      Move cursor");
+  help_line(15, "CLEAR       Click (left button)");
+  help_line(15, "Mouse (@: joystick): right port");
+  ++help_y;
+  help_line(14, "Press a key");
   input_key_pressed = 0;
   __enable_interrupts();
   while (!input_key_pressed) {
@@ -2315,8 +2333,8 @@ void gfx_helpscreen(void)
   __disable_interrupts();
   memset(cell, ' ', 39);
   cell[39] = 0;
-  while (y) {
-    text_draw(help_scr, 1, --y, cell, 0, 0);
+  while (help_y) {
+    text_draw(help_scr, 1, --help_y, cell, 0, 0);
   }
   needs_full[0] = needs_full[1] = 1;
 }
