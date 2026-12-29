@@ -102,15 +102,6 @@ leave   LDX     #MMU_SLOT4
         TFR     A,CC
         RTS
 
-; the driver's calls, A = argument; U and Y are the C code's (the
-; translated driver uses A, B, X and the stack only). The calls are
-; generated for the game (sid6502.py: its layout's api).
-call    PSHS    A,X                     ; (X: the routine)
-        LBSR    enter
-        PULS    A,X
-        JSR     ,X
-        LBRA    leave
-
 ; void psid_init(void): the tables, the SID's waveform generators
 ; synchronised, the driver reset
 _psid_init
@@ -231,30 +222,39 @@ _psid_start
         TST     B,X
         BEQ     ps_out                  ; (no such sound)
         TFR     B,A
-        LDX     #sd_start
-        LBRA    call
+        PSHS    A
+        LBSR    enter
+        PULS    A
+        JSR     sd_start
+        LBRA    leave
 ps_out  RTS
 
 ; void psid_stop(uint8_t id)
 _psid_stop
         LDA     3,S
-        LDX     #sd_stop
-        LBRA    call
+        PSHS    A
+        LBSR    enter
+        PULS    A
+        JSR     sd_stop
+        LBRA    leave
 
 ; void psid_stop_music(void)
 _psid_stop_music
-        LDX     #sd_stop_music
-        LBRA    call
+        LBSR    enter
+        JSR     sd_stop_music
+        LBRA    leave
 
 ; void psid_stop_all(void)
 _psid_stop_all
-        LDX     #sd_stop_all
-        LBRA    call
+        LBSR    enter
+        JSR     sd_stop_all
+        LBRA    leave
 
 ; void psid_tick(void): one 60 Hz tick (the IRQ's)
 _psid_tick
-        LDX     #sd_tick
-        LBRA    call
+        LBSR    enter
+        JSR     sd_tick
+        LBRA    leave
 
 ; uint8_t psid_playing(uint8_t id): the sound playing (or about to)
 _psid_playing
