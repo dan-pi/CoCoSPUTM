@@ -86,6 +86,11 @@ static uint16_t v3_read_var(varref_t ref)
 
 static void v3_write_var(varref_t ref, uint16_t value)
 {
+#ifdef GAME_INDY3
+  if (ref == 0x85E4u && VAR_DIRECT8(VAR_SELECTED_ROOM) == 92) {
+    value = 0; /* Grail diary copy-protection: accept any 4 signs */
+  }
+#endif
   if (ref & 0x8000) {
 #ifdef SCUMM_V4
     uint8_t bit = (uint8_t)(1 << (ref & 7));
