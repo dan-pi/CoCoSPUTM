@@ -28,7 +28,7 @@
  *
  *   slot 0  $0000-$1FFF  low: stack (below $0600), low code (room, fdc,
  *                        input, font), low bss          block $39
- *   slots 1-2 $2000-$5FFF  one of four 16K code banks   blocks $18-$1F
+ *   slots 1-2 $2000-$5FFF  one of the 16K code banks    blocks $18-$21, $3C-$3D (and 8K bank 5)
  *   slot 3  $6000-$7FFF  fixed code: C runtime, interrupt hook, platform,
  *                        bank thunks; the tightest part block $3B
  *   slots 4-6 $8000-$DFFF  data window (24K): a resource, the near data
