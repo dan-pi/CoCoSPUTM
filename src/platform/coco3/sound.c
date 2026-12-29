@@ -25,6 +25,9 @@ uint8_t opl_mpi;
 void v3_probe(struct sound_found *f);   /* sound_asm.asm: the loaded overlay's */
 #else
 #include "sound_probe.h"
+#if XSID
+#include "sid_player.h"
+#endif
 #endif
 
 #ifndef SSC_AY
@@ -249,7 +252,7 @@ uint8_t sound_init(uint8_t bank_block)
 #endif
 #if PCJR_MUSIC && !defined(SFX_OVL) && !defined(PJ_OVL)
 #if XSID && !defined(SCUMM_V3)
-  if (sound_music_device != MUSIC_SID) {
+  if (sound_music_device != MUSIC_SID || !psid_driver()) {
 #endif
 #if GMC
 #ifdef SCUMM_V3
