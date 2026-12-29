@@ -878,6 +878,8 @@ vt_no   RTS
 _midi_detect
         LDA     #$03
         STA     ACIA_ST
+        LDA     #$15
+        STA     ACIA_ST
         LDA     ACIA_ST
         ANDA    #$03
         CMPA    #$02
