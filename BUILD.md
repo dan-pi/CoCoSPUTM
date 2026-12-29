@@ -223,9 +223,9 @@ See "Fast emulator" in [TECHNICAL.md](TECHNICAL.md).
 
 | Game | Keys |
 |---|---|
-| Zak, Maniac Mansion | F1 (or 5) opens the save screen, F2 (or 8) restarts |
-| Loom, Indy 3 | F1 opens the save screen, F2 restarts |
-| Monkey Island | F1: then S save, L load, R restart; slots 1-9 |
+| Zak, Maniac Mansion | F1 (or 0) help, F2 (or 5) opens the save screen, CTRL (or 8) restarts |
+| Loom, Indy 3 | F1 help, F2 opens the save screen, CTRL restarts |
+| Monkey Island | F1 help, F2: then S save, L load, R restart; slots 1-9 |
 
 Every game starts with a joystick in the right port (leave the stick at rest on
 startup so its centre is learnt). `@` switches to the Tandy Color Mouse, and
@@ -234,7 +234,7 @@ startup so its centre is learnt). `@` switches to the Tandy Color Mouse, and
 move the mouse to all four edges once: that is how its range is learnt. If the
 pointer doesn't follow, press `@` again.
 
-In the Passport CTRL is the sampler's own help (the "F1 for help" of its
+In the Passport F1 is the sampler's own help (the "F1 for help" of its
 selection screen; in a game, pages about that game), and / the CoCo's keys.
 
 Loading a saved game starts its music again, from the beginning of the tune.

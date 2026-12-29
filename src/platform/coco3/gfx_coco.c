@@ -2299,19 +2299,20 @@ void gfx_helpscreen(void)
   ++help_y;
   help_line(11, "Keys");
 #ifdef SCUMM_V3
-  help_line(15, "F1          Load/save game");
-  help_line(15, "F2          Restart game");
 #ifdef GAME_PASS
-  help_line(15, "CTRL        Help      /  This page");
+  help_line(15, "F1          Help      /  This page");
 #else
-  help_line(15, "CTRL        This help");
+  help_line(15, "F1          This help");
 #endif
+  help_line(15, "F2          Load/save game");
+  help_line(15, "CTRL        Restart game");
 #else
 #ifdef GAME_MM
   help_line(15, "1 2 3       Select kid");
 #endif
-  help_line(15, "F1 or 5     Load/save game");
-  help_line(15, "F2 or 8     Restart game");
+  help_line(15, "F1 or 0     This help");
+  help_line(15, "F2 or 5     Load/save game");
+  help_line(15, "CTRL or 8   Restart game");
 #endif
   help_line(15, "BREAK       Skip cutscene");
   help_line(15, ", .         Change text rate");

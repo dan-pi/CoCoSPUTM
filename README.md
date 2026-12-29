@@ -58,10 +58,10 @@ With Roland MT-32, using two drives and keeping Disk 1 (`lfl-boot.dsk`) in drive
 | BREAK, or the second button | skips a scene (in Loom the second button clicks) |
 | `.` | skips a line of speech |
 | `,` and `;` | slower and faster text |
-| F1 | save and load |
-| F2 | start again (Monkey Island: F1, then R) |
-| 1, 2, 3 | Zak and Maniac Mansion: play that person |
-| CTRL (0 in Zak and Maniac Mansion) | help |
+| F1 (or 0 in Zak and Maniac Mansion) | help |
+| F2 (or 5 in Zak and Maniac Mansion) | save and load |
+| CTRL (or 8 in Zak and Maniac Mansion) | start again (Monkey Island: F2, then R) |
+| 1, 2, 3 | Zak and Maniac Mansion: play that person (1-4 in Zak) |
 | `i` | Indy 3: your IQ points |
 
 The Tandy Color Mouse is what the games start with (in MAME, pass `-mouse`). Press `@` once for the Hi-Res interface (only tried in the emulator), or twice for a joystick (leave the stick at rest on startup: where it rests becomes its centre).

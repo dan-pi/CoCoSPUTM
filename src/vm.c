@@ -2702,7 +2702,7 @@ static void handle_input(void)
       wait_for_jiffy();                      /* (resets the elapsed jiffies) */
       return;
     }
-    if (key == KEY_RESTART) {                /* (the CoCo's F2): ask first */
+    if (key == KEY_RESTART) {                /* (the CoCo's CTRL): ask first */
       MAP_CS_GFX
       UNMAP_DS
       gfx_print_interface_text(0, 0, ui_strings[UI_STR_RESTART], 0x8F);
@@ -2757,9 +2757,9 @@ static void handle_input(void)
         return;
       }
     }
-    /* the scripts see ScummVM's 319 (F5: save/load) for the CoCo's F1 */
+    /* the scripts see ScummVM's 319 (F5: save/load) for the CoCo's F2 */
 #ifdef GAME_PASS
-    if (key == 0x1f) {                       /* and 315 (F1: help) for CTRL */
+    if (key == 0x1f) {                       /* and 315 (F1: help) for F1 */
       run_input_script(4, 315, 1);
       return;
     }
