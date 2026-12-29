@@ -27,8 +27,11 @@
 #define SFX_PACK_CACHE 1
 #ifdef GAME_PASS
 #define SFX_LO_BYTES   0u
+#define SFX_HI_BYTES   0u
 #else
-#define SFX_LO_BYTES   1024u
+#define SFX_LO_BYTES   0u
+#define SFX_HI_OFF     0x1C40u
+#define SFX_HI_BYTES   0x03C0u
 #endif
 #define SFX_EXT_OFF    0x1480u
 #define SFX_EXT_BYTES  0x0980u
@@ -74,6 +77,9 @@ struct slot sfx_slots[SFX_SLOTS];
 static uint8_t cache_lo[SFX_LO_BYTES];
 static uint16_t lo_used;
 #endif
+#if SFX_HI_BYTES > 0
+static uint16_t hi_used;
+#endif
 static uint16_t ext_used;
 static uint8_t ext_ok;
 
@@ -106,6 +112,9 @@ static void cache_put(uint8_t id, const uint8_t *p, uint8_t len)
 #if SFX_LO_BYTES > 0
   if (pool_find(cache_lo, lo_used, id)) return;
 #endif
+#if SFX_HI_BYTES > 0
+  if (pool_find((const uint8_t *)(0x8000u + SFX_HI_OFF), hi_used, id)) return;
+#endif
   if (ext_ok) {
     uint8_t saved = SLOT5 & 0x3F;
     uint16_t hit;
@@ -120,6 +129,12 @@ static void cache_put(uint8_t id, const uint8_t *p, uint8_t len)
     return;
   }
 #endif
+#if SFX_HI_BYTES > 0
+  if (hi_used + need <= SFX_HI_BYTES) {
+    pool_put((uint8_t *)(0x8000u + SFX_HI_OFF), &hi_used, id, p, len);
+    return;
+  }
+#endif
   if (ext_ok) {
     uint8_t saved = SLOT5 & 0x3F;
     SLOT5 = SFX_V4_BLK;
@@ -127,10 +142,10 @@ static void cache_put(uint8_t id, const uint8_t *p, uint8_t len)
     pool_put((uint8_t *)(0xA000u + SFX_EXT_OFF), &ext_used, id, p, len);
     SLOT5 = saved;
   }
-#if SFX_LO_BYTES > 0
+#if SFX_HI_BYTES > 0
   else {
-    lo_used = 0;
-    pool_put(cache_lo, &lo_used, id, p, len);
+    hi_used = 0;
+    pool_put((uint8_t *)(0x8000u + SFX_HI_OFF), &hi_used, id, p, len);
   }
 #endif
 }
@@ -144,6 +159,15 @@ static uint8_t cache_start(uint8_t id)
   at = pool_find(cache_lo, lo_used, id);
   if (at) {
     return start(id, &cache_lo[at + 1], cache_lo[at]);
+  }
+#endif
+#if SFX_HI_BYTES > 0
+  {
+    const uint8_t *hi = (const uint8_t *)(0x8000u + SFX_HI_OFF);
+    at = pool_find(hi, hi_used, id);
+    if (at) {
+      return start(id, hi + at + 1, hi[at]);
+    }
   }
 #endif
   if (ext_ok) {
@@ -671,6 +695,9 @@ uint8_t sfx_entry(uint8_t op, uint8_t arg, uint16_t p)
 #ifdef SFX_PACK_CACHE
 #if SFX_LO_BYTES > 0
     lo_used = 0;
+#endif
+#if SFX_HI_BYTES > 0
+    hi_used = 0;
 #endif
     ext_used = 0;
 #endif
