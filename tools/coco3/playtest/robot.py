@@ -56,15 +56,21 @@ class Stuck(Exception):
     """The game didn't do what the walkthrough expects."""
 
 
-def make(build, game_dir, **hardware):
+def make(build, game_dir, mame=None, **hardware):
     """A Robot for the disks of `build` (as fastsim.FastEngine's, `hardware`:
-    midi, fm). The emulator finds the engine's symbols through the environment,
-    so it is imported here."""
+    midi, fm; or MameEngine when `mame` is 'coco3'/'coco3h'). The emulator finds
+    the engine's symbols through the environment, so it is imported here."""
     os.environ["GAME"] = "monkey"
     os.environ["SPUTM_BUILD"] = build
-    import fastsim
+    if mame:
+        import mamesim
+        BaseEngine = mamesim.MameEngine
+        hardware["cpu"] = mame
+    else:
+        import fastsim
+        BaseEngine = fastsim.FastEngine
 
-    class Robot(fastsim.FastEngine):
+    class Robot(BaseEngine):
         talkative = True
 
         def __init__(self):
@@ -432,36 +438,43 @@ def play(stages, doc):
     ap.add_argument("--out", default="build/playtest", help="for the pictures and what is kept")
     ap.add_argument("--fm", type=int, default=0, choices=(0, 1, 2), help="1: FM+, 2: OPL")
     ap.add_argument("--midi", action="store_true", help="an MT-32")
+    ap.add_argument("--mame", nargs="?", const="coco3h", choices=("coco3", "coco3h"),
+                    help="run live in MAME (default coco3h when flag given)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    robot = make(a.build, a.game_dir, midi=a.midi, fm=a.fm)
-    # (what is kept has the engine's code in it: it is no use to another build)
-    with open(os.path.join(a.build, "m5", "eng-monkey", "engine.map"), "rb") as f:
-        stamp = hash_of(f.read())
-    kept = os.path.join(a.out, "stage-%d.sav")
-    if a.first:
-        with open(kept % (a.first - 1), "rb") as f:
-            was, snapshot = pickle.load(f)
-        if was != stamp:
-            sys.exit("the engine has been built again since: start from stage 0")
-        robot.restore(snapshot)
-    for n in range(a.first, a.last + 1):
-        started, frame = time.time(), robot.m.frame
-        trouble = None
-        try:
-            stages[n](robot)
-        except (Stuck, RuntimeError) as e:       # RuntimeError: the engine's own error
-            trouble = e
-            robot.keep(str(e)[:40])
-        robot.sheet(os.path.join(a.out, f"stage-{n}.png"), 5)
-        name = (stages[n].__doc__ or stages[n].__name__).split("\n")[0]
-        print(f"{'FAILED' if trouble else 'ok    '} {n} {name}: room {robot.room()}, "
-              f"{(robot.m.frame - frame) / 60:.0f} s of play in {time.time() - started:.0f} s; carrying "
-              + (", ".join(robot.objects[o]["name"] for o in robot.carried()) or "nothing"), flush=True)
-        if trouble:
-            sys.exit(f"       {type(trouble).__name__}: {trouble}")
-        with open(kept % n, "wb") as f:
-            pickle.dump((stamp, robot.snapshot()), f)
+    robot = make(a.build, a.game_dir, mame=a.mame, midi=a.midi, fm=a.fm)
+    try:
+        # (what is kept has the engine's code in it: it is no use to another build)
+        with open(os.path.join(a.build, "m5", "eng-monkey", "engine.map"), "rb") as f:
+            stamp = hash_of(f.read())
+        kept = os.path.join(a.out, "stage-%d.sav")
+        if a.first:
+            with open(kept % (a.first - 1), "rb") as f:
+                was, snapshot = pickle.load(f)
+            if was != stamp:
+                sys.exit("the engine has been built again since: start from stage 0")
+            robot.restore(snapshot)
+        for n in range(a.first, a.last + 1):
+            started, frame = time.time(), robot.m.frame
+            trouble = None
+            try:
+                stages[n](robot)
+            except (Stuck, RuntimeError) as e:       # RuntimeError: the engine's own error
+                trouble = e
+                robot.keep(str(e)[:40])
+            robot.sheet(os.path.join(a.out, f"stage-{n}.png"), 5)
+            name = (stages[n].__doc__ or stages[n].__name__).split("\n")[0]
+            print(f"{'FAILED' if trouble else 'ok    '} {n} {name}: room {robot.room()}, "
+                  f"{(robot.m.frame - frame) / 60:.0f} s of play in {time.time() - started:.0f} s; carrying "
+                  + (", ".join(robot.objects[o]["name"] for o in robot.carried()) or "nothing"), flush=True)
+            if trouble:
+                sys.exit(f"       {type(trouble).__name__}: {trouble}")
+            if not a.mame:
+                with open(kept % n, "wb") as f:
+                    pickle.dump((stamp, robot.snapshot()), f)
+    finally:
+        if hasattr(robot, "close"):
+            robot.close()
 
 
 def hash_of(data):
