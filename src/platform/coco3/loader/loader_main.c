@@ -53,9 +53,9 @@ static void run(void)
   uint8_t n, i, first_lo;
   uint16_t first, entry;
   loader_state = 1;
-  say("LOADING SPUTM...");
+  say("LOADING SCUM...");
   if (gamedisk_open(BLK_ACTOR_WORK + 1) != GAMEDISK_OK) {
-    stop("NOT A SPUTM BOOT DISK", 3);
+    stop("NOT A SCUM BOOT DISK", 3);
   }
   n = gamedisk_label(16);
   if (!n) {

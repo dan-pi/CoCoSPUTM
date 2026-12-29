@@ -102,6 +102,7 @@ static uint8_t sv_scan(void)
         continue;
       }
       if (e[11] > 3 || (e[12] != 0 && e[12] != 0xFF) || e[14] > 1 ||
+          is_name(e, (const uint8_t *)"SCUM    ", 8) ||
           is_name(e, (const uint8_t *)"SPUTM   ", 8)) {   /* a game disk */
         return 0;
       }
