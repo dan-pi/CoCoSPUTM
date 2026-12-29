@@ -317,6 +317,17 @@ It went from 1.5 updates a second to 2.1. The new code was compared with the old
 random cases on a PC, and still sent Guybrush the wrong way on the CoCo: CMOC keeps 8 bits of a
 byte times a byte. `check_lostb.py` stops the build at such a product now.
 
+Later 6809 `profile.py` measurements on Monkey Island (after `actor_scale.c` unclipped `@pixl`,
+2x-unrolled `mask_zero.asm`, and `inv_get_position_by_id` early exit):
+
+| Stage | Room | Before | After | Key hotspot change |
+|---|---|---|---|---|
+| `stage-0.sav` | 33 (lookout / dock) | 2.7 updates/s | 2.8 updates/s | `_irq_wait_for_jiffy_timer` 5.0% -> 5.5% |
+| `stage-1.sav` | 28 (SCUMM Bar) | 2.8 updates/s | 2.7 updates/s | `_mask_clear` 14.3% -> 10.5% cumulative (12.5% -> 7.6% self); `_v3_actor_mask_far` 18.1% -> 15.0% |
+| `stage-2.sav` | 41 (kitchen) | 6.0 updates/s | 6.2 updates/s | `_mask_clear` 4.9% cumulative |
+| `stage-15.sav` | 61 (Sword Master) | 10.0 updates/s | — | 62.9% idle in `_irq_wait_for_jiffy_timer` (at 10 Hz cap) |
+| `stage-37.sav` | 77 (ghost ship) | 2.5 updates/s (up from 1.5 -> 2.1 earlier) | 2.5 updates/s | `_inv_get_position_by_id` 3.3% -> 1.9% self |
+
 ## Guards, and fists
 
 Indy 3's guards let a man pass who says the right things, in the right clothes, to the right
