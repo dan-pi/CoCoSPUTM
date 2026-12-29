@@ -55,7 +55,7 @@ void sound_init(void);
 // code_main functions
 void sound_play(uint8_t sound_id);
 void sound_stop(uint8_t sound_id);
-void sound_play_music(uint8_t music_id);
+#define sound_play_music sound_play
 void sound_stop_music(void);
 uint8_t sound_is_playing(uint8_t sound_id);
 void sound_handle_play_triggers(void);
