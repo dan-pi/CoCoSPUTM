@@ -93,6 +93,12 @@ static struct object_code *vm_get_room_object_hdr(uint16_t id) {
     (void)id; object_order = object_order * 10 + 2;
     return room_available ? &room_object : 0;
 }
+static uint8_t vm_find_global_slot(uint8_t id, uint8_t *state, uint8_t *type, uint8_t *ids) {
+    for (uint8_t s = 0; s < 20; ++s) {
+        if ((state[s] & 7) && (type[s] & 1) && ids[s] == id) return s;
+    }
+    return 0xff;
+}
 '''
 
 SUFFIX = r'''

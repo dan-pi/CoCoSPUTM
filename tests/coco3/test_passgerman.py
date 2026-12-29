@@ -10,6 +10,7 @@ verbs and name, and a strip of the menu's picture. No game files needed.
 import os
 import struct
 import sys
+import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../tools/coco3"))
 import passgerman
@@ -56,17 +57,30 @@ struct.pack_into("<I", o, 0, len(o))
 o = bytes(o)
 g = passgerman.translate(o, passgerman.oc_script(o)[0], {0: b"Eine T\x81r."}, b"T\x81r@@@@@")
 check(g[g[18]:g.index(0, g[18])] == b"T\x81r@@@@@", "name")
-lines = []
-for w in passgerman.oc_script(g)[1]:
-    at = struct.unpack_from("<H", g, w)[0]
-    check(g[at:at + 2] == b"\xD8\x0F", "a verb's code")
-    lines.append(g[at + 2:g.index(0, at + 2)])
-check(lines == [b"Eine T\x81r.", b"No."], "verbs")
-check(struct.unpack_from("<I", g)[0] == len(g), "object's size")
+def run_checks():
+    global bad
+    bad = 0
+    lines = []
+    for w in passgerman.oc_script(g)[1]:
+        at = struct.unpack_from("<H", g, w)[0]
+        check(g[at:at + 2] == b"\xD8\x0F", "a verb's code")
+        lines.append(g[at + 2:g.index(0, at + 2)])
+    check(lines == [b"Eine T\x81r.", b"No."], "verbs")
+    check(struct.unpack_from("<I", g)[0] == len(g), "object's size")
 
-rows = [[(x * y >> 3) & 15 if y % 50 < 20 else 15 * (y > 170) for x in range(8)] for y in range(200)]
-check(v3data.decode_strip_ega(passgerman.encode_strip(rows), 0, 200) == rows, "strip")
-check(all(len(v) == 48 for v in passgerman.HELP.values()), "help letters")
-check(passgerman.encode('"Ä"{3}|™', b"") == b"\x19\x8e\x19\xff\x03\xff\x01\x0f", "text")
-print(f"passgerman: {bad} failure(s)")
-sys.exit(bool(bad))
+    rows = [[(x * y >> 3) & 15 if y % 50 < 20 else 15 * (y > 170) for x in range(8)] for y in range(200)]
+    check(v3data.decode_strip_ega(passgerman.encode_strip(rows), 0, 200) == rows, "strip")
+    check(all(len(v) == 48 for v in passgerman.HELP.values()), "help letters")
+    check(passgerman.encode('"Ä"{3}|™', b"") == b"\x19\x8e\x19\xff\x03\xff\x01\x0f", "text")
+    return bad
+
+
+class PassGermanTest(unittest.TestCase):
+    def test_passgerman(self):
+        self.assertEqual(run_checks(), 0)
+
+
+if __name__ == "__main__":
+    n = run_checks()
+    print(f"passgerman: {n} failure(s)")
+    sys.exit(bool(n))
