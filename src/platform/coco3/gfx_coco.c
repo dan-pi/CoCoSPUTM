@@ -1524,6 +1524,8 @@ static void ring_clear(uint8_t dst, uint8_t r, uint8_t c)
   }
 }
 
+static void show_screen(uint8_t screen_block);
+
 /* in: 1 to open onto the composite, 0 to close to black. */
 static void fade(uint8_t in)
 {
@@ -1550,6 +1552,19 @@ static void fade(uint8_t in)
   }
   dst = front ? SCR_B : SCR_A;
   gfx_cursor_hide();
+  if (in) {
+    uint8_t x = (uint8_t)(view_off * 4);
+    uint8_t cur_x = front ? scr_xoff_b : scr_xoff_a;
+    screen_clear(0, ROOM_ROWS, dst);
+    if (x != cur_x) {
+#if !SPLIT_SCROLL
+      text_follow(dst, cur_x, x);
+#endif
+      if (front) scr_xoff_b = x; else scr_xoff_a = x;
+      show_screen(dst);
+      platform_wait_vsync();
+    }
+  }
   map_save_ds(saved);
   for (step = 0; step < 20; ++step) {
     c = in ? (uint8_t)(19 - step) : step;
