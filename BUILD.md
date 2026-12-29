@@ -1,4 +1,4 @@
-# Building SPUTM-CoCo
+# Building CoCoSCUM
 
 This turns **your own copy** of a game into floppy images for a 512K CoCo 3. No game data is in this repository. The steps are for Linux, including Ubuntu under WSL on Windows.
 

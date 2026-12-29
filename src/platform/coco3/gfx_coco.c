@@ -1,4 +1,4 @@
-/* SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+/* CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
  * Copyright (C) 2026 dan-pi and contributors.
  *
  * SPDX-License-Identifier: GPL-3.0-only
@@ -2256,7 +2256,7 @@ void gfx_helpscreen(void)
   help_scr = front ? SCR_B : SCR_A;
   gfx_cursor_hide();
   screen_clear(0, ROOM_ROWS, help_scr);
-  help_line(y++, 14, "SPUTM-CoCo");
+  help_line(y++, 14, "CoCoSCUM");
   help_line(y++, 15, "MEGASPUTM for the Tandy CoCo 3");
   ++y;
   help_line(y++, 11, "MEGASPUTM by");

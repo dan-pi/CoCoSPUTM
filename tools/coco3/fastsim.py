@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Play a built SPUTM-CoCo game without a CoCo, hundreds of times faster than
+"""Play a built CoCoSCUM game without a CoCo, hundreds of times faster than
 simengine.py: the same harness with its 6809 and GIME in C (fastsim.c).
 
 As simengine.py, it loads the engine's images straight into memory and stands

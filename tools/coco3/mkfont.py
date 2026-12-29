@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# SPUTM-CoCo - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""SPUTM-CoCo 8x8 font builder (milestone M4).
+"""CoCoSCUM 8x8 font builder (milestone M4).
 
     mkfont.py font8x8_basic.h > src/platform/coco3/font_data.asm
     mkfont.py --chargen CHARGEN.ROM > build/coco3/font_cbm.asm
@@ -176,7 +176,7 @@ def main():
             glyphs[code] = g
         elif code >= 0xFC:
             glyphs[code - 0xE0] = g     # $FC-$FF are drawn from $1C-$1F
-    print("; SPUTM-CoCo 8x8 font, made by tools/coco3/mkfont.py; do not edit.")
+    print("; CoCoSCUM 8x8 font, made by tools/coco3/mkfont.py; do not edit.")
     print(f"; ASCII glyphs: {source}; special characters: MEGASPUTM's charset.c.")
     print("        SECTION rodata")
     print("_font_data      EXPORT")
