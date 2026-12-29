@@ -6,9 +6,12 @@ plays the built game in an emulator, as a player would, and stops where somethin
 is wrong. This page says how it works, how to run it and how to add to it.
 
     python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
+    FASTSIM_6309=1 python3 tools/coco3/playtest/monkey.py /path/to/monkey build/monkey
 
 plays *The Secret of Monkey Island* from switching on, as far as the walkthrough
 goes. The four hours or so to the end of the trials take a little over a minute.
+Set `FASTSIM_6309=1` (or pass `--6309` to `tools/coco3/fastsim.py`) to test the
+Hitachi 6309 native-mode paths.
 
 ## The parts
 
@@ -393,8 +396,7 @@ Zak McKracken is four people, nine airports, two planets and a bird. What `zak.p
 `BUILD_PLAN.md`, "Where it stands", has the table. Loom and the Passport's demos
 were played through with earlier scripts, which are not in the repository; the
 robot knows Monkey Island. `maniac.py` plays Maniac Mansion to its end, and `zak.py` Zak McKracken to his. `indy3.py` plays Indy 3
-from the gym to THE END, by the biplane, the three trials and the Grail, in 33 stages (it asks for the manual's translation table as a file, because the
-game does). Another game needs its own numbers at the top of
+from the gym to THE END, by the biplane, the three trials and the Grail, in 33 stages (pass `codes.txt` as the third argument to test with the manual's translation table, or omit it to read the expected signs from `var[99..102]`). Another game needs its own numbers at the top of
 `robot.py`: the verbs, and the script variables that say what is under the pointer
 and what is carried.
 
@@ -421,7 +423,8 @@ Rules for the engine, learnt there and in MAME:
 ## Sound cards, and an MT-32
 
 The fast emulator has a Speech/Sound Cartridge, or `sid=True` an xSID, `fm=1` an FM+, `fm=2` an OPL,
-`midi=True` a MIDI Maestro. `tests/coco3/test_v2_sound.py` checks that Zak and Maniac Mansion have
+`midi=True` a MIDI Maestro, and `--wav out.wav` on `tools/coco3/fastsim.py` (via `tools/coco3/audiowav.py`)
+records GMC/SSC audio. `tests/coco3/test_v2_sound.py` checks that Zak and Maniac Mansion have
 their sounds on the disks and that the chip gets them. `tools/coco3/mt32.py` is an MT-32 that listens:
 it checks the SysEx checksums and the messages, and saves what was played as a MIDI file, for an MT-32
 or for Munt (which needs Roland's ROMs):

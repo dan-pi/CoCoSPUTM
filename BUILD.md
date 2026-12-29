@@ -175,9 +175,36 @@ On the CoCo 3, or in an emulator, put the boot disk in drive 0 and type:
 (The loader is on the boot disk's track 34. Disk BASIC 1.0 has no `DOS`
 command; `LOADM"SPUTM":EXEC` starts the game there.)
 
-In MAME:
+In MAME (512K CoCo 3 with an 80-track drive; use `coco3h` instead of `coco3` for a Hitachi 6309):
 
     mame coco3 -ramsize 512K -ext fdc -ext:fdc:wd17xx:0 525qd -flop1 /path/to/boot.dsk
+
+Add a second drive for data or save disks with `-ext:fdc:wd17xx:1 525qd -flop2 /path/to/other.dsk`.
+
+To use a sound or MIDI cartridge alongside the floppy controller, attach a Multi-Pak Interface (`-ext multi`, with the FDC in `slot4`) and pick the hardware in `slot1`–`slot3`:
+
+    # SuperSprite FM+ (YM2413) + Speech/Sound Cartridge + CoCo MIDI PAK (MT-32)
+    mame coco3h -ramsize 512K -ext multi \
+        -ext:multi:slot1 ssfm \
+        -ext:multi:slot2 ssc \
+        -ext:multi:slot3 midi -midiout <device> \
+        -ext:multi:slot4 fdc -ext:multi:slot4:fdc:wd17xx:0 525qd -flop1 /path/to/boot.dsk
+
+Other Multi-Pak sound/input options (replace or combine in `slot1`–`slot3`):
+
+| MAME option | Hardware |
+|---|---|
+| `-ext:multi:slot1 ssfm` | 6x09 SuperSprite FM+ (AdLib / YM2413 music and SFX) |
+| `-ext:multi:slot2 ssc` | CoCo Speech/Sound Cartridge (PCjr/Tandy sound) |
+| `-ext:multi:slot1 gmc` | CoCo Games Master Cartridge (PCjr/Tandy sound) |
+| `-ext:multi:slot1 xsid` | CoCo X-SID (C64 SID music and PCjr sound) |
+| `-ext:multi:slot3 midi -midiout <device>` | CoCo MIDI PAK (Roland MT-32; run `mame -listmidi` for `<device>`) |
+| `-ext:multi:slot3 max` | CoCo Max HI-RES input module |
+
+For mouse input in MAME:
+
+- **Tandy Color Mouse** (default at boot): add `-mouse -adstick_device mouse`.
+- **Tandy Hi-Res Joystick Interface (26-3028):** add `-mouse -adstick_device mouse` (and enable MAME's Hi-Res adapter in Machine Configuration if needed), then press `@` twice in-game to switch to Hi-Res mode and move the pointer to all four edges once to calibrate.
 
 The engine asks when it wants another disk, including the save disk.
 
