@@ -126,8 +126,8 @@ For both: `PCJRDIR` is the same folder again, for the sound and the game's own l
 
 | Add | Gives |
 |---|---|
-| `C64DISKS="SIDE1.d64 SIDE2.d64"` | the C64 characters, and SID music for an xSID |
-| `C64BOOT=BOOT.d64` | Zak only: its C64 sound driver disk. Without it, Zak is built with no SID music |
+| `C64DISKS="SIDE1.d64 SIDE2.d64"` | the C64 characters, and SID music for an xSID (for Zak, pass the two raw data sides: Disk 2 Side A with `$0A31` and Disk 2 Side B with `$0132`) |
+| `C64BOOT=BOOT.d64` | Zak only: Disk 1 Side A (`Boot`), its C64 sound driver disk. Without it, Zak is built with no SID music |
 
 ### Passport to Adventure
 
