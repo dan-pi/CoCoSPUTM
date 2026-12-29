@@ -53,7 +53,7 @@ static void run(void)
   uint8_t n, i, first_lo;
   uint16_t first, entry;
   loader_state = 1;
-  say("LOADING SCUM...");
+  say("LOADING SCUM");
   if (gamedisk_open(BLK_ACTOR_WORK + 1) != GAMEDISK_OK) {
     stop("NOT A SCUM BOOT DISK", 3);
   }
@@ -68,6 +68,9 @@ static void run(void)
     first_lo = gamedisk_label((uint8_t)(19 + i));
     if (gamedisk_load(first + i, first_lo, 0) != GAMEDISK_OK) {
       stop("ENGINE LOAD FAILED", 5);
+    }
+    if (12 + i < 32) {
+      ((uint8_t *)0x0400 + 32 * 10)[12 + i] = '.' | 0x40;
     }
   }
   fdc_motor_off();
