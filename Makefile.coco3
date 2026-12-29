@@ -720,9 +720,11 @@ $(M5)/loader/%.o: $(PLAT)/%.asm
 	@mkdir -p $(dir $@)
 	$(LWASM) $(LWASM_DEFS) --format=obj -o $@ $<
 
+BOOT_BIN := $(if $(filter 1,$(PASS)),PASS.BIN,$(if $(filter mm,$(GAME)),MM.BIN,$(if $(filter zak,$(GAME)),ZAK.BIN,$(if $(filter loom,$(GAME)),LOOM.BIN,$(if $(filter indy3,$(GAME)),INDY3.BIN,$(if $(filter monkey,$(GAME)),MONKEY.BIN,SPUTM.BIN))))))
+
 m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/DRV_PCJR.BIN
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
-	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
+	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot $(BOOT_BIN)=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
 	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) \
@@ -742,7 +744,7 @@ ifeq ($(GAME),monkey)
 	$(if $(PASS_GERMAN),$(PYTHON) $(TOOLS)/check_limits.py "$(PASS_GERMAN)" --pass)
 endif
 	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) $(if $(and $(filter 0,$(PASS)),$(wildcard $(TOOLS)/order/$(GAME).txt)),--order $(TOOLS)/order/$(GAME).txt) $(if $(filter monkey1,$(GAME)$(PASS)),--split-at $(PASS_SPLIT) --shared-below $(PASS_SHARED) $(PASS_ROLAND) $(if $(PASS_GERMAN),--german "$(PASS_GERMAN)")) \
-	    --engine $(M5E)/img/images.json --boot SPUTM.BIN=$(M5)/SPUTM.BIN \
+	    --engine $(M5E)/img/images.json --boot $(BOOT_BIN)=$(M5)/SPUTM.BIN \
 	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(filter loom indy3 monkey,$(GAME)),--drv-sfx $(M5E)/DRV_SFX.BIN) $(if $(filter loom indy3 monkey,$(GAME)),--drv-pcjr $(M5E)/DRV_PCJR.BIN)
 
 # ---- the xSID's C64 sound driver, alone (tests/coco3/test_sid.py) -----------

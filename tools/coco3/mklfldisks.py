@@ -321,7 +321,7 @@ def build_boot(directory, game, disk_count, engine, boot_files, extras=(), numbe
     disk = mkdsk.Disk()
     mkdsk.format_decb(disk)
     for name, data in boot_files:
-        if name.upper() == mkgamedisks.LOADER:
+        if name == boot_files[0][0]:
             mkdsk.write_boot_track(disk, data)
         mkdsk.add_decb_file(disk, name, data)
     fat = disk.read_sector(mkdsk.DIR_TRACK, 0, mkdsk.FAT_SECTOR)[:mkdsk.GRANULES]

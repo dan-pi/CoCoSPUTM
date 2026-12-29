@@ -89,9 +89,11 @@ class MameEngine:
         os.mkfifo(in_fifo)
         os.mkfifo(out_fifo)
 
+        boot_name = "PASS" if os.path.basename(disks[0]).startswith("lfl-disk-") else game.upper()
         env = os.environ.copy()
         env.update({
             "DISKS": ",".join(disks),
+            "BOOT": os.environ.get("BOOT", boot_name),
             "LOADER_STATE": f"{sputm_syms['_loader_state']:X}",
             "ERROR": f"{self.sym['_engine_error']:X}",
             "WANTED": f"{self.sym['_gamedisk_wanted']:X}",
