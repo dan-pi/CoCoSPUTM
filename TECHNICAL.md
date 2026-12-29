@@ -26,6 +26,8 @@ The CoCo 3 MMU maps 8K physical blocks (`$00`–`$3F` on a 512K machine) into th
 
 On 1MB/2MB expansions, extra blocks past `$3F` are detected at startup and added to the resource cache.
 
+**Why 512K (and not 128K):** Although C64 *Maniac Mansion* and *Zak McKracken* ran in 64K (hand-tuned 6502 assembly, 160×200 multicolor `~10K` video, and hardware sprites), CoCoSCUM targets a 512K CoCo 3 (`64 × 8K` blocks): double-buffered 320×200×16 HVEN screens (`112K`), decoded room/mask/actor buffers (`~112K`), resident C code banks (`~100K`), and the `64K` resource + `16K` inventory heaps + sound/xSID buffers far exceed a stock 128K machine (`16 × 8K` blocks).
+
 ## Code banks
 
 A call within a bank, or into fixed code, is direct. A call into another bank goes through a thunk that switches the MMU there and back (`banklink.py`), so files that call each other often should share a bank.
