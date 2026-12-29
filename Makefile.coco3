@@ -384,7 +384,7 @@ ifneq ($(filter loom indy3,$(GAME)),)
 LWASM_DEFS += --define=SCUMM_V3_13_ACTORS=1     # (10 drawn actors, cursor_asm.asm)
 endif
 ifneq ($(filter monkey indy3 loom,$(GAME)),)
-ifeq ($(PASS),)
+ifeq ($(PASS),0)
 LWASM_DEFS += --define=V3_FAST_MASK=1
 endif
 endif
