@@ -189,7 +189,7 @@ To use a sound or MIDI cartridge alongside the floppy controller, attach a Multi
         -ext:multi:slot2 ssc \
         -ext:multi:slot3 midi -midiout1 "MT-32 Synth Emulator" \
         -ext:multi:slot4 fdc -ext:multi:slot4:fdc:wd17xx:0 525qd \
-        -flop1 /path/to/boot.dsk
+        -flop1 /path/to/boot.dsk -ui_active
 
 Other Multi-Pak sound/input options (replace or combine in `slot1`–`slot3`):
 
