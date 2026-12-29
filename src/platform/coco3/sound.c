@@ -248,6 +248,9 @@ uint8_t sound_init(uint8_t bank_block)
   }
 #endif
 #if PCJR_MUSIC && !defined(SFX_OVL) && !defined(PJ_OVL)
+#if XSID
+  if (sound_music_device != MUSIC_SID) {
+#endif
 #if GMC
 #ifdef SCUMM_V3
   pj_ok = 1;                            /* (resident) */
@@ -274,6 +277,9 @@ uint8_t sound_init(uint8_t bank_block)
     pj_ok = gamedisk_load(GAMEDISK_SOUND(gamedisk_sounds + 1), BLK_PCJR_DRV, 0) == GAMEDISK_OK;
   }
 #endif
+#endif
+#if XSID
+  }
 #endif
 #endif
 #ifdef SCUMM_V3
