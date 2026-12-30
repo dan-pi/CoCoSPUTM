@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Offline WAV renderers for CoCoSCUM's logged sound chip writes.
+"""Offline WAV renderers for CoCoSPUTM's logged sound chip writes.
 
 Renders register/byte streams captured by fastsim or coco3sim to 16-bit mono
 PCM WAV files without external audio libraries or MAME ROMs:

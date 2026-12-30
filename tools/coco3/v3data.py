@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM (branch coco3-v3) - read a SCUMM v3 "old bundle" game (Loom,
+"""CoCoSPUTM (branch coco3-v3) - read a SCUMM v3 "old bundle" game (Loom,
 Indiana Jones and the Last Crusade; EGA, and their demos)
 
 The files are XOR $FF like v2's. 00.LFL: magic u16 ($0100), global

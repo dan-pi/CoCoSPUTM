@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM room graphics reference (milestone M4).
+"""CoCoSPUTM room graphics reference (milestone M4).
 
 Decodes a SCUMM v2 (Amiga) room file the way the CoCo 3 engine does, so the
 6809 code can be checked against it:

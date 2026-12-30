@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Headless CoCo 3 test harness for CoCoSCUM builds.
+"""Headless CoCo 3 test harness for CoCoSPUTM builds.
 
 Not an emulator for playing: it models just enough of a 512K CoCo 3 to run
 the engine's own code and check what it did, without any Tandy ROMs.

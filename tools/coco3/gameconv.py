@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM game data converter (milestone M1).
+"""CoCoSPUTM game data converter (milestone M1).
 
 Turns the player's own English Amiga disks of Zak McKracken or Maniac
 Mansion into the room files the CoCo 3 engine reads. Nothing from the

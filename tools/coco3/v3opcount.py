@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM - count the SCUMM v3 instructions the games use (writes
+"""CoCoSPUTM - count the SCUMM v3 instructions the games use (writes
 tools/coco3/V3_OPCODES.md). Needs ScummVM's script_v2-v5.cpp in SVM (default
 /tmp/claude-0/svm2/), descumm, and each game's scripts from
 v3data.py GAMEDIR --scripts /tmp/claude-0/v3sc/NAME.
