@@ -39,9 +39,12 @@ uint8_t rat_update(int16_t *x, int16_t *y)
     prev_phase[axis] = p;
     if (d != NO_PHASE) {
       d = (uint8_t)((p - d) & 3);
-      if (d == 1 || d == 3) {
-        int16_t *c = axis ? y : x;
-        *c += (d == 1) ? RAT_STEP : -RAT_STEP;
+      if (d == 1) {
+        *(axis ? y : x) += RAT_STEP;
+        moved = 1;
+      }
+      else if (d == 3) {
+        *(axis ? y : x) -= RAT_STEP;
         moved = 1;
       }
     }
