@@ -2312,7 +2312,7 @@ void gfx_helpscreen(void)
 #endif
   help_line(15, "F1 or 0     This help");
   help_line(15, "F2 or 5     Load/save game");
-  help_line(15, "CTRL or 8   Restart game");
+  help_line(15, "CLEAR or 8  Restart game");
 #endif
   help_line(15, "BREAK       Skip cutscene");
   help_line(15, ", .         Change text rate");
@@ -2321,8 +2321,12 @@ void gfx_helpscreen(void)
   help_line(15, "Q-T A-G Z-B Verbs, by row");
   help_line(15, "U J I O K L Inventory");
   help_line(15, "Arrows      Move cursor");
+#ifdef SCUMM_V3
   help_line(15, "CLEAR       Click (left button)");
-  help_line(15, "Mouse (@: joystick): right port");
+#else
+  help_line(15, "CTRL        Click (left button)");
+#endif
+  help_line(15, "Joystick (@: mouse): right port");
   ++help_y;
   help_line(14, "Press a key");
   input_key_pressed = 0;

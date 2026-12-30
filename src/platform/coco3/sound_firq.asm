@@ -109,6 +109,7 @@ firq_vsync
         LDA     #1
         STA     split_phase
         STA     timer_on
+        CLR     GIME_TIMER_HI
         LDB     _split_blank
         ADDB    _split_row0
         STB     GIME_TIMER_LO           ; (the high byte's write starts the count)

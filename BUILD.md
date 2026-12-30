@@ -223,16 +223,16 @@ See "Fast emulator" in [TECHNICAL.md](TECHNICAL.md).
 
 | Game | Keys |
 |---|---|
-| Zak, Maniac Mansion | F1 (or 0) help, F2 (or 5) opens the save screen, CTRL (or 8) restarts |
+| Zak, Maniac Mansion | F1 (or 0) help, F2 (or 5) opens the save screen, CLEAR/Home (or 8) restarts, CTRL clicks |
 | Loom, Indy 3 | F1 help, F2 opens the save screen, CTRL restarts |
 | Monkey Island | F1 help, F2: then S save, L load, R restart; slots 1-9 |
 
 Every game starts with a joystick in the right port (leave the stick at rest on
-startup so its centre is learnt). `@` switches to the Tandy Color Mouse, and
-`@` twice switches to the mouse through Tandy's Hi-Res Joystick Interface
-(26-3028, in the right port and the cassette port). In mouse or Hi-Res mode,
-move the mouse to all four edges once: that is how its range is learnt. If the
-pointer doesn't follow, press `@` again.
+startup so its centre is learnt). `@` cycles to the Tandy Color Mouse, then
+the mouse through Tandy's Hi-Res Joystick Interface (26-3028, in the right port
+and the cassette port; v3/v4 only), then The Rat Graphics Mouse, and back to
+joystick. In mouse or Hi-Res mode, move the mouse to all four edges once: that
+is how its range is learnt. If the pointer doesn't follow, press `@` again.
 
 In the Passport F1 is the sampler's own help (the "F1 for help" of its
 selection screen; in a game, pages about that game), and / the CoCo's keys.
@@ -325,6 +325,7 @@ Add these to the `make` command.
 | `CHARGEN=c64.rom` | none | Zak and MM: letters from your Commodore character ROM |
 | `FONT_EXE=` | the `.EXE` in `PCJRDIR` | Zak and MM: left empty, our own letters |
 | `PERF_STATS=1` | 0 | debug build that shows timing on screen |
+| `DBG_HUD=1` | 0 | debug build that shows room (`R`), camera (`C`), `scr_xoff_a` (`X`), `split_hoff` (`H`), and frame (`F`) on row 24 |
 
 ## 7. Checking a build
 

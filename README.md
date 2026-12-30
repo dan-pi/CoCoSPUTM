@@ -61,18 +61,18 @@ Example MAME command with xSID (CoCo X-SID in slot 1, and two 80-track drives):
 
 | Key | Does |
 |---|---|
-| `@` | changes from Color Mouse to a mouse on Tandy's Hi-Res interface, then to joystick, and back |
+| `@` | cycles from joystick to Color Mouse, Hi-Res interface, The Rat Mouse, and back |
 | Arrow keys | move the pointer |
 | BREAK, or the second button | skips a scene (in Loom the second button clicks) |
 | `.` | skips a line of speech |
 | `,` and `;` | slower and faster text |
 | F1 (or 0 in Zak and Maniac Mansion) | help |
 | F2 (or 5 in Zak and Maniac Mansion) | save and load |
-| CTRL (or 8 in Zak and Maniac Mansion) | start again (Monkey Island: F2, then R) |
+| CTRL (or 8 in Zak and Maniac Mansion; CLEAR/Home in MM/Zak) | start again (Monkey Island: F2, then R) |
 | 1, 2, 3 | Zak and Maniac Mansion: play that person (1-4 in Zak) |
 | `i` | Indy 3: your IQ points |
 
-The Tandy Color Mouse is what the games start with (in MAME, pass `-mouse`). Press `@` once for the Hi-Res interface (only tried in the emulator), or twice for a joystick (leave the stick at rest on startup: where it rests becomes its centre).
+The games start with a joystick in the right port (leave the stick at rest on startup so its centre is learnt). Press `@` once for the Tandy Color Mouse (in MAME, pass `-mouse`), twice for the Hi-Res interface (only tried in the emulator), or three times for The Rat Graphics Mouse (twice in *Zak* and *Maniac Mansion*).
 
 Saved games are ordinary files on any `DSKINI`-formatted disk, in drive 0 or 1.
 

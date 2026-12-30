@@ -127,6 +127,13 @@ def make(game, build, folder, verbs, **hardware):
         def sentence(self):
             return tuple(map(self.variable, (V_VERB, V_NOUN1, V_NOUN2)))
 
+        def text_row(self, row):
+            at = self.at("_text_chr", bank=3, off=(row if row < 2 else row - 16) * 40)
+            return bytes(self.m.ram[at:at + 40]).decode("ascii", "replace").strip()
+
+        def dialog(self):
+            return " ".join(line for line in (self.text_row(0), self.text_row(1)) if line)
+
         def lit(self):
             return sum(self.picture().crop((0, TOP, 320, TOP + 128)).convert("L").histogram()[1:]) > 600
 
@@ -245,7 +252,7 @@ def make(game, build, folder, verbs, **hardware):
             raise Stuck(f"{thing} {self.objects[thing]['name']} isn't in the pockets of {self.ego()}")
 
         @again
-        def do(self, word, *things, wait=True, to=None, check=True):
+        def do(self, word, *things, wait=True, to=None, check=True, expect=None):
             """a verb and a thing or two; `to`: somebody to give it to"""
             if to is not None:
                 self.meet(to)
@@ -276,6 +283,17 @@ def make(game, build, folder, verbs, **hardware):
                     places[-1] = x - self.left() + 4, y - 24 + TOP
                 self.tap(*places[-1], frames=5)
                 self.until(lambda: self.variable(V_VERB) != verbs[word][0], 40, 5)
+            if expect is not None:
+                want = (expect,) if isinstance(expect, str) else tuple(expect)
+                seen = ""
+                def saw():
+                    nonlocal seen
+                    d = self.dialog()
+                    if d:
+                        seen = d
+                    return any(w.lower() in d.lower() for w in want)
+                if not self.until(saw, 3000, 5):
+                    raise Stuck(f"{word} {things}: expected {expect!r}, got {seen!r}")
             if wait:
                 self.run(40)
                 self.settle()

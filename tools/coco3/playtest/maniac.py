@@ -25,7 +25,7 @@ V_PAD = 69
 def start(r):
     """from switching on, Bernard and Razor picked, to the gate"""
     r.run(1500)
-    for x in 200, 238:
+    for x in 238, 200:
         r.tap(x, 125, 120)
     r.tap(290, 76)
     if not r.until(lambda: r.room() == 44 and r.free(), 20000, 50):
@@ -37,6 +37,8 @@ def start(r):
 def key(r):
     """the key under the door mat, and into the hall"""
     r.go(258, 1)
+    r.do("Pick up", 54, expect="leave it here")
+    r.do("Open", 61, check=False, expect="locked")
     r.do("Pull", 54)
     r.take(55)
     r.do("Unlock", 61, 55)

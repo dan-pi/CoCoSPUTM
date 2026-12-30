@@ -56,6 +56,45 @@ void fatal_error_int(uint8_t err)
   }
 }
 
+#ifdef DBG_HUD
+extern uint8_t scr_xoff_a, split_hoff;
+static char hex_ch(uint8_t v)
+{
+  v &= 0x0F;
+  return (char)(v < 10 ? '0' + v : 'A' + v - 10);
+}
+
+void dbg_hud_draw(uint8_t room, uint16_t cam, uint16_t frame)
+{
+  char buf[24];
+  buf[0]  = 'R';
+  buf[1]  = (char)('0' + (room / 10) % 10);
+  buf[2]  = (char)('0' + room % 10);
+  buf[3]  = ' ';
+  buf[4]  = 'C';
+  buf[5]  = (char)('0' + (cam / 100) % 10);
+  buf[6]  = (char)('0' + (cam / 10) % 10);
+  buf[7]  = (char)('0' + cam % 10);
+  buf[8]  = ' ';
+  buf[9]  = 'X';
+  buf[10] = hex_ch(scr_xoff_a >> 4);
+  buf[11] = hex_ch(scr_xoff_a);
+  buf[12] = ' ';
+  buf[13] = 'H';
+  buf[14] = hex_ch(split_hoff >> 4);
+  buf[15] = hex_ch(split_hoff);
+  buf[16] = ' ';
+  buf[17] = 'F';
+  buf[18] = hex_ch((uint8_t)(frame >> 12));
+  buf[19] = hex_ch((uint8_t)(frame >> 8));
+  buf[20] = hex_ch((uint8_t)(frame >> 4));
+  buf[21] = hex_ch((uint8_t)frame);
+  buf[22] = 0;
+  text_draw(BLK_SCREEN_A, 0, 24, buf, 14, 0);
+  text_draw(BLK_SCREEN_B, 0, 24, buf, 14, 0);
+}
+#endif
+
 void __far *memcpy_chipram(void __far *dest, const void __far *src, size_t n)
 {
   return memcpy(dest, src, n);

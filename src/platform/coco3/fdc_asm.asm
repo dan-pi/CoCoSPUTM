@@ -519,6 +519,7 @@ xfer_done
         IFDEF   SPLIT_SCROLL
         LDA     keep
         BEQ     ro_no
+        CLR     keep
         ORCC    #$40                    ; back to the vsync's
         CLR     split_free
         LDA     #$28
@@ -541,6 +542,16 @@ sl_ok   STA     slot
         DEC     slots_left
         LBNE    next_slot
 read_out
+        IFDEF   SPLIT_SCROLL
+        LDA     keep
+        BEQ     ro_done
+        CLR     keep
+        ORCC    #$40                    ; back to the vsync's
+        CLR     split_free
+        LDA     #$28
+        STA     GIME_FIRQENR
+ro_done
+        ENDC
         LDA     saved4
         STA     MMU_SLOT4
         TST     _cpu_is_6309            ; 6309 code on a 6309

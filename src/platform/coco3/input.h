@@ -11,13 +11,16 @@
  * interrupt.
  *
  * Pointing devices go in the right joystick port:
- * (the Color Mouse to begin with; the @ key switches)
+ * (the joystick to begin with; the @ key cycles through Color Mouse,
+ * Hi-Res mouse and The Rat Mouse)
  *   - INPUT_DEVICE_JOYSTICK: a self-centring joystick moves the cursor at a
  *     speed set by how far it is pushed.
  *   - INPUT_DEVICE_MOUSE: the Tandy Color Mouse reports an absolute position
  *     (0-63 per axis), mapped onto the 320x200 screen.
  *   - INPUT_DEVICE_HIRES: the same mouse through Tandy's Hi-Res Joystick
  *     Interface, to the pixel (input_hires.c; the v3 and v4 games).
+ *   - INPUT_DEVICE_RAT: Diecom's The Rat Graphics Mouse, encoding 2-bit Gray
+ *     quadrature per axis as four analog voltage steps (15, 24, 42, 33).
  * The arrow keys always move the cursor too, so the game is playable from
  * the keyboard alone.
  *
@@ -52,7 +55,8 @@ enum {
 enum {
   INPUT_DEVICE_JOYSTICK = 0,
   INPUT_DEVICE_MOUSE    = 1,
-  INPUT_DEVICE_HIRES    = 2       /* the mouse through Tandy's Hi-Res interface */
+  INPUT_DEVICE_HIRES    = 2,      /* the mouse through Tandy's Hi-Res interface */
+  INPUT_DEVICE_RAT      = 3       /* Diecom's The Rat Graphics Mouse */
 };
 
 #define HOTSPOT_OFFSET_X 7
@@ -94,6 +98,7 @@ extern uint8_t  input_analog_x;
 extern uint8_t  input_analog_y;
 
 void input_init(void);
+uint8_t rat_update(int16_t *x, int16_t *y);
 
 /* Call once per frame, from the vsync interrupt. */
 void input_update(void);
