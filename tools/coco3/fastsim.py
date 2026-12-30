@@ -141,6 +141,8 @@ class FastEngine:
         ct.memset(self.core.fs_hooks().contents, 0, 65536)
         self.hooks = {}
         self.hook("_fdc_read_run", self._read_run)
+        if "_sdc_read_run" in self.sym:
+            self.hook("_sdc_read_run", self._sdc_read_run)
         self.hook("_fdc_init", lambda: self.ret(0))
         self.hook("_fdc_motor_off", lambda: self.ret(0))
         if save_disk is not None:
@@ -281,6 +283,16 @@ class FastEngine:
         self.reads += count
         if self.fdc_timing:
             self._advance_fdc_time(track, count)
+        self.ret(0)
+
+    def _sdc_read_run(self):
+        lsn = ((self.argument(1) & 0xFF) << 16) | (self.argument(0) & 0xFFFF)
+        count, block = self.argument(2) & 0xFF, self.argument(3) & 0xFF
+        disk = self.disks[0]
+        at = len(disk) % 256 + lsn * 256
+        data = disk[at:at + count * 256].ljust(count * 256, b"\0")
+        ct.memmove(ct.addressof(self.m.ram) + block * 0x2000 + self.argument(4), data, len(data))
+        self.reads += count
         self.ret(0)
 
     def _save_sector(self, write):

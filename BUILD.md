@@ -318,6 +318,7 @@ Add these to the `make` command.
 | Option | Default | Effect |
 |---|---|---|
 | `DISK_TRACKS=40` | 80 | 40-track disks |
+| `SD=1` | 0 | pack the entire game into one CoCoSDC LBA `.DSK` image (`<GAME>_SD.DSK` or `lfl-sd.dsk`) |
 | `WALK2=0` or `1` | 1 for Loom, Indy 3 and Monkey | two walking steps per update |
 | `SUPERSPRITE_VM=0` | 1 | leave out SuperSprite FM+ music |
 | `SSC=0` | 1 | do not use a Speech/Sound Cartridge |

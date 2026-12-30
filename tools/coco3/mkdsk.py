@@ -95,12 +95,12 @@ def check_overlaps(segments):
 # ---- Disk image -------------------------------------------------------------
 
 class Disk:
-    def __init__(self):
-        self.data = bytearray(b"\xFF" * (TRACKS * SIDES * SECTORS * SECTOR_SIZE))
+    def __init__(self, tracks=None):
+        self.tracks = tracks or TRACKS
+        self.data = bytearray(b"\xFF" * (self.tracks * SIDES * SECTORS * SECTOR_SIZE))
 
-    @staticmethod
-    def offset(track, side, sector):
-        if not (0 <= track < TRACKS and 0 <= side < SIDES and 1 <= sector <= SECTORS):
+    def offset(self, track, side, sector):
+        if not (0 <= track < self.tracks and 0 <= side < SIDES and 1 <= sector <= SECTORS):
             raise ValueError(f"bad sector t{track} s{side} #{sector}")
         return ((track * SIDES + side) * SECTORS + (sector - 1)) * SECTOR_SIZE
 

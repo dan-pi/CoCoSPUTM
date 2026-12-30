@@ -18,6 +18,8 @@ What porting these games to the Color Computer 3, and playing them through by sc
 
 It also counts where the time goes. Guesses about what was slow were often wrong; the profile wasn't.
 
+**Profiling also tells you when to stop.** A fresh profile showed Maniac Mansion with 40–72% idle headroom, Zak at ~10 updates/s, Indy3 with ~20% idle, and Monkey Island saturated on three routines (`native_img`, `actor_scale`, `comp_rows`). Checking `actor_scale.c` (`column`) showed it was already inline 6809 assembly packed against `$2000` in `--low-code`, with no room for unrolling—saving us from rearranging banks for diminishing returns.
+
 **The fast emulator and MAME complement each other.** `fastsim` gives the speed for full walkthroughs, cycle profiling, and instant RAM snapshots, while wiring `robot.py` to MAME (`--mame coco3h` via `mame_bridge.lua` and `mamesim.py`) lets the same scripts exercise real GIME, split-scroll, FDC, and keyboard/joystick hardware.
 
 **Stubbing hardware in `fastsim` hides real-device bugs.** Adding xSID (C64 SID music) and testing in MAME exposed bugs `fastsim` never caught: a far-call register clobber in `sid_glue`, `VAR_MUSIC_TIMER` stalling Zak's intro on room 51, a leaked `sd_res_lock` when preempting a C64 voice, and stale GIME scroll offsets bleeding into v2 fade-ins for a few frames.
@@ -49,6 +51,7 @@ What they share: two parts of the engine, each right alone and wrong together. N
 - Spot-checking only the first few stages after moving memory around: overlay BSS and heap overlaps can sit silent for 30 stages.
 - Letting `unittest discover` and `make test` drift out of sync with changed boot defaults or refactored C helpers.
 - Changing user-facing defaults (like the pointer or `F1`/`F2`/`CTRL` keys) without updating `README.md`, `BUILD.md`, `TECHNICAL.md`, the in-game help screen, tests, and all built disk sets together.
+- Trying to test relative mouse and Rat Mouse quadrature through WSLg X11 (`XTest`) and headless MAME instead of on a real interactive host stack early. One real Windows MAME run showed immediately that Tandy Color Mouse worked cleanly while Rat Mouse quadrature didn't track well enough to keep.
 
 ## Still unknown
 

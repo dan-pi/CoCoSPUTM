@@ -353,6 +353,69 @@ def build_boot(directory, game, disk_count, engine, boot_files, extras=(), numbe
     disk.write_sector(*mkgamedisks.raw_sector(True,raw_start,0), label)
     return disk, raw_start, sector
 
+
+def sd_sector_place(index):
+    """Map raw sector index on a single-image SD disk (sectors 0..629 on Side 1
+    tracks 0..34; 630+ linearly from Track 35 Side 0 onward)."""
+    split = 35 * mkdsk.SECTORS
+    if index < split:
+        return index // mkdsk.SECTORS, 1, (index % mkdsk.SECTORS) + 1
+    lsn = index + split
+    return lsn // (mkdsk.SIDES * mkdsk.SECTORS), (lsn // mkdsk.SECTORS) % mkdsk.SIDES, (lsn % mkdsk.SECTORS) + 1
+
+
+def build_sd(files, game, engine, boot_files, extras=(), tunes=0):
+    """Pack boot + engine + all LFL/LEC files into one CoCoSDC .DSK image."""
+    images = engine['images']
+    if not images or len(images) > 237:
+        raise ValueError('invalid engine image count')
+    directory = bytearray(256 * ENTRY.size)
+    count = 1 + len(extras) + len(images)
+    dir_sectors = (count * mkgamedisks.ENTRY.size + 255) // 256
+    img_bytes = [img.get('data') or pathlib.Path(img['file']).read_bytes() for img in images]
+    chunks = [bytes(directory)] + list(extras) + img_bytes
+    boot_end = 1 + dir_sectors + sum((len(c) + 255) // 256 for c in chunks)
+    sector = max(boot_end, 35 * mkdsk.SECTORS)
+    lfl_chunks = []
+    for n in sorted(files):
+        data = files[n]
+        ENTRY.pack_into(directory, n * ENTRY.size, 1, sector, len(data))
+        lfl_chunks.append((sector, data))
+        sector += (len(data) + 255) // 256
+    chunks[0] = bytes(directory)
+    end_lsn = sector + 35 * mkdsk.SECTORS
+    total_tracks = max(80, (end_lsn + mkdsk.SIDES * mkdsk.SECTORS - 1) // (mkdsk.SIDES * mkdsk.SECTORS))
+    disk = mkdsk.Disk(tracks=total_tracks)
+    mkdsk.format_decb(disk)
+    for name, data in boot_files:
+        if name == boot_files[0][0]:
+            mkdsk.write_boot_track(disk, data)
+        mkdsk.add_decb_file(disk, name, data)
+    encoded = bytearray(dir_sectors * 256)
+    boot_sec = 1 + dir_sectors
+    for i, data in enumerate(chunks):
+        if not data or len(data) > 65535:
+            raise ValueError(f'boot entry {i} invalid size')
+        mkgamedisks.ENTRY.pack_into(encoded, i * mkgamedisks.ENTRY.size,
+                                   1, boot_sec, len(data), sum(data) & 0xffff, 0)
+        for at in range(0, len(data), 256):
+            disk.write_sector(*sd_sector_place(boot_sec + at // 256), data[at:at + 256])
+        boot_sec += (len(data) + 255) // 256
+    for i in range(dir_sectors):
+        disk.write_sector(*sd_sector_place(1 + i), encoded[i * 256:(i + 1) * 256])
+    for start_sec, data in lfl_chunks:
+        for at in range(0, len(data), 256):
+            disk.write_sector(*sd_sector_place(start_sec + at // 256), data[at:at + 256])
+    label = bytearray(256)
+    label[:16] = (b'SPUTM' + bytes((2, ord(game), 1, 1))
+                  + struct.pack('>H', count) + bytes((0, 0, dir_sectors, 35, tunes)))
+    label[16] = len(images)
+    struct.pack_into('>H', label, 17, engine['entry'])
+    for i, image in enumerate(images):
+        label[19 + i] = image['block']
+    disk.write_sector(*sd_sector_place(0), label)
+    return disk, bytes(directory), total_tracks
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('game_dir', type=pathlib.Path)
@@ -379,6 +442,8 @@ def main():
     p.add_argument('--drv-opl', type=pathlib.Path, help='DRV_OPL.BIN (boot entry 3)')
     p.add_argument('--drv-sfx', type=pathlib.Path, help='DRV_SFX.BIN (boot entry 4)')
     p.add_argument('--drv-pcjr', type=pathlib.Path, help='DRV_PCJR.BIN (boot entry 5)')
+    p.add_argument('--sd', action='store_true',
+                   help='pack everything into one CoCoSDC LBA .DSK image (lfl-sd.dsk)')
     a = p.parse_args()
     if bool(a.engine) != bool(a.boot):
         p.error('--engine and at least one --boot must be given together')
@@ -394,7 +459,9 @@ def main():
         p.error('--split-at goes with --shared-below, --engine and --boot')
     if a.game == 'L':
         fit_loom_tunes(files, a.game_dir)
-    if not a.split_at:
+    if a.sd and not a.engine:
+        p.error('--sd requires --engine and --boot')
+    if not a.split_at and not a.sd:
         try:
             order = read_order(a.order) if a.order else None
             disks, directory = build(files, a.game, a.tracks, order=order)
@@ -436,7 +503,13 @@ def main():
             elif not a.split_at:
                 tunes = roland_tunes(a.game_dir)
             extras += tunes
-    if a.split_at:
+    if a.sd:
+        disk, directory, total_tracks = build_sd(files, a.game, engine, boot_files, extras, len(tunes))
+        (a.out_dir / 'lfl-sd.dsk').write_bytes(disk.image())
+        print(f'{len(files)} intact files in one SD image ({total_tracks} tracks, '
+              f'{len(disk.data) // 1024} KiB)' +
+              (f', with {len(tunes)} Roland tunes' if tunes else ''))
+    elif a.split_at:
         try:
             cuts = room_offsets(files[1], [int(r) for r in a.split_at.split(',')])
             shared = room_offsets(files[1], [a.shared_below])[0]
@@ -474,12 +547,24 @@ def main():
         print(f'{len(files)} intact files on {len(disks)} data disks; ' + ('boot image created' if a.engine else 'boot disk not created') +
               (f', with {len(tunes)} Roland tunes' if a.engine and tunes else ''))
     (a.out_dir / 'lfl-directory.bin').write_bytes(directory)
-    if a.split_at:
+    if a.sd:
+        disk, directory, total_tracks = build_sd(files, a.game, engine, boot_files, extras, len(tunes))
+        (a.out_dir / 'lfl-sd.dsk').write_bytes(disk.image())
+        print(f'{len(files)} intact files in one SD image ({total_tracks} tracks, '
+              f'{len(disk.data) // 1024} KiB)' +
+              (f', with {len(tunes)} Roland tunes' if tunes else ''))
+    elif a.split_at:
         print('MT-32 music: yes' if a.engine and tunes else notice(PASS_ROLAND, PASS_HOW))
     else:
         print(roland_notice(a.game, a.game_dir))
     save = a.out_dir / {'L': 'LOOMSAVE.DSK', 'I': 'INDYSAVE.DSK', 'M': 'MONKSAVE.DSK'}[a.game]
-    if a.split_at:                          # the Passport: one for its three games
+    if a.sd:
+        disk, directory, total_tracks = build_sd(files, a.game, engine, boot_files, extras, len(tunes))
+        (a.out_dir / 'lfl-sd.dsk').write_bytes(disk.image())
+        print(f'{len(files)} intact files in one SD image ({total_tracks} tracks, '
+              f'{len(disk.data) // 1024} KiB)' +
+              (f', with {len(tunes)} Roland tunes' if tunes else ''))
+    elif a.split_at:                          # the Passport: one for its three games
         save = a.out_dir / 'PASSSAVE.DSK'
     if not save.exists():                   # never overwrite saved games
         save.write_bytes(mkdsk.blank_rsdos())
