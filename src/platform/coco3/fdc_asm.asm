@@ -93,6 +93,7 @@ RETRIES         EQU     5
         SECTION code
 
         IFDEF   SPLIT_SCROLL
+        IFNDEF  COCOSDC_SD
         IMPORT  split_on
         IMPORT  split_phase
         IMPORT  split_free
@@ -102,6 +103,7 @@ RETRIES         EQU     5
         IMPORT  _split_free_n
         IMPORT  _video_50hz
 GIME_FIRQENR    EQU     $FF93
+        ENDC
         ENDC
         IMPORT  _cpu_is_6309            ; platform.c: 1 on a 6309 (native mode)
 
@@ -118,6 +120,9 @@ _fdc_last               EXPORT
 _fdc_select             EXPORT
 _fdc_ready              EXPORT
 _fdc_drive              EXPORT
+        IFDEF   COCOSDC_SD
+_sdc_read_run           EXPORT
+        ENDC
 
 ; ---- NMI: end of a controller command -------------------------------------
 fdc_nmi
@@ -307,6 +312,7 @@ _fdc_read
         RTS
 
         IFDEF   SPLIT_SCROLL
+        IFNDEF  COCOSDC_SD
 ; split_keep: a scrolled picture is showing: its split (sound_firq.asm) goes on
 ; through the read, or the whole screen would jump to one offset or the other.
 ; The timer runs free, from the picture's top to its end and round to the next
@@ -396,6 +402,7 @@ xs_end  LDA     #$80
         DECB
         BRA     xs_a1
         ENDC
+        ENDC
 
 ; ---- fdc_read_run(track, side, sector, count, block, offset) ----------------
 ; Stack after PSHS Y,U and PSHS CC: 0 CC, 1-4 Y,U, 5-6 return, 8 track,
@@ -405,7 +412,9 @@ _fdc_read_run
         PSHS    CC
         ORCC    #$50
         IFDEF   SPLIT_SCROLL
+        IFNDEF  COCOSDC_SD
         LBSR    split_keep
+        ENDC
         ENDC
         TST     _cpu_is_6309            ; 6309 code on a 6309
         LBEQ    cpu9_9
@@ -475,6 +484,7 @@ next_slot
         STA     tries
 try
         IFDEF   SPLIT_SCROLL
+        IFNDEF  COCOSDC_SD
         LDA     keep                    ; (a try again: as without a split)
         BEQ     try_halt
         LDA     tries
@@ -488,6 +498,7 @@ try
         LBRA    xfer_split
 try_halt
         ORCC    #$40
+        ENDC
         ENDC
         LDA     #CMD_READ
         STA     FDC_CMD
@@ -517,6 +528,7 @@ xfer_done
         LDA     step                    ; perhaps the drive can't step that fast
         BNE     read_out
         IFDEF   SPLIT_SCROLL
+        IFNDEF  COCOSDC_SD
         LDA     keep
         BEQ     ro_no
         CLR     keep
@@ -525,6 +537,7 @@ xfer_done
         LDA     #$28
         STA     GIME_FIRQENR
 ro_no
+        ENDC
         ENDC
         LDA     #SLOW
         STA     step
@@ -543,6 +556,7 @@ sl_ok   STA     slot
         LBNE    next_slot
 read_out
         IFDEF   SPLIT_SCROLL
+        IFNDEF  COCOSDC_SD
         LDA     keep
         BEQ     ro_done
         CLR     keep
@@ -551,6 +565,7 @@ read_out
         LDA     #$28
         STA     GIME_FIRQENR
 ro_done
+        ENDC
         ENDC
         LDA     saved4
         STA     MMU_SLOT4
@@ -686,6 +701,77 @@ phys_order
         FCB     1,6,11,16,3,8,13,18,5,10,15,2,7,12,17,4,9,14
 slot_of
         FCB     0,11,4,15,8,1,12,5,16,9,2,13,6,17,10,3,14,7
+
+        IFDEF   COCOSDC_SD
+; ---- sdc_read_run(lsn_lo, lsn_hi, count, block, offset) ---------------------
+; Read `count` (1..255) consecutive 256-byte sectors from Drive 0 starting at
+; 24-bit LSN (lsn_hi:lsn_lo) via CoCoSDC Command Mode ($FF40=$43, $FF48=$80).
+; Stack after PSHS Y,U and PSHS A (saved4): 0 saved4, 1-4 Y,U, 5-6 return,
+; 7-8 lsn_lo, 10 lsn_hi, 12 count, 14 block, 15-16 offset.
+_sdc_read_run
+        PSHS    Y,U
+        LDA     MMU_SLOT4
+        ANDA    #$3F
+        PSHS    A
+        LDA     #$43
+        STA     DSKREG                  ; CoCoSDC command mode
+sdc_next
+        TST     12,S
+        BEQ     sdc_ok
+sdc_w0  LDA     FDC_CMD
+        BITA    #$01                    ; BUSY
+        BNE     sdc_w0
+        LDD     15,S                    ; offset
+        TFR     A,B
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        LSRB
+        ADDB    14,S                    ; block + (offset >> 13)
+        STB     MMU_SLOT4
+        ANDA    #$1F
+        ORA     #$80                    ; WIN + (offset & $1FFF)
+        LDB     16,S
+        TFR     D,X
+        LDA     10,S                    ; lsn_hi
+        STA     FDC_TRK                 ; $FF49
+        LDD     7,S                     ; lsn_lo
+        STD     FDC_SEC                 ; $FF4A-$FF4B
+        LDA     #$80                    ; Read Logical Sector, Drive 0
+        STA     FDC_CMD                 ; $FF48
+        LBSR    settle
+sdc_poll
+        LDA     FDC_CMD
+        BITA    #$80                    ; FAILED
+        BNE     sdc_err
+        BITA    #$02                    ; READY
+        BNE     sdc_xfer
+        BITA    #$01                    ; BUSY
+        BNE     sdc_poll
+        BRA     sdc_err
+sdc_xfer
+        LDY     #128
+sdc_lp  LDD     FDC_SEC                 ; $FF4A-$FF4B (16-bit data port)
+        STD     ,X++
+        LEAY    -1,Y
+        BNE     sdc_lp
+        LDD     7,S                     ; advance 24-bit LSN
+        ADDD    #1
+        STD     7,S
+        BCC     sdc_nc
+        INC     10,S
+sdc_nc  INC     15,S                    ; offset += 256
+        DEC     12,S
+        BNE     sdc_next
+sdc_ok  CLRB
+        BRA     sdc_out
+sdc_err LDB     #1
+sdc_out CLR     DSKREG                  ; exit CoCoSDC command mode
+        PULS    A
+        STA     MMU_SLOT4
+        PULS    Y,U,PC
+        ENDC
 
         ENDSECTION
 

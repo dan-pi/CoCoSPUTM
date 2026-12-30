@@ -45,4 +45,11 @@ uint8_t fdc_write(uint8_t track, uint8_t side, uint8_t sector, uint8_t block, ui
 /* Sum of the first `length` bytes (up to 8192) of a block, modulo 65536. */
 uint16_t mem_sum(uint8_t block, uint16_t offset, uint16_t length);
 
+#ifdef COCOSDC_SD
+/* Read `count` (1..255) consecutive 256-byte sectors from Drive 0 starting at
+ * 24-bit LSN (lsn_hi:lsn_lo) via CoCoSDC Command Mode ($FF40=$43, $FF48=$80). */
+uint8_t sdc_read_run(uint16_t lsn_lo, uint8_t lsn_hi, uint8_t count,
+                     uint8_t block, uint16_t offset);
+#endif
+
 #endif

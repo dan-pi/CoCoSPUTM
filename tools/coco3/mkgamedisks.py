@@ -327,8 +327,16 @@ def entry_number(kind, rid, n_costumes, n_scripts=0):
     return ROOM_ENTRIES + n_costumes + rid
 
 
+def sd_sector(index):
+    split = 35 * SECTORS
+    if index < split:
+        return index // SECTORS, 1, (index % SECTORS) + 1
+    lsn = index + split
+    return lsn // (mkdsk.SIDES * SECTORS), (lsn // SECTORS) % mkdsk.SIDES, (lsn % SECTORS) + 1
+
+
 def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), share=True,
-          walk=True, c64=None, extra=(), preconverted=False, c64_actors=None):
+          walk=True, c64=None, extra=(), preconverted=False, c64_actors=None, sd=False):
     resources, n_costumes, n_scripts, n_sounds = collect(gamedata, sounds, preconverted)
     if c64_actors:
         import c64actors
@@ -389,7 +397,7 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
     for e, chunk in engine_res:
         placed[e] = (1, used, chunk)
         used += -(-len(chunk) // SECTOR)
-    if used > capacity(True, raw_start):
+    if used > (65535 if sd else capacity(True, raw_start)):
         raise ValueError("the engine doesn't fit on the boot disk")
     # Then the resources listed in `first` (the ones the game loads before
     # play begins: its intro, title music, first room), in that order, so
@@ -407,7 +415,7 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
             continue                  # (shared: already on every disk)
         kind, rid, chunk = by_entry[e]
         need = -(-len(chunk) // SECTOR)
-        if used + need > capacity(True, raw_start):
+        if used + need > (65535 if sd else capacity(True, raw_start)):
             break
         placed[e] = (1, used, chunk)
         used += need
@@ -426,14 +434,14 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
         start = [e for e in early if e < ROOM_ENTRIES]
         rank = {r: i for i, r in enumerate(walk_order(collect.rooms, start, links))}
         groups.sort(key=lambda g: (g[0] != 0, rank.get(g[0], 999)))
-    free = {1: capacity(True, raw_start) - used}
+    free = {1: (65535 if sd else capacity(True, raw_start)) - used}
     nxt = {1: used}
     disk = 1
     stored = {}                          # (disk, a sound's bytes): where (many are the same)
     for room, items in groups:
         new = {c if k == "sound" else (k, r): c for k, r, c in items if (disk, c) not in stored}
         need = sum(-(-len(c) // SECTOR) for c in new.values())
-        if need > capacity(False, raw_start) - data_start:
+        if not sd and need > capacity(False, raw_start) - data_start:
             raise ValueError(f"room {room} and its resources are larger than a disk")
         # in order: rooms that follow each other in the game files tend to
         # be played together, so a new disk only when this one is full
@@ -462,10 +470,19 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
     build.crossing = (sum(1 for a, b in pairs if room_disk.get(a) and room_disk.get(b)
                           and room_disk[a] != room_disk[b]), len(pairs))
 
+    if sd and placed:
+        max_sec = max(sec + -(-len(chunk) // SECTOR) for _, sec, chunk in placed.values())
+        end_lsn = max(max_sec, 35 * SECTORS) + 35 * SECTORS
+        total_tracks = max(mkdsk.TRACKS, (end_lsn + mkdsk.SIDES * SECTORS - 1) // (mkdsk.SIDES * SECTORS))
+        if total_tracks > boot.tracks:
+            boot.data.extend(b"\xFF" * (total_tracks * mkdsk.SIDES * SECTORS * SECTOR - len(boot.data)))
+            boot.tracks = total_tracks
+
     disks = []
     for n in range(1, count + 1):
         d = boot if n == 1 else mkdsk.Disk()
         is_boot = n == 1
+        place_fn = (lambda idx: sd_sector(idx)) if sd else (lambda idx: raw_sector(is_boot, raw_start, idx))
         label = bytearray(SECTOR)
         label[0:16] = (b"SPUTM" + bytes([FORMAT]) + GAME_CODE[game] +
                        bytes([n, count]) + struct.pack(">H", n_entries if is_boot else 0) +
@@ -476,7 +493,7 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
             label[17:19] = struct.pack(">H", engine["entry"])
             for i, img in enumerate(images):
                 label[19 + i] = img["block"]
-        d.write_sector(*raw_sector(is_boot, raw_start, 0), bytes(label))
+        d.write_sector(*place_fn(0), bytes(label))
         if is_boot:
             directory = bytearray(dir_sectors * SECTOR)
             every = (1 << count) - 1
@@ -484,12 +501,12 @@ def build(game, gamedata, boot_files=(), engine=None, sounds=False, first=(), sh
                 ENTRY.pack_into(directory, e * ENTRY.size, dn, sec, len(chunk), checksum(chunk),
                                 every if e in shared else 0)
             for i in range(dir_sectors):
-                d.write_sector(*raw_sector(True, raw_start, 1 + i), bytes(directory[i * SECTOR:(i + 1) * SECTOR]))
+                d.write_sector(*place_fn(1 + i), bytes(directory[i * SECTOR:(i + 1) * SECTOR]))
         for e, (dn, sec, chunk) in placed.items():
             if dn != n and e not in shared:
                 continue
             for i in range(0, len(chunk), SECTOR):
-                d.write_sector(*raw_sector(is_boot, raw_start, sec + i // SECTOR), chunk[i:i + SECTOR])
+                d.write_sector(*place_fn(sec + i // SECTOR), chunk[i:i + SECTOR])
         disks.append(d.image())
     return disks, placed, raw_start
 
@@ -553,6 +570,8 @@ def main():
                     help="take the C64 version's characters (Zak and MM; Makefile C64DISKS)")
     ap.add_argument("--c64", nargs=2, metavar=("DISK1", "DISK2"),
                     help="the C64 version's two .d64 sides: its sounds for an xSID (on the boot disk)")
+    ap.add_argument("--sd", action="store_true",
+                    help="pack everything into one CoCoSDC LBA .DSK image (<PREFIX>_SD.DSK)")
     args = ap.parse_args()
     mkdsk.TRACKS = args.tracks
     global NO_EFFECTS
@@ -590,16 +609,17 @@ def main():
     disks, placed, raw_start = build(game, args.gamedata, boot_files, engine, args.sounds, first,
                                      args.share, not args.file_order, c64,
                                      [open(args.pcjr_drv, "rb").read()] if args.pcjr_drv else (),
-                                     args.preconverted, args.c64_actors)
+                                     args.preconverted, args.c64_actors, sd=args.sd)
     os.makedirs(args.outdir, exist_ok=True)
     prefix = args.prefix or game.upper()
     for n, image in enumerate(disks, 1):
-        path = os.path.join(args.outdir, f"{prefix}{n}.DSK")
+        path = os.path.join(args.outdir, f"{prefix}_SD.DSK" if args.sd else f"{prefix}{n}.DSK")
         with open(path, "wb") as f:
             f.write(image)
         on = [c for d, _s, c in placed.values() if d == n]
         size = sum(len(c) for c in on)
-        print(f"{path}: {len(on)} resources, {size:,} bytes of {capacity(n == 1, raw_start) * SECTOR:,}")
+        cap = (len(image) - len(mkdsk.JVC_HEADER)) if args.sd else capacity(n == 1, raw_start) * SECTOR
+        print(f"{path}: {len(on)} resources, {size:,} bytes of {cap:,}")
     print(f"boot disk raw area from track {raw_start}; "
           f"{build.crossing[0]} of {build.crossing[1]} exits lead to another disk")
     path = os.path.join(args.outdir, f"{prefix}SAVE.DSK")

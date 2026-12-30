@@ -83,6 +83,12 @@ For SCUMM v3/v4 (`tools/coco3/mklfldisks.py`), the boot disk holds the engine, m
 
 `build/coco3/m3/zak/ZAK1.DSK` (and the rest of the set) then checks every room: `LOADM"SPUTM":EXEC`. In MAME all of Maniac Mansion loads in 87 s and Zak in 124 s, checksums matching; `tools/coco3/mame_m3_test.lua` runs it, swapping disks when asked.
 
+### Why no OS-9 (and what that means for hard disks)
+
+The engine boots bare-metal from Disk Extended Color BASIC (`DOS`) rather than running under OS-9 / NitrOS-9. It needs direct ownership of all 512K (64 × 8 KiB GIME MMU blocks in `$FFA0–$FFA7`) for the double-buffered 16-colour display, composite strip ring, banked code segments, and the 76–92 KiB resource cache, as well as direct control of the GIME (`HVEN` scrolling, vsync IRQ), raw WD1793 FDC (`NMI`/`HALT`-timed reads), and Multi-Pak sound/input cartridges (`$FF7F`) without OS-9 kernel memory overhead or driver mediation.
+
+For hard-disk users, that means there is no native OS-9 `/H0` file install—the engine reads raw packed sectors from `.DSK` images rather than an OS-9 filesystem. On a CoCoSDC (which mounts two `.DSK` images at once as Drive 0 and Drive 1), `diskio.c` probes Drive 1 before prompting for a swap in Drive 0, so Maniac Mansion runs swap-free and Zak swaps are halved, while larger multi-disk games (Loom, Indy 3, Monkey Island) still swap `.DSK` images between slots.
+
 ## 6809 and 6309
 
 One build runs on either CPU: at start-up the programs check whether the CoCo 3 has a Hitachi HD6309 (`$10 $4F` is CLRD on a 6309 and CLRA on a 6809). On a 6309 they switch it to native mode, where most instructions take fewer cycles, and the assembly takes its 6309 paths: block moves (TFM) and 32-bit loads for room decoding, strip and mask copies and the screen copy. Floppy reads drop back to 6809 mode for each sector, since the halted transfer is timed for it. On a 6809 everything runs as 6809 code. The C is 6809 code either way (CMOC has no 6309 code generator). In MAME, from the same disks, Zak's intro reaches his bedroom about 15% sooner on the 6309 (`coco3h`) than on the 6809 (`coco3`), and loading, decoding and scrolling every room takes 483 s instead of 615 s, every room matching the reference on both.

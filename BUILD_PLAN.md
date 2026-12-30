@@ -60,7 +60,7 @@ Speed: see the README. Room left in the code banks: `make` prints it for each bu
 | Fork | dan-pi/sputm-coco |
 | Upstream | kibo/megasputm |
 | Games | English Amiga Zak McKracken and Maniac Mansion |
-| Operating system | Direct hardware execution, no OS-9 |
+| Operating system | Direct hardware execution, no OS-9 (boots via `DOS`; see [TECHNICAL.md](TECHNICAL.md#why-no-os-9-and-what-that-means-for-hard-disks)) |
 | Licence | GPL-3, retaining upstream COPYRIGHT files |
 
 - The fork is a snapshot of upstream main at 12e1ad5 (27 September 2026), imported as f9e1694. It diverges from upstream.
@@ -292,6 +292,12 @@ Historical profiling informed the work below. Recent optimisations used static c
 | Room decoding | Four-row merge, faster copy runs | About 7% faster |
 | Memory/cache | 92 KiB / 76 KiB nominal cache (without / with xSID), less active sound reservations; expansion cache | Fewer disk reads on revisits |
 - The GIME's 512-pixel virtual line (HVEN) is used for hardware scrolling. Rooms up to 512 pixels wide scroll within a screen window; wider rooms move the window and require a redraw at its edge.
+- Current `profile.py` baseline (300 frames in `fastsim`):
+  - **Maniac Mansion (`mm`, `stage-0.sav`):** 15.0 updates/s idle (72.0% idle in `_irq_wait_for_jiffy_timer`); 11.0 updates/s walking (40.3% idle; `actor_asm` 26%, `actor` 11%).
+  - **Zak McKracken (`zak`, `stage-0.sav`, room 20):** 9.8 updates/s (`vm` 49%, `actor_asm` 10%, `gfx_coco` 8%).
+  - **Indiana Jones and the Last Crusade (`indy3`, `stage-0.sav`, room 12):** 20.3% idle in `_irq_wait_for_jiffy_timer` (`actor_asm` 20%, `gfx_coco` 8%, `actor` 7%, `vm` 6%).
+  - **The Secret of Monkey Island (`monkey`, `stage-0.sav`, room 12):** 0% idle (`native_img` 23%, `actor_scale` 18% with `column` at 16.5%, `comp_rows` 14%). All three hotspots are already hand-written 6809 assembly (`column()` in `actor_scale.c` is inline 6809 assembly in `--low-code`, where `$0600–$2000` is full and cannot fit unrolled loops without relocating low-code/BSS).
+  - **CPU optimisation conclusion:** CPU optimisation is complete across v2–v4; remaining M8 work is hardware/playback validation rather than further cycle-tuning.
 - Still open (M8):
   - Audio continuity: interruptible drawing and exact MMU restoration around the IRQ frame hook are implemented. Playback has not verified the stutter fix. Audit any remaining interrupt-masked paths, including cache copies and stack-based blits; the following windowing/chunking ideas remain conditional proposals.
     - Safe IRQ Windowing: Keep the 60 Hz vsync ISR self-contained inside fixed Slot 3 ($6000–$7FFF) and Slot 7 ($E000–$FDFF), saving and restoring any temporary MMU mappings it touches so standard blitters can run with IRQs enabled.

@@ -104,14 +104,15 @@ GMC ?= 1
 # SPLIT_SCROLL: the text rows stay put while the picture
 # scrolls, by changing the GIME's horizontal offset mid-frame (timer FIRQ).
 SPLIT_SCROLL ?= 1
+SD ?= 0
 SPLIT = $(if $(filter 1,$(SPLIT_SCROLL)),$(if $(filter zak mm loom indy3 monkey,$(GAME)),1))
-LWASM_DEFS = --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_AY=$(SSC_AY) --define=DISK_TRACKS=$(DISK_TRACKS)
+LWASM_DEFS = --define=XSID=$(XSID) --define=XSID_BASE=$(XSID_BASE) --define=XSID_SLOT=$(XSID_SLOT) --define=SUPERSPRITE_VM=$(SUPERSPRITE_VM) --define=SSC_AY=$(SSC_AY) --define=DISK_TRACKS=$(DISK_TRACKS) $(if $(filter 1,$(SD)),--define=COCOSDC_SD=1)
 
 # The CPU is found at start-up (platform.c): on a Hitachi 6309 the programs
 # switch it to native mode and the assembly uses its instructions; on a
 # 6809 they run as 6809 code. One build serves both.
 
-CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS)
+CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) $(if $(filter 1,$(SD)),-DCOCOSDC_SD=1)
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
@@ -421,7 +422,7 @@ ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_PROTO4 += $(PLAT)/v2_objcache.c
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) $(if $(filter 1,$(DBG_HUD)),-DDBG_HUD=1) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) $(if $(filter 1,$(DBG_HUD)),-DDBG_HUD=1) $(if $(filter 1,$(SD)),-DCOCOSDC_SD=1) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(LOGIC)/new_names.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
@@ -537,8 +538,9 @@ E_BANK3 += $(PLAT)/actor_scale_layout.c
 E_BANK4 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK4)) $(PLAT)/input_hires.c
 E_BANK6 += $(PLAT)/input_init.c
 else
-E_BANK4 := $(filter-out $(PLAT)/v3_object_strip.c $(PLAT)/v3_live_state.c,$(E_BANK4)) $(PLAT)/input_hires.c
-E_BANK5 += $(PLAT)/v3_object_strip.c $(PLAT)/v3_live_state.c $(PLAT)/input_init.c
+E_FIXC += $(PLAT)/input_hires.c
+E_BANK4 := $(filter-out $(PLAT)/v3_live_state.c,$(E_BANK4))
+E_BANK5 += $(PLAT)/v3_live_state.c $(PLAT)/input_init.c
 endif
 else
 E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
@@ -734,7 +736,7 @@ m5disks: $(M5)/SPUTM.BIN $(M5E)/img/images.json $(TOOLS)/mkgamedisks.py $(M5E)/D
 	@test -n "$(GAMEDATA)" || { echo "set GAMEDATA to the output of gameconv.py extract"; exit 1; }
 	$(PYTHON) $(TOOLS)/mkgamedisks.py $(GAMEDATA) $(M5)/$(GAME) --boot $(BOOT_BIN)=$(M5)/SPUTM.BIN \
 	    --engine $(M5E)/img/images.json $(if $(filter 1,$(SOUNDS)),--sounds) \
-	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
+	    --tracks $(DISK_TRACKS) $(if $(filter 1,$(SD)),--sd) $(if $(filter 1,$(SHARE)),--share) --first $(TOOLS)/order/$(GAME).txt $(if $(filter 0,$(SOUND_EFFECTS)),--no-effects) \
 	    $(if $(filter 1,$(SUPERSPRITE_VM)),,--no-fm) $(if $(filter 1,$(SSC_MUSIC)),,--no-ay) \
 	    $(if $(and $(filter 1,$(XSID)),$(C64DISKS)),--c64 $(C64DISKS)) $(if $(C64_CHARS),--c64-actors $(C64DISKS)) $(if $(PCJRDIR),--pcjr $(PCJRDIR)) --pcjr-drv $(M5E)/DRV_PCJR.BIN
 
@@ -751,7 +753,7 @@ ifeq ($(GAME),monkey)
 	$(PYTHON) $(TOOLS)/check_limits.py "$(V3_GAMEDIR)" $(if $(filter 1,$(PASS)),--pass)
 	$(if $(PASS_GERMAN),$(PYTHON) $(TOOLS)/check_limits.py "$(PASS_GERMAN)" --pass)
 endif
-	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) $(if $(and $(filter 0,$(PASS)),$(wildcard $(TOOLS)/order/$(GAME).txt)),--order $(TOOLS)/order/$(GAME).txt) $(if $(filter monkey1,$(GAME)$(PASS)),--split-at $(PASS_SPLIT) --shared-below $(PASS_SHARED) $(PASS_ROLAND) $(if $(PASS_GERMAN),--german "$(PASS_GERMAN)")) \
+	$(PYTHON) $(TOOLS)/mklfldisks.py $(V3_GAMEDIR) $(M5)/$(GAME) --game $(if $(filter indy3,$(GAME)),I,$(if $(filter monkey,$(GAME)),M,L)) --tracks $(DISK_TRACKS) $(if $(filter 1,$(SD)),--sd) $(if $(and $(filter 0,$(PASS)),$(wildcard $(TOOLS)/order/$(GAME).txt)),--order $(TOOLS)/order/$(GAME).txt) $(if $(filter monkey1,$(GAME)$(PASS)),--split-at $(PASS_SPLIT) --shared-below $(PASS_SHARED) $(PASS_ROLAND) $(if $(PASS_GERMAN),--german "$(PASS_GERMAN)")) \
 	    --engine $(M5E)/img/images.json --boot $(BOOT_BIN)=$(M5)/SPUTM.BIN \
 	    --drv-adlib $(M5E)/DRV_ADLIB.BIN --drv-mt32 $(M5E)/DRV_MT32.BIN --drv-opl $(M5E)/DRV_OPL.BIN $(if $(filter loom indy3 monkey,$(GAME)),--drv-sfx $(M5E)/DRV_SFX.BIN) $(if $(filter loom indy3 monkey,$(GAME)),--drv-pcjr $(M5E)/DRV_PCJR.BIN)
 

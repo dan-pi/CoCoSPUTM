@@ -56,6 +56,56 @@ uint8_t (*gamedisk_swap_hook)(uint8_t disk);
 static uint8_t dir_block;
 static uint8_t raw_start;
 
+#ifdef COCOSDC_SD
+/* Single-image SD layout (CoCoSDC): raw sectors 0..629 sit on Side 1 of
+ * tracks 0..34 (keeping Track 17 Disk BASIC directory and Track 34 SPUTM.BIN
+ * intact for DOS boot), and sectors 630+ continue linearly from Track 35 Side 0
+ * (LSN 1260) to the end of the image. */
+#define SD_SPLIT (35u * SECTORS)
+
+static void raw_lsn(uint16_t index, uint16_t *lsn_lo, uint8_t *lsn_hi)
+{
+  if (index < SD_SPLIT) {
+    uint8_t t = (uint8_t)(index / SECTORS);
+    *lsn_lo = (uint16_t)(t * 2 + 1) * SECTORS + (index % SECTORS);
+    *lsn_hi = 0;
+  } else {
+    uint16_t lo = index + SD_SPLIT;
+    *lsn_lo = lo;
+    *lsn_hi = lo < index ? 1 : 0;
+  }
+}
+
+static uint8_t raw_read_tracks(uint8_t boot, uint16_t index, uint16_t count, uint8_t block, uint16_t offset)
+{
+  (void)boot;
+  while (count) {
+    uint16_t lsn_lo;
+    uint8_t lsn_hi, n;
+    raw_lsn(index, &lsn_lo, &lsn_hi);
+    n = count > 32 ? 32 : (uint8_t)count;
+    if (index < SD_SPLIT && (uint16_t)(SD_SPLIT - index) < n) {
+      n = (uint8_t)(SD_SPLIT - index);
+    }
+    if (sdc_read_run(lsn_lo, lsn_hi, n, block, offset)) {
+      return 1;
+    }
+    index += n;
+    count -= n;
+    offset += (uint16_t)n << 8;
+    while (offset >= 0x2000) {
+      offset -= 0x2000;
+      ++block;
+    }
+  }
+  return 0;
+}
+
+static uint8_t raw_read_many(uint8_t boot, uint16_t index, uint16_t count, uint8_t block, uint16_t offset)
+{
+  return raw_read_tracks(boot, index, count, block, offset);
+}
+#else
 /* Where raw sector `index` is: the boot disk's raw area is all of side 1,
  * then side 0 from raw_start, skipping track 17 (Disk BASIC's directory) and
  * 34 (the boot track, which DOS loads: tools/coco3/mkdsk.py), raw_start
@@ -124,6 +174,7 @@ static uint8_t raw_read_many(uint8_t boot, uint16_t index, uint16_t count, uint8
   *(volatile uint8_t *)0xFF23 = sound;
   return bad;
 }
+#endif
 
 static uint8_t dir_byte(uint16_t offset)
 {
@@ -147,15 +198,25 @@ static uint16_t dir_word(uint16_t offset)
 static uint8_t read_label(void)
 {
   uint8_t pass;
-#ifdef LFL_SPAN
+#ifdef COCOSDC_SD
   for (pass = 0; pass < 1; ++pass) {
-#else
-  for (pass = 0; pass < 2; ++pass) {
-#endif
+    uint8_t ok, n;
+    if (sdc_read_run(18, 0, 1, dir_block, LABEL_AT)) {
+      continue;
+    }
+#elif defined(LFL_SPAN)
+  for (pass = 0; pass < 1; ++pass) {
     uint8_t ok, n;
     if (fdc_read(0, pass == 0, 1, dir_block, LABEL_AT)) {
       continue;
     }
+#else
+  for (pass = 0; pass < 2; ++pass) {
+    uint8_t ok, n;
+    if (fdc_read(0, pass == 0, 1, dir_block, LABEL_AT)) {
+      continue;
+    }
+#endif
     ok = dir_byte(LABEL_AT) == 'S' && dir_byte(LABEL_AT + 1) == 'P' &&
          dir_byte(LABEL_AT + 2) == 'U' && dir_byte(LABEL_AT + 3) == 'T' &&
          dir_byte(LABEL_AT + 4) == 'M' && dir_byte(LABEL_AT + 5) == FORMAT;
@@ -306,6 +367,15 @@ static void want_disk(uint8_t n)
  * many came in, 0 if it won't read. */
 uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t block, uint16_t offset)
 {
+#ifdef COCOSDC_SD
+  uint8_t n = max;
+  if (!disk || disk > gamedisk_count || block >= 0x40 || !n) return 0;
+  want_disk(disk);
+  if (sector < SD_SPLIT && (uint16_t)(SD_SPLIT - sector) < n) {
+    n = (uint8_t)(SD_SPLIT - sector);
+  }
+  return raw_read_many(1, sector, n, block, offset) == 0 ? n : 0;
+#else
   uint16_t total;
   uint8_t track, side, first, n;
   if (!disk || disk > gamedisk_count || block >= 0x40) return 0;
@@ -319,6 +389,7 @@ uint8_t gamedisk_lfl_run(uint8_t disk, uint16_t sector, uint8_t max, uint8_t blo
   if (n > max) n = max;
   if (total - sector < n) n = (uint8_t)(total - sector);
   return raw_read_many(BOOT_LAYOUT(disk), sector, n, block, offset) == 0 ? n : 0;
+#endif
 }
 #endif
 
