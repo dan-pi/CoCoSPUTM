@@ -23,7 +23,7 @@ BUILD = os.path.join(ROOT, os.environ.get("SPUTM_BUILD", os.path.join("build", "
 CENTRE = 32.5          # a centred joystick reads 32
 
 KEY = {                # (row, column) in the CoCo keyboard matrix
-    "@": (0, 0), "a": (0, 1), "m": (1, 5), "up": (3, 3), "down": (3, 4),
+    "a": (0, 1), "m": (1, 5), "up": (3, 3), "down": (3, 4),
     "left": (3, 5), "right": (3, 6), "1": (4, 1), ",": (5, 4),
     "break": (6, 2), "clear": (6, 1), "ctrl": (6, 4), "f1": (6, 5), "f2": (6, 6),
 }
@@ -175,24 +175,6 @@ def main():
     m.analog["rx"], m.analog["ry"] = CENTRE, CENTRE
     tap("m")
     check(u8("_input_device") == 0, "M switches back to the joystick")
-
-    # Rat Mouse mode via @ (0 -> 1 -> 3 -> 0): 2-bit Gray code voltage levels 15, 24, 42, 33
-    tap("@")
-    m.analog["rx"], m.analog["ry"] = 15.5, 15.5
-    tap("@")
-    check(u8("_input_device") == 3, "@ cycles to the Rat Mouse")
-    rx, ry = cursor()
-    for lvl in (24.5, 42.5, 33.5, 15.5):
-        m.analog["rx"], m.analog["ry"] = lvl, lvl
-        sim.run_frames(2)
-    check(cursor() == (rx + 8, ry + 8), f"Rat Mouse forward quadrature moves (+8, +8) ({cursor()})")
-    for lvl in (33.5, 42.5, 24.5, 15.5):
-        m.analog["rx"], m.analog["ry"] = lvl, lvl
-        sim.run_frames(2)
-    check(cursor() == (rx, ry), f"Rat Mouse reverse quadrature returns to ({rx}, {ry}) ({cursor()})")
-    m.analog["rx"], m.analog["ry"] = CENTRE, CENTRE
-    tap("@")
-    check(u8("_input_device") == 0, "@ cycles back to the joystick")
 
     # Background intact everywhere except the painted dot, the status boxes
     # and where the cursor is now.

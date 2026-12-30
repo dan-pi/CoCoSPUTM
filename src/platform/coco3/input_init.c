@@ -19,7 +19,7 @@ void input_init(void)
   input_cursor_y = 100;
   input_override_key = 0x1b;
   input_cursor_enabled = 1;
-  input_device = INPUT_DEVICE_JOYSTICK; /* (@: Color Mouse, Hi-Res, Rat) */
+  input_device = INPUT_DEVICE_JOYSTICK; /* (@: Color Mouse, Hi-Res) */
   centre_x = centre_y = 0xFF;         /* (NO_CENTRE) */
   PIA1_CB &= ~0x08;                   /* sound output off until a sound plays */
 }

@@ -143,7 +143,7 @@ void input_init(void)
   input_key_pressed = 0;
   input_override_key = 0x1b;
   input_cursor_enabled = 1;
-  input_device = INPUT_DEVICE_JOYSTICK;   /* (@: mouse / Hi-Res / Rat) */
+  input_device = INPUT_DEVICE_JOYSTICK;   /* (@: mouse / Hi-Res) */
   centre_x = centre_y = NO_CENTRE;
   for (i = 0; i < 8; ++i) {
     prev_rows[i] = 0;
@@ -227,11 +227,12 @@ void input_update(void)
       }
       else if (code == K_POINTER) {
         if (fresh & row_mask) {
-          input_device = (uint8_t)((input_device + 1) & 3);
-#ifndef HIRES_MOUSE
-          if (input_device == INPUT_DEVICE_HIRES) input_device = INPUT_DEVICE_RAT;
+#ifdef HIRES_MOUSE
+          input_device = input_device < INPUT_DEVICE_HIRES ? input_device + 1 : INPUT_DEVICE_JOYSTICK;
+#else
+          input_device ^= INPUT_DEVICE_JOYSTICK ^ INPUT_DEVICE_MOUSE;
 #endif
-          centre_x = centre_y = last_mouse_x = last_mouse_y = input_analog_x = NO_CENTRE;
+          centre_x = centre_y = last_mouse_x = last_mouse_y = NO_CENTRE;
         }
       }
       else {
@@ -286,33 +287,28 @@ void input_update(void)
     }
     else {
 #endif
-    if (input_device == INPUT_DEVICE_RAT) {
-      if (rat_update(&x, &y)) arrows_rule = 0;
+    axis_turn ^= 1;
+    if (axis_turn) {
+      input_analog_x = input_read_axis(0);
+      if (centre_x == NO_CENTRE) centre_x = input_analog_x;
     }
     else {
-      axis_turn ^= 1;
-      if (axis_turn) {
-        input_analog_x = input_read_axis(0);
-        if (centre_x == NO_CENTRE) centre_x = input_analog_x;
+      input_analog_y = input_read_axis(1);
+      if (centre_y == NO_CENTRE) centre_y = input_analog_y;
+    }
+    if (input_device == INPUT_DEVICE_MOUSE) {
+      /* Absolute: follow the mouse only when it moves, so arrows still work. */
+      if (moved(input_analog_x, last_mouse_x) || moved(input_analog_y, last_mouse_y)) {
+        arrows_rule = 0;
+        x = (int16_t)input_analog_x * 5;                 /* 0-315 */
+        y = ((int16_t)input_analog_y * 25) >> 3;         /* 0-196 */
+        last_mouse_x = input_analog_x;
+        last_mouse_y = input_analog_y;
       }
-      else {
-        input_analog_y = input_read_axis(1);
-        if (centre_y == NO_CENTRE) centre_y = input_analog_y;
-      }
-      if (input_device == INPUT_DEVICE_MOUSE) {
-        /* Absolute: follow the mouse only when it moves, so arrows still work. */
-        if (moved(input_analog_x, last_mouse_x) || moved(input_analog_y, last_mouse_y)) {
-          arrows_rule = 0;
-          x = (int16_t)input_analog_x * 5;                 /* 0-315 */
-          y = ((int16_t)input_analog_y * 25) >> 3;         /* 0-196 */
-          last_mouse_x = input_analog_x;
-          last_mouse_y = input_analog_y;
-        }
-      }
-      else {
-        x += pushed(input_analog_x, centre_x);
-        y += pushed(input_analog_y, centre_y);
-      }
+    }
+    else {
+      x += pushed(input_analog_x, centre_x);
+      y += pushed(input_analog_y, centre_y);
     }
 #ifdef HIRES_MOUSE
     }
