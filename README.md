@@ -72,7 +72,7 @@ Example MAME command with xSID (CoCo X-SID in slot 1, and two 80-track drives):
 | 1, 2, 3 | Zak and Maniac Mansion: play that person (1-4 in Zak) |
 | `i` | Indy 3: your IQ points |
 
-The games start with a joystick in the right port (leave the stick at rest on startup so its centre is learnt). Press `@` once for the Tandy Color Mouse (in MAME, pass `-mouse`), twice for the Hi-Res interface (only tried in the emulator), or three times for The Rat Graphics Mouse (twice in *Zak* and *Maniac Mansion*).
+The games start with a joystick in the right port (leave the stick at rest on startup so its centre is learnt). Press `@` (`[` in MAME's emulated keyboard) once for the Tandy Color Mouse (in MAME, pass `-mouse -adstick_device mouse`), twice for the Hi-Res interface (only tried in the emulator), or three times for The Rat Graphics Mouse (in MAME, select **The Rat Graphics Mouse** on Right Controller Port P1).
 
 Saved games are ordinary files on any `DSKINI`-formatted disk, in drive 0 or 1.
 

@@ -207,9 +207,12 @@ Other Multi-Pak sound/input options (replace or combine in `slot1`–`slot3`):
 
 For mouse input in MAME:
 
-- **Joystick** (default at boot): works out of the box with no extra flags.
-- **Tandy Color Mouse:** add `-mouse -adstick_device mouse`, then press `@` once in-game.
-- **Tandy Hi-Res Joystick Interface (26-3028):** add `-mouse -adstick_device mouse` (and enable MAME's Hi-Res adapter in Machine Configuration if needed), then press `@` twice in-game to switch to Hi-Res mode and move the pointer to all four edges once to calibrate.
+- **Joystick** (default at boot): works out of the box when **Right Controller Port (P1)** is set to **Joystick** (`:ctrl_sel` `value="1"`).
+- **Tandy Color Mouse:** add `-mouse -adstick_device mouse`, then press `@` (`[` in MAME's emulated keyboard) once in-game.
+- **Tandy Hi-Res Joystick Interface (26-3028):** add `-mouse -adstick_device mouse` (and enable MAME's **Hi-Res Joystick Interfaces** in Machine Configuration if needed), then press `@` twice in-game to switch to Hi-Res mode and move the pointer to all four edges once to calibrate.
+- **Diecom The Rat Graphics Mouse:** add `-mouse`, set **Right Controller Port (P1)** to **The Rat Graphics Mouse** in Machine Configuration (or pass `-cfg_directory` with `<port tag=":ctrl_sel" type="CONFIG" mask="15" defvalue="1" value="2" />` in `coco3h.cfg`), then press `@` (`[` in MAME) three times in-game.
+
+> **Tip (headless/WSLg MAME):** If you cannot open MAME's Tab menu, use `-cfg_directory` with a `coco3h.cfg` setting `:ctrl_sel` (`1` = Joystick, `2` = Rat Mouse, `0` = Unconnected) and `:screen_config` (`1` = RGB). MAME's SDL2 backend only captures relative mouse motion in an interactive desktop window with focus (click inside the window or press `Alt+Enter` for fullscreen); bare X11/WSLg sessions without a window manager will not forward `XTest` relative mouse events.
 
 The engine asks when it wants another disk, including the save disk.
 
