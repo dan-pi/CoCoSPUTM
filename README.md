@@ -37,7 +37,7 @@ Plays LucasArts' classic SCUMM adventures on a Tandy Color Computer 3 with 512K,
 
 ## Playing
 
-Put the boot disk in drive 0 and type `DOS`. Point and click as on a PC; the game asks when it wants another disk. (For MAME command-line options — 6309 `coco3h`, Multi-Pak sound/MIDI cartridges, and mouse/Hi-Res — see [BUILD.md](BUILD.md#3-running-the-disks).)
+Put the boot disk in drive 0 and type `DOS`. Point and click as on a PC; the game asks when it wants another disk (or build with `SD=1` to pack the entire game into a single CoCoSDC LBA `.DSK` image with zero swaps). (For MAME command-line options — 6309 `coco3h`, Multi-Pak sound/MIDI cartridges, and mouse/Hi-Res — see [BUILD.md](BUILD.md#3-running-the-disks).)
 
 Example MAME command with Multi-Pak (SuperSprite FM+, Speech/Sound Cartridge, Roland MT-32 / Munt, and two 80-track drives):
 
