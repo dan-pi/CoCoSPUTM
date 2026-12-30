@@ -156,7 +156,7 @@ $(M0)/M0.DSK: $(M0)/SPUTM.BIN $(TOOLS)/mkdsk.py
 # ---- Milestone M2: input and software cursor -------------------------------
 
 M2      = $(BUILD)/m2
-M2_OBJS = $(M2)/m2_main.o $(M2)/platform.o $(M2)/input.o $(M2)/input_rat.o $(M2)/input_asm.o \
+M2_OBJS = $(M2)/m2_main.o $(M2)/platform.o $(M2)/input.o $(M2)/input_asm.o \
           $(M2)/cursor.o $(M2)/cursor_asm.o $(M2)/screen_stub.o
 
 m2: $(M2)/M2.DSK
@@ -432,7 +432,7 @@ E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(E_VC3) $(E_UC3) $(E_PROTO3)
 # Start-up/prompts/allocator need not share the crowded graphics bank.
 E_BANK4 = $(E_VC4) $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
 # Tandy's Hi-Res interface for the mouse (input_hires.c)
-E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c $(PLAT)/input_rat.c
+E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
 GAMEDEF += -DHIRES_MOUSE
 LWASM_DEFS += -I$(CURDIR)/$(PLAT)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
@@ -530,19 +530,18 @@ E_BANK4 += $(LOOM_TO4) $(LOGIC)/v3_fixes.c
 E_LFL += $(PLAT)/obj_mask.asm
 endif
 FONT_IMG = $(M5E)/FONTS.BIN
-# the Hi-Res interface's files and Rat Mouse
+# the Hi-Res interface's files
 ifeq ($(GAME),monkey)
 ifeq ($(PASS),1)
-E_FIXC += $(PLAT)/input_rat.c
 E_BANK3 += $(PLAT)/actor_scale_layout.c
 E_BANK4 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK4)) $(PLAT)/input_hires.c
 E_BANK6 += $(PLAT)/input_init.c
 else
-E_BANK4 := $(filter-out $(PLAT)/v3_object_strip.c $(PLAT)/v3_live_state.c,$(E_BANK4)) $(PLAT)/input_hires.c $(PLAT)/input_rat.c
+E_BANK4 := $(filter-out $(PLAT)/v3_object_strip.c $(PLAT)/v3_live_state.c,$(E_BANK4)) $(PLAT)/input_hires.c
 E_BANK5 += $(PLAT)/v3_object_strip.c $(PLAT)/v3_live_state.c $(PLAT)/input_init.c
 endif
 else
-E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c $(PLAT)/input_rat.c
+E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
 endif
 ifeq ($(GAME),indy3)
 # (bank 2 needs the room for the costumes' area: resource.c)
