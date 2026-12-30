@@ -156,7 +156,7 @@ $(M0)/M0.DSK: $(M0)/SPUTM.BIN $(TOOLS)/mkdsk.py
 # ---- Milestone M2: input and software cursor -------------------------------
 
 M2      = $(BUILD)/m2
-M2_OBJS = $(M2)/m2_main.o $(M2)/platform.o $(M2)/input.o $(M2)/input_asm.o \
+M2_OBJS = $(M2)/m2_main.o $(M2)/platform.o $(M2)/input.o $(M2)/input_rat.o $(M2)/input_asm.o \
           $(M2)/cursor.o $(M2)/cursor_asm.o $(M2)/screen_stub.o
 
 m2: $(M2)/M2.DSK
@@ -421,7 +421,7 @@ ifeq ($(filter loom indy3 monkey,$(GAME)),)
 E_PROTO4 += $(PLAT)/v2_objcache.c
 E_WB1   = $(LOGIC)/walk_box.c
 endif
-ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
+ECFLAGS = --coco $(if $(filter 1,$(PERF_STATS)),-DPERF_STATS=1) $(if $(filter 1,$(DBG_HUD)),-DDBG_HUD=1) -DGMC=$(GMC) -DXSID=$(XSID) -DXSID_BASE=$(XSID_BASE) -DXSID_SLOT=$(XSID_SLOT) -DSUPERSPRITE_VM=$(SUPERSPRITE_VM) -DSSC_AY=$(SSC_AY) -DSSC_SLOT=$(SSC_SLOT) -DDISK_TRACKS=$(DISK_TRACKS) -I$(PLAT)/include -I$(PLAT) $(GAMEDEF) -Isrc -Werror -Wno-uncalled-static -DSPUTM_BANKLINK $(if $(SPLIT),-DSPLIT_SCROLL=1,-DSPLIT_SCROLL=0) \
           -D__far= -D__huge= -D__task= -D__zpage= '-D__attribute__(x)=' -Dinline=
 E_BANK0 = $(LOGIC)/vm.c $(LOGIC)/new_names.c $(E_WB0) $(E_SND0) $(E_UC0) $(E_VC0)
 E_BANK1 = $(E_V3) $(LOGIC)/script.c $(E_PROTO1) $(E_WB1) $(E_INV1) $(E_UI1) \
@@ -432,7 +432,7 @@ E_BANK3 = $(PLAT)/gfx_coco.c $(E_CUR3) $(E_VC3) $(E_UC3) $(E_PROTO3)
 # Start-up/prompts/allocator need not share the crowded graphics bank.
 E_BANK4 = $(E_VC4) $(E_SC4) $(PLAT)/sound.c $(E_UC4) $(E_EB4) $(E_CUR4) $(E_PROTO4)
 # Tandy's Hi-Res interface for the mouse (input_hires.c)
-E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
+E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c $(PLAT)/input_rat.c
 GAMEDEF += -DHIRES_MOUSE
 LWASM_DEFS += -I$(CURDIR)/$(PLAT)
 # bank 5 ($3D-$3E): the C64 sound driver for an xSID (empty unless XSID=1):
@@ -442,10 +442,8 @@ E_BANK5 =
 SID_DRV = $(M5E)/sid_drv.asm
 E_FIXC  = $(PLAT)/engine_coco.c $(PLAT)/platform.c $(PLAT)/input.c $(PLAT)/map_coco.c $(E_V3F) $(E_V3_SCALE) $(E_V3_STR)
 ifeq ($(filter loom indy3 monkey,$(GAME)),)
-ifneq ($(strip $(C64DISKS)),)
 E_FIXC := $(filter-out $(PLAT)/input.c,$(E_FIXC))
 E_BANK4 += $(PLAT)/input.c
-endif
 endif
 E_FIXA  = $(PLAT)/farcall.asm $(PLAT)/map_coco.asm $(PLAT)/input_asm.asm \
           $(PLAT)/fdc_asm.asm $(PLAT)/room_asm.asm $(FONT_ASM) $(PLAT)/actor_asm.asm $(PLAT)/gfx_low.asm \
@@ -532,12 +530,19 @@ E_BANK4 += $(LOOM_TO4) $(LOGIC)/v3_fixes.c
 E_LFL += $(PLAT)/obj_mask.asm
 endif
 FONT_IMG = $(M5E)/FONTS.BIN
-# the Hi-Res interface's files
+# the Hi-Res interface's files and Rat Mouse
 ifeq ($(GAME),monkey)
-E_FIXC += $(PLAT)/input_hires.c
-E_BANK5 += $(PLAT)/input_init.c
+ifeq ($(PASS),1)
+E_FIXC += $(PLAT)/input_rat.c
+E_BANK3 += $(PLAT)/actor_scale_layout.c
+E_BANK4 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK4)) $(PLAT)/input_hires.c
+E_BANK6 += $(PLAT)/input_init.c
 else
-E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c
+E_BANK4 := $(filter-out $(PLAT)/v3_object_strip.c $(PLAT)/v3_live_state.c,$(E_BANK4)) $(PLAT)/input_hires.c $(PLAT)/input_rat.c
+E_BANK5 += $(PLAT)/v3_object_strip.c $(PLAT)/v3_live_state.c $(PLAT)/input_init.c
+endif
+else
+E_BANK4 += $(PLAT)/input_hires.c $(PLAT)/input_init.c $(PLAT)/input_rat.c
 endif
 ifeq ($(GAME),indy3)
 # (bank 2 needs the room for the costumes' area: resource.c)
@@ -565,6 +570,10 @@ E_BANK6 := $(filter-out $(LOGIC)/inventory.c,$(E_BANK6))
 E_BANK5 += $(LOGIC)/inventory.c
 E_BANK4 := $(filter-out $(PLAT)/actor_scale_layout.c,$(E_BANK4))
 E_BANK1 += $(PLAT)/actor_scale_layout.c
+else
+E_BANK3 := $(filter-out $(PLAT)/v3_renderer_room_slot.c,$(E_BANK3))
+E_BANK4 := $(filter-out $(LOGIC)/script_v3_text.c,$(E_BANK4)) $(PLAT)/v3_renderer_room_slot.c
+E_BANK2 += $(LOGIC)/script_v3_text.c
 endif
 else
 E_BANK5 = $(LOGIC)/script_v3_font.c
@@ -663,8 +672,8 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    $(if $(FONTS),--bank5-block $(BANK5_BLOCK) --bank5-at $(BANK5_AT) --bank 5 $(call s_of,$(E_BANK5)) $(E_COMPA5)) \
 	    --local-ptr $(M5E)/s/script.s \
 	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
-	    --low-bss $(M5E)/s/savefs.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(M5E)/s/diskio_coco.s $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
-	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_state.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s $(M5E)/s/costume_heap.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/v3_lfl_disk.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s $(M5E)/s/costume_heap.s) $(if $(FONTS),$(M5E)/s/script_v3_font.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/costume_heap.s $(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
+	    --low-bss $(M5E)/s/savefs.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(if $(or $(filter 1,$(PASS)),$(filter-out loom monkey,$(GAME))),$(M5E)/s/diskio_coco.s) $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
+	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_state.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s $(M5E)/s/costume_heap.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/v3_lfl_disk.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s $(M5E)/s/costume_heap.s $(if $(filter 1,$(PASS)),,$(M5E)/s/cursor.s)) $(if $(FONTS),$(M5E)/s/script_v3_font.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/costume_heap.s $(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
 	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(if $(filter monkey0,$(GAME)$(PASS)),,$(M5E)/s/script_v3_str.s) $(E_NATIVE_LOW)) \
 	    --bank-rodata $(M5E)/s/savefs.s $(M5E)/s/savewrite.s $(if $(E_V3),$(M5E)/s/gfx_coco.s $(M5E)/s/ui_strings.s $(M5E)/s/script_v3_state.s $(M5E)/s/script_v3_save.s $(M5E)/s/script_v3_fx.s $(if $(filter monkey,$(GAME)),$(M5E)/s/script_v4_menu.s $(M5E)/s/sound_coco.s))
 	cd $(M5E)/l && for f in *.s *.asm; do $(LWASM) $(LWASM_DEFS) -fobj --pragma=forwardrefmax -D_COCO_BASIC_ \

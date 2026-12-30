@@ -103,8 +103,8 @@ volatile uint8_t script_watchdog;
 uint8_t game_paused;
 
 volatile uint8_t script_watchdog;
-uint8_t need_fadein;
 #endif
+uint8_t need_fadein;
 uint8_t ui_state;
 #ifdef SCUMM_V3
 int8_t v3_userput;
@@ -251,6 +251,9 @@ static const uint8_t inventory_keys[] = {
 static void reset_game_state(void);
 static void set_proc_state(uint8_t slot, uint8_t state);
 static void process_dialog(uint8_t jiffies_elapsed);
+#ifdef DBG_HUD
+extern void dbg_hud_draw(uint8_t room, uint16_t cam, uint16_t frame);
+#endif
 static void stop_current_actor_talking(void);
 static void stop_all_dialog(void);
 static uint8_t wait_for_jiffy(void);
@@ -707,11 +710,13 @@ __task void vm_mainloop(void)
       }
 
       if (screen_update_needed & (SCREEN_UPDATE_BG | SCREEN_UPDATE_ACTORS)) {
-#ifndef GAME_MM
+#ifndef SCUMM_V3
         if (need_fadein) {
-          MAP_CS_GFX2
-          gfx2_fade_in();
-          MAP_CS_GFX
+          if (LIGHTS_VALUE() == 11) {
+            MAP_CS_GFX2
+            gfx2_fade_in();
+            MAP_CS_GFX
+          }
           need_fadein = 0;
         }
 #endif
@@ -740,6 +745,12 @@ __task void vm_mainloop(void)
 
       screen_update_needed = 0;
     }
+#ifdef DBG_HUD
+    {
+      static uint16_t dbg_frame;
+      dbg_hud_draw(VAR_DIRECT8(VAR_SELECTED_ROOM), camera_x, ++dbg_frame);
+    }
+#endif
 
     if (flashlight_on) {
       //VICIV.bordercol = 0x01;
@@ -1054,9 +1065,8 @@ void vm_set_current_room(uint8_t room_no)
 #ifndef SCUMM_V3
 #ifdef GAME_MM
   redraw_screen();
-#else
-  need_fadein = 1;
 #endif
+  need_fadein = 1;
 #endif
   vm_update_bg();
   vm_print_sentence();

@@ -64,10 +64,12 @@ def bedroom(r):
     """the phone bill, the kazoo, a piece of wallpaper, and with it the CashCard from under the desk"""
     r.do("Open", 92)
     r.take(15)
+    r.do("Read", 15, expect="$1138")
     r.do("Open", 94)
     r.take(16)
     r.do("Close", 94)
-    r.do("Pick up", 106)
+    r.do("Open", 106, check=False, expect="doesn't seem to open")
+    r.do("Pick up", 106, expect="under the desk")
     r.take(17)
     r.do("Use", 17, 106)
     if r.owner(18) != ZAK:

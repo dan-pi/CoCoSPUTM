@@ -25,7 +25,7 @@ CENTRE = 32.5          # a centred joystick reads 32
 KEY = {                # (row, column) in the CoCo keyboard matrix
     "a": (0, 1), "m": (1, 5), "up": (3, 3), "down": (3, 4),
     "left": (3, 5), "right": (3, 6), "1": (4, 1), ",": (5, 4),
-    "break": (6, 2), "clear": (6, 1), "f2": (6, 6),
+    "break": (6, 2), "clear": (6, 1), "ctrl": (6, 4), "f1": (6, 5), "f2": (6, 6),
 }
 
 failures = 0
@@ -131,8 +131,8 @@ def main():
     check(u8("_m2_last_key") == 0x1f, "F1 gives help key code 0x1f")
     tap("f2")
     check(u8("_m2_last_key") == 5, "F2 gives save/load key code 5")
-    tap("ctrl")
-    check(u8("_m2_last_key") == 8, "CTRL gives restart key code 8")
+    tap("clear")
+    check(u8("_m2_last_key") == 8, "CLEAR gives restart key code 8")
     tap(",")
     check(u8("_m2_last_key") == ord("<"), "comma gives '<'")
     hold(["a"], 10)
@@ -155,11 +155,11 @@ def main():
           f"button 1 painted a white dot at {painted}")
 
     clear_at = cursor()
-    tap("clear")
+    tap("ctrl")
     hold([], 35)                  # (the minimum click length)
-    check(u8("_input_button_pressed") == 0, "button released after CLEAR is let go")
+    check(u8("_input_button_pressed") == 0, "button released after CTRL is let go")
     clear_dot = (clear_at[0] & 0xFFFE, clear_at[1])
-    check(pixel(m, clear_dot[0], clear_dot[1]) == 15, "CLEAR works as the button (painted a dot)")
+    check(pixel(m, clear_dot[0], clear_dot[1]) == 15, "CTRL works as the button (painted a dot)")
 
     # Mouse mode: absolute position from the analog port.
     tap("m")

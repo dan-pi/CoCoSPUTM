@@ -121,6 +121,7 @@ void gfx_clear_sentence(void);
 void gfx_clear_verbs(void);
 void gfx_clear_inventory(void);
 void gfx_helpscreen(void);
+void gfx2_fade_in(void);
 #else
 enum text_color {
   TEXT_STYLE_NORMAL = 0x02,
@@ -188,6 +189,7 @@ void gfx_clear_inventory(void);
 void gfx_update_cursor(uint8_t snail_override);
 
 void gfx_helpscreen(void);
+void gfx2_fade_in(void);
 #endif
 
 

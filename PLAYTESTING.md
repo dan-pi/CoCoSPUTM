@@ -52,7 +52,7 @@ def leaders(r):
 | Order | |
 |---|---|
 | `r.go(thing, room, opened=True)` | through a door or along a path; it must end in that room |
-| `r.do("pick", thing)`, `r.do("use", thing, other)` | a verb with one thing or two; it scrolls the room or the inventory to them |
+| `r.do("pick", thing, expect=...)`, `r.do("use", thing, other)` | a verb with one thing or two; it scrolls the room or the inventory to them, and `expect` checks the top-row dialog (`r.dialog()`) |
 | `r.talk("words", ...)` | answers until the talk is over: the first of these that is on offer |
 | `r.settle()`, `r.until(test, frames)` | waiting |
 | `r.keep("note")` | a picture for the sheet |
@@ -370,7 +370,7 @@ hours later.
 
 Maniac Mansion is played with three kids at once, in a house whose people wander about.
 `scumm2.py` has what is common to it and Zak: the older engine's screen, verbs, pockets and
-people. What `maniac.py` had to learn:
+people, plus `r.dialog()` / `r.do(..., expect=...)` to verify top-row text responses from `_text_chr` before `settle()` clears them (`maniac.py` checks the door mat and locked front door; `zak.py` checks the phone bill and wallpaper). What `maniac.py` had to learn:
 
 - Whoever stands in a hall is caught sooner or later, so each kid is left in a room where
   nobody comes.
