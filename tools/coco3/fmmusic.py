@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM music converter: Amiga music tracks to YM2413 (OPLL) streams for
+"""CoCoSPUTM music converter: Amiga music tracks to YM2413 (OPLL) streams for
 the SuperSprite FM+ cartridge.
 
 The SuperSprite FM+ (DragonPlus Electronics) has a YM2413 FM synthesizer

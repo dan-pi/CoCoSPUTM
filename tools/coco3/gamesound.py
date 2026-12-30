@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM sound converter (milestone M9).
+"""CoCoSPUTM sound converter (milestone M9).
 
 Turns the sounds of Zak McKracken or Maniac Mansion into sound banks for the
 CoCo 3's sound cartridges.

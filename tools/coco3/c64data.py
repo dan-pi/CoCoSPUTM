@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM - read the C64 versions of Zak McKracken and Maniac Mansion
+"""CoCoSPUTM - read the C64 versions of Zak McKracken and Maniac Mansion
 
 The C64 releases (SCUMM v1) keep their data on two disk sides in raw
 sectors, not CBM DOS files. This follows ScummVM's ScummDiskImage

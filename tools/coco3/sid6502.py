@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM - translate the C64 version's 6502 sound driver to 6809 code
+"""CoCoSPUTM - translate the C64 version's 6502 sound driver to 6809 code
 
 The C64 releases of Maniac Mansion play their sound with a 6502 driver in
 the engine (MM1, $4733-$54C4) and a code resource (sound 1) for the music

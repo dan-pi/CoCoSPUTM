@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM - PCjr music demo disks from the SCUMM games' DOS demos
+"""CoCoSPUTM - PCjr music demo disks from the SCUMM games' DOS demos
 
 Takes the PCjr/Tandy sound resources out of a DOS demo (or full game) and
 makes a Disk BASIC disk that plays them on the CoCo 3: on a Games Master

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM - SCUMM v3 AdLib music: extract, and map to the YM2413
+"""CoCoSPUTM - SCUMM v3 AdLib music: extract, and map to the YM2413
 
 Loom and Indiana Jones and the Last Crusade (DOS, EGA) keep each sound as a
 PCjr block (size u16 ...) followed by an AdLib block. The AdLib block, as
@@ -509,7 +509,7 @@ class Player:
 def write_tables(path):
     """opll_notes.asm: the note table the 6809 player looks up."""
     with open(path, "w") as f:
-        f.write("; CoCoSCUM - MIDI note -> YM2413 block << 1 | F-number bit 8, F-number\n"
+        f.write("; CoCoSPUTM - MIDI note -> YM2413 block << 1 | F-number bit 8, F-number\n"
                 "; (made by tools/coco3/adlibsound.py --tables; YM2413 at 3.579545 MHz)\n\n"
                 "        SECTION code\n\nadlib_notes     EXPORT\nadlib_notes\n")
         for k in range(0, 128, 8):
@@ -534,7 +534,7 @@ def opl_note_table():
 def write_tables_opl(path):
     """opl_notes.asm: the same table, for the OPL driver."""
     with open(path, "w") as f:
-        f.write("; CoCoSCUM - MIDI note -> OPL2/3 block << 2 | F-number bits 8-9, F-number\n"
+        f.write("; CoCoSPUTM - MIDI note -> OPL2/3 block << 2 | F-number bits 8-9, F-number\n"
                 "; low byte (made by tools/coco3/adlibsound.py --tables-opl; 49716 Hz)\n\n"
                 "        SECTION code\n\nadlib_notes     EXPORT\nadlib_notes\n")
         t = opl_note_table()

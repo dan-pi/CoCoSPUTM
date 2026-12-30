@@ -1,4 +1,4 @@
-# CoCoSCUM Porting Plan
+# CoCoSPUTM Porting Plan
 
 Original: 14 November 2026 · @Dan. Reconciled: 15 November 2026.
 
@@ -354,7 +354,7 @@ Investigate three standalone CoCo 3 audio demos using the original DOS/EGA versi
 ## Scope and constraints
 
 - Scope: Obtain original DOS game data; extract music sequences, sound effects and instrument definitions; study original drivers and timing; extend the Python converter to produce AY-3-8913 register streams; build standalone CoCo 3 demo disk images tested via the Tandy Speech/Sound Cartridge (with optional SN76489 output for the GMC).
-- Constraints: Independent audio research projects outside the CoCoSCUM engine (Indiana Jones and Loom require SCUMM v3; Monkey Island uses a later SCUMM version). Reuse the existing PCjr/Tandy-to-AY conversion pipeline wherever practical and stay within the 60 Hz CPU budget.
+- Constraints: Independent audio research projects outside the CoCoSPUTM engine (Indiana Jones and Loom require SCUMM v3; Monkey Island uses a later SCUMM version). Reuse the existing PCjr/Tandy-to-AY conversion pipeline wherever practical and stay within the 60 Hz CPU budget.
 - Deliverables: Three standalone CoCo 3 audio demos and reusable Python extraction/conversion tools.
 
 ## CoCo 3 Hardware Auto-Detection & Enhancements

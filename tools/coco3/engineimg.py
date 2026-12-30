@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM engine images (milestone M5).
+"""CoCoSPUTM engine images (milestone M5).
 
 Cuts the linked engine (build/coco3/m5/engine.bin, a Disk BASIC binary with
 overlapping segments for the banks, and its map) into the memory blocks the

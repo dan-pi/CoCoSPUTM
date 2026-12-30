@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM bank linker (milestone M5).
+"""CoCoSPUTM bank linker (milestone M5).
 
 The engine is about 60K of 6809 code; the CPU sees 64K. Code is split
 into 16K banks that take turns in a code window at $2000-$5FFF (MMU slots

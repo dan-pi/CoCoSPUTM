@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM - the C64 Zak McKracken's characters for the DOS game
+"""CoCoSPUTM - the C64 Zak McKracken's characters for the DOS game
 (Zak and MM, Makefile C64DISKS).
 
 They are drawn at half width, as the C64 draws them: a cel column is two

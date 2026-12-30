@@ -1,4 +1,4 @@
-/* CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+/* CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
  * Copyright (C) 2026 dan-pi and contributors.
  *
  * SPDX-License-Identifier: GPL-3.0-only
@@ -53,9 +53,9 @@ static void run(void)
   uint8_t n, i, first_lo;
   uint16_t first, entry;
   loader_state = 1;
-  say("LOADING SCUM");
+  say("LOADING SPUTM");
   if (gamedisk_open(BLK_ACTOR_WORK + 1) != GAMEDISK_OK) {
-    stop("NOT A SCUM BOOT DISK", 3);
+    stop("NOT A SPUTM BOOT DISK", 3);
   }
   n = gamedisk_label(16);
   if (!n) {
@@ -69,8 +69,8 @@ static void run(void)
     if (gamedisk_load(first + i, first_lo, 0) != GAMEDISK_OK) {
       stop("ENGINE LOAD FAILED", 5);
     }
-    if (12 + i < 32) {
-      ((uint8_t *)0x0400 + 32 * 10)[12 + i] = '.' | 0x40;
+    if (13 + i < 32) {
+      ((uint8_t *)0x0400 + 32 * 10)[13 + i] = '.' | 0x40;
     }
   }
   fdc_motor_off();

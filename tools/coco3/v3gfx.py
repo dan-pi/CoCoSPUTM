@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM - SCUMM v3 (EGA) pictures in the CoCo engine's own picture form.
+"""CoCoSPUTM - SCUMM v3 (EGA) pictures in the CoCo engine's own picture form.
 
 The v3 games store a picture as 8-pixel strips, each its own column-major
 run stream (v3data.decode_strip_ega; runs of one colour, of two alternating,

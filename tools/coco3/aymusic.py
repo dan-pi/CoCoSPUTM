@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+# CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 # Copyright (C) 2026 dan-pi and contributors.
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""CoCoSCUM music converter: Amiga music tracks to AY-3-8913 register streams.
+"""CoCoSPUTM music converter: Amiga music tracks to AY-3-8913 register streams.
 
 The Tandy Speech/Sound Cartridge has an AY-3-8913 sound chip: three square-
 wave tone channels and one noise generator, clocked at 1.789773 MHz. The

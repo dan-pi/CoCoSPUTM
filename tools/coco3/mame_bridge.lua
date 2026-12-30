@@ -1,4 +1,4 @@
--- CoCoSCUM - SCUMM adventure game engine for the Tandy Color Computer 3
+-- CoCoSPUTM - SCUMM adventure game engine for the Tandy Color Computer 3
 -- Copyright (C) 2026 dan-pi and contributors.
 --
 -- SPDX-License-Identifier: GPL-3.0-only
@@ -14,7 +14,7 @@ end
 local a_loader = tonumber(os.getenv("LOADER_STATE"), 16)
 local a_error  = tonumber(os.getenv("ERROR"), 16)
 local a_wanted = tonumber(os.getenv("WANTED"), 16)
-local boot_name = os.getenv("BOOT") or "SCUM"
+local boot_name = os.getenv("BOOT") or "SPUTM"
 local in_path  = os.getenv("BRIDGE_IN")
 local out_path = os.getenv("BRIDGE_OUT")
 
