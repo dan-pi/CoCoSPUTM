@@ -92,7 +92,7 @@ The source is in `src/`, with the CoCo 3's own part in `src/platform/coco3/`; th
 
 ## Credits and licence
 
-CoCoSPUTM began as a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm), kibo's SCUMM v2 interpreter for the MEGA65, and still shares its core.
+CoCoSPUTM began as a port of [MEGASPUTM](https://codeberg.org/kibo/megasputm), kibo's SCUMM v2 interpreter for the MEGA65, and still shares its core (`SPUTM` being Lucasfilm's original name for the runtime, "Scumm Presentation Utility (tm)").
 
 Special thanks to the ScummVM Team, whose code and wiki made both possible.
 
