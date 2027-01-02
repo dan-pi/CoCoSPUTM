@@ -56,13 +56,17 @@ class Stuck(Exception):
     """The game didn't do what the walkthrough expects."""
 
 
-def make(build, game_dir, mame=None, **hardware):
+def make(build, game_dir, mame=None, xroar=None, **hardware):
     """A Robot for the disks of `build` (as fastsim.FastEngine's, `hardware`:
     midi, fm; or MameEngine when `mame` is 'coco3'/'coco3h'). The emulator finds
     the engine's symbols through the environment, so it is imported here."""
     os.environ["GAME"] = "monkey"
     os.environ["SPUTM_BUILD"] = build
-    if mame:
+    if xroar:
+        from xroarsim import XRoarEngine
+        BaseEngine = XRoarEngine
+        hardware["cpu"] = xroar
+    elif mame:
         import mamesim
         BaseEngine = mamesim.MameEngine
         hardware["cpu"] = mame
@@ -438,11 +442,16 @@ def play(stages, doc):
     ap.add_argument("--out", default="build/playtest", help="for the pictures and what is kept")
     ap.add_argument("--fm", type=int, default=0, choices=(0, 1, 2), help="1: FM+, 2: OPL")
     ap.add_argument("--midi", action="store_true", help="an MT-32")
-    ap.add_argument("--mame", nargs="?", const="coco3h", choices=("coco3", "coco3h"),
+    live = ap.add_mutually_exclusive_group()
+    live.add_argument("--mame", nargs="?", const="coco3h", choices=("coco3", "coco3h"),
                     help="run live in MAME (default coco3h when flag given)")
+    live.add_argument("--xroar", nargs="?", const="coco3", choices=("coco3", "coco3h"),
+                      help="run in patched XRoar (default coco3 when flag given)")
     a = ap.parse_args()
+    if a.xroar and a.first:
+        ap.error("XRoar walkthroughs must start at stage 0")
     os.makedirs(a.out, exist_ok=True)
-    robot = make(a.build, a.game_dir, mame=a.mame, midi=a.midi, fm=a.fm)
+    robot = make(a.build, a.game_dir, mame=a.mame, xroar=a.xroar, midi=a.midi, fm=a.fm)
     try:
         # (what is kept has the engine's code in it: it is no use to another build)
         with open(os.path.join(a.build, "m5", "eng-monkey", "engine.map"), "rb") as f:
@@ -469,7 +478,9 @@ def play(stages, doc):
                   + (", ".join(robot.objects[o]["name"] for o in robot.carried()) or "nothing"), flush=True)
             if trouble:
                 sys.exit(f"       {type(trouble).__name__}: {trouble}")
-            if not a.mame:
+            if a.xroar:
+                robot.save_snapshot(os.path.join(a.out, f"stage-{n}.sna"))
+            elif not a.mame:
                 with open(kept % n, "wb") as f:
                     pickle.dump((stamp, robot.snapshot()), f)
     finally:
