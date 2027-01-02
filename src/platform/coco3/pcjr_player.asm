@@ -34,9 +34,15 @@
 ; tools/coco3/pcjrsound.py is the same player in Python (the reference).
 
 
+        IFDEF   COCO2_DIRECT
+; The demo loads one short sound resource at $5000. It stays in ordinary
+; RAM, so this build also runs on a 64 KB CoCo 2 with no GIME/MMU.
+WIN             EQU     $4000
+        ELSE
 MMU_SLOT5       EQU     $FFA5
 MMU_SLOT6       EQU     $FFA6
 WIN             EQU     $A000
+        ENDC
         IFDEF   SCUMM_V4
 HDR             EQU     6               ; size u32 + 'WA': priority, restartable
         ELSE
@@ -73,6 +79,7 @@ CSIZE           EQU     50
 pcjr_begin      EXPORT
 pcjr_tick       EXPORT
 pcjr_silence    EXPORT
+pcjr_resume     EXPORT
 _gmc_detect     EXPORT
         IFDEF   DRV_OVERLAY
         INCLUDE "syms.inc"              ; (the engine's, from its map: an overlay,
@@ -85,6 +92,7 @@ _gmc_slot       EXPORT
 q_pair          IMPORT
         ENDC
 _pj_hdr         EXPORT
+_pj_hz          EXPORT
 pj_note_lengths IMPORT
 pj_hull_offsets IMPORT
 pj_hulls        IMPORT
@@ -94,6 +102,7 @@ pj_fm_table     IMPORT
 pj_freqs        IMPORT
 
 ; ---- mapping ------------------------------------------------------------------
+        IFNDEF  COCO2_DIRECT
 map_in  LDA     MMU_SLOT5
         ANDA    #$3F
         STA     sv5
@@ -108,12 +117,23 @@ map_in  LDA     MMU_SLOT5
         INCA
         STA     MMU_SLOT6
         RTS
+        ENDC
 
+        IFDEF   COCO2_DIRECT
+map_in  RTS
+        ENDC
+
+        IFNDEF  COCO2_DIRECT
 map_out LDA     sv5
         STA     MMU_SLOT5
         LDA     sv6
         STA     MMU_SLOT6
         RTS
+        ENDC
+
+        IFDEF   COCO2_DIRECT
+map_out RTS
+        ENDC
 
 ; ---- pcjr_begin: A = block, X = offset of the resource ----------------------
 pcjr_begin
@@ -176,6 +196,40 @@ pcjr_tick
         LDD     cur
         BEQ     pt_over
         BSR     map_in
+        IFDEF   COCO2_DIRECT
+        LDB     acc
+        LDA     _pj_hz
+        CMPA    #50
+        BEQ     pt_pal
+        ADDB    #56                     ; 236 source steps / 60 frames: 3 + 56/60
+        CMPB    #60
+        BLO     pt_n3
+        SUBB    #60
+        STB     acc
+        LDB     #4
+        BRA     pt_steps
+pt_n3   STB     acc
+        LDB     #3
+        BRA     pt_steps
+pt_pal  ADDB    #36                     ; 236 source steps / 50 frames: 4 + 36/50
+        CMPB    #50
+        BLO     pt_p4
+        SUBB    #50
+        STB     acc
+        LDB     #5
+        BRA     pt_steps
+pt_p4   STB     acc
+        LDB     #4
+pt_steps STB    steps
+pt_loop CLR     full
+        LDB     steps
+        CMPB    #1
+        BNE     pt_do
+        INC     full
+pt_do   LBSR    step
+        DEC     steps
+        BNE     pt_loop
+        ELSE
         LDB     acc
 pt_acc  ADDB    #PLAYER_HZ-TICK_HZ*3    ; (236 = 3 x 60 + 56: three ticks, and
         CMPB    #TICK_HZ                ;  a fourth when the remainder's up)
@@ -191,6 +245,7 @@ pt_rest CLR     full                    ; only the last step's pitch reaches
         LBSR    step
         INC     full
         LBSR    step
+        ENDC
         LBSR    map_out
         TST     _pj_dev
         BEQ     pt_ay
@@ -745,6 +800,31 @@ sl_q    PSHS    CC
         ORCC    #$50
         JSR     q_pair
         PULS    CC,PC
+
+; A paused demo silences the cartridge while the music state stays in RAM.
+; Invalidate the output caches so its next tick restores every voice.
+pcjr_resume
+        LDX     #shadow
+        LDB     #14
+pr_ay   LDA     #$FF
+        STA     ,X+
+        DECB
+        BNE     pr_ay
+        LDX     #gshadow
+        LDB     #8
+pr_gmc  LDA     #$FF
+        STA     ,X+
+        LEAX    1,X
+        DECB
+        BNE     pr_gmc
+        LDX     #gatt
+        LDB     #4
+pr_att  LDA     #$FF
+        STA     ,X+
+        LEAX    1,X
+        DECB
+        BNE     pr_att
+        RTS
 
 ; SN76489 attenuation 0-15 (2 dB a step; 15 off) -> AY level (about 3 dB)
 ay_levels
@@ -1368,6 +1448,7 @@ pj_base         RMB     2
 pj_blk          RMB     1
 retaddr         RMB     2
 acc             RMB     1
+steps           RMB     1
 full            RMB     1               ; this step is the tick's last
 ex_cur          RMB     2
 dest            RMB     2
@@ -1389,6 +1470,7 @@ nvol            RMB     1
 _pj_dev         RMB     1               ; 0 the AY (SSC), 1 the GMC's SN76489
 _gmc_slot       RMB     1               ; the GMC's Multi-Pak slot (0-3)
         ENDC
+_pj_hz          RMB     1               ; demo cadence: 50 PAL or 60 NTSC frames
 sv_sel          RMB     1
 gv              RMB     1
 tmp2w           RMB     2

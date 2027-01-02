@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Build Disk BASIC binaries and 40-track double-sided CoCo disk images.
+"""Build Disk BASIC binaries and double-sided CoCo disk images.
 
 Two subcommands:
 
@@ -15,7 +15,7 @@ Two subcommands:
        the boot binary for LOADM.
 
   dsk  OUT.DSK [NAME.EXT=FILE]...
-       Write a 40-track double-sided JVC image (18 sectors of 256 bytes per
+       Write a 40- or 80-track double-sided JVC image (18 sectors of 256 bytes per
        track and side) with a 2-byte JVC header that states the geometry.
        Side 0, tracks 0-34, carries a standard Disk BASIC file system so the
        files can be loaded with LOADM; the rest of the disk is left for the
@@ -40,7 +40,7 @@ DIR_TRACK = 17
 FAT_SECTOR = 2
 DIR_FIRST_SECTOR = 3
 DIR_LAST_SECTOR = 11
-GRANULES = 68
+GRANULES_40 = 68
 SECTORS_PER_GRANULE = 9
 
 BOOT_TRACK = 34                 # what DOS loads to $2600 and, if it starts with OS, runs
@@ -97,6 +97,7 @@ def check_overlaps(segments):
 class Disk:
     def __init__(self, tracks=None):
         self.tracks = tracks or TRACKS
+        self.granules = GRANULES_40 if self.tracks == 40 else self.tracks * 2 - 2
         self.data = bytearray(b"\xFF" * (self.tracks * SIDES * SECTORS * SECTOR_SIZE))
 
     def offset(self, track, side, sector):
@@ -128,7 +129,7 @@ def granule_location(g):
 
 
 def format_decb(disk):
-    fat = bytes([0xFF] * GRANULES)
+    fat = bytes([0xFF] * disk.granules)
     disk.write_sector(DIR_TRACK, 0, FAT_SECTOR, fat)
     for s in range(DIR_FIRST_SECTOR, DIR_LAST_SECTOR + 1):
         disk.write_sector(DIR_TRACK, 0, s, b"\xFF" * SECTOR_SIZE)
@@ -175,8 +176,8 @@ def split_name(name):
 
 
 def add_decb_file(disk, name, payload, file_type=FILE_TYPE_ML, ascii_flag=0x00):
-    fat = bytearray(disk.read_sector(DIR_TRACK, 0, FAT_SECTOR)[:GRANULES])
-    free = [g for g in range(GRANULES) if fat[g] == 0xFF]
+    fat = bytearray(disk.read_sector(DIR_TRACK, 0, FAT_SECTOR)[:disk.granules])
+    free = [g for g in range(disk.granules) if fat[g] == 0xFF]
 
     sectors_needed = max(1, -(-len(payload) // SECTOR_SIZE))
     granules_needed = -(-sectors_needed // SECTORS_PER_GRANULE)
@@ -232,14 +233,16 @@ def read_decb(image):
     granule."""
     header = len(image) % SECTOR_SIZE
     sides = image[1] if header > 1 else 1
+    tracks = (len(image) - header) // (sides * SECTORS * SECTOR_SIZE)
+    granules = GRANULES_40 if tracks == 40 else tracks * 2 - 2
     image = image[header:]
 
     def sector(track, number):
         at = (track * sides * SECTORS + number - 1) * SECTOR_SIZE
         return image[at:at + SECTOR_SIZE]
 
-    fat = sector(DIR_TRACK, FAT_SECTOR)[:GRANULES]
-    if any(v != 0xFF and v >= GRANULES and not 0xC0 <= v <= 0xC9 for v in fat):
+    fat = sector(DIR_TRACK, FAT_SECTOR)[:granules]
+    if any(v != 0xFF and v >= granules and not 0xC0 <= v <= 0xC9 for v in fat):
         raise ValueError("bad FAT")
     files, used = {}, set()
     directory = b"".join(sector(DIR_TRACK, s)
@@ -253,7 +256,7 @@ def read_decb(image):
         name = entry[:8].decode("latin1").rstrip() + "." + entry[8:11].decode("latin1").rstrip()
         chain, g = [], entry[13]
         while True:
-            if g >= GRANULES or fat[g] == 0xFF or g in used:
+            if g >= granules or fat[g] == 0xFF or g in used:
                 raise ValueError(f"{name}: bad chain")
             used.add(g)
             chain.append(g)
@@ -289,7 +292,7 @@ def cmd_bin(args):
 
 
 def cmd_dsk(args):
-    disk = Disk()
+    disk = Disk(args.tracks)
     format_decb(disk)
     for spec in args.files:
         name, _, path = spec.partition("=")
@@ -317,8 +320,9 @@ def main():
     p_bin.add_argument("--segment", nargs=2, action="append", metavar=("ADDR", "FILE"))
     p_bin.set_defaults(func=cmd_bin)
 
-    p_dsk = sub.add_parser("dsk", help="write a 40-track double-sided disk image")
+    p_dsk = sub.add_parser("dsk", help="write a 40- or 80-track double-sided disk image")
     p_dsk.add_argument("out")
+    p_dsk.add_argument("--tracks", type=int, choices=(40, 80), default=40)
     p_dsk.add_argument("files", nargs="*", metavar="NAME.EXT=FILE")
     p_dsk.set_defaults(func=cmd_dsk)
 

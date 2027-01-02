@@ -317,8 +317,11 @@ def load_sounds_v3(dosdir):
     """SCUMM v3 (Indiana Jones and the Last Crusade, Loom; EGA): 00.LFL's
     objects are 4 bytes each, the tables as v2's; resources as v2's (size
     u16 + 2: HEADER 4)."""
+    lfls = {name.upper(): os.path.join(dosdir, name)
+            for name in os.listdir(dosdir) if name.upper().endswith(".LFL")}
+
     def rd(n):
-        with open(os.path.join(dosdir, f"{n:02d}.LFL"), "rb") as f:
+        with open(lfls[f"{n:02d}.LFL"], "rb") as f:
             return bytes(b ^ 0xFF for b in f.read())
     d = rd(0)
     n = struct.unpack_from("<H", d, 2)[0]
@@ -333,7 +336,7 @@ def load_sounds_v3(dosdir):
         p += 2 * c
     files, sounds = {}, {}
     for sid, (room, off) in enumerate(zip(*tabs[3])):
-        if room in (0, 255) or not os.path.exists(os.path.join(dosdir, f"{room:02d}.LFL")):
+        if room in (0, 255) or f"{room:02d}.LFL" not in lfls:
             continue
         f = files.setdefault(room, rd(room))
         if off + 22 > len(f):

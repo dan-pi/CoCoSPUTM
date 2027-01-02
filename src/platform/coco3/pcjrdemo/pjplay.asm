@@ -29,6 +29,9 @@ FAST_SPEED      EQU     $FFD9
 TRACK           EQU     $4FFF           ; header length, then the resource
 TRACK_BLK       EQU     $3A             ; Disk BASIC's map: $4000-$5FFF
 TRACK_OFF       EQU     $1000           ; ($5000 in that block)
+JBOX_CMD        EQU     $44FF           ; BASIC reads 0=end, 1=next, 2=back
+JBOX_SH         EQU     $44FD           ; shuffle toggle, visible to BASIC
+JBOX_LP         EQU     $44FE           ; loop toggle, visible to BASIC
 
         SECTION code
 
@@ -37,13 +40,18 @@ q_pair  EXPORT
 pcjr_begin      IMPORT
 pcjr_tick       IMPORT
 pcjr_silence    IMPORT
+pcjr_resume     IMPORT
 _gmc_detect     IMPORT
 _pj_dev         IMPORT
 _gmc_slot       IMPORT
 _pj_hdr         IMPORT
+_pj_hz          IMPORT
 
 start   PSHS    CC,A,B,DP,X,Y,U
         ORCC    #$50
+        CLR     JBOX_CMD
+        JSR     detect_pal
+        STA     _pj_hz
         LDA     PIA0_CA                 ; the sound switch, as BASIC had it
         STA     sv_ca
         LDA     PIA0_CB
@@ -79,14 +87,79 @@ pl_lp   LDA     PIA0_CB                 ; wait for the vertical sync
         BPL     pl_lp
         LDA     PIA0_DB
         JSR     pcjr_tick
-        BEQ     pl_end
-        CLR     PIA0_DB                 ; a key down? (all columns)
-        LDA     PIA0_DA
-        LDB     #$FF
-        STB     PIA0_DB
-        ANDA    #$7F
-        CMPA    #$7F
-        BEQ     pl_lp
+        LBEQ    pl_end
+        JSR     jbox_key
+        CMPA    #1                      ; right arrow: next track
+        LBEQ    pl_next
+        CMPA    #2                      ; left arrow: previous track
+        LBEQ    pl_back
+        CMPA    #3                      ; P: pause / resume
+        BEQ     pl_pause_start
+        CMPA    #5
+        BEQ     pl_shuffle
+        CMPA    #6
+        BEQ     pl_loop
+        LBRA    pl_lp
+pl_shuffle
+        LDA     JBOX_SH
+        EORA    #1
+        STA     JBOX_SH
+        LDB     #5
+        JSR     wait_control_release
+        BRA     pl_lp
+pl_loop  LDA     JBOX_LP
+        EORA    #1
+        STA     JBOX_LP
+        LDB     #6
+        JSR     wait_control_release
+        BRA     pl_lp
+pl_pause_start
+        JSR     pcjr_silence
+pl_prelease
+        LDA     PIA0_CB
+        BPL     pl_prelease
+        BSR     jbox_key
+        CMPA    #3
+        BEQ     pl_prelease
+pl_paused
+        LDA     PIA0_CB
+        BPL     pl_paused
+        BSR     jbox_key
+        CMPA    #3
+        BEQ     pl_resume_wait
+        CMPA    #5
+        BEQ     pl_pause_shuffle
+        CMPA    #6
+        BEQ     pl_pause_loop
+        BRA     pl_paused
+pl_pause_shuffle
+        LDA     JBOX_SH
+        EORA    #1
+        STA     JBOX_SH
+        LDB     #5
+        JSR     wait_control_release
+        BRA     pl_paused
+pl_pause_loop
+        LDA     JBOX_LP
+        EORA    #1
+        STA     JBOX_LP
+        LDB     #6
+        JSR     wait_control_release
+        BRA     pl_paused
+pl_resume_wait
+pl_prel2
+        LDA     PIA0_CB
+        BPL     pl_prel2
+        BSR     jbox_key
+        CMPA    #3
+        BEQ     pl_prel2
+        JSR     pcjr_resume
+        LBRA    pl_lp
+pl_next LDA     #1
+        STA     JBOX_CMD
+        BRA     pl_end
+pl_back LDA     #2
+        STA     JBOX_CMD
 pl_end  JSR     pcjr_silence
         LDA     sv_ca                   ; the switch back
         STA     PIA0_CA
@@ -102,6 +175,95 @@ pl_key  CLR     PIA0_DB                 ; let the key go first
         CMPA    #$7F
         BNE     pl_key
         PULS    CC,A,B,DP,X,Y,U,PC
+
+; Return A=1 next, 2 back, 3 pause, 4 stop, 5 shuffle, 6 repeat.
+jbox_key
+        LDA     #$FE                    ; P: row 2, column 0
+        STA     PIA0_DB
+        LDA     PIA0_DA
+        BITA    #$04
+        BEQ     jk_p
+        LDA     #$BF                    ; right arrow: row 3, column 6
+        STA     PIA0_DB
+        LDA     PIA0_DA
+        BITA    #$08
+        BEQ     jk_n
+        LDA     #$DF                    ; left arrow: row 3, column 5
+        STA     PIA0_DB
+        LDA     PIA0_DA
+        BITA    #$08
+        BEQ     jk_b
+        LDA     #$F7                    ; S: row 2, column 3
+        STA     PIA0_DB
+        LDA     PIA0_DA
+        BITA    #$04
+        BEQ     jk_s
+        LDA     #$FB                    ; R: row 2, column 2
+        STA     PIA0_DB
+        LDA     PIA0_DA
+        BITA    #$04
+        BEQ     jk_l
+        LDA     #0
+        STA     PIA0_DB
+        LDA     PIA0_DA
+        LDB     #$FF
+        STB     PIA0_DB
+        ANDA    #$7F
+        CMPA    #$7F
+        BEQ     jk_none
+        LDA     #4                      ; any other key: return to the menu
+        RTS
+jk_none CLRA
+        RTS
+jk_p    LDA     #$FF
+        STA     PIA0_DB
+        LDA     #3
+        RTS
+jk_n    LDA     #$FF
+        STA     PIA0_DB
+        LDA     #1
+        RTS
+jk_b    LDA     #$FF
+        STA     PIA0_DB
+        LDA     #2
+        RTS
+jk_s    LDA     #$FF
+        STA     PIA0_DB
+        LDA     #5
+        RTS
+jk_l    LDA     #$FF
+        STA     PIA0_DB
+        LDA     #6
+        RTS
+
+; B holds the key's command number; wait until it is released.
+wait_control_release
+        PSHS    B
+wcr_lp  JSR     jbox_key
+        CMPA    ,S
+        BEQ     wcr_lp
+        PULS    B,PC
+
+; Measure one full low interval of the vertical-sync signal. At the normal
+; 0.89 MHz BASIC clock the tight loop is about 930 counts on NTSC and 1,115
+; on PAL; the midpoint threshold distinguishes 60 Hz from 50 Hz without
+; changing the display or CPU clock.
+detect_pal
+dp_hi   LDA     PIA0_CB
+        BPL     dp_hi
+dp_lo   LDA     PIA0_CB
+        BMI     dp_lo
+        LDX     #0
+dp_count LDA    PIA0_CB
+        BMI     dp_done
+        LEAX    1,X
+        BRA     dp_count
+dp_done CMPX    #1024
+        BLO     dp_ntsc
+        LDA     #50
+        RTS
+dp_ntsc LDA     #60
+        RTS
 
 ; ---- the Speech/Sound Cartridge --------------------------------------------
 ; ssc_init: reset it and put it in direct sound-chip mode, silent.

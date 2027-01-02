@@ -790,6 +790,7 @@ $(PJD)/%.o: $(PLAT)/pcjrdemo/%.asm
 $(PJD)/%.o: $(PLAT)/%.asm
 	@mkdir -p $(PJD)
 	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
+$(PJD)/pcjr_player.o: LWASM_DEFS += --define=COCO2_DIRECT=1
 $(PJD)/PJPLAY.BIN: $(PJD)/pjplay.o $(PJD)/pcjr_player.o $(PJD)/pcjr_tables.o
 	lwlink --decb --entry=start -o $@ $^
 
