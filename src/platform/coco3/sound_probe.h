@@ -16,6 +16,8 @@
 
 #define SSC_RESET        (*(volatile uint8_t *)0xFF7D)
 #define SSC_PORT         (*(volatile uint8_t *)0xFF7E)
+#define SSC_CPU_SLOW     (*(volatile uint8_t *)0xFFD8)
+#define SSC_CPU_FAST     (*(volatile uint8_t *)0xFFD9)
 #define SSC_DIRECT_PSG   0xAF
 
 /* SuperSprite FM+, native jumper setting */
@@ -49,7 +51,7 @@ static uint8_t ssc_init(void)
 {
   uint16_t n;
   uint8_t status;
-  SAM_SLOW = 0;
+  SSC_CPU_SLOW = 0;
   SSC_RESET = 1;
   for (n = 0; n < 200; ++n) {
   }
@@ -58,7 +60,7 @@ static uint8_t ssc_init(void)
   }
   status = SSC_PORT;
   if ((status & 0x9F) != 0x9F || (SSC_PORT & 0x9F) != 0x9F) {
-    SAM_FAST = 0;
+    SSC_CPU_FAST = 0;
     return 0;
   }
   ssc_send(SSC_DIRECT_PSG);
@@ -70,7 +72,7 @@ static uint8_t ssc_init(void)
   ssc_send(0);
   ssc_send(10);
   ssc_send(0);
-  SAM_FAST = 0;
+  SSC_CPU_FAST = 0;
   return 1;
 }
 

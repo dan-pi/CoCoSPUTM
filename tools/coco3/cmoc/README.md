@@ -1,10 +1,10 @@
-# CMOC patch
+# CMOC 0.1.103 patch
 
-CMOC 0.1.101 and 0.1.102 miscompile some byte-indexed array accesses at -O2
+Unpatched CMOC 0.1.103 miscompiles some byte-indexed array accesses at -O2
 (the default). The peephole rule `removeUselessLdaOrLdb` deletes the load of
 the index, so the access uses whatever B held. In this engine that was about
 90 places per game, including the script loop (MM and Indy 3 never ran a
-single opcode).
+single opcode). `dropped-index-load.patch` is ported to the 0.1.103 source.
 
 Reproduce (the `LDB` before `LDB D,X` is missing in `g` and `h`):
 
@@ -30,7 +30,7 @@ The patch stops both; `check_lostb.py` looks for what they leave (`CMPB D,X`,
 
 Build the patched compiler (needs g++, bison, flex and LWTOOLS):
 
-    tar xzf cmoc-0.1.102.tar.gz && cd cmoc-0.1.102
+    tar xzf cmoc-0.1.103.tar.gz && cd cmoc-0.1.103
     patch -p1 < .../tools/coco3/cmoc/dropped-index-load.patch
     ./configure && make && sudo make install
 

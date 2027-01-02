@@ -1,6 +1,6 @@
 --- a/src/ASMText2.cpp
 +++ b/src/ASMText2.cpp
-@@ -4154,6 +4154,17 @@
+@@ -4177,6 +4177,17 @@
  }
  
  
@@ -18,7 +18,7 @@
  // Look for: LDB foo; PSHS B; LDB bar; CMPB ,S+.
  // Change to: LDB bar; CMPB foo.
  // LDB args must not involve S.
-@@ -4165,6 +4176,8 @@
+@@ -4188,6 +4199,8 @@
          return false;
      if (elements[index].fields[1].find(",S") != string::npos)
          return false;
@@ -27,7 +27,7 @@
  
      size_t pushIndex = findNextInstrBeforeLabel(index + 1);
      if (!isInstr(pushIndex, "PSHS", "B"))
-@@ -4176,6 +4189,9 @@
+@@ -4199,6 +4212,9 @@
      if (elements[secondLoadIndex].fields[1].find(",S") != string::npos)
          return false;
      
@@ -37,7 +37,7 @@
      size_t cmpIndex = findNextInstrBeforeLabel(secondLoadIndex + 1);
      if (!isInstr(cmpIndex, "CMPB", ",S+"))
          return false;
-@@ -4434,6 +4450,8 @@
+@@ -4457,6 +4473,8 @@
      size_t subIndex = findNextInstrBeforeLabel(ldbIndex + 1);
      if (!isInstr(subIndex, "SUBB", ",S+"))
          return false;
@@ -46,7 +46,7 @@
  
      // Apply the optimization.
      commentOut(index, "optim: removePushBBeforeSubB");  // remove PSHS
-@@ -4827,6 +4845,8 @@
+@@ -4850,6 +4868,8 @@
          return false;
      if (isInstrWithPreDecrOrPostIncr(addb))
          return false;
@@ -55,7 +55,7 @@
  
      // Apply the optimization.
      const string ldbArg = elements[index].fields[1];
-@@ -4957,18 +4977,20 @@
+@@ -4980,18 +5000,20 @@
  {
      if (! isInstrAnyArg(index, "LDB"))
          return false;

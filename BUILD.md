@@ -14,7 +14,7 @@ After that: [saving](#4-saving), [MT-32 music](#5-roland-mt-32-music), [options]
 |---|---|---|
 | GNU make, gcc, g++, bison, flex | any recent | building the two tools below |
 | [lwtools](https://www.lwtools.ca/) | 4.25 | assembler and linker |
-| [CMOC](http://perso.b2b2c.ca/~sarrazip/dev/cmoc.html) | 0.1.102, **patched** | C compiler |
+| [CMOC](http://perso.b2b2c.ca/~sarrazip/dev/cmoc.html) | 0.1.103, **patched** | C compiler |
 | Python 3 | 3.13 | the build and disk tools |
 
 On Ubuntu:
@@ -36,11 +36,11 @@ Download the source from the lwtools site, then:
 
 ### CMOC, with the patch
 
-Unpatched CMOC 0.1.101 and 0.1.102 drop some array index loads, and the
-engine does not run. Download the 0.1.102 source, then:
+Unpatched CMOC 0.1.103 drops some array index loads, and the
+engine does not run. Download the 0.1.103 source, then:
 
-    tar xzf cmoc-0.1.102.tar.gz
-    cd cmoc-0.1.102
+    tar xzf cmoc-0.1.103.tar.gz
+    cd cmoc-0.1.103
     patch -p1 < /path/to/sputm-coco/tools/coco3/cmoc/dropped-index-load.patch
     ./configure
     make
@@ -51,7 +51,7 @@ build stops with an error if the compiler was not patched.
 
 Check that both are found:
 
-    cmoc --version      # cmoc 0.1.102
+    cmoc --version      # cmoc 0.1.103
     lwasm --version     # lwasm from lwtools 4.25
 
 The Makefile finds CMOC's libraries next to the `cmoc` it runs
