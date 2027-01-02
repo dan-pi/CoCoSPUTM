@@ -81,6 +81,8 @@ pcjr_tick       EXPORT
 pcjr_silence    EXPORT
 pcjr_resume     EXPORT
 _gmc_detect     EXPORT
+_pj_meter       EXPORT
+_pj_meter_update EXPORT
         IFDEF   DRV_OVERLAY
         INCLUDE "syms.inc"              ; (the engine's, from its map: an overlay,
 _pj_dev         EQU     _pj_dev_AT      ;  DRV_PCJR.BIN; these three live in the
@@ -255,8 +257,41 @@ pt_ay   LBSR    output
 pt_done LDD     cur                     ; (Z: over)
         PULS    Y,U,PC
 pt_over LBSR    pcjr_silence
+        CLR     _pj_meter
+        CLR     _pj_meter+1
+        CLR     _pj_meter+2
+        CLR     _pj_meter+3
         CLRA                            ; Z
         PULS    Y,U,PC
+
+; Meter levels, 0-8, for the three tones and noise. Sample the source
+; channels, not the chosen cartridge's output mapping.
+_pj_meter_update
+        LDU     #chans
+        LDX     #_pj_meter
+        LDB     #4
+pm_lp   PSHS    B
+        LDD     C_TIME,U
+        BEQ     pm_off
+        LDD     C_VOL,U
+        BEQ     pm_off
+        COMA
+        LSRA
+        LSRA
+        LSRA
+        LSRA                            ; A = source attenuation, 0-15
+        COMA
+        ANDA    #$0F                    ; loudness = 15 - attenuation
+        INCA
+        LSRA                            ; 0-8 cells, with 8 at full volume
+        STA     ,X+
+        BRA     pm_next
+pm_off  CLR     ,X+
+pm_next LEAU    CSIZE,U
+        PULS    B
+        DECB
+        BNE     pm_lp
+        RTS
 
 ; step: one player tick (nextTick)
 step    LDD     cur
@@ -669,17 +704,20 @@ ou_von  PULS    B
         BRA     ou_np1
 ou_nz   LDD     C_FREQ,U
         BSR     shr6
+        STB     ay_noise_mode
         ANDB    #3
         CMPB    #3
         BEQ     ou_n3
-        LDA     #16                     ; its rates: 16, 31, 31
-        TSTB
-        BEQ     ou_np
-        LDA     #31
+        LDX     #ay_noise_periods
+        LDA     B,X
         BRA     ou_np
-ou_n3   LDD     regs+4                  ; voice 3's divider (lo, hi), capped
-        TSTB
+ou_n3   LDA     regs+5                  ; voice 3 divider, divided by two
+        LDB     regs+4
+        LSRA
+        RORB
+        TSTA
         BNE     ou_n31
+        TFR     B,A
         CMPA    #31
         BLS     ou_np
 ou_n31  LDA     #31
@@ -703,7 +741,7 @@ ou_m3   STB     regs+7
         BEQ     ou_vols
         LDA     #2                      ; noise: on a free channel (C first)
 ou_free TST     A,X
-        BEQ     ou_got
+        BEQ     ou_free_found
         DECA
         BPL     ou_free
         CLRA                            ; none free: the quietest
@@ -723,6 +761,54 @@ ou_got  LDB     A,X                     ; its level: the louder of the two
 ou_nb   LDX     #noise_bit
         LDB     A,X
         COMB
+        ANDB    regs+7
+        STB     regs+7
+        BRA     ou_vols
+
+; As in vgm-conv, approximate periodic noise with a square wave.
+; Use only an unused tone voice so percussion cannot replace a melody note.
+ou_free_found
+        LDB     ay_noise_mode
+        BITB    #4
+        BNE     ou_got
+        PSHS    A
+        LDB     nvol
+        STB     A,X
+        ASLA
+        LDX     #regs
+        LEAX    A,X
+        LDB     ay_noise_mode
+        ANDB    #3
+        CMPB    #3
+        BEQ     ou_period_tone
+        ASLB
+        LDY     #ay_periodic_periods
+        LDD     B,Y
+        BRA     ou_period_set
+ou_period_tone
+        LDA     regs+5
+        LDB     regs+4
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        LSLB
+        ROLA
+        CMPD    #4095
+        BLS     ou_period_set
+        LDD     #4095
+ou_period_set
+        CMPD    #0
+        BNE     ou_period_nonzero
+        INCB
+ou_period_nonzero
+        STB     ,X
+        STA     1,X
+        PULS    A
+        LDX     #ay_tone_enable
+        LDB     A,X
         ANDB    regs+7
         STB     regs+7
 ou_vols LDX     #vol
@@ -753,6 +839,12 @@ ou_wn   INCA
         CLR     pj_all
         RTS
 
+ay_noise_periods
+        FCB     7,15,31                 ; vgm-conv fixed white-noise map
+ay_periodic_periods
+        FDB     256,512,1024
+ay_tone_enable
+        FCB     $FE,$FD,$FB
 noise_bit
         FCB     $08,$10,$20
 
@@ -1009,6 +1101,17 @@ PIA1_DB         EQU     $FF22
 PIA1_CB         EQU     $FF23
 
 _gmc_detect
+        IFDEF   GMC_SLOT
+        IFNE    GMC_SLOT
+        PSHS    CC,Y,U
+        ORCC    #$50
+        LDA     #GMC_SLOT-1
+        STA     _gmc_slot
+        LBSR    gmc_mute
+        LDB     #GMC_SLOT
+        PULS    CC,Y,U,PC
+        ENDC
+        ENDC
         PSHS    CC,Y,U
         ORCC    #$50
         LDA     MPAK_SEL
@@ -1464,6 +1567,7 @@ sv6             RMB     1
 regs            RMB     14
 pj_all          RMB     1
 shadow          RMB     14
+ay_noise_mode   RMB     1
 vol             RMB     3
 nvol            RMB     1
         IFNDEF  DRV_OVERLAY
@@ -1471,6 +1575,7 @@ _pj_dev         RMB     1               ; 0 the AY (SSC), 1 the GMC's SN76489
 _gmc_slot       RMB     1               ; the GMC's Multi-Pak slot (0-3)
         ENDC
 _pj_hz          RMB     1               ; demo cadence: 50 PAL or 60 NTSC frames
+_pj_meter       RMB     4               ; tone 1-3 and noise levels, 0-8
 sv_sel          RMB     1
 gv              RMB     1
 tmp2w           RMB     2

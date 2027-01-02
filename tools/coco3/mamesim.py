@@ -65,6 +65,9 @@ class MameEngine:
     """Drop-in replacement for fastsim.FastEngine backed by live MAME."""
 
     def __init__(self, disks, cpu="coco3h", midi=False, fm=0, pal=False, sid=False, **_kw):
+        gmc_slot = os.environ.get("SPUTM_MAME_GMC_SLOT")
+        if gmc_slot is not None and gmc_slot not in ("1", "2", "3"):
+            raise ValueError("SPUTM_MAME_GMC_SLOT must be 1, 2, or 3")
         build = os.environ["SPUTM_BUILD"]
         game = os.environ.get("GAME", "monkey")
         m5 = os.path.join(build, "m5")
@@ -101,11 +104,21 @@ class MameEngine:
             "BRIDGE_OUT": out_fifo,
         })
         bridge_lua = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mame_bridge.lua")
+        if gmc_slot:
+            audio = ["-sound", "auto", "-throttle", "-speed", "1.0"]
+            cartridges = [
+                "-ext", "multi", f"-ext:multi:slot{gmc_slot}", "gmc",
+                "-ext:multi:slot4", "fdc",
+                "-ext:multi:slot4:fdc:wd17xx:0", "525qd",
+            ]
+        else:
+            audio = ["-sound", "none", "-nothrottle"]
+            cartridges = ["-ext:fdc:wd17xx:0", "525qd"]
         cmd = [
-            "mame", cpu, "-video", "none", "-sound", "none", "-nothrottle",
+            "mame", cpu, "-video", "none", *audio,
             "-snapshot_directory", self._snap_dir,
             "-state_directory", self._tmp,
-            "-ext:fdc:wd17xx:0", "525qd", "-flop1", disks[0],
+            *cartridges, "-flop1", disks[0],
             "-autoboot_script", bridge_lua,
         ]
         self._proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

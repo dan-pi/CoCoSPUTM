@@ -78,6 +78,21 @@ Saved games are ordinary files on any `DSKINI`-formatted disk, in drive 0 or 1.
 
 **How fast is it?** The games ask for 10 updates a second. In the emulator Zak makes 6 to 10, Loom 5 to 8, Monkey Island and Indy 3 roughly 2 to 5. Changing rooms takes about 3 to 16 seconds.
 
+## PCjr Jukebox for the 64 KB CoCo 2
+
+The standalone jukebox plays PCjr/Tandy music on a **64 KB Color Computer 2** at normal CPU speed. It uses one 40-track, single-sided Disk BASIC disk and a GMC, xSID, or Speech/Sound Cartridge (SSC). The five albums are Maniac Mansion, Zak McKracken, Loom, Indiana Jones and the Last Crusade, and The Secret of Monkey Island.
+
+Insert the jukebox disk in drive 0. At the Disk BASIC prompt, enter these commands separately:
+
+```basic
+LOADM"JUKEBOX"
+EXEC
+```
+
+Use **Up/Down** and **Enter** to select an album, or press **1–5**. The menu highlights the selected album in reverse video. During playback, **Up/Down** starts the previous or next album, **Left/Right** changes tracks, **P** pauses or resumes, **S** toggles shuffle, and **R** toggles track repeat. The player advances through the album on its own and returns to the menu at the end when shuffle and repeat are off. The playback screen shows the track number, credits, loading dots, and four channel meters.
+
+If the GMC probe misses the cartridge, press **G** on the album menu to cycle through Multi-Pak slots **1–3**. **0** uses automatic detection. See [Building and running the PCjr Jukebox](BUILD.md#9-pcjr-jukebox-for-the-coco-2) for the disk builder and a MAME setup with audio enabled.
+
 ## More to read
 
 | | |

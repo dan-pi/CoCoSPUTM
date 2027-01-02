@@ -357,3 +357,40 @@ Tests:
 | `... are required` or `00.LFL is required` | a game file is missing from the directory |
 | `No module named 'py65'` | `C64DISKS` needs `py65` (section 1, Optional Python packages) |
 | odd crashes after changing a flag | old objects: use a new `BUILD` directory, or clean |
+
+## 9. PCjr Jukebox for the CoCo 2
+
+The jukebox is a standalone machine-language player for a **64 KB CoCo 2** with Disk Extended Color BASIC, a 40-track drive, and a supported sound cartridge. It runs at normal CPU speed. The player measures vertical sync to keep the same music tempo on PAL and NTSC. The CoCo 3 game engine and its 512 KB requirement do not apply to the jukebox.
+
+### Build the disk
+
+Install `make`, lwtools, and Python 3. The builder reads the PCjr/Tandy resources from your own DOS game files. Pass the enhanced PC directories for Maniac Mansion and Zak, the PC EGA floppy directories for Loom and Indy 3, and the PC EGA Monkey Island `DISK01.LEC` file. The input directories can be anywhere outside the source tree.
+
+```sh
+tools/coco3/build_pcjr_jukebox.sh build/PCJR-JUKEBOX.DSK \
+    /path/to/maniac /path/to/zak /path/to/loom /path/to/indy3 \
+    /path/to/monkey/DISK01.LEC
+```
+
+The optional final argument is the minimum track length in seconds and defaults to 30. Raising it keeps fewer tracks if the result exceeds the disk capacity. The output contains `JUKEBOX.BIN` and `MUSIC.DAT`. Use the generated disk image directly. The player seeks into `MUSIC.DAT` by sector, so copying the two files onto another disk can change the layout it expects.
+
+For a disk that starts with a specific GMC slot selected, build the player and call the Python packer directly:
+
+```sh
+make -f Makefile.coco3 pcjrjukebox
+python3 tools/coco3/pcjrjukebox.py build/PCJR-JUKEBOX-GMC1.DSK \
+    /path/to/maniac /path/to/zak /path/to/loom /path/to/indy3 \
+    /path/to/monkey/DISK01.LEC --gmc-slot 1
+```
+
+### Run in MAME
+
+This example uses MAME's 64 KB CoCo profile, a GMC in Multi-Pak slot 1, and a floppy controller in slot 4. Keep MAME at 100% speed when listening to live audio.
+
+```sh
+mame coco -ramsize 64k -ext multi \
+    -ext:multi:slot1 gmc -ext:multi:slot4 fdc \
+    -flop1 build/PCJR-JUKEBOX-GMC1.DSK -sound auto -throttle -speed 1.0
+```
+
+For an SSC or xSID test, use the standard jukebox disk and replace `gmc` with `ssc` or `xsid`. Supply the required ROM images through MAME's ROM path. In Disk BASIC, type `LOADM"JUKEBOX"`, wait for `OK`, then type `EXEC`. See the [jukebox controls](README.md#pcjr-jukebox-for-the-64-kb-coco-2) for album and track selection.

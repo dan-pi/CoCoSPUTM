@@ -101,6 +101,8 @@ SSC_AY = $(if $(filter 1,$(SSC_MUSIC)),1,$(SSC))
 # GMC: 1 looks for a Games Master Cartridge (probing the Multi-Pak's slots) and
 # plays the DOS version's PCjr sound on it (default); 0 leaves it alone.
 GMC ?= 1
+# GMC_SLOT: 0 probes; 1-3 explicitly select a Multi-Pak slot for the game driver.
+GMC_SLOT ?= 0
 # SPLIT_SCROLL: the text rows stay put while the picture
 # scrolls, by changing the GIME's horizontal offset mid-frame (timer FIRQ).
 SPLIT_SCROLL ?= 1
@@ -116,7 +118,7 @@ CFLAGS  = --coco -I$(PLAT)/include -I$(PLAT) -Isrc -Werror -DXSID=$(XSID) -DXSID
 MODULE_LINK = $(PLAT)/module.link
 MODULE_LIBS = -L$(CMOC_LIB) -lcmoc-crt-ecb
 
-.PHONY: all clean m0 m2 m3 m3disks m4 m4disks m5 m5disks m9 sidtest test
+.PHONY: all clean m0 m2 m3 m3disks m4 m4disks m5 m5disks m9 sidtest test pcjrjukebox
 .DELETE_ON_ERROR:
 
 all: m0 m2 m3 m4
@@ -784,6 +786,7 @@ $(SIDT)/sid_glue.o: $(PLAT)/sid_glue.asm
 # pcjrdemo: the PCjr music demo disks' player (tools/coco3/pcjrdemo.py)
 PJD = $(BUILD)/pcjrdemo
 pcjrdemo: $(PJD)/PJPLAY.BIN
+pcjrjukebox: $(PJD)/PLAYBASE.BIN
 $(PJD)/%.o: $(PLAT)/pcjrdemo/%.asm
 	@mkdir -p $(PJD)
 	$(LWASM) $(LWASM_DEFS) --format=obj --list=$@.lst -o $@ $<
@@ -793,6 +796,8 @@ $(PJD)/%.o: $(PLAT)/%.asm
 $(PJD)/pcjr_player.o: LWASM_DEFS += --define=COCO2_DIRECT=1
 $(PJD)/PJPLAY.BIN: $(PJD)/pjplay.o $(PJD)/pcjr_player.o $(PJD)/pcjr_tables.o
 	lwlink --decb --entry=start -o $@ $^
+$(PJD)/PLAYBASE.BIN: $(PJD)/pjbox.o $(PJD)/pjplay.o $(PJD)/pcjr_player.o $(PJD)/pcjr_tables.o
+	lwlink --decb --entry=jukebox_start -o $@ $^
 
 # a driver must end before what follows it in its block (memmap.h)
 DRV_ENDS = @$(PYTHON) -c 'import re,sys; e=max(int(a,16)+int(n,16) for a,n in re.findall(r"load at (\w+), length (\w+)",open(sys.argv[1]).read()))-0x8000; sys.exit("%s ends at $$%X, past $$%X" % (sys.argv[1],e,int(sys.argv[2],0)) if e > int(sys.argv[2],0) else 0)' $@.map $(1)
@@ -832,6 +837,12 @@ $(OVL)/sfx.ld: Makefile.coco3
 $(M5E)/DRV_SFX.BIN: $(OVL)/ovl_sfx.o $(OVL)/sfx_ovl.o $(OVL)/sfx.ld
 	lwlink --format=raw --script=$(OVL)/sfx.ld --map=$@.map -o $@ $(filter %.o,$^) -L$(CMOC_LIB) -lcmoc-crt-ecb
 	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(or $(FONT_AT),0x2000)))
+$(OVL)/gmc-slot.cfg: FORCE
+	@mkdir -p $(OVL)
+	@printf '%s\n' '$(GMC_SLOT)' > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+$(OVL)/pcjr_player.o: $(PLAT)/pcjr_player.asm $(OVL)/syms.inc $(OVL)/gmc-slot.cfg
+	$(LWASM) $(LWASM_DEFS) $(if $(filter loom,$(GAME)),--define=GAME_LOOM=1) --define=DRV_OVERLAY=1 --define=GMC_SLOT=$(GMC_SLOT) -I$(OVL) --format=obj -o $@ $<
 $(M5E)/DRV_PCJR.BIN: $(OVL)/ovl_pcjr.o $(OVL)/pcjr_player.o $(OVL)/pcjr_tables.o $(OVL)/ovl8000.ld
 	lwlink --format=raw --script=$(OVL)/ovl8000.ld --map=$@.map -o $@ $(filter %.o,$^)
 	$(call DRV_ENDS,$(if $(filter monkey,$(GAME)),0x1800,$(or $(FONT_AT),0x2000)))

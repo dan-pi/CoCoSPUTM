@@ -25,7 +25,6 @@ PIA1_CB         EQU     $FF23
 SSC_RESET       EQU     $FF7D
 SSC_PORT        EQU     $FF7E
 SLOW_SPEED      EQU     $FFD8
-FAST_SPEED      EQU     $FFD9
 TRACK           EQU     $4FFF           ; header length, then the resource
 TRACK_BLK       EQU     $3A             ; Disk BASIC's map: $4000-$5FFF
 TRACK_OFF       EQU     $1000           ; ($5000 in that block)
@@ -36,6 +35,11 @@ JBOX_LP         EQU     $44FE           ; loop toggle, visible to BASIC
         SECTION code
 
 start   EXPORT
+play_loaded EXPORT
+play_selected EXPORT
+jbox_gmc_slot EXPORT
+jbox_detect_audio EXPORT
+jbox_mute_gmc EXPORT
 q_pair  EXPORT
 pcjr_begin      IMPORT
 pcjr_tick       IMPORT
@@ -46,10 +50,22 @@ _pj_dev         IMPORT
 _gmc_slot       IMPORT
 _pj_hdr         IMPORT
 _pj_hz          IMPORT
+_pj_meter       IMPORT
+_pj_meter_update IMPORT
 
-start   PSHS    CC,A,B,DP,X,Y,U
+start
+play_loaded
+        CLR     jbox_gmc_slot
+        JSR     jbox_detect_audio
+play_selected
+        PSHS    CC,A,B,DP,X,Y,U
+        LDD     #$FFFF
+        STD     meter_previous
+        STD     meter_previous+2
         ORCC    #$50
         CLR     JBOX_CMD
+        LDA     #1
+        STA     meter_ticks
         JSR     detect_pal
         STA     _pj_hz
         LDA     PIA0_CA                 ; the sound switch, as BASIC had it
@@ -60,7 +76,10 @@ start   PSHS    CC,A,B,DP,X,Y,U
         STA     sv_1cb
         LDA     TRACK
         STA     _pj_hdr
-        JSR     _gmc_detect             ; B = slot + 1, or 0
+        LDB     jbox_gmc_slot
+        BNE     st_device
+        LDB     detected_audio
+st_device
         TSTB
         BEQ     st_ssc
         DECB
@@ -88,6 +107,13 @@ pl_lp   LDA     PIA0_CB                 ; wait for the vertical sync
         LDA     PIA0_DB
         JSR     pcjr_tick
         LBEQ    pl_end
+        DEC     meter_ticks
+        BNE     pl_controls
+        LDA     #4
+        STA     meter_ticks
+        JSR     _pj_meter_update
+        LBSR    meter_draw
+pl_controls
         JSR     jbox_key
         CMPA    #1                      ; right arrow: next track
         LBEQ    pl_next
@@ -95,6 +121,10 @@ pl_lp   LDA     PIA0_CB                 ; wait for the vertical sync
         LBEQ    pl_back
         CMPA    #3                      ; P: pause / resume
         BEQ     pl_pause_start
+        CMPA    #7
+        LBEQ    pl_album
+        CMPA    #8
+        LBEQ    pl_album
         CMPA    #5
         BEQ     pl_shuffle
         CMPA    #6
@@ -118,15 +148,19 @@ pl_pause_start
 pl_prelease
         LDA     PIA0_CB
         BPL     pl_prelease
-        BSR     jbox_key
+        LBSR    jbox_key
         CMPA    #3
         BEQ     pl_prelease
 pl_paused
         LDA     PIA0_CB
         BPL     pl_paused
-        BSR     jbox_key
+        LBSR    jbox_key
         CMPA    #3
         BEQ     pl_resume_wait
+        CMPA    #7
+        LBEQ    pl_album
+        CMPA    #8
+        LBEQ    pl_album
         CMPA    #5
         BEQ     pl_pause_shuffle
         CMPA    #6
@@ -150,11 +184,13 @@ pl_resume_wait
 pl_prel2
         LDA     PIA0_CB
         BPL     pl_prel2
-        BSR     jbox_key
+        LBSR    jbox_key
         CMPA    #3
         BEQ     pl_prel2
         JSR     pcjr_resume
         LBRA    pl_lp
+pl_album STA    JBOX_CMD
+        BRA     pl_end
 pl_next LDA     #1
         STA     JBOX_CMD
         BRA     pl_end
@@ -176,6 +212,105 @@ pl_key  CLR     PIA0_DB                 ; let the key go first
         BNE     pl_key
         PULS    CC,A,B,DP,X,Y,U,PC
 
+; The probe mutes its test tones before returning. Cache the result so
+; loading or changing tracks does not start another probe.
+jbox_detect_audio
+        LDA     PIA0_CA
+        LDB     PIA0_CB
+        PSHS    D
+        LDA     PIA1_CB
+        PSHS    A
+        JSR     _gmc_detect
+        STB     detected_audio
+        PULS    A
+        STA     PIA1_CB
+        PULS    D
+        STA     PIA0_CA
+        STB     PIA0_CB
+        RTS
+
+; Silence a manually selected cartridge immediately as well.
+jbox_mute_gmc
+        LDB     jbox_gmc_slot
+        BEQ     jmg_done
+        DECB
+        STB     _gmc_slot
+        LDA     #1
+        STA     _pj_dev
+        JSR     pcjr_silence
+jmg_done RTS
+
+; Four small reverse-video bars for the PCjr tone and noise channels.
+; Text mode screen memory is $0400-$05FF; rows 11-14 are kept clear by the
+; track prompts, and $A0 is a reverse-video space on the CoCo character set.
+meter_draw
+        LDD     _pj_meter
+        CMPD    meter_previous
+        BNE     meter_changed
+        LDD     _pj_meter+2
+        CMPD    meter_previous+2
+        BNE     meter_changed
+        RTS
+meter_changed
+        LDD     _pj_meter
+        STD     meter_previous
+        LDD     _pj_meter+2
+        STD     meter_previous+2
+        LDX     #$0561
+        LDA     #$31                    ; 1:
+        STA     ,X+
+        LDA     #$3A
+        STA     ,X+
+        LDA     #$20
+        STA     ,X+
+        LDA     _pj_meter
+        LBSR    meter_bar
+        LDX     #$0581
+        LDA     #$32                    ; 2:
+        STA     ,X+
+        LDA     #$3A
+        STA     ,X+
+        LDA     #$20
+        STA     ,X+
+        LDA     _pj_meter+1
+        LBSR    meter_bar
+        LDX     #$05A1
+        LDA     #$33                    ; 3:
+        STA     ,X+
+        LDA     #$3A
+        STA     ,X+
+        LDA     #$20
+        STA     ,X+
+        LDA     _pj_meter+2
+        LBSR    meter_bar
+        LDX     #$05C1
+        LDA     #$4E                    ; N:
+        STA     ,X+
+        LDA     #$3A
+        STA     ,X+
+        LDA     #$20
+        STA     ,X+
+        LDA     _pj_meter+3
+        LBSR    meter_bar
+        RTS
+
+meter_bar
+        STA     meter_level
+        CLR     meter_index
+        LDB     #8
+mb_lp   LDA     meter_index
+        CMPA    meter_level
+        BLO     mb_on
+        LDA     #$60
+        BRA     mb_store
+mb_on   LDA     #$20
+mb_store
+        STA     ,X+
+        INC     meter_index
+        DECB
+        BNE     mb_lp
+        RTS
+
 ; Return A=1 next, 2 back, 3 pause, 4 stop, 5 shuffle, 6 repeat.
 jbox_key
         LDA     #$FE                    ; P: row 2, column 0
@@ -193,6 +328,16 @@ jbox_key
         LDA     PIA0_DA
         BITA    #$08
         BEQ     jk_b
+        LDA     #$F7                    ; Up: row 3, column 3
+        STA     PIA0_DB
+        LDA     PIA0_DA
+        BITA    #$08
+        BEQ     jk_up
+        LDA     #$EF                    ; Down: row 3, column 4
+        STA     PIA0_DB
+        LDA     PIA0_DA
+        BITA    #$08
+        BEQ     jk_down
         LDA     #$F7                    ; S: row 2, column 3
         STA     PIA0_DB
         LDA     PIA0_DA
@@ -212,6 +357,14 @@ jbox_key
         CMPA    #$7F
         BEQ     jk_none
         LDA     #4                      ; any other key: return to the menu
+        RTS
+jk_up   LDA     #$FF
+        STA     PIA0_DB
+        LDA     #7
+        RTS
+jk_down LDA     #$FF
+        STA     PIA0_DB
+        LDA     #8
         RTS
 jk_none CLRA
         RTS
@@ -251,8 +404,7 @@ wcr_lp  JSR     jbox_key
 detect_pal
 dp_hi   LDA     PIA0_CB
         BPL     dp_hi
-dp_lo   LDA     PIA0_CB
-        BMI     dp_lo
+        LDA     PIA0_DB                 ; acknowledge the first sync
         LDX     #0
 dp_count LDA    PIA0_CB
         BMI     dp_done
@@ -289,8 +441,6 @@ si_w2   LEAX    -1,X
         BSR     q_pair
         LDD     #$0A00
         BSR     q_pair
-        LDA     #0
-        STA     FAST_SPEED
         RTS
 
 ; ssc_send: A to the cartridge once it says it's ready (bit 7)
@@ -308,8 +458,6 @@ ss_rdy  LDB     #20                     ; (it finishes with the last byte)
 ss_d    DECB
         BNE     ss_d
         STA     SSC_PORT
-        LDA     #0
-        STA     FAST_SPEED
         RTS
 
 ; q_pair: AY register A = B (the player's call)
@@ -322,5 +470,11 @@ q_pair  PSHS    D,X
 sv_ca   RMB     1
 sv_cb   RMB     1
 sv_1cb  RMB     1
+meter_level RMB  1
+meter_index RMB  1
+meter_previous RMB 4
+meter_ticks    RMB 1
+jbox_gmc_slot  RMB 1
+detected_audio RMB 1
 
         ENDSECTION

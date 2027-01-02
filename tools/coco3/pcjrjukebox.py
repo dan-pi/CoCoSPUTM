@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pcjrdemo  # noqa: E402
 import pcjrsound  # noqa: E402
+import mkdsk  # noqa: E402
 
 
 SOURCES = (
@@ -59,6 +60,8 @@ def main():
     ap.add_argument("monkey_lec")
     ap.add_argument("--min", type=float, default=30.0,
                     help="shortest sound kept in seconds (default: 30)")
+    ap.add_argument("--gmc-slot", type=int, choices=range(4), default=0,
+                    help="startup GMC slot (0 probes, 1-3 select a Multi-Pak slot)")
     a = ap.parse_args()
     paths = (a.mm_dir, a.zak_dir, a.loom_dir, a.indy_dir, a.monkey_lec)
     tracks = []
@@ -72,7 +75,7 @@ def main():
         tracks.extend(unique)
 
     with tempfile.TemporaryDirectory() as tmp:
-        files = [f"PJPLAY.BIN={pcjrdemo.PLAYER}"]
+        count = len(tracks)
         album_entries = {label: [] for label, _version, _credits in SOURCES}
         packed = bytearray()
         for global_no, (album, sid, hdr, secs, data) in enumerate(tracks, 1):
@@ -85,94 +88,50 @@ def main():
         music_path = os.path.join(tmp, "MUSIC.DAT")
         with open(music_path, "wb") as f:
             f.write(packed)
-        files.append(f"MUSIC.DAT={music_path}")
+        base_path = os.path.join(HERE, "..", "..", "build", "coco3", "pcjrdemo", "PLAYBASE.BIN")
+        if not os.path.isfile(base_path):
+            raise SystemExit("build PLAYBASE.BIN first with make -f Makefile.coco3 pcjrjukebox")
+        segments, exec_addr = mkdsk.parse_decb_bin(open(base_path, "rb").read())
 
-        count = len(tracks)
-        lines = [f'10 PCLEAR 1:CLEAR 200,&H1FFF:LOADM"PJPLAY":DIM R({count}),L({count}),D({count}),A$(5),C1$(5),C2$(5),C3$(5),C4$(5),F(5),N(5):SH=0:LP=0:POKE&H44FD,0:POKE&H44FE,0',
-                 '20 FOR I=1 TO 5:READ A$(I),C1$(I),C2$(I),C3$(I),C4$(I),F(I),N(I):NEXT I',
-                 f'30 FOR I=1 TO {count}:READ R(I),L(I),D(I):NEXT I:OPEN "R",#1,"MUSIC.DAT",128:FIELD #1,128 AS A$',
-                 '100 CLS:PRINT "PCJR JUKEBOX"',
-                 '110 PRINT "1 MANIAC MANSION"',
-                 '120 PRINT "2 ZAK MCKRACKEN"',
-                 '130 PRINT "3 LOOM"',
-                 '140 PRINT "4 INDY 3"',
-                 '150 PRINT "5 MONKEY ISLAND"',
-                 '160 INPUT "ALBUM 1-5, 0 QUITS";G',
-                 '170 IF G=0 THEN END',
-                 '180 IF G<1 OR G>5 THEN GOTO 100',
-                 '190 P=0',
-                 '200 CLS:PRINT A$(G)',
-                 '210 IF C1$(G)<>"" THEN PRINT C1$(G)',
-                 '220 IF C2$(G)<>"" THEN PRINT C2$(G)',
-                 '230 IF C3$(G)<>"" THEN PRINT C3$(G)',
-                 '240 IF C4$(G)<>"" THEN PRINT C4$(G)',
-                 '250 PRINT "SHUFFLE";SH;"REPEAT";LP',
-                 '260 S=F(G)+P*6:M=F(G)+N(G)-1',
-                 '270 FOR T=S TO S+5',
-                 '280 IF T>M THEN 330',
-                 '290 IF D(T)=0 THEN PRINT T;" TRACK ";T-F(G)+1;" LOOPS":GOTO 320',
-                 '300 PRINT T;" TRACK ";T-F(G)+1;D(T);"S"',
-                 '320 NEXT T',
-                 '330 PRINT "N/B PAGES S SHUFFLE R REPEAT"',
-                 '340 PRINT "A ALBUM Q QUIT; ENTER LEFT #"',
-                 '350 INPUT "COMMAND";C$',
-                 '360 IF C$="Q" THEN END',
-                 '370 IF C$="A" THEN GOTO 100',
-                 '380 IF C$<>"N" THEN GOTO 390',
-                 '381 P=P+1:IF F(G)+P*6>M THEN P=0',
-                 '382 GOTO 200',
-                 '390 IF C$<>"B" THEN GOTO 400',
-                 '391 P=P-1:IF P<0 THEN P=INT((N(G)-1)/6)',
-                 '392 GOTO 200',
-                 '400 IF C$="S" THEN SH=1-SH:POKE&H44FD,SH:GOTO 200',
-                 '410 IF C$="R" THEN LP=1-LP:POKE&H44FE,LP:GOTO 200',
-                 '420 T=VAL(C$)',
-                 '430 IF T<S OR T>S+5 OR T>M THEN GOTO 200',
-                 '440 GOTO 500',
-                 '500 G=1',
-                 '510 IF T>=F(2) THEN G=2',
-                 '520 IF T>=F(3) THEN G=3',
-                 '530 IF T>=F(4) THEN G=4',
-                 '540 IF T>=F(5) THEN G=5',
-                 '550 PRINT A$(G);" TRACK ";T-F(G)+1',
-                 '560 PRINT "RIGHT NEXT LEFT BACK P PAUSE"',
-                 '570 PRINT "S SHUFFLE R REPEAT"',
-                 '580 FOR K=0 TO INT((L(T)-1)/128)',
-                 '590 GET #1,R(T)+K',
-                 '600 FOR J=1 TO 128',
-                 '610 IF K*128+J<=L(T) THEN POKE &H4FFF+K*128+J-1,ASC(MID$(A$,J,1))',
-                 '620 NEXT J',
-                 '630 NEXT K',
-                 '640 EXEC &H2000',
-                 '650 SH=PEEK(&H44FD):LP=PEEK(&H44FE):C=PEEK(&H44FF)',
-                 '660 IF C=4 THEN GOTO 200',
-                 '670 IF C=1 THEN T=T+1:GOTO 720',
-                 '680 IF C=2 THEN T=T-1:GOTO 720',
-                 '690 IF LP=1 THEN GOTO 500',
-                 f'700 IF SH=1 THEN T=INT(RND(1)*{count})+1:GOTO 500',
-                 f'710 T=T+1:IF T>{count} THEN GOTO 200',
-                 f'720 IF T<1 THEN T={count}',
-                 f'730 IF T>{count} THEN T=1',
-                 '740 GOTO 500']
-
+        # The ML binary carries album titles, credits, and the random-access
+        # index. The music stream remains a separate file so a 64 KB CoCo 2
+        # can load one song at a time.
+        table_at = 0x4800
+        album_table_size = len(SOURCES) * 12
+        track_table_size = len(tracks) * 4
+        strings_at = table_at + album_table_size + track_table_size
+        table = bytearray()
+        strings = bytearray()
         first = 1
         for title, _version, credits in SOURCES:
             entries = album_entries[title]
-            four = list(credits[:4]) + [""] * max(0, 4 - len(credits))
-            lines.append(f'9000 DATA "{title.upper()}",' +
-                         ",".join(f'"{credit}"' for credit in four) +
-                         f",{first},{len(entries)}")
+            text = [title.upper(), *credits[:4]]
+            text += [""] * (5 - len(text))
+            pointers = []
+            for value in text:
+                if value:
+                    pointers.append(strings_at + len(strings))
+                    strings.extend(value.encode("ascii") + b"\x00")
+                else:
+                    pointers.append(0)
+            table += bytes((first, len(entries)))
+            for pointer in pointers:
+                table += pointer.to_bytes(2, "big")
             first += len(entries)
         track_meta = {entry[0]: entry for entries in album_entries.values() for entry in entries}
         for index in range(1, count + 1):
             entry = track_meta[index]
-            duration = 0 if entry[2] >= pcjrsound.MAX_TICKS / pcjrsound.TICK_HZ else round(entry[2])
-            lines.append(f"{9000 + index * 10} DATA {entry[3]},{entry[4]},{duration}")
-        lines.sort(key=lambda line: int(line.split(" ", 1)[0]))
-        bas = os.path.join(tmp, "PLAY.BAS")
-        with open(bas, "w") as f:
-            f.write("\r".join(lines) + "\r")
-        files.append(f"PLAY.BAS={bas}")
+            table += entry[3].to_bytes(2, "big") + entry[4].to_bytes(2, "big")
+        table += strings
+        if len(table) > 0x4FFF - table_at:
+            raise SystemExit("jukebox table overlaps the song buffer")
+        segments.append((table_at - 1, bytes((a.gmc_slot,)) + table))
+        mkdsk.check_overlaps(segments)
+        binary = os.path.join(tmp, "JUKEBOX.BIN")
+        with open(binary, "wb") as f:
+            f.write(mkdsk.write_decb_bin(segments, exec_addr))
+        # The ML reader seeks from granule zero, so allocate MUSIC.DAT first.
+        files = [f"MUSIC.DAT={music_path}", f"JUKEBOX.BIN={binary}"]
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         subprocess.run([sys.executable, os.path.join(HERE, "mkdsk.py"),
                         "dsk", "--tracks", "40", "--sides", "1", a.out] + files, check=True)

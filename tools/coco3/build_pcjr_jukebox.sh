@@ -26,5 +26,5 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 python=${PYTHON:-python3}
 
 mkdir -p "$(dirname -- "$out")"
-make -C "$root" -f Makefile.coco3 pcjrdemo
+make -C "$root" -f Makefile.coco3 pcjrjukebox
 "$python" "$root/tools/coco3/pcjrjukebox.py" "$out" "$mm" "$zak" "$loom" "$indy" "$monkey" --min "$min"
