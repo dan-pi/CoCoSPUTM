@@ -72,13 +72,10 @@ def patch(source):
 	unsigned debug_frames, debug_row, debug_rows;
 	int debug_x, debug_y, debug_w, debug_h;
 	uint8_t debug_raster[2][320][1024];
-	unsigned debug_buffer;
-	int debug_key_row, debug_key_col;
-	uint8_t debug_key_strobe;""")
+	unsigned debug_buffer;""")
     coco = replace_once(coco, "\tm->dump_ram = coco3_dump_ram;",
                         "\tm->dump_ram = coco3_dump_ram;\n\tm->debug_address_limit = 0x300000;\n"
-                        "\tm->debug_capture = debug_capture;\n\tm->debug_key = debug_set_key;\n"
-                        "\tmcc3->debug_key_row = mcc3->debug_key_col = -1;")
+                        "\tm->debug_capture = debug_capture;\n\tm->debug_key = debug_set_key;")
     anchor = "static void coco3_dump_ram(struct machine *m, FILE *fd);"
     coco = replace_once(coco, anchor, anchor + """
 static int debug_capture(struct machine *m, const char *path);
@@ -118,8 +115,8 @@ static int debug_capture(struct machine *m, const char *path) {
     coco = replace_once(coco, anchor, """/* Debugger physical RAM window: 0x10000 + linear physical address. */
 static int debug_set_key(struct machine *m, int key) {
 	struct coco3 *c = (struct coco3 *)m;
-	if (!key) { c->debug_key_row = c->debug_key_col = -1; return 1; }
-	if (key == 13) { c->debug_key_row = 6; c->debug_key_col = 0; return 1; }
+	if (key == 0) { keyboard_release(c->keyboard.interface, DSCAN_ENTER); return 1; }
+	if (key == 13) { keyboard_press(c->keyboard.interface, DSCAN_ENTER); return 1; }
 	return 0;
 }
 
@@ -132,8 +129,8 @@ static uint8_t *debug_ram(struct coco3 *mcc3, unsigned A) {
 
 """ + anchor)
     for name, body in (
-        ("coco3_read_byte", "\tif (A == 0xff00 && mcc3->debug_key_row >= 0 &&\n\t    mcc3->debug_key_col >= 0 && !(mcc3->debug_key_strobe & (1u << mcc3->debug_key_col)))\n\t\treturn (uint8_t)~(1u << mcc3->debug_key_row);\n\tif (A >= 0x10000) {\n\t\tuint8_t *p = debug_ram(mcc3, A);\n\t\treturn p ? *p : 0;\n\t}\n"),
-        ("coco3_write_byte", "\tif (A == 0xff02) mcc3->debug_key_strobe = D;\n\tif (A == 0x300000) {\n\t\tmcc3->debug_frames = D;\n\t\treturn;\n\t}\n\tif (A >= 0x10000) {\n\t\tuint8_t *p = debug_ram(mcc3, A);\n\t\tif (p) *p = D;\n\t\treturn;\n\t}\n"),
+        ("coco3_read_byte", "\tif (A >= 0x10000) {\n\t\tuint8_t *p = debug_ram(mcc3, A);\n\t\treturn p ? *p : 0;\n\t}\n"),
+        ("coco3_write_byte", "\tif (A == 0x300000) {\n\t\tmcc3->debug_frames = D;\n\t\treturn;\n\t}\n\tif (A >= 0x10000) {\n\t\tuint8_t *p = debug_ram(mcc3, A);\n\t\tif (p) *p = D;\n\t\treturn;\n\t}\n"),
     ):
         start = coco.index(f"{name}(struct machine *m, unsigned A, uint8_t D) {{")
         at = coco.index("\n", coco.index("struct coco3 *mcc3 = (struct coco3 *)m;", start)) + 1
