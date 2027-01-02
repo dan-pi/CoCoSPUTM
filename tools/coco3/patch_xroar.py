@@ -13,16 +13,33 @@ def replace_once(text, old, new):
 
 def patch(source):
     files = {name: (source / name).read_text() for name in
-             ("machine.h", "gdb.c", "coco3.c")}
+             ("machine.h", "gdb.c", "coco3.c", "rsdos.c")}
+    rsdos = files["rsdos.c"]
+    anchor = "static uint8_t rsdos_write(struct cart *c, uint16_t A, bool P2, bool R2, uint8_t D) {"
+    files["rsdos.c"] = replace_once(rsdos, anchor, anchor + """
+	/* The walkthrough has no AdLib cartridge. Do not turn its probe into a
+	 * floppy HALT through the RS-DOS latch's mirrored addresses. */
+	if (P2 && !R2 && (A == 0xff50 || A == 0xff51) &&
+	    getenv("SPUTM_XROAR_NO_OPL_MIRROR")) return D;
+""")
     files["machine.h"] = replace_once(
         files["machine.h"], "\tvoid (*dump_ram)(struct machine *m, FILE *fd);",
         "\tvoid (*dump_ram)(struct machine *m, FILE *fd);\n\tunsigned debug_address_limit;\n"
-        "\tint (*debug_capture)(struct machine *m, const char *path);")
+        "\tint (*debug_capture)(struct machine *m, const char *path);\n"
+        "\tint (*debug_key)(struct machine *m, int key);")
     gdb = files["gdb.c"]
     gdb = replace_once(gdb, '#include "xroar.h"',
                        '#include "xroar.h"\n#include "vdrive.h"\n#include "snapshot.h"')
     anchor = 'static void general_query(struct gdb_interface_private *gip, char *args) {'
     gdb = replace_once(gdb, anchor, anchor + """
+	if (strncmp(args, "CoCoKey:", 8) == 0 && gip->machine->debug_key) {
+		char *end = NULL;
+		long key = strtol(args + 8, &end, 16);
+		int ok = end && *end == '\\0' && key >= 0 && key <= 255 &&
+		         gip->machine->debug_key(gip->machine, (int)key);
+		send_packet_string(gip, ok ? "OK" : "E00");
+		return;
+	}
 	if (strncmp(args, "CoCoDisk:", 9) == 0 && gip->machine->debug_address_limit) {
 		xroar_insert_disk_file(0, args + 9);
 		send_packet_string(gip, vdrive_disk_in_drive(xroar.vdrive_interface, 0) ? "OK" : "E00");
@@ -55,13 +72,17 @@ def patch(source):
 	unsigned debug_frames, debug_row, debug_rows;
 	int debug_x, debug_y, debug_w, debug_h;
 	uint8_t debug_raster[2][320][1024];
-	unsigned debug_buffer;""")
+	unsigned debug_buffer;
+	int debug_key_row, debug_key_col;
+	uint8_t debug_key_strobe;""")
     coco = replace_once(coco, "\tm->dump_ram = coco3_dump_ram;",
                         "\tm->dump_ram = coco3_dump_ram;\n\tm->debug_address_limit = 0x300000;\n"
-                        "\tm->debug_capture = debug_capture;")
+                        "\tm->debug_capture = debug_capture;\n\tm->debug_key = debug_set_key;\n"
+                        "\tmcc3->debug_key_row = mcc3->debug_key_col = -1;")
     anchor = "static void coco3_dump_ram(struct machine *m, FILE *fd);"
     coco = replace_once(coco, anchor, anchor + """
 static int debug_capture(struct machine *m, const char *path);
+static int debug_set_key(struct machine *m, int key);
 static void debug_active(void *sptr, int x, int y, int w, int h);""")
     coco = replace_once(coco, "mcc3->GIME->set_active_area = mcc3->vo->set_active_area;",
                         "mcc3->GIME->set_active_area = DELEGATE_AS4(void, int, int, int, int, debug_active, mcc3);")
@@ -95,6 +116,13 @@ static int debug_capture(struct machine *m, const char *path) {
 """ + anchor)
     anchor = "/* Read a byte without advancing clock.  Used for debugging & breakpoints. */"
     coco = replace_once(coco, anchor, """/* Debugger physical RAM window: 0x10000 + linear physical address. */
+static int debug_set_key(struct machine *m, int key) {
+	struct coco3 *c = (struct coco3 *)m;
+	if (!key) { c->debug_key_row = c->debug_key_col = -1; return 1; }
+	if (key == 13) { c->debug_key_row = 6; c->debug_key_col = 0; return 1; }
+	return 0;
+}
+
 static uint8_t *debug_ram(struct coco3 *mcc3, unsigned A) {
 	if (A < 0x10000) return NULL;
 	A -= 0x10000;
@@ -104,8 +132,8 @@ static uint8_t *debug_ram(struct coco3 *mcc3, unsigned A) {
 
 """ + anchor)
     for name, body in (
-        ("coco3_read_byte", "\tif (A >= 0x10000) {\n\t\tuint8_t *p = debug_ram(mcc3, A);\n\t\treturn p ? *p : 0;\n\t}\n"),
-        ("coco3_write_byte", "\tif (A == 0x300000) {\n\t\tmcc3->debug_frames = D;\n\t\treturn;\n\t}\n\tif (A >= 0x10000) {\n\t\tuint8_t *p = debug_ram(mcc3, A);\n\t\tif (p) *p = D;\n\t\treturn;\n\t}\n"),
+        ("coco3_read_byte", "\tif (A == 0xff00 && mcc3->debug_key_row >= 0 &&\n\t    mcc3->debug_key_col >= 0 && !(mcc3->debug_key_strobe & (1u << mcc3->debug_key_col)))\n\t\treturn (uint8_t)~(1u << mcc3->debug_key_row);\n\tif (A >= 0x10000) {\n\t\tuint8_t *p = debug_ram(mcc3, A);\n\t\treturn p ? *p : 0;\n\t}\n"),
+        ("coco3_write_byte", "\tif (A == 0xff02) mcc3->debug_key_strobe = D;\n\tif (A == 0x300000) {\n\t\tmcc3->debug_frames = D;\n\t\treturn;\n\t}\n\tif (A >= 0x10000) {\n\t\tuint8_t *p = debug_ram(mcc3, A);\n\t\tif (p) *p = D;\n\t\treturn;\n\t}\n"),
     ):
         start = coco.index(f"{name}(struct machine *m, unsigned A, uint8_t D) {{")
         at = coco.index("\n", coco.index("struct coco3 *mcc3 = (struct coco3 *)m;", start)) + 1
@@ -134,3 +162,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tree", type=Path, help="XRoar 1.13.1 source directory")
     patch(parser.parse_args().tree / "src")
+

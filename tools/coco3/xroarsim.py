@@ -92,6 +92,11 @@ class XRoarMachine:
         if reply != "OK":
             raise RuntimeError(f"XRoar {command} failed: {reply!r}")
 
+    def set_key(self, code):
+        reply = request(self._socket, f"qCoCoKey:{code:x}")
+        if reply != "OK":
+            raise RuntimeError(f"XRoar key injection failed: {reply!r}")
+
     def run(self, frames):
         if frames < 0:
             raise ValueError("Frame count must be nonnegative")
@@ -174,7 +179,8 @@ class XRoarEngine:
             command.extend(("-rompath", os.environ["XROAR_ROMPATH"]))
         try:
             self._proc = subprocess.Popen(command, stdout=subprocess.DEVNULL,
-                                          stderr=subprocess.DEVNULL)
+                                          stderr=subprocess.DEVNULL,
+                                          env={**os.environ, "SPUTM_XROAR_NO_OPL_MIRROR": "1"})
             for _ in range(100):
                 if self._proc.poll() is not None:
                     raise RuntimeError(f"XRoar exited during startup: {self._proc.returncode}")
@@ -194,7 +200,13 @@ class XRoarEngine:
             raise
 
     def key(self, code):
-        self.put("_input_key_pressed", code if isinstance(code, int) else ord(code))
+        key = code if isinstance(code, int) else ord(code)
+        self.m.set_key(key)
+        try:
+            self.run(2)
+        finally:
+            self.m.set_key(0)
+        self.run(1)
 
     def button(self, value):
         if value and not self._buttons:
@@ -256,3 +268,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
