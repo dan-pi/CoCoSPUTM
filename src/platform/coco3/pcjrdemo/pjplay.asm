@@ -24,6 +24,8 @@ PIA0_CB         EQU     $FF03
 PIA1_CB         EQU     $FF23
 SSC_RESET       EQU     $FF7D
 SSC_PORT        EQU     $FF7E
+SLOW_SPEED      EQU     $FFD8
+FAST_SPEED      EQU     $FFD9
 TRACK           EQU     $4FFF           ; header length, then the resource
 TRACK_BLK       EQU     $3A             ; Disk BASIC's map: $4000-$5FFF
 TRACK_OFF       EQU     $1000           ; ($5000 in that block)
@@ -104,6 +106,8 @@ pl_key  CLR     PIA0_DB                 ; let the key go first
 ; ---- the Speech/Sound Cartridge --------------------------------------------
 ; ssc_init: reset it and put it in direct sound-chip mode, silent.
 ssc_init
+        LDA     #0
+        STA     SLOW_SPEED
         LDA     #1
         STA     SSC_RESET
         LDX     #200
@@ -122,10 +126,17 @@ si_w2   LEAX    -1,X
         LDD     #$0900
         BSR     q_pair
         LDD     #$0A00
-        BRA     q_pair
+        BSR     q_pair
+        LDA     #0
+        STA     FAST_SPEED
+        RTS
 
 ; ssc_send: A to the cartridge once it says it's ready (bit 7)
 ssc_send
+        PSHS    A
+        LDA     #0
+        STA     SLOW_SPEED
+        PULS    A
         LDX     #4000
 ss_w    LDB     SSC_PORT
         BMI     ss_rdy
@@ -135,6 +146,8 @@ ss_rdy  LDB     #20                     ; (it finishes with the last byte)
 ss_d    DECB
         BNE     ss_d
         STA     SSC_PORT
+        LDA     #0
+        STA     FAST_SPEED
         RTS
 
 ; q_pair: AY register A = B (the player's call)

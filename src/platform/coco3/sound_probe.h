@@ -38,8 +38,9 @@ static void ssc_send(uint8_t b)
   SSC_PORT = b;
 }
 
-/* The Speech/Sound Cartridge is taken to be one modified for 1.79 MHz: an
- * unmodified one plays an octave high and may distort.
+/* The stock Speech/Sound Cartridge needs the CoCo 3 at 0.89 MHz for bus I/O.
+ * Keep the startup handshake at that speed; the FIRQ handler does the same
+ * around each subsequent read or write during playback.
  *
  * Reset it and put it in direct sound-chip mode,
  * all channels silent. Returns 0 if it isn't there: after a reset its
@@ -48,6 +49,7 @@ static uint8_t ssc_init(void)
 {
   uint16_t n;
   uint8_t status;
+  SAM_SLOW = 0;
   SSC_RESET = 1;
   for (n = 0; n < 200; ++n) {
   }
@@ -56,6 +58,7 @@ static uint8_t ssc_init(void)
   }
   status = SSC_PORT;
   if ((status & 0x9F) != 0x9F || (SSC_PORT & 0x9F) != 0x9F) {
+    SAM_FAST = 0;
     return 0;
   }
   ssc_send(SSC_DIRECT_PSG);
@@ -67,6 +70,7 @@ static uint8_t ssc_init(void)
   ssc_send(0);
   ssc_send(10);
   ssc_send(0);
+  SAM_FAST = 0;
   return 1;
 }
 

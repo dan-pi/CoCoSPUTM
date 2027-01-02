@@ -182,6 +182,8 @@ firq_ssc
         BEQ     firq_out
         LDB     MPAK_SEL
         STB     ssc_back
+        LDA     #0
+        STA     $FFD8                   ; stock SSC needs the CoCo 3 at 0.89 MHz
         LDB     _ssc_sel
         STB     MPAK_SEL                ; the cartridge's slot
         LDB     SSC_PORT
@@ -199,6 +201,8 @@ firq_ssc
 firq_busy
         CLR     ssc_ok
 firq_back
+        LDA     #0
+        STA     $FFD9                   ; restore 1.79 MHz for the game
         LDB     ssc_back
         STB     MPAK_SEL
         ENDC

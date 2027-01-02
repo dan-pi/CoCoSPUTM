@@ -56,8 +56,8 @@ class XRoarMachine:
         if request(self._socket, "Z" + bp) != "OK":
             raise RuntimeError("XRoar rejected the loader handoff breakpoint")
         try:
-            for elapsed in range(0, timeout_frames, 30):
-                self.run(min(30, timeout_frames - elapsed))
+            for _ in range(timeout_frames):
+                self.run(1)
                 state = self.read_cpu(state_address)[0]
                 if state == 2:
                     return
