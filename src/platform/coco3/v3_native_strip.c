@@ -6,6 +6,7 @@
 
 #include "v3_native_strip.h"
 
+#ifndef V3_NATIVE_BEGIN_BANK3
 uint8_t v3_native_image_begin(v3_image_job *j, const uint8_t *src,
                               uint16_t len, uint8_t height, uint8_t *out)
 {
@@ -16,6 +17,7 @@ uint8_t v3_native_image_begin(v3_image_job *j, const uint8_t *src,
   j->mode=0; j->color=0;
   return 1;
 }
+#endif
 
 /* v3_native_image_step is native_img.asm (6809). */
 

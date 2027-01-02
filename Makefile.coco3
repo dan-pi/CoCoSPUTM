@@ -553,6 +553,7 @@ endif
 ifeq ($(GAME),monkey)
 E_BANK6 += $(LOGIC)/script_v3_font.c
 E_COMPA6 += $(PLAT)/v3_font.asm
+GAMEDEF += -DV3_NATIVE_BEGIN_BANK3
 # (which leaves bank 6 no room for these)
 FONTS_OUT = $(PLAT)/costume_heap.c $(PLAT)/heap_coco.c $(LOGIC)/ui_strings.c $(PLAT)/v3_native_strip.c \
             $(LOGIC)/v4_room_block.c $(PLAT)/v3_renderer_room_slot.c
@@ -560,7 +561,8 @@ E_BANK6 := $(filter-out $(FONTS_OUT),$(E_BANK6))
 E_BANK4 += $(PLAT)/costume_heap.c $(PLAT)/heap_coco.c
 E_BANK5 += $(LOGIC)/ui_strings.c
 E_FIXC += $(PLAT)/v3_native_strip.c
-E_BANK0 += $(LOGIC)/v4_room_block.c
+E_BANK3 += $(PLAT)/v3_native_begin.c
+E_BANK3 += $(LOGIC)/v4_room_block.c
 E_BANK3 += $(PLAT)/v3_renderer_room_slot.c
 ifneq ($(PASS),1)
 # (six of its rooms have a second depth plane: v3_lfl_room.h)
@@ -586,6 +588,12 @@ endif
 # vm.c's and script.c's small loops in assembly, every game
 E_COMPA0 += $(PLAT)/vm_asm.asm
 E_COMPA1 = $(PLAT)/script_asm.asm
+ifeq ($(GAME),monkey)
+E_COMPA0 += $(PLAT)/comp_rows.asm
+E_COMPA2 += $(PLAT)/script_asm.asm
+E_COMPA3 := $(filter-out $(PLAT)/comp_rows.asm,$(E_COMPA3))
+E_COMPA1 :=
+endif
 E_C     = $(E_BANK0) $(E_BANK1) $(E_BANK2) $(E_BANK3) $(E_BANK4) $(E_BANK5) $(E_BANK6) $(E_FIXC) $(E_V35)
 s_of    = $(addprefix $(M5E)/s/,$(notdir $(1:.c=.s)))
 
@@ -672,7 +680,7 @@ $(M5E)/engine.bin: $(call s_of,$(E_C)) $(E_FIXA) $(PLAT)/cursor_asm.asm $(E_COMP
 	    $(if $(filter 1,$(XSID)),--bank 5 $(PLAT)/sid_glue.asm $(SID_DRV)) \
 	    $(if $(FONTS),--bank5-block $(BANK5_BLOCK) --bank5-at $(BANK5_AT) --bank 5 $(call s_of,$(E_BANK5)) $(E_COMPA5)) \
 	    --local-ptr $(M5E)/s/script.s \
-	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) \
+	    --low $(PLAT)/room_asm.asm $(PLAT)/fdc_asm.asm $(if $(E_V3),,$(PLAT)/fastcopy.asm) $(FONT_ASM) $(E_NATIVE_LOW_ASM) $(if $(and $(E_V3),$(filter 1,$(V3_FULLHEIGHT_PROTOTYPE))),$(PLAT)/input_asm.asm) $(if $(E_V3),$(PLAT)/v3_shared.asm) \
 	    --low-bss $(M5E)/s/savefs.s $(M5E)/s/engine_coco.s $(M5E)/s/engine_bank.s $(if $(or $(filter 1,$(PASS)),$(filter-out loom monkey,$(GAME))),$(M5E)/s/diskio_coco.s) $(if $(E_V3),$(M5E)/s/script_v3_text.s $(M5E)/s/script_v3_str.s) \
 	    --bank-bss $(M5E)/s/gfx_coco.s $(M5E)/s/new_names.s $(if $(filter -DPOSE_CACHE,$(GAMEDEF)),$(M5E)/s/pose_cache.s) $(if $(E_V3),$(M5E)/s/script_v3_data.s $(M5E)/s/script_v3_state.s $(M5E)/s/actor_private_v3.s $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/res_index.s) $(if $(filter indy3 monkey,$(GAME)),$(M5E)/s/actor_level_v3.s) $(if $(filter indy3,$(GAME)),$(M5E)/s/resource.s $(M5E)/s/costume_heap.s) $(M5E)/s/diskio_private_v3.s $(M5E)/s/v3_lfl_disk.s $(M5E)/s/walk_box_data_v3.s $(if $(filter monkey,$(GAME)),$(M5E)/s/v4_lec.s $(M5E)/s/costume_heap.s $(if $(filter 1,$(PASS)),,$(M5E)/s/cursor.s)) $(if $(FONTS),$(M5E)/s/script_v3_font.s)) $(if $(filter loom,$(GAME)),$(M5E)/s/costume_heap.s $(M5E)/s/cursor.s $(PLAT)/cursor_asm.asm) \
 	    $(if $(E_V3),--low-code $(M5E)/s/actor_scale.s $(if $(filter monkey0,$(GAME)$(PASS)),,$(M5E)/s/script_v3_str.s) $(E_NATIVE_LOW)) \

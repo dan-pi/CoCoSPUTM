@@ -1246,7 +1246,8 @@ HSTATIC void freeze_scripts_v3(void)
       if (!depth) depth = PROC_FLAGS_V3_FREEZE_STEP;
       depth -= PROC_FLAGS_V3_FREEZE_STEP;
       state &= (uint8_t)~(PROC_FLAGS_V3_FREEZE_COUNT | PROC_FLAGS_FROZEN);
-      vm_state.proc_state[slot] = state | depth | (depth ? PROC_FLAGS_FROZEN : 0);
+      vm_state.proc_state[slot] =
+          (uint8_t)(state | depth | (depth ? PROC_FLAGS_FROZEN : 0));
     }
   }
 }
