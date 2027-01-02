@@ -95,15 +95,16 @@ def check_overlaps(segments):
 # ---- Disk image -------------------------------------------------------------
 
 class Disk:
-    def __init__(self, tracks=None):
+    def __init__(self, tracks=None, sides=SIDES):
         self.tracks = tracks or TRACKS
+        self.sides = sides
         self.granules = GRANULES_40 if self.tracks == 40 else self.tracks * 2 - 2
-        self.data = bytearray(b"\xFF" * (self.tracks * SIDES * SECTORS * SECTOR_SIZE))
+        self.data = bytearray(b"\xFF" * (self.tracks * self.sides * SECTORS * SECTOR_SIZE))
 
     def offset(self, track, side, sector):
-        if not (0 <= track < self.tracks and 0 <= side < SIDES and 1 <= sector <= SECTORS):
+        if not (0 <= track < self.tracks and 0 <= side < self.sides and 1 <= sector <= SECTORS):
             raise ValueError(f"bad sector t{track} s{side} #{sector}")
-        return ((track * SIDES + side) * SECTORS + (sector - 1)) * SECTOR_SIZE
+        return ((track * self.sides + side) * SECTORS + (sector - 1)) * SECTOR_SIZE
 
     def write_sector(self, track, side, sector, payload):
         if len(payload) > SECTOR_SIZE:
@@ -117,7 +118,7 @@ class Disk:
         return bytes(self.data[off:off + SECTOR_SIZE])
 
     def image(self):
-        return JVC_HEADER + bytes(self.data)
+        return bytes([SECTORS, self.sides]) + bytes(self.data)
 
 
 def granule_location(g):
@@ -292,7 +293,7 @@ def cmd_bin(args):
 
 
 def cmd_dsk(args):
-    disk = Disk(args.tracks)
+    disk = Disk(args.tracks, args.sides)
     format_decb(disk)
     for spec in args.files:
         name, _, path = spec.partition("=")
@@ -302,6 +303,8 @@ def cmd_dsk(args):
             payload = f.read()
         if name.upper().endswith(".BAS"):
             add_decb_file(disk, name, payload, FILE_TYPE_BASIC, 0xFF)
+        elif name.upper().endswith(".DAT"):
+            add_decb_file(disk, name, payload, FILE_TYPE_BASIC)
         else:
             add_decb_file(disk, name, payload)
     with open(args.out, "wb") as f:
@@ -323,6 +326,7 @@ def main():
     p_dsk = sub.add_parser("dsk", help="write a 40- or 80-track double-sided disk image")
     p_dsk.add_argument("out")
     p_dsk.add_argument("--tracks", type=int, choices=(40, 80), default=40)
+    p_dsk.add_argument("--sides", type=int, choices=(1, 2), default=SIDES)
     p_dsk.add_argument("files", nargs="*", metavar="NAME.EXT=FILE")
     p_dsk.set_defaults(func=cmd_dsk)
 
